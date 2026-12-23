@@ -1,0 +1,125 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Naval
+{
+    /// <summary>
+    /// Smooth third-person orbit camera that follows the captain at the helm (or the ship if it has
+    /// no captain). Mouse orbits, scroll zooms, and aiming pulls in tighter over the shoulder.
+    /// The camera never dips below the waves.
+    /// </summary>
+    [RequireComponent(typeof(Camera))]
+    public class ShipCamera : MonoBehaviour
+    {
+        [Tooltip("The ship. If it has a captain, the camera follows the captain instead.")]
+        public Transform target;
+        public bool followCaptain = true;
+
+        [Header("Orbit")]
+        public float distance = 15f;
+        public float minDistance = 6f, maxDistance = 55f;
+        [Tooltip("Look-at point height above the captain's feet (or the ship's waterline).")]
+        public float height = 2.4f;
+        public float mouseSensitivity = 0.09f;
+        public float minPitch = -12f, maxPitch = 65f;
+        public float followSmoothTime = 0.18f;
+        public float rotationSmoothing = 18f;
+
+        [Header("Aiming")]
+        public float aimDistance = 10f;
+        public float aimHeight = 2.2f;
+        public float aimFov = 48f;
+        public float normalFov = 60f;
+        public float aimSensitivityScale = 0.6f;
+
+        [HideInInspector] public bool aiming;
+
+        public float Yaw => yaw;
+        public float Pitch => pitch;
+
+        Camera cam;
+        float yaw, pitch = 12f, targetYaw, targetPitch = 12f;
+        float zoom, currentDistance, aimBlend;
+        Vector3 focus, focusVel;
+        Transform follow;
+
+        /// <summary>What the camera actually orbits: the captain if there is one, else the ship.</summary>
+        public Transform FollowTarget => follow ? follow : target;
+
+        void Start()
+        {
+            cam = GetComponent<Camera>();
+            zoom = currentDistance = distance;
+            if (target)
+            {
+                var b = target.GetComponent<ShipBuilder>();
+                if (followCaptain && b)
+                {
+                    b.EnsureBuilt();
+                    follow = b.Captain;
+                }
+                yaw = targetYaw = target.eulerAngles.y;
+                focus = FollowTarget.position + Vector3.up * height;
+            }
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        void Update()
+        {
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (!target) return;
+            float dt = Time.deltaTime;
+            var mouse = Mouse.current;
+
+            if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
+            {
+                Vector2 d = mouse.delta.ReadValue();
+                float sens = mouseSensitivity * (aiming ? aimSensitivityScale : 1f);
+                targetYaw += d.x * sens;
+                targetPitch = Mathf.Clamp(targetPitch - d.y * sens, minPitch, maxPitch);
+                float scroll = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom - Mathf.Sign(scroll) * 3f, minDistance, maxDistance);
+            }
+
+            float k = 1f - Mathf.Exp(-rotationSmoothing * dt);
+            yaw = Mathf.LerpAngle(yaw, targetYaw, k);
+            pitch = Mathf.Lerp(pitch, targetPitch, k);
+
+            aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1f : 0f, dt * 4f);
+            float blend = Mathf.SmoothStep(0f, 1f, aimBlend);
+            float wantDist = Mathf.Lerp(zoom, aimDistance, blend);
+            currentDistance = Mathf.Lerp(currentDistance, wantDist, 1f - Mathf.Exp(-6f * dt));
+            float h = Mathf.Lerp(height, aimHeight, blend);
+
+            // Follow the captain's position but not the deck's rocking, so the view stays steady.
+            Vector3 wantFocus = FollowTarget.position + Vector3.up * h;
+            focus = Vector3.SmoothDamp(focus, wantFocus, ref focusVel, followSmoothTime);
+
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+            Vector3 pos = focus - rot * Vector3.forward * currentDistance;
+            pos += rot * Vector3.right * (blend * 1.5f); // over-the-shoulder offset while aiming
+
+            float water = OceanWaves.HeightAt(pos) + 1.5f;
+            if (pos.y < water) pos.y = water;
+
+            transform.SetPositionAndRotation(pos, rot);
+            cam.fieldOfView = Mathf.Lerp(normalFov, aimFov, blend);
+        }
+    }
+}

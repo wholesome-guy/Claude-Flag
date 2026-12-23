@@ -1,0 +1,47 @@
+using UnityEngine;
+
+namespace Naval
+{
+    public static class Ballistics
+    {
+        public const float G = 9.81f;
+
+        /// <summary>Low-arc launch angle (radians) to cover horizontal distance x and rise y at speed v.</summary>
+        public static bool SolveAngle(float v, float x, float y, out float angle)
+        {
+            float v2 = v * v;
+            float disc = v2 * v2 - G * (G * x * x + 2f * y * v2);
+            if (disc < 0f || x < 0.01f)
+            {
+                angle = 45f * Mathf.Deg2Rad;
+                return false;
+            }
+            angle = Mathf.Atan((v2 - Mathf.Sqrt(disc)) / (G * x));
+            return true;
+        }
+
+        /// <summary>Velocity that hits 'to' from 'from' at the given speed (falls back to 45° if out of range).</summary>
+        public static Vector3 LaunchVelocity(Vector3 from, Vector3 to, float speed)
+        {
+            Vector3 d = to - from;
+            Vector3 flat = new Vector3(d.x, 0f, d.z);
+            float x = flat.magnitude;
+            if (x < 0.01f) return Vector3.up * speed;
+            SolveAngle(speed, x, d.y, out float a);
+            Vector3 dir = flat / x * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+            return dir * speed;
+        }
+
+        /// <summary>Velocity that lands on 'to' after exactly t seconds (used by the mortar).</summary>
+        public static Vector3 VelocityForTime(Vector3 from, Vector3 to, float t)
+        {
+            return new Vector3((to.x - from.x) / t, (to.y - from.y) / t + 0.5f * G * t, (to.z - from.z) / t);
+        }
+
+        public static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
+        }
+    }
+}

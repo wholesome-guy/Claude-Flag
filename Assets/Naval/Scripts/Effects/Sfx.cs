@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>Procedurally synthesised sound effects (filtered noise), so the demo needs no audio files.</summary>
+    public static class Sfx
+    {
+        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar }
+
+        static readonly Dictionary<Kind, AudioClip[]> clips = new();
+        const int Rate = 44100;
+
+        public static void Play(Kind kind, Vector3 pos, float volume = 1f)
+        {
+            if (!Application.isPlaying) return;
+            var set = Get(kind);
+            var clip = set[Random.Range(0, set.Length)];
+            var go = new GameObject("Sfx " + kind);
+            go.transform.position = pos;
+            var src = go.AddComponent<AudioSource>();
+            src.clip = clip;
+            src.volume = volume;
+            src.pitch = Random.Range(0.9f, 1.1f);
+            src.spatialBlend = 1f;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            src.minDistance = 15f;
+            src.maxDistance = kind == Kind.Splash || kind == Kind.Wood ? 220f : 600f;
+            src.dopplerLevel = 0f;
+            src.Play();
+            Object.Destroy(go, clip.length / src.pitch + 0.1f);
+        }
+
+        static AudioClip[] Get(Kind kind)
+        {
+            if (clips.TryGetValue(kind, out var c)) return c;
+            c = new AudioClip[3];
+            for (int i = 0; i < c.Length; i++)
+            {
+                int seed = (int)kind * 100 + i;
+                c[i] = kind switch
+                {
+                    Kind.Cannon => Make("cannon", 2.2f, 3.2f, 260f, 900f, 42f, 0.9f, seed),
+                    Kind.Mortar => Make("mortar", 2.6f, 2.6f, 180f, 600f, 35f, 1.0f, seed),
+                    Kind.Swivel => Make("swivel", 0.7f, 9f, 1400f, 3000f, 90f, 0.4f, seed),
+                    Kind.Splash => Make("splash", 1.0f, 4.5f, 2500f, 6000f, 0f, 0f, seed),
+                    Kind.Explosion => Make("explosion", 2.6f, 2.2f, 350f, 1200f, 38f, 0.8f, seed),
+                    _ => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),
+                };
+            }
+            clips[kind] = c;
+            return c;
+        }
+
+        /// <summary>Noise through a two-pole low-pass with a cutoff that falls over time, plus an optional thump.</summary>
+        static AudioClip Make(string name, float duration, float decay, float cutoffEnd, float cutoffStart, float thumpHz, float thumpGain, int seed)
+        {
+            int n = Mathf.CeilToInt(duration * Rate);
+            var data = new float[n];
+            var rng = new System.Random(seed);
+            float y1 = 0f, y2 = 0f, peak = 1e-4f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float cutoff = Mathf.Lerp(cutoffStart, cutoffEnd, Mathf.Clamp01(t * 4f));
+                float a = 1f - Mathf.Exp(-2f * Mathf.PI * cutoff / Rate);
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                y1 += a * (white - y1);
+                y2 += a * (y1 - y2);
+                float env = Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 400f);
+                float thump = thumpGain * Mathf.Sin(2f * Mathf.PI * thumpHz * t * (1f - t * 0.15f)) * Mathf.Exp(-t * 7f);
+                float s = y2 * env * 6f + thump * Mathf.Clamp01(t * 400f);
+                data[i] = s;
+                peak = Mathf.Max(peak, Mathf.Abs(s));
+            }
+            float norm = 0.9f / peak;
+            for (int i = 0; i < n; i++) data[i] *= norm;
+            var clip = AudioClip.Create(name, n, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+    }
+}

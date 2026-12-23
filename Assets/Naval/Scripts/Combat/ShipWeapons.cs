@@ -1,0 +1,449 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Naval
+{
+    /// <summary>
+    /// Player weapons. The camera direction picks the battery:
+    ///   look left/right -> broadside on that side, look forward -> chase cannons.
+    /// Hold RMB to aim (shows white trajectory arcs). LMB always fires.
+    /// Hold Q to aim the mortar or hold F to aim the swivel gun; LMB fires them while held.
+    /// The ram is a passive bow attachment (see ShipController).
+    /// </summary>
+    [RequireComponent(typeof(ShipBuilder), typeof(ShipController), typeof(Health))]
+    public class ShipWeapons : MonoBehaviour
+    {
+        public enum AimZone { Front, Left, Right, Rear }
+
+        public ShipCamera cam;
+
+        [Header("Broadside")]
+        public float broadsideReload = 5f;
+        public float cannonSpeed = 80f;
+        public float broadsideDamage = 9f;
+        public float maxBroadsideYaw = 25f;
+        public float minElevation = -3f, maxElevation = 14f;
+
+        [Header("Chase cannons")]
+        public float chaseReload = 2.4f;
+        public float chaseSpeed = 95f;
+        public float chaseDamage = 14f;
+        public float chaseMaxYaw = 30f;
+
+        [Header("Swivel gun")]
+        public float swivelReload = 1.4f;
+        public float swivelSpeed = 160f;
+        public float swivelDamage = 22f;
+        public float swivelRange = 90f;
+        public float swivelLockAngle = 25f;
+
+        [Header("Mortar")]
+        public float mortarReload = 10f;
+        public float mortarDamage = 35f;
+        public float mortarRadius = 10f;
+        public float mortarMinRange = 35f, mortarMaxRange = 190f;
+        public float mortarFlightTime = 3.2f;
+        public int mortarShells = 3;
+
+        public AimZone Zone { get; private set; }
+        public bool Aiming { get; private set; }
+        public bool MortarAiming { get; private set; }
+        public bool SwivelAiming { get; private set; }
+        public Vector3 MortarPoint { get; private set; }
+        public Health SwivelTarget { get; private set; }
+        public float ElevationDeg { get; private set; }
+
+        public float LeftReady01 => Ready01(nextLeft, broadsideReload);
+        public float RightReady01 => Ready01(nextRight, broadsideReload);
+        public float ChaseReady01 => Ready01(nextChase, chaseReload);
+        public float SwivelReady01 => Ready01(nextSwivel, swivelReload);
+        public float MortarReady01 => Ready01(nextMortar, mortarReload);
+
+        ShipBuilder builder;
+        ShipController ship;
+        Health health;
+        float nextLeft, nextRight, nextChase, nextSwivel, nextMortar;
+        bool wasLocked;
+        [Header("Aim preview")]
+        public float arcWidth = 0.45f;
+        public float landingRadius = 2.2f;
+        [Tooltip("Debug: keep the aim arcs visible without holding RMB.")]
+        public bool debugAlwaysAim;
+
+        readonly List<LineRenderer> arcs = new();
+        readonly List<LineRenderer> landings = new();
+        LineRenderer ring;
+        static readonly List<Vector3> arcPoints = new();
+
+        static float Ready01(float next, float reload) => Mathf.Clamp01(1f - (next - Time.time) / reload);
+
+        void Start()
+        {
+            builder = GetComponent<ShipBuilder>();
+            ship = GetComponent<ShipController>();
+            health = GetComponent<Health>();
+            builder.EnsureBuilt();
+            if (cam == null && Camera.main) cam = Camera.main.GetComponent<ShipCamera>();
+
+            // Bright white guide lines (one per previewed gun) plus a ring where each shot lands.
+            var lineMat = FX.LineMaterial;
+            for (int i = 0; i < 7; i++)
+            {
+                arcs.Add(MakeLine("Aim Arc", lineMat, arcWidth, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.75f), false));
+                landings.Add(MakeLine("Aim Landing", lineMat, 0.35f, Color.white, Color.white, true));
+            }
+            ring = MakeLine("Mortar Ring", lineMat, 0.7f, new Color(1f, 0.3f, 0.2f, 0.95f), new Color(1f, 0.3f, 0.2f, 0.95f), true);
+        }
+
+        static LineRenderer MakeLine(string name, Material mat, float width, Color a, Color b, bool loop)
+        {
+            var lr = new GameObject(name).AddComponent<LineRenderer>();
+            lr.sharedMaterial = mat;
+            lr.widthMultiplier = width;
+            lr.startColor = a;
+            lr.endColor = b;
+            lr.loop = loop;
+            lr.numCapVertices = 3;
+            lr.positionCount = loop ? 24 : 2;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.enabled = false;
+            return lr;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var a in arcs) if (a) Destroy(a.gameObject);
+            foreach (var a in landings) if (a) Destroy(a.gameObject);
+            if (ring) Destroy(ring.gameObject);
+        }
+
+        void Update()
+        {
+            var mouse = Mouse.current;
+            var kb = Keyboard.current;
+            bool locked = Cursor.lockState == CursorLockMode.Locked;
+            bool canFire = locked && wasLocked && !health.IsDead && cam != null;
+            wasLocked = locked;
+
+            if (mouse == null || kb == null || cam == null || health.IsDead)
+            {
+                Aiming = MortarAiming = SwivelAiming = false;
+                SwivelTarget = null;
+                if (cam) cam.aiming = false;
+                HidePreviews();
+                return;
+            }
+
+            Zone = ComputeZone();
+            Aiming = mouse.rightButton.isPressed || debugAlwaysAim;
+            ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
+
+            // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
+            MortarAiming = kb.qKey.isPressed && builder.Mortar != null;
+            SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0;
+            if (MortarAiming) MortarPoint = ComputeMortarPoint();
+            SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
+
+            cam.aiming = Aiming || MortarAiming || SwivelAiming;
+            bool fire = canFire && mouse.leftButton.wasPressedThisFrame;
+
+            if (fire && MortarAiming)
+            {
+                if (Time.time >= nextMortar) StartCoroutine(FireMortar(MortarPoint));
+            }
+            else if (fire && SwivelAiming)
+            {
+                if (SwivelTarget != null && Time.time >= nextSwivel)
+                {
+                    nextSwivel = Time.time + swivelReload;
+                    FireSwivel(SwivelTarget);
+                }
+            }
+            else if (fire)
+            {
+                switch (Zone)
+                {
+                    case AimZone.Left:
+                        if (Time.time >= nextLeft && builder.LeftCannons.Count > 0) { nextLeft = Time.time + broadsideReload; StartCoroutine(FireBroadside(builder.LeftCannons)); }
+                        break;
+                    case AimZone.Right:
+                        if (Time.time >= nextRight && builder.RightCannons.Count > 0) { nextRight = Time.time + broadsideReload; StartCoroutine(FireBroadside(builder.RightCannons)); }
+                        break;
+                    case AimZone.Front:
+                        if (Time.time >= nextChase && builder.ChaseCannons.Count > 0) { nextChase = Time.time + chaseReload; StartCoroutine(FireChase()); }
+                        break;
+                }
+            }
+
+
+            UpdatePreviews();
+        }
+
+        AimZone ComputeZone()
+        {
+            float a = Vector3.SignedAngle(Ballistics.Flat(transform.forward), Ballistics.Flat(cam.transform.forward), Vector3.up);
+            if (Mathf.Abs(a) <= 40f) return AimZone.Front;
+            if (Mathf.Abs(a) >= 150f) return AimZone.Rear;
+            return a > 0f ? AimZone.Right : AimZone.Left;
+        }
+
+        Vector3 ShipFlatVelocity()
+        {
+            Vector3 v = ship.Body ? ship.Body.linearVelocity : Vector3.zero;
+            v.y = 0f;
+            return v;
+        }
+
+        // ---------- broadside ----------
+
+        Vector3 BroadsideVelocity(Transform muzzle, bool withSpread)
+        {
+            Vector3 side = Ballistics.Flat(muzzle.forward);
+            float yaw = Mathf.Clamp(Vector3.SignedAngle(side, Ballistics.Flat(cam.transform.forward), Vector3.up), -maxBroadsideYaw, maxBroadsideYaw);
+            float elev = ElevationDeg;
+            float speed = cannonSpeed;
+            if (withSpread)
+            {
+                yaw += Random.Range(-1.2f, 1.2f);
+                elev += Random.Range(-0.8f, 0.8f);
+                speed *= Random.Range(0.97f, 1.03f);
+            }
+            Vector3 dir = Quaternion.AngleAxis(yaw, Vector3.up) * side;
+            float e = elev * Mathf.Deg2Rad;
+            return (dir * Mathf.Cos(e) + Vector3.up * Mathf.Sin(e)) * speed + ShipFlatVelocity();
+        }
+
+        IEnumerator FireBroadside(List<Transform> cannons)
+        {
+            foreach (var muzzle in cannons)
+            {
+                if (health.IsDead) yield break;
+                Vector3 v = BroadsideVelocity(muzzle, true);
+                Shoot(muzzle.position, v, broadsideDamage, Projectile.Kind.Cannonball, 1f, 0f, 0.06f);
+                yield return new WaitForSeconds(Random.Range(0.05f, 0.11f));
+            }
+        }
+
+        // ---------- chase ----------
+
+        Vector3 ChaseAimPoint()
+        {
+            Ray r = new Ray(cam.transform.position, cam.transform.forward);
+            foreach (var hit in SortedHits(r, 450f))
+            {
+                var h = hit.collider.GetComponentInParent<Health>();
+                if (h == health) continue;
+                return hit.point;
+            }
+            return WaterPoint(r, 30f, 300f);
+        }
+
+        Vector3 ChaseVelocity(Transform muzzle, Vector3 target, bool withSpread)
+        {
+            Vector3 fwd = Ballistics.Flat(transform.forward);
+            Vector3 flat = Ballistics.Flat(target - muzzle.position);
+            float yaw = Mathf.Clamp(Vector3.SignedAngle(fwd, flat, Vector3.up), -chaseMaxYaw, chaseMaxYaw);
+            Vector3 dir = Quaternion.AngleAxis(yaw, Vector3.up) * fwd;
+            float dist = Vector3.Distance(new Vector3(target.x, 0f, target.z), new Vector3(muzzle.position.x, 0f, muzzle.position.z));
+            Vector3 clamped = muzzle.position + dir * dist;
+            clamped.y = target.y;
+            Vector3 v = Ballistics.LaunchVelocity(muzzle.position, clamped, chaseSpeed);
+            if (withSpread) v = Quaternion.Euler(Random.Range(-0.5f, 0.5f), Random.Range(-0.6f, 0.6f), 0f) * v;
+            return v + ShipFlatVelocity();
+        }
+
+        IEnumerator FireChase()
+        {
+            Vector3 target = ChaseAimPoint();
+            foreach (var muzzle in builder.ChaseCannons)
+            {
+                Shoot(muzzle.position, ChaseVelocity(muzzle, target, true), chaseDamage, Projectile.Kind.Cannonball, 1f, 0f, 0.04f);
+                yield return new WaitForSeconds(0.12f);
+            }
+        }
+
+        // ---------- swivel ----------
+
+        Health FindSwivelTarget()
+        {
+            Health best = null;
+            float bestAngle = swivelLockAngle;
+            Vector3 camPos = cam.transform.position, camFwd = cam.transform.forward;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h.team == health.team) continue;
+                Vector3 c = TargetCenter(h);
+                if (Vector3.Distance(c, transform.position) > swivelRange) continue;
+                float a = Vector3.Angle(camFwd, c - camPos);
+                if (a < bestAngle) { bestAngle = a; best = h; }
+            }
+            return best;
+        }
+
+        public static Vector3 TargetCenter(Health h)
+        {
+            var col = h.GetComponent<Collider>();
+            return col ? col.bounds.center + Vector3.up * 1.2f : h.transform.position + Vector3.up * 2f;
+        }
+
+        void FireSwivel(Health target)
+        {
+            Vector3 aim = TargetCenter(target);
+            Transform best = null;
+            float bestD = float.MaxValue;
+            foreach (var s in builder.Swivels)
+            {
+                float d = (s.position - aim).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = s; }
+            }
+            Vector3 from = best ? best.position : transform.position + Vector3.up * 4f;
+            var trb = target.GetComponent<Rigidbody>();
+            float t = Vector3.Distance(from, aim) / swivelSpeed;
+            if (trb) aim += trb.linearVelocity * t;
+            Vector3 v = Ballistics.LaunchVelocity(from, aim, swivelSpeed);
+            Shoot(from, v, swivelDamage, Projectile.Kind.Swivel, 0.4f, 0f, 0f);
+        }
+
+        // ---------- mortar ----------
+
+        Vector3 ComputeMortarPoint()
+        {
+            Ray r = new Ray(cam.transform.position, cam.transform.forward);
+            Vector3 p = WaterPoint(r, 0f, mortarMaxRange + 200f);
+            Vector3 origin = transform.position;
+            Vector3 off = p - origin;
+            off.y = 0f;
+            float d = Mathf.Clamp(off.magnitude, mortarMinRange, mortarMaxRange);
+            Vector3 flat = off.sqrMagnitude > 0.01f ? off.normalized : Ballistics.Flat(transform.forward);
+            Vector3 result = origin + flat * d;
+            result.y = OceanWaves.HeightAt(result);
+            return result;
+        }
+
+        IEnumerator FireMortar(Vector3 target)
+        {
+            nextMortar = Time.time + mortarReload;
+            for (int i = 0; i < mortarShells; i++)
+            {
+                if (health.IsDead) yield break;
+                Vector2 rnd = Random.insideUnitCircle * mortarRadius * 0.5f;
+                Vector3 p = target + new Vector3(rnd.x, 0f, rnd.y);
+                p.y = OceanWaves.SeaLevel;
+                Vector3 from = builder.Mortar.position;
+                Vector3 v = Ballistics.VelocityForTime(from, p, mortarFlightTime * Random.Range(0.95f, 1.05f));
+                FX.MuzzleFlash(from, v.normalized, 1.3f);
+                Sfx.Play(Sfx.Kind.Mortar, from, 1f);
+                Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius);
+                if (ship.Body) ship.Body.AddForceAtPosition(Vector3.down * ship.Body.mass * 0.6f, from, ForceMode.Impulse);
+                yield return new WaitForSeconds(0.3f);
+            }
+        }
+
+        // ---------- shared ----------
+
+        void Shoot(Vector3 from, Vector3 velocity, float damage, Projectile.Kind kind, float fxScale, float splash, float recoil)
+        {
+            FX.MuzzleFlash(from, velocity.normalized, fxScale);
+            Projectile.Launch(from, velocity, damage, health.team, kind, splash);
+            if (recoil > 0f && ship.Body)
+                ship.Body.AddForceAtPosition(-velocity.normalized * ship.Body.mass * recoil, from, ForceMode.Impulse);
+        }
+
+        static RaycastHit[] SortedHits(Ray r, float dist)
+        {
+            var hits = Physics.RaycastAll(r, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            return hits;
+        }
+
+        static Vector3 WaterPoint(Ray r, float minDist, float maxDist)
+        {
+            float sea = OceanWaves.SeaLevel;
+            if (r.direction.y < -0.01f)
+            {
+                float t = (r.origin.y - sea) / -r.direction.y;
+                return r.GetPoint(Mathf.Clamp(t, minDist, maxDist));
+            }
+            Vector3 p = r.origin + Ballistics.Flat(r.direction) * maxDist;
+            p.y = sea;
+            return p;
+        }
+
+        // ---------- previews ----------
+
+        void HidePreviews()
+        {
+            foreach (var a in arcs) if (a) a.enabled = false;
+            foreach (var a in landings) if (a) a.enabled = false;
+            if (ring) ring.enabled = false;
+        }
+
+        void UpdatePreviews()
+        {
+            HidePreviews();
+
+            if (MortarAiming)
+            {
+                DrawCircle(ring, MortarPoint, mortarRadius);
+                DrawArc(0, builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, mortarFlightTime));
+                return;
+            }
+
+            if (!Aiming) return;
+
+            if (Zone == AimZone.Left || Zone == AimZone.Right)
+            {
+                // One arc per gun on that side, so you see the whole spread of the volley.
+                var list = Zone == AimZone.Left ? builder.LeftCannons : builder.RightCannons;
+                for (int i = 0; i < list.Count && i < arcs.Count; i++)
+                    DrawArc(i, list[i].position, BroadsideVelocity(list[i], false));
+            }
+            else if (Zone == AimZone.Front)
+            {
+                Vector3 target = ChaseAimPoint();
+                for (int i = 0; i < builder.ChaseCannons.Count && i < arcs.Count; i++)
+                    DrawArc(i, builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false));
+            }
+        }
+
+        void DrawArc(int index, Vector3 from, Vector3 v)
+        {
+            Vector3 hit = DrawArc(arcs[index], from, v);
+            DrawCircle(landings[index], hit, landingRadius);
+        }
+
+        static void DrawCircle(LineRenderer lr, Vector3 center, float radius)
+        {
+            for (int i = 0; i < lr.positionCount; i++)
+            {
+                float a = i / (float)lr.positionCount * Mathf.PI * 2f;
+                Vector3 p = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                p.y = OceanWaves.HeightAt(p) + 0.35f;
+                lr.SetPosition(i, p);
+            }
+            lr.enabled = true;
+        }
+
+        /// <summary>Traces a shot's flight and returns where it meets the water.</summary>
+        static Vector3 DrawArc(LineRenderer lr, Vector3 from, Vector3 v)
+        {
+            arcPoints.Clear();
+            Vector3 p = from;
+            const float step = 0.08f;
+            for (int i = 0; i < 120; i++)
+            {
+                arcPoints.Add(p);
+                v += Ballistics.G * step * Vector3.down;
+                p += v * step;
+                if (p.y < OceanWaves.HeightAt(p)) { arcPoints.Add(p); break; }
+            }
+            lr.positionCount = arcPoints.Count;
+            for (int i = 0; i < arcPoints.Count; i++) lr.SetPosition(i, arcPoints[i]);
+            lr.enabled = true;
+            return arcPoints[arcPoints.Count - 1];
+        }
+    }
+}

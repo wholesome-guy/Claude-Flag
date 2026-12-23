@@ -1,0 +1,69 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Naval
+{
+    /// <summary>W/S raise and lower sail (hold to keep going), A/D steer. Also respawns the player after sinking.</summary>
+    [RequireComponent(typeof(ShipController), typeof(Health))]
+    public class PlayerShipInput : MonoBehaviour
+    {
+        public float respawnDelay = 6f;
+        [Tooltip("While W or S is held, the sails step again after this many seconds.")]
+        public float sailRepeatDelay = 0.45f;
+
+        float nextRepeat;
+
+        ShipController ship;
+        Health health;
+        ShipBuoyancy buoyancy;
+
+        void Start()
+        {
+            ship = GetComponent<ShipController>();
+            health = GetComponent<Health>();
+            buoyancy = GetComponent<ShipBuoyancy>();
+            health.Died += _ => StartCoroutine(SinkAndRespawn());
+        }
+
+        void Update()
+        {
+            var kb = Keyboard.current;
+            if (kb == null || !ship.controlsEnabled) return;
+
+            // Tap W/S to step the sails; hold to keep stepping until full sail / furled.
+            bool up = kb.wKey.isPressed || kb.upArrowKey.isPressed;
+            bool down = kb.sKey.isPressed || kb.downArrowKey.isPressed;
+            if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) { StepSail(1); nextRepeat = Time.time + sailRepeatDelay; }
+            else if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) { StepSail(-1); nextRepeat = Time.time + sailRepeatDelay; }
+            else if ((up ^ down) && Time.time >= nextRepeat) { StepSail(up ? 1 : -1); nextRepeat = Time.time + sailRepeatDelay; }
+
+            float steer = 0f;
+            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steer -= 1f;
+            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steer += 1f;
+            ship.steerInput = steer;
+        }
+
+        void StepSail(int dir) => ship.sailLevel = Mathf.Clamp(ship.sailLevel + dir, 0, ship.MaxSailLevel);
+
+        IEnumerator SinkAndRespawn()
+        {
+            ship.controlsEnabled = false;
+            ship.sailLevel = 0;
+            ship.steerInput = 0f;
+            if (buoyancy) buoyancy.Sink();
+            FX.Explosion(transform.position + Vector3.up * 3f, 2f);
+            yield return new WaitForSeconds(respawnDelay);
+
+            var rb = ship.Body;
+            Vector3 p = transform.position;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = new Vector3(p.x, OceanWaves.SeaLevel, p.z);
+            rb.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            if (buoyancy) buoyancy.Restore();
+            health.ResetHealth();
+            ship.controlsEnabled = true;
+        }
+    }
+}

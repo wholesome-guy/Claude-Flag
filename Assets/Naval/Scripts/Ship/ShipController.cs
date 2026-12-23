@@ -1,0 +1,143 @@
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>
+    /// Arcade sailing: sail settings (furled / half / full) drive a smoothed target speed, a keel kills
+    /// sideways drift, and the rudder eases in and out so turns feel heavy.
+    /// If the ShipBuilder has a ram fitted, hitting another ship bow-first deals damage based on speed.
+    /// Fed by PlayerShipInput or EnemyShipAI.
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody))]
+    public class ShipController : MonoBehaviour
+    {
+        [Header("Sails")]
+        [Tooltip("Target forward speed (m/s) for each sail setting. Index 0 = sails furled, last = full sail.")]
+        public float[] sailSpeeds = { 0f, 8f, 15f };
+        public int sailLevel;
+        public float accelerationRate = 1.8f;
+        public float decelerationRate = 2.2f;
+
+        [Header("Steering")]
+        public float turnRate = 24f;
+        [Range(0f, 1f)] public float turnRateWhenStill = 0.35f;
+        public float rudderSpeed = 1.6f;
+        public float keelGrip = 1.8f;
+        public float heelAmount = 0.5f;
+
+        [Header("Ram (needs ShipBuilder.ram)")]
+        [Tooltip("Damage per m/s of closing speed when the ram hits.")]
+        public float ramDamagePerMps = 13f;
+        [Tooltip("Below this closing speed (m/s) a bump does nothing.")]
+        public float minRamSpeed = 3f;
+
+        [Header("Input (written by controllers)")]
+        public float steerInput;
+        public bool controlsEnabled = true;
+
+        public int MaxSailLevel => sailSpeeds.Length - 1;
+        public float ForwardSpeed { get; private set; }
+        public float Rudder { get; private set; }
+        public float SailAmount { get; private set; }
+        public bool HasRam => builder && builder.ram;
+        public Rigidbody Body => rb;
+
+        Rigidbody rb;
+        ShipBuilder builder;
+        Health health;
+        ParticleSystem bowSpray;
+        float targetSpeed;
+        float lastRamHit;
+        float recentSpeed; // decaying peak, so the ram uses the speed from just before contact
+
+        void Start()
+        {
+            rb = GetComponent<Rigidbody>();
+            builder = GetComponent<ShipBuilder>();
+            health = GetComponent<Health>();
+            if (builder) builder.EnsureBuilt();
+            rb.centerOfMass = new Vector3(0f, -1.3f, 0f);
+            if (builder && builder.BowPoint) bowSpray = FX.CreateBowSpray(transform, builder.BowPoint.localPosition);
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            float sailTarget = controlsEnabled ? sailLevel / (float)Mathf.Max(1, MaxSailLevel) : 0f;
+            SailAmount = Mathf.MoveTowards(SailAmount, sailTarget, dt * 0.8f);
+
+            if (builder)
+            {
+                float flutter = Mathf.Sin(Time.time * 2.1f + transform.position.x) * 0.04f;
+                float billow = Mathf.Lerp(0.15f, 1f, SailAmount) * (1f + flutter);
+                foreach (var s in builder.Sails)
+                    s.localScale = new Vector3(1f, Mathf.Lerp(0.1f, 1f, SailAmount), billow);
+                if (builder.Wheel)
+                    builder.Wheel.localRotation = builder.WheelBaseRotation * Quaternion.Euler(0f, Rudder * 160f, 0f);
+            }
+
+            if (bowSpray)
+            {
+                var em = bowSpray.emission;
+                em.rateOverTime = Mathf.Max(0f, ForwardSpeed - 2.5f) * 9f;
+            }
+        }
+
+        void FixedUpdate()
+        {
+            float dt = Time.fixedDeltaTime;
+            Vector3 up = Vector3.up;
+            Vector3 fwd = Ballistics.Flat(transform.forward);
+            Vector3 right = Vector3.Cross(up, fwd);
+            Vector3 vel = rb.linearVelocity;
+
+            float topSpeed = controlsEnabled ? sailSpeeds[Mathf.Clamp(sailLevel, 0, MaxSailLevel)] : 0f;
+            float rate = topSpeed > targetSpeed ? accelerationRate : decelerationRate;
+            targetSpeed = Mathf.MoveTowards(targetSpeed, topSpeed, rate * dt);
+
+            ForwardSpeed = Vector3.Dot(vel, fwd);
+            recentSpeed = Mathf.Max(ForwardSpeed, recentSpeed - 8f * dt);
+            float lateral = Vector3.Dot(vel, right);
+
+            rb.AddForce(fwd * ((targetSpeed - ForwardSpeed) * 0.8f), ForceMode.Acceleration);
+            rb.AddForce(-right * (lateral * keelGrip), ForceMode.Acceleration);
+
+            float steer = controlsEnabled ? Mathf.Clamp(steerInput, -1f, 1f) : 0f;
+            Rudder = Mathf.MoveTowards(Rudder, steer, rudderSpeed * dt);
+            float speed01 = Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / Mathf.Max(1f, sailSpeeds[MaxSailLevel]));
+            float desiredYaw = Rudder * turnRate * Mathf.Lerp(turnRateWhenStill, 1f, speed01) * Mathf.Deg2Rad;
+            float yawError = desiredYaw - rb.angularVelocity.y;
+            rb.AddTorque(up * (yawError * 4f), ForceMode.Acceleration);
+
+            // Lean out of the turn.
+            rb.AddTorque(fwd * (Rudder * speed01 * heelAmount), ForceMode.Acceleration);
+        }
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (!HasRam || !controlsEnabled) return;
+            var other = c.collider.GetComponentInParent<Health>();
+            if (other == null || other == health || other.IsDead || (health && other.team == health.team)) return;
+            if (Time.time - lastRamHit < 0.6f) return;
+
+            // Only counts if the contact is at the bow, where the ram is.
+            Vector3 point = c.contactCount > 0 ? c.GetContact(0).point : transform.position;
+            if (transform.InverseTransformPoint(point).z < builder.length * 0.3f) return;
+
+            Vector3 fwd = Ballistics.Flat(transform.forward);
+            Vector3 otherVel = c.rigidbody ? c.rigidbody.linearVelocity : Vector3.zero;
+            float closing = recentSpeed - Vector3.Dot(otherVel, fwd);
+            if (closing < minRamSpeed) return;
+
+            lastRamHit = Time.time;
+            other.TakeDamage(closing * ramDamagePerMps, point);
+            if (health) health.TakeDamage(closing * ramDamagePerMps * 0.05f, point);
+            FX.Explosion(point, 1.2f);
+            FX.Splash(point, 1.6f);
+
+            var otherRb = c.rigidbody;
+            if (otherRb) otherRb.AddForceAtPosition(fwd * (otherRb.mass * closing * 0.5f), point, ForceMode.Impulse);
+            rb.AddForce(-fwd * (rb.mass * closing * 0.35f), ForceMode.Impulse);
+        }
+    }
+}

@@ -1,0 +1,270 @@
+// Gerstner-wave ocean for URP. Wave parameters come from OceanWaves.cs as globals so the
+// CPU (buoyancy) and GPU agree on the surface.
+Shader "Naval/Ocean"
+{
+    Properties
+    {
+        _DeepColor ("Deep Color", Color) = (0.010, 0.060, 0.110, 1)
+        _ScatterColor ("Scatter Color", Color) = (0.030, 0.360, 0.380, 1)
+        _FoamColor ("Foam Color", Color) = (0.92, 0.95, 0.97, 1)
+        _Smoothness ("Smoothness", Range(0, 1)) = 0.93
+        _ScatterStrength ("Scatter Strength", Range(0, 4)) = 1.3
+        _FoamAmount ("Foam Amount", Range(0, 1.5)) = 0.6
+        _FoamSharpness ("Foam Sharpness", Range(1, 20)) = 5
+        _DetailStrength ("Detail Normal Strength", Range(0, 2)) = 0.3
+        _DetailScale ("Detail Scale", Range(0.2, 4)) = 1
+        _ReflectionStrength ("Reflection Strength", Range(0, 2)) = 1
+        _SunSpecular ("Sun Specular", Range(0, 40)) = 12
+    }
+
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _DeepColor;
+            half4 _ScatterColor;
+            half4 _FoamColor;
+            half _Smoothness;
+            half _ScatterStrength;
+            half _FoamAmount;
+            half _FoamSharpness;
+            half _DetailStrength;
+            half _DetailScale;
+            half _ReflectionStrength;
+            half _SunSpecular;
+        CBUFFER_END
+
+        float4 _OceanWaves[8];   // dir.x, dir.z, steepness, wavelength
+        float _OceanWaveCount;
+        float _OceanTime;
+
+        struct WaveSample
+        {
+            float3 positionWS;
+            float3 normalWS;
+            float jacobian;
+            float height;
+        };
+
+        WaveSample SampleWaves(float3 basePosWS)
+        {
+            float3 disp = 0;
+            float3 tangent = float3(1, 0, 0);
+            float3 binormal = float3(0, 0, 1);
+
+            // Fade out waves the grid can no longer resolve (avoids far-away shimmer).
+            float dist = distance(basePosWS.xz, _WorldSpaceCameraPos.xz);
+            float spacing = max(0.6, dist * 0.03);
+            int count = (int)_OceanWaveCount;
+
+            [unroll]
+            for (int i = 0; i < 8; i++)
+            {
+                if (i < count)
+                {
+                    float4 w = _OceanWaves[i];
+                    float fade = saturate(w.w / (4.0 * spacing) - 1.0);
+                    float steep = w.z * fade;
+                    float k = 6.28318530718 / w.w;
+                    float c = sqrt(9.81 / k);
+                    float2 d = normalize(w.xy);
+                    float f = k * (dot(d, basePosWS.xz) - c * _OceanTime);
+                    float a = steep / k;
+                    float s, co;
+                    sincos(f, s, co);
+                    disp += float3(d.x * a * co, a * s, d.y * a * co);
+                    tangent += float3(-d.x * d.x * steep * s, d.x * steep * co, -d.x * d.y * steep * s);
+                    binormal += float3(-d.x * d.y * steep * s, d.y * steep * co, -d.y * d.y * steep * s);
+                }
+            }
+
+            WaveSample o;
+            o.positionWS = basePosWS + disp;
+            o.normalWS = normalize(cross(binormal, tangent));
+            o.jacobian = tangent.x * binormal.z - tangent.z * binormal.x;
+            o.height = disp.y;
+            return o;
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForwardOnly" }
+            Cull Back
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fog
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes { float4 positionOS : POSITION; };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS   : TEXCOORD1;
+                float2 waveData   : TEXCOORD2; // x = jacobian, y = height
+                float  fogFactor  : TEXCOORD3;
+            };
+
+            // Small capillary waves, evaluated per pixel for normals only.
+            static const float4 kDetail[6] =
+            {
+                float4( 0.80,  0.60, 0.060, 2.30),
+                float4(-0.50,  0.86, 0.040, 1.40),
+                float4( 0.20, -0.98, 0.035, 1.10),
+                float4(-0.90, -0.30, 0.012, 0.90),
+                float4( 0.60, -0.70, 0.008, 0.75),
+                float4( 0.95,  0.10, 0.006, 0.60)
+            };
+
+            float2 DetailWaves(float2 p, float t, out float noise)
+            {
+                float2 grad = 0;
+                noise = 0;
+                [unroll]
+                for (int i = 0; i < 6; i++)
+                {
+                    float4 w = kDetail[i];
+                    float len = w.w * _DetailScale;
+                    float k = 6.28318530718 / len;
+                    float c = sqrt(9.81 / k);
+                    float2 d = normalize(w.xy);
+                    float f = k * (dot(d, p) - c * t);
+                    float s, co;
+                    sincos(f, s, co);
+                    grad += d * (w.z * k * co);
+                    noise += s / 6.0;
+                }
+                return grad;
+            }
+
+            Varyings vert(Attributes v)
+            {
+                float3 baseWS = TransformObjectToWorld(v.positionOS.xyz);
+                WaveSample w = SampleWaves(baseWS);
+                Varyings o;
+                o.positionWS = w.positionWS;
+                o.normalWS = w.normalWS;
+                o.positionCS = TransformWorldToHClip(w.positionWS);
+                o.waveData = float2(w.jacobian, w.height);
+                o.fogFactor = ComputeFogFactor(o.positionCS.z);
+                return o;
+            }
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                float3 posWS = i.positionWS;
+                float3 toCam = _WorldSpaceCameraPos - posWS;
+                float dist = length(toCam);
+                float3 V = toCam / max(dist, 1e-4);
+
+                // Detail normals fade with distance so the horizon stays calm.
+                float noise;
+                float2 grad = DetailWaves(posWS.xz, _OceanTime, noise);
+                float detailFade = saturate(1.0 - dist / 90.0);
+                float3 N = normalize(i.normalWS);
+                N = normalize(N + float3(-grad.x, 0, -grad.y) * (_DetailStrength * detailFade));
+
+                Light mainLight = GetMainLight(TransformWorldToShadowCoord(posWS));
+                float3 L = mainLight.direction;
+                half shadow = mainLight.shadowAttenuation;
+                half3 lightCol = mainLight.color;
+
+                float NdotL = saturate(dot(N, L));
+                float NdotV = saturate(dot(N, V));
+                float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
+                half3 ambient = SampleSH(N);
+
+                // Water body: deep colour plus light scattering through the wave crests.
+                float crest = saturate(i.waveData.y * 0.35 + 0.35);
+                float2 vh = normalize(V.xz + 1e-4);
+                float2 lh = normalize(-L.xz + 1e-4);
+                float towardSun = pow(saturate(dot(vh, -lh)), 4.0);
+                float scatter = _ScatterStrength * crest * (0.25 + towardSun);
+                half3 body = _DeepColor.rgb * (ambient + lightCol * NdotL * shadow * 0.4)
+                           + _ScatterColor.rgb * scatter * (lightCol * shadow * 0.8 + ambient * 0.3);
+
+                // Sky reflection.
+                float3 R = reflect(-V, N);
+                R.y = abs(R.y);
+                half3 refl = GlossyEnvironmentReflection(R, 1.0 - _Smoothness, 1.0) * _ReflectionStrength;
+
+                // Sun glint.
+                float3 H = normalize(L + V);
+                float NdotH = saturate(dot(N, H));
+                float spec = pow(NdotH, 900.0) * _SunSpecular + pow(NdotH, 120.0) * 0.4;
+
+                half3 color = lerp(body, refl, fresnel) + lightCol * spec * shadow;
+
+                // Whitecaps where the surface is compressed (low Jacobian), broken up by detail noise.
+                float foam = saturate((_FoamAmount - i.waveData.x) * _FoamSharpness);
+                foam *= saturate(0.55 + noise * 1.6);
+                half3 foamLit = _FoamColor.rgb * (ambient + lightCol * (NdotL * 0.7 + 0.3) * shadow);
+                color = lerp(color, foamLit, foam * 0.85);
+
+                color = MixFog(color, i.fogFactor);
+                return half4(color, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma vertex vertDepth
+            #pragma fragment fragDepth
+
+            float4 vertDepth(float4 positionOS : POSITION) : SV_POSITION
+            {
+                WaveSample w = SampleWaves(TransformObjectToWorld(positionOS.xyz));
+                return TransformWorldToHClip(w.positionWS);
+            }
+
+            half4 fragDepth(float4 positionCS : SV_POSITION) : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormalsOnly"
+            Tags { "LightMode" = "DepthNormalsOnly" }
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma vertex vertDN
+            #pragma fragment fragDN
+
+            struct DNVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+
+            DNVaryings vertDN(float4 positionOS : POSITION)
+            {
+                WaveSample w = SampleWaves(TransformObjectToWorld(positionOS.xyz));
+                DNVaryings o;
+                o.positionCS = TransformWorldToHClip(w.positionWS);
+                o.normalWS = w.normalWS;
+                return o;
+            }
+
+            half4 fragDN(DNVaryings i) : SV_Target { return half4(normalize(i.normalWS), 0); }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}
