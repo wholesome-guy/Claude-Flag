@@ -42,9 +42,24 @@ namespace Naval
         float zoom, currentDistance, aimBlend;
         Vector3 focus, focusVel;
         Transform follow;
+        bool hasAimView;
+        Vector3 aimViewOffset; // relative to the ship, in its yaw frame, so it keeps up after release
+        float aimViewDistance = 9f, viewBlend;
 
         /// <summary>What the camera actually orbits: the captain if there is one, else the ship.</summary>
         public Transform FollowTarget => follow ? follow : target;
+
+        /// <summary>Temporarily orbit a different point (the bow or a side rail) while aiming.</summary>
+        public void SetAimView(Vector3 worldPoint, float viewDistance)
+        {
+            hasAimView = true;
+            if (target) aimViewOffset = Quaternion.Inverse(ShipYaw) * (worldPoint - target.position);
+            aimViewDistance = viewDistance;
+        }
+
+        public void ClearAimView() => hasAimView = false;
+
+        Quaternion ShipYaw => Quaternion.Euler(0f, target ? target.eulerAngles.y : 0f, 0f);
 
         void Start()
         {
@@ -103,17 +118,23 @@ namespace Naval
 
             aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1f : 0f, dt * 4f);
             float blend = Mathf.SmoothStep(0f, 1f, aimBlend);
-            float wantDist = Mathf.Lerp(zoom, aimDistance, blend);
+            // Glide between the captain and the bow/side viewpoint used for cannon aiming.
+            viewBlend = Mathf.MoveTowards(viewBlend, hasAimView ? 1f : 0f, dt * 2.5f);
+            float vb = Mathf.SmoothStep(0f, 1f, viewBlend);
+
+            float wantDist = Mathf.Lerp(Mathf.Lerp(zoom, aimDistance, blend), aimViewDistance, vb);
             currentDistance = Mathf.Lerp(currentDistance, wantDist, 1f - Mathf.Exp(-6f * dt));
             float h = Mathf.Lerp(height, aimHeight, blend);
 
             // Follow the captain's position but not the deck's rocking, so the view stays steady.
-            Vector3 wantFocus = FollowTarget.position + Vector3.up * h;
+            Vector3 captainFocus = FollowTarget.position + Vector3.up * h;
+            Vector3 aimViewPoint = target.position + ShipYaw * aimViewOffset;
+            Vector3 wantFocus = Vector3.Lerp(captainFocus, aimViewPoint, vb);
             focus = Vector3.SmoothDamp(focus, wantFocus, ref focusVel, followSmoothTime);
 
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 pos = focus - rot * Vector3.forward * currentDistance;
-            pos += rot * Vector3.right * (blend * 1.5f); // over-the-shoulder offset while aiming
+            pos += rot * Vector3.right * (blend * (1f - vb) * 1.5f); // over-the-shoulder offset while aiming
 
             float water = OceanWaves.HeightAt(pos) + 1.5f;
             if (pos.y < water) pos.y = water;

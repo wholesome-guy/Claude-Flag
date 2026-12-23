@@ -75,7 +75,7 @@ namespace Naval
                 foreach (var h in Health.All)
                 {
                     if (h == null || h.team == health.team || h.IsDead) continue;
-                    Vector3 sp = cam.WorldToScreenPoint(h.transform.position + Vector3.up * 26f);
+                    Vector3 sp = cam.WorldToScreenPoint(h.transform.position + Vector3.up * 36f);
                     if (sp.z <= 0f || sp.z > 600f) continue;
                     float bw = Mathf.Lerp(110f, 50f, sp.z / 600f);
                     Bar(new Rect(sp.x - bw * 0.5f, H - sp.y, bw, 9f), h.Normalized, new Color(0.85f, 0.2f, 0.15f));

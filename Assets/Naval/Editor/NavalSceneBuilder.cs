@@ -52,7 +52,7 @@ namespace Naval.EditorTools
             var oceanMat = new Material(Shader.Find("Naval/Ocean"));
             AssetDatabase.CreateAsset(oceanMat, $"{Root}/Materials/Ocean.mat");
             var ocean = new GameObject("Ocean");
-            ocean.AddComponent<OceanWaves>();
+            ocean.AddComponent<OceanWaves>().wavesEnabled = false; // calm sea while we work on combat
             ocean.AddComponent<MeshFilter>();
             ocean.AddComponent<MeshRenderer>().sharedMaterial = oceanMat;
             ocean.AddComponent<OceanSurface>();

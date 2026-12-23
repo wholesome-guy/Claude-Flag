@@ -30,6 +30,8 @@ namespace Naval
 
         public static OceanWaves Instance { get; private set; }
 
+        [Tooltip("Untick for a flat, calm sea. The wave settings below are kept for later.")]
+        public bool wavesEnabled = true;
         public float seaLevel = 0f;
         [Tooltip("Speeds up or slows down the whole sea.")]
         public float timeScale = 1f;
@@ -48,6 +50,8 @@ namespace Naval
         static readonly int WavesId = Shader.PropertyToID("_OceanWaves");
         static readonly int CountId = Shader.PropertyToID("_OceanWaveCount");
         static readonly int TimeId = Shader.PropertyToID("_OceanTime");
+
+        int ActiveWaveCount => !wavesEnabled || waves == null ? 0 : Mathf.Min(waves.Length, MaxWaves);
 
         public float CurrentTime
         {
@@ -77,7 +81,7 @@ namespace Naval
 
         void PushToShader()
         {
-            int count = waves == null ? 0 : Mathf.Min(waves.Length, MaxWaves);
+            int count = ActiveWaveCount;
             for (int i = 0; i < MaxWaves; i++)
             {
                 if (i < count)
@@ -96,7 +100,7 @@ namespace Naval
         public Vector3 Displacement(float x, float z, float t)
         {
             Vector3 d = Vector3.zero;
-            int count = waves == null ? 0 : Mathf.Min(waves.Length, MaxWaves);
+            int count = ActiveWaveCount;
             for (int i = 0; i < count; i++)
             {
                 Wave w = waves[i];

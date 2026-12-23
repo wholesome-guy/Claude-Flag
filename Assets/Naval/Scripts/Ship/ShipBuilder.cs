@@ -141,9 +141,10 @@ namespace Naval
 
             // One box collider for the whole hull: used by cannonballs, rams and ship-to-ship contact.
             var box = gameObject.AddComponent<BoxCollider>();
-            float top = freeboard + 0.4f;
+            // Reaches up past the castles so shots that clip the upper works still count.
+            float top = freeboard + 3.5f;
             box.center = new Vector3(0f, (top - draft) * 0.5f, 0f);
-            box.size = new Vector3(beam * 0.92f, top + draft, length * 0.92f);
+            box.size = new Vector3(beam * 0.95f, top + draft, length * 0.95f);
 
             BowPoint = new GameObject("Bow Point").transform;
             BowPoint.SetParent(transform, false);

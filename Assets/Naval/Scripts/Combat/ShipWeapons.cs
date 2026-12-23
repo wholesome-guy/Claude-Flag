@@ -8,7 +8,7 @@ namespace Naval
     /// <summary>
     /// Player weapons. The camera direction picks the battery:
     ///   look left/right -> broadside on that side, look forward -> chase cannons.
-    /// Hold RMB to aim (shows white trajectory arcs). LMB always fires.
+    /// Hold RMB to aim (shows white trajectory arcs); the battery locks until RMB is released. LMB always fires.
     /// Hold Q to aim the mortar or hold F to aim the swivel gun; LMB fires them while held.
     /// The ram is a passive bow attachment (see ShipController).
     /// </summary>
@@ -67,13 +67,14 @@ namespace Naval
         float nextLeft, nextRight, nextChase, nextSwivel, nextMortar;
         bool wasLocked;
         [Header("Aim preview")]
-        public float arcWidth = 0.45f;
-        public float landingRadius = 2.2f;
+        public float arcWidth = 0.28f;
+        [Tooltip("Camera distance behind the bow / side viewpoint while aiming.")]
+        public float chaseViewDistance = 9f;
+        public float broadsideViewDistance = 6f;
         [Tooltip("Debug: keep the aim arcs visible without holding RMB.")]
         public bool debugAlwaysAim;
 
         readonly List<LineRenderer> arcs = new();
-        readonly List<LineRenderer> landings = new();
         LineRenderer ring;
         static readonly List<Vector3> arcPoints = new();
 
@@ -87,13 +88,11 @@ namespace Naval
             builder.EnsureBuilt();
             if (cam == null && Camera.main) cam = Camera.main.GetComponent<ShipCamera>();
 
-            // Bright white guide lines (one per previewed gun) plus a ring where each shot lands.
+            // Bright white guide lines, one per previewed gun.
             var lineMat = FX.LineMaterial;
-            for (int i = 0; i < 7; i++)
-            {
+            int lines = Mathf.Max(builder.LeftCannons.Count, builder.RightCannons.Count, builder.ChaseCannons.Count, 1);
+            for (int i = 0; i < lines; i++)
                 arcs.Add(MakeLine("Aim Arc", lineMat, arcWidth, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.75f), false));
-                landings.Add(MakeLine("Aim Landing", lineMat, 0.35f, Color.white, Color.white, true));
-            }
             ring = MakeLine("Mortar Ring", lineMat, 0.7f, new Color(1f, 0.3f, 0.2f, 0.95f), new Color(1f, 0.3f, 0.2f, 0.95f), true);
         }
 
@@ -116,7 +115,6 @@ namespace Naval
         void OnDestroy()
         {
             foreach (var a in arcs) if (a) Destroy(a.gameObject);
-            foreach (var a in landings) if (a) Destroy(a.gameObject);
             if (ring) Destroy(ring.gameObject);
         }
 
@@ -132,13 +130,16 @@ namespace Naval
             {
                 Aiming = MortarAiming = SwivelAiming = false;
                 SwivelTarget = null;
-                if (cam) cam.aiming = false;
+                if (cam) { cam.aiming = false; cam.ClearAimView(); }
                 HidePreviews();
                 return;
             }
 
-            Zone = ComputeZone();
+            // The battery is picked when you start aiming and stays locked until you let go of RMB,
+            // so swinging the camera while aiming never switches guns.
+            bool wasAiming = Aiming;
             Aiming = mouse.rightButton.isPressed || debugAlwaysAim;
+            if (!Aiming || !wasAiming || Zone == AimZone.Rear) Zone = ComputeZone();
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
@@ -148,6 +149,7 @@ namespace Naval
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
 
             cam.aiming = Aiming || MortarAiming || SwivelAiming;
+            UpdateAimView();
             bool fire = canFire && mouse.leftButton.wasPressedThisFrame;
 
             if (fire && MortarAiming)
@@ -377,7 +379,6 @@ namespace Naval
         void HidePreviews()
         {
             foreach (var a in arcs) if (a) a.enabled = false;
-            foreach (var a in landings) if (a) a.enabled = false;
             if (ring) ring.enabled = false;
         }
 
@@ -385,10 +386,12 @@ namespace Naval
         {
             HidePreviews();
 
+            // Previews only show for guns that are loaded.
             if (MortarAiming)
             {
+                if (Time.time < nextMortar) return;
                 DrawCircle(ring, MortarPoint, mortarRadius);
-                DrawArc(0, builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, mortarFlightTime));
+                DrawArc(arcs[0], builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, mortarFlightTime));
                 return;
             }
 
@@ -397,22 +400,42 @@ namespace Naval
             if (Zone == AimZone.Left || Zone == AimZone.Right)
             {
                 // One arc per gun on that side, so you see the whole spread of the volley.
+                if (Time.time < (Zone == AimZone.Left ? nextLeft : nextRight)) return;
                 var list = Zone == AimZone.Left ? builder.LeftCannons : builder.RightCannons;
                 for (int i = 0; i < list.Count && i < arcs.Count; i++)
-                    DrawArc(i, list[i].position, BroadsideVelocity(list[i], false));
+                    DrawArc(arcs[i], list[i].position, BroadsideVelocity(list[i], false));
             }
             else if (Zone == AimZone.Front)
             {
+                if (Time.time < nextChase) return;
                 Vector3 target = ChaseAimPoint();
                 for (int i = 0; i < builder.ChaseCannons.Count && i < arcs.Count; i++)
-                    DrawArc(i, builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false));
+                    DrawArc(arcs[i], builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false));
             }
         }
 
-        void DrawArc(int index, Vector3 from, Vector3 v)
+        /// <summary>While aiming a cannon battery, move the camera out to the bow or to that side's rail.</summary>
+        void UpdateAimView()
         {
-            Vector3 hit = DrawArc(arcs[index], from, v);
-            DrawCircle(landings[index], hit, landingRadius);
+            if (!Aiming || MortarAiming || SwivelAiming || Zone == AimZone.Rear)
+            {
+                cam.ClearAimView();
+                return;
+            }
+            Vector3 fwd = Ballistics.Flat(transform.forward);
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 basePos = new Vector3(transform.position.x, OceanWaves.SeaLevel + builder.freeboard, transform.position.z);
+            if (Zone == AimZone.Front)
+                // Off to starboard and up, clear of the bowsprit and jib.
+                cam.SetAimView(basePos + fwd * (builder.length * 0.5f + 3f) + right * 4.5f + Vector3.up * 7f, chaseViewDistance);
+            else
+            {
+                float side = Zone == AimZone.Right ? 1f : -1f;
+                // Pivot well out over the water so the camera sits just outside the rail, aft of the main mast.
+                Vector3 pivot = basePos + right * side * (builder.beam * 0.5f + 1.5f + broadsideViewDistance)
+                              - fwd * (builder.length * 0.15f) + Vector3.up * 4.5f;
+                cam.SetAimView(pivot, broadsideViewDistance);
+            }
         }
 
         static void DrawCircle(LineRenderer lr, Vector3 center, float radius)

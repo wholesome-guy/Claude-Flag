@@ -42,21 +42,22 @@ namespace Naval
             var go = new GameObject("Enemy Ship");
             go.transform.SetPositionAndRotation(pos, rot);
             var b = go.AddComponent<ShipBuilder>();
-            b.length = 27f; b.beam = 7.2f; b.freeboard = 2.1f; b.draft = 2f;
-            b.mastCount = 2; b.mastHeight = 20f; b.cannonsPerSide = 5;
+            // Bigger than the player's ship so they are easy to hit.
+            b.length = 44f; b.beam = 12f; b.freeboard = 3f; b.draft = 2.8f;
+            b.mastCount = 3; b.mastHeight = 28f; b.cannonsPerSide = 8;
             b.chaseCannons = false; b.mortar = false; b.swivelGuns = false;
             b.hullColor = new Color(0.13f, 0.12f, 0.12f);
             b.trimColor = new Color(0.55f, 0.12f, 0.08f);
             b.deckColor = new Color(0.42f, 0.33f, 0.24f);
             b.sailColor = new Color(0.70f, 0.66f, 0.58f);
             b.flagColor = new Color(0.1f, 0.1f, 0.1f);
-            SetupCommon(go, 800f);
+            SetupCommon(go, 1400f);
             var h = go.AddComponent<Health>();
             h.team = 1; h.maxHealth = 160f;
             h.ResetHealth(); // Awake already ran with the default max
             var c = go.AddComponent<ShipController>();
             c.sailSpeeds = new[] { 0f, 7f, 12.5f };
-            c.turnRate = 20f;
+            c.turnRate = 16f;
             go.AddComponent<EnemyShipAI>();
             return go;
         }
