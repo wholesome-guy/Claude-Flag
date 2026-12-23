@@ -36,7 +36,8 @@ namespace Naval
         public float swivelReload = 1.4f;
         public float swivelSpeed = 160f;
         public float swivelDamage = 22f;
-        public float swivelRange = 90f;
+        [Tooltip("Range to the target's hull, not its centre.")]
+        public float swivelRange = 120f;
         public float swivelLockAngle = 25f;
 
         [Header("Mortar")]
@@ -53,6 +54,8 @@ namespace Naval
         public bool SwivelAiming { get; private set; }
         public Vector3 MortarPoint { get; private set; }
         public Health SwivelTarget { get; private set; }
+        /// <summary>True when the swivel target is close enough to fire at.</summary>
+        public bool SwivelInRange { get; private set; }
         public float ElevationDeg { get; private set; }
 
         public float LeftReady01 => Ready01(nextLeft, broadsideReload);
@@ -71,6 +74,9 @@ namespace Naval
         [Tooltip("Camera distance behind the bow / side viewpoint while aiming.")]
         public float chaseViewDistance = 9f;
         public float broadsideViewDistance = 6f;
+        [Tooltip("While aiming, how far (deg) the camera may turn either side of the bow (chase) or the beam (broadside).")]
+        public float chaseYawLimit = 40f;
+        public float broadsideYawLimit = 50f;
         [Tooltip("Debug: keep the aim arcs visible without holding RMB.")]
         public bool debugAlwaysAim;
 
@@ -130,7 +136,8 @@ namespace Naval
             {
                 Aiming = MortarAiming = SwivelAiming = false;
                 SwivelTarget = null;
-                if (cam) { cam.aiming = false; cam.ClearAimView(); }
+                SwivelInRange = false;
+                if (cam) { cam.aiming = false; cam.ClearAimView(); cam.ClearYawLimit(); }
                 HidePreviews();
                 return;
             }
@@ -147,6 +154,7 @@ namespace Naval
             SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0;
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
+            SwivelInRange = SwivelTarget != null && SwivelDistance(SwivelTarget) <= swivelRange;
 
             cam.aiming = Aiming || MortarAiming || SwivelAiming;
             UpdateAimView();
@@ -158,7 +166,7 @@ namespace Naval
             }
             else if (fire && SwivelAiming)
             {
-                if (SwivelTarget != null && Time.time >= nextSwivel)
+                if (SwivelInRange && Time.time >= nextSwivel)
                 {
                     nextSwivel = Time.time + swivelReload;
                     FireSwivel(SwivelTarget);
@@ -278,11 +286,20 @@ namespace Naval
             {
                 if (h == null || h.IsDead || h.team == health.team) continue;
                 Vector3 c = TargetCenter(h);
-                if (Vector3.Distance(c, transform.position) > swivelRange) continue;
+                // Also pick ships a little out of range, so the HUD can show them greyed out.
+                if (SwivelDistance(h) > swivelRange * 2f) continue;
                 float a = Vector3.Angle(camFwd, c - camPos);
                 if (a < bestAngle) { bestAngle = a; best = h; }
             }
             return best;
+        }
+
+        /// <summary>Distance from this ship to the nearest point of the target's hull.</summary>
+        float SwivelDistance(Health h)
+        {
+            var col = h.GetComponent<Collider>();
+            Vector3 p = col ? col.ClosestPoint(transform.position) : h.transform.position;
+            return Vector3.Distance(p, transform.position);
         }
 
         public static Vector3 TargetCenter(Health h)
@@ -420,14 +437,18 @@ namespace Naval
             if (!Aiming || MortarAiming || SwivelAiming || Zone == AimZone.Rear)
             {
                 cam.ClearAimView();
+                cam.ClearYawLimit();
                 return;
             }
             Vector3 fwd = Ballistics.Flat(transform.forward);
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 basePos = new Vector3(transform.position.x, OceanWaves.SeaLevel + builder.freeboard, transform.position.z);
             if (Zone == AimZone.Front)
+            {
                 // Off to starboard and up, clear of the bowsprit and jib.
                 cam.SetAimView(basePos + fwd * (builder.length * 0.5f + 3f) + right * 4.5f + Vector3.up * 7f, chaseViewDistance);
+                cam.SetYawLimit(0f, chaseYawLimit);
+            }
             else
             {
                 float side = Zone == AimZone.Right ? 1f : -1f;
@@ -435,6 +456,7 @@ namespace Naval
                 Vector3 pivot = basePos + right * side * (builder.beam * 0.5f + 1.5f + broadsideViewDistance)
                               - fwd * (builder.length * 0.15f) + Vector3.up * 4.5f;
                 cam.SetAimView(pivot, broadsideViewDistance);
+                cam.SetYawLimit(90f * side, broadsideYawLimit);
             }
         }
 

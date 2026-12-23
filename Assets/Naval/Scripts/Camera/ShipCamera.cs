@@ -45,6 +45,19 @@ namespace Naval
         bool hasAimView;
         Vector3 aimViewOffset; // relative to the ship, in its yaw frame, so it keeps up after release
         float aimViewDistance = 9f, viewBlend;
+        bool hasYawLimit;
+        float yawLimitCenter, yawLimitHalf; // degrees, relative to the ship's heading
+
+        /// <summary>While aiming a battery, keep the camera's heading within +-halfRange of
+        /// centerDeg (relative to the bow), so you can't swing round behind the guns.</summary>
+        public void SetYawLimit(float centerDeg, float halfRange)
+        {
+            hasYawLimit = true;
+            yawLimitCenter = centerDeg;
+            yawLimitHalf = halfRange;
+        }
+
+        public void ClearYawLimit() => hasYawLimit = false;
 
         /// <summary>What the camera actually orbits: the captain if there is one, else the ship.</summary>
         public Transform FollowTarget => follow ? follow : target;
@@ -110,6 +123,14 @@ namespace Naval
                 targetPitch = Mathf.Clamp(targetPitch - d.y * sens, minPitch, maxPitch);
                 float scroll = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom - Mathf.Sign(scroll) * 3f, minDistance, maxDistance);
+            }
+
+            if (hasYawLimit)
+            {
+                // Clamp in the ship's frame, so the view also swings round with the ship as it turns.
+                float shipYaw = target.eulerAngles.y;
+                float rel = Mathf.DeltaAngle(shipYaw + yawLimitCenter, targetYaw);
+                targetYaw = shipYaw + yawLimitCenter + Mathf.Clamp(rel, -yawLimitHalf, yawLimitHalf);
             }
 
             float k = 1f - Mathf.Exp(-rotationSmoothing * dt);

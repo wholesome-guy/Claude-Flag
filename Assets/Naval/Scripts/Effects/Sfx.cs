@@ -11,11 +11,17 @@ namespace Naval
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;
 
+        // Play mode starts without a domain reload in this project, so this cache outlives the clips,
+        // which Unity destroys when play mode ends. Start each session with an empty cache.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache() => clips.Clear();
+
         public static void Play(Kind kind, Vector3 pos, float volume = 1f)
         {
             if (!Application.isPlaying) return;
             var set = Get(kind);
             var clip = set[Random.Range(0, set.Length)];
+            if (clip == null) return;
             var go = new GameObject("Sfx " + kind);
             go.transform.position = pos;
             var src = go.AddComponent<AudioSource>();
@@ -33,7 +39,7 @@ namespace Naval
 
         static AudioClip[] Get(Kind kind)
         {
-            if (clips.TryGetValue(kind, out var c)) return c;
+            if (clips.TryGetValue(kind, out var c) && c[0] != null) return c;
             c = new AudioClip[3];
             for (int i = 0; i < c.Length; i++)
             {

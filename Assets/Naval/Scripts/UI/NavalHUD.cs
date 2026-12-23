@@ -90,14 +90,14 @@ namespace Naval
                 {
                     float s = 34f;
                     var r = new Rect(sp.x - s * 0.5f, H - sp.y - s * 0.5f, s, s);
-                    Color c = weapons.SwivelReady01 >= 1f ? new Color(1f, 0.85f, 0.3f) : new Color(0.6f, 0.6f, 0.6f);
+                    Color c = weapons.SwivelInRange && weapons.SwivelReady01 >= 1f ? new Color(1f, 0.85f, 0.3f) : new Color(0.6f, 0.6f, 0.6f);
                     GUI.color = c;
                     GUI.DrawTexture(new Rect(r.x, r.y, s, 2), white);
                     GUI.DrawTexture(new Rect(r.x, r.yMax - 2, s, 2), white);
                     GUI.DrawTexture(new Rect(r.x, r.y, 2, s), white);
                     GUI.DrawTexture(new Rect(r.xMax - 2, r.y, 2, s), white);
                     GUI.color = Color.white;
-                    GUI.Label(new Rect(r.x - 30, r.yMax, s + 60, 20), "LMB: SWIVEL", small);
+                    GUI.Label(new Rect(r.x - 30, r.yMax, s + 60, 20), weapons.SwivelInRange ? "LMB: SWIVEL" : "OUT OF RANGE", small);
                 }
             }
 
@@ -108,7 +108,7 @@ namespace Naval
                 GUI.DrawTexture(new Rect(W * 0.5f - 1, H * 0.5f - 8, 2, 16), white);
                 GUI.DrawTexture(new Rect(W * 0.5f - 8, H * 0.5f - 1, 16, 2), white);
                 GUI.color = Color.white;
-                string zone = weapons.MortarAiming ? "MORTAR - LMB to fire" : weapons.SwivelAiming ? (weapons.SwivelTarget ? "SWIVEL GUN - LMB to fire" : "SWIVEL GUN - no target in range") : weapons.Zone switch
+                string zone = weapons.MortarAiming ? "MORTAR - LMB to fire" : weapons.SwivelAiming ? (weapons.SwivelInRange ? "SWIVEL GUN - LMB to fire" : weapons.SwivelTarget ? "SWIVEL GUN - target out of range" : "SWIVEL GUN - point at a ship") : weapons.Zone switch
                 {
                     ShipWeapons.AimZone.Left => "PORT BROADSIDE",
                     ShipWeapons.AimZone.Right => "STARBOARD BROADSIDE",
