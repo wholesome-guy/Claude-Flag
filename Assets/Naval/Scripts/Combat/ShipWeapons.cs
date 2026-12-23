@@ -23,14 +23,16 @@ namespace Naval
         public float broadsideReload = 5f;
         public float cannonSpeed = 80f;
         public float broadsideDamage = 9f;
-        public float maxBroadsideYaw = 25f;
+        [Tooltip("How far (deg) the broadside can swing fore/aft of the beam. The camera is held to the same limit while aiming.")]
+        public float maxBroadsideYaw = 50f;
         public float minElevation = -3f, maxElevation = 14f;
 
         [Header("Chase cannons")]
         public float chaseReload = 2.4f;
         public float chaseSpeed = 95f;
         public float chaseDamage = 14f;
-        public float chaseMaxYaw = 30f;
+        [Tooltip("How far (deg) the chase guns can swing off the bow. The camera is held to the same limit while aiming.")]
+        public float chaseMaxYaw = 40f;
 
         [Header("Swivel gun")]
         public float swivelReload = 1.4f;
@@ -74,9 +76,6 @@ namespace Naval
         [Tooltip("Camera distance behind the bow / side viewpoint while aiming.")]
         public float chaseViewDistance = 9f;
         public float broadsideViewDistance = 6f;
-        [Tooltip("While aiming, how far (deg) the camera may turn either side of the bow (chase) or the beam (broadside).")]
-        public float chaseYawLimit = 40f;
-        public float broadsideYawLimit = 50f;
         [Tooltip("Debug: keep the aim arcs visible without holding RMB.")]
         public bool debugAlwaysAim;
 
@@ -255,7 +254,8 @@ namespace Naval
         {
             Vector3 fwd = Ballistics.Flat(transform.forward);
             Vector3 flat = Ballistics.Flat(target - muzzle.position);
-            float yaw = Mathf.Clamp(Vector3.SignedAngle(fwd, flat, Vector3.up), -chaseMaxYaw, chaseMaxYaw);
+            float limit = chaseMaxYaw + 5f; // slack: the camera sits off to one side, so let it reach its limit first
+            float yaw = Mathf.Clamp(Vector3.SignedAngle(fwd, flat, Vector3.up), -limit, limit);
             Vector3 dir = Quaternion.AngleAxis(yaw, Vector3.up) * fwd;
             float dist = Vector3.Distance(new Vector3(target.x, 0f, target.z), new Vector3(muzzle.position.x, 0f, muzzle.position.z));
             Vector3 clamped = muzzle.position + dir * dist;
@@ -447,7 +447,7 @@ namespace Naval
             {
                 // Off to starboard and up, clear of the bowsprit and jib.
                 cam.SetAimView(basePos + fwd * (builder.length * 0.5f + 3f) + right * 4.5f + Vector3.up * 7f, chaseViewDistance);
-                cam.SetYawLimit(0f, chaseYawLimit);
+                cam.SetYawLimit(0f, chaseMaxYaw);
             }
             else
             {
@@ -456,7 +456,7 @@ namespace Naval
                 Vector3 pivot = basePos + right * side * (builder.beam * 0.5f + 1.5f + broadsideViewDistance)
                               - fwd * (builder.length * 0.15f) + Vector3.up * 4.5f;
                 cam.SetAimView(pivot, broadsideViewDistance);
-                cam.SetYawLimit(90f * side, broadsideYawLimit);
+                cam.SetYawLimit(90f * side, maxBroadsideYaw);
             }
         }
 

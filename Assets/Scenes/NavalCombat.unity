@@ -249,13 +249,13 @@ MonoBehaviour:
   broadsideReload: 5
   cannonSpeed: 80
   broadsideDamage: 9
-  maxBroadsideYaw: 25
+  maxBroadsideYaw: 50
   minElevation: -3
   maxElevation: 14
   chaseReload: 2.4
   chaseSpeed: 95
   chaseDamage: 14
-  chaseMaxYaw: 30
+  chaseMaxYaw: 40
   swivelReload: 1.4
   swivelSpeed: 160
   swivelDamage: 22
@@ -271,8 +271,6 @@ MonoBehaviour:
   arcWidth: 0.28
   chaseViewDistance: 9
   broadsideViewDistance: 6
-  chaseYawLimit: 40
-  broadsideYawLimit: 50
   debugAlwaysAim: 0
 --- !u!114 &682627233
 MonoBehaviour:
