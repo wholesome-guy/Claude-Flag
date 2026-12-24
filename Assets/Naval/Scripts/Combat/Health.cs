@@ -18,6 +18,9 @@ namespace Naval
         public bool IsDead { get; private set; }
         public float Normalized => maxHealth > 0f ? Current / maxHealth : 0f;
 
+        /// <summary>Whoever dealt the most recent damage (null for rocks, forts without a Health, etc.).</summary>
+        public Health LastAttacker { get; private set; }
+
         public event Action<Health> Died;
         public event Action<float, Vector3> Damaged;
 
@@ -34,9 +37,10 @@ namespace Naval
             Current = Mathf.Min(maxHealth, Current + regenPerSecond * Time.deltaTime);
         }
 
-        public void TakeDamage(float amount, Vector3 point)
+        public void TakeDamage(float amount, Vector3 point, Health source = null)
         {
             if (IsDead || amount <= 0f) return;
+            if (source != null && source != this) LastAttacker = source;
             Current -= amount;
             lastDamageTime = Time.time;
             Damaged?.Invoke(amount, point);
@@ -52,6 +56,23 @@ namespace Naval
         {
             Current = maxHealth;
             IsDead = false;
+            LastAttacker = null;
+        }
+
+        /// <summary>Change max health, keeping the same fraction of health (or filling up).</summary>
+        public void SetMaxHealth(float value, bool fill)
+        {
+            float frac = Normalized;
+            maxHealth = value;
+            Current = fill ? value : Mathf.Max(1f, value * frac);
+        }
+
+        /// <summary>Should a hit from <paramref name="attackerTeam"/> (fired by <paramref name="owner"/>) hurt this?
+        /// Pirates (team 0) have friendly fire on; the AI navies don't shoot each other.</summary>
+        public bool CanBeHurtBy(int attackerTeam, Health owner)
+        {
+            if (owner == this) return false;
+            return attackerTeam != team || team == 0;
         }
     }
 }

@@ -45,6 +45,8 @@ namespace Naval
         bool hasAimView;
         Vector3 aimViewOffset; // relative to the ship, in its yaw frame, so it keeps up after release
         float aimViewDistance = 9f, viewBlend;
+        bool wasBlocking;
+        ShipBuilder builder;
         bool hasYawLimit;
         float yawLimitCenter, yawLimitHalf; // degrees, relative to the ship's heading
 
@@ -80,7 +82,7 @@ namespace Naval
             zoom = currentDistance = distance;
             if (target)
             {
-                var b = target.GetComponent<ShipBuilder>();
+                var b = builder = target.GetComponent<ShipBuilder>();
                 if (followCaptain && b)
                 {
                     b.EnsureBuilt();
@@ -97,6 +99,21 @@ namespace Naval
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
+            // Menus (card picks, haven, results) need the mouse: free it while one is open,
+            // and grab it again when it closes.
+            if (GameUI.Blocking)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                wasBlocking = true;
+                return;
+            }
+            if (wasBlocking)
+            {
+                wasBlocking = false;
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
                 Cursor.lockState = CursorLockMode.None;
@@ -112,6 +129,8 @@ namespace Naval
         void LateUpdate()
         {
             if (!target) return;
+            // A hull upgrade rebuilds the ship, captain included: pick the new captain up.
+            if (followCaptain && follow == null && builder && builder.Captain) follow = builder.Captain;
             float dt = Time.deltaTime;
             var mouse = Mouse.current;
 

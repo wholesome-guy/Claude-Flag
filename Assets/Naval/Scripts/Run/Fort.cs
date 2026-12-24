@@ -1,0 +1,107 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>A naval fort on an island: guns on the walls fire at any captain in range.
+    /// Destroying it spills its treasure into the sea.</summary>
+    [RequireComponent(typeof(Health))]
+    public class Fort : MonoBehaviour
+    {
+        public float range = 280f;
+        public float reload = 5f;
+        public float damage = 8f;
+        public float shotSpeed = 85f;
+        public float inaccuracyDeg = 2f;
+        public int treasure = 8;
+
+        public readonly List<Transform> Guns = new();
+        public Transform Keep;
+
+        Health health;
+        float[] nextShot;
+
+        void Start()
+        {
+            health = GetComponent<Health>();
+            health.Died += OnDied;
+            nextShot = new float[Guns.Count];
+            for (int i = 0; i < nextShot.Length; i++) nextShot[i] = Time.time + Random.Range(1f, reload);
+        }
+
+        void Update()
+        {
+            if (health.IsDead || !Net.IsAuthority) return;
+            for (int i = 0; i < Guns.Count; i++)
+            {
+                if (Time.time < nextShot[i]) continue;
+                var gun = Guns[i];
+                var target = Nearest(gun.position);
+                if (target == null) { nextShot[i] = Time.time + 1f; continue; }
+                nextShot[i] = Time.time + reload * Random.Range(0.85f, 1.2f);
+                Fire(gun, target);
+            }
+        }
+
+        Captain Nearest(Vector3 from)
+        {
+            Captain best = null;
+            float bestD = range;
+            foreach (var c in Captain.All)
+            {
+                if (c.IsSunk) continue;
+                float d = Vector3.Distance(from, c.transform.position);
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            return best;
+        }
+
+        void Fire(Transform gun, Captain target)
+        {
+            Vector3 aim = target.transform.position + Vector3.up * 1.5f;
+            float t = Vector3.Distance(gun.position, aim) / (shotSpeed * 0.9f);
+            var rb = target.GetComponent<Rigidbody>();
+            if (rb) aim += rb.linearVelocity * t;
+            Vector3 v = Ballistics.LaunchVelocity(gun.position, aim, shotSpeed);
+            v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
+            gun.rotation = Quaternion.LookRotation(Ballistics.Flat(v));
+            FX.MuzzleFlash(gun.position, v.normalized, 1.2f);
+            Sfx.Play(Sfx.Kind.Cannon, gun.position, 0.9f);
+            Projectile.Launch(gun.position, v, damage, health.team, Projectile.Kind.Cannonball).Owner = health;
+        }
+
+        void OnDied(Health h)
+        {
+            StartCoroutine(Collapse());
+        }
+
+        IEnumerator Collapse()
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 p = transform.position + new Vector3(Random.Range(-14f, 14f), Random.Range(6f, 16f), Random.Range(-14f, 14f));
+                FX.Explosion(p, 2.2f);
+                Sfx.Play(Sfx.Kind.Explosion, p, 1f);
+                yield return new WaitForSeconds(0.35f);
+            }
+            if (Keep) FX.CreateFire(Keep, Vector3.up * 2f, 2.5f);
+            // Treasure tumbles into the sea around the island.
+            for (int i = 0; i < treasure; i++)
+            {
+                float a = Random.value * Mathf.PI * 2f;
+                float r = Random.Range(48f, 62f);
+                LootCrate.Spawn(transform.position + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
+            }
+            if (Keep)
+            {
+                Vector3 start = Keep.localPosition;
+                for (float t = 0f; t < 3f; t += Time.deltaTime)
+                {
+                    Keep.localPosition = start + Vector3.down * (t * 2.5f);
+                    yield return null;
+                }
+            }
+        }
+    }
+}

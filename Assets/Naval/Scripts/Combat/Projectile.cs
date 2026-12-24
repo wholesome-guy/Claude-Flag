@@ -16,6 +16,11 @@ namespace Naval
         float age;
         TrailRenderer trail;
 
+        /// <summary>The ship that fired this (gets the kill credit). Never hit by its own shot.</summary>
+        public Health Owner;
+        /// <summary>Sets what it hits on fire.</summary>
+        public bool Incendiary;
+
         static readonly List<Health> scratch = new();
 
         public static Projectile Launch(Vector3 position, Vector3 velocity, float damage, int team, Kind kind, float splashRadius = 0f)
@@ -73,7 +78,7 @@ namespace Naval
                 foreach (var hit in hits)
                 {
                     var h = hit.collider.GetComponentInParent<Health>();
-                    if (h != null && h.team == team) continue;
+                    if (h != null && !h.CanBeHurtBy(team, Owner)) continue;
                     HitSolid(hit.point, hit.normal, h);
                     return;
                 }
@@ -92,7 +97,10 @@ namespace Naval
         void HitSolid(Vector3 point, Vector3 normal, Health target)
         {
             if (target != null && !target.IsDead)
-                target.TakeDamage(damage, point);
+            {
+                target.TakeDamage(damage, point, Owner);
+                if (Incendiary) Burning.Ignite(target, Owner);
+            }
 
             if (kind == Kind.Mortar)
             {
@@ -129,11 +137,12 @@ namespace Naval
             foreach (var col in Physics.OverlapSphere(point, splashRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 var h = col.GetComponentInParent<Health>();
-                if (h == null || h == alreadyHit || h.team == team || h.IsDead || scratch.Contains(h)) continue;
+                if (h == null || h == alreadyHit || !h.CanBeHurtBy(team, Owner) || h.IsDead || scratch.Contains(h)) continue;
                 scratch.Add(h);
                 float d = Vector3.Distance(point, col.ClosestPoint(point));
                 float falloff = Mathf.Clamp01(1f - d / splashRadius);
-                h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point);
+                h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner);
+                if (Incendiary) Burning.Ignite(h, Owner);
             }
         }
 

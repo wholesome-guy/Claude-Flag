@@ -35,6 +35,9 @@ namespace Naval
             c.sailSpeeds = new[] { 0f, 8f, 15f };
             Ensure<PlayerShipInput>(go);
             Ensure<ShipWeapons>(go);
+            // Roguelike run: XP, cargo and the ship loadout, plus sailing-skill XP.
+            Ensure<Captain>(go);
+            Ensure<SailingSkill>(go);
         }
 
         public static GameObject CreateEnemy(Vector3 pos, Quaternion rot)
@@ -59,6 +62,55 @@ namespace Naval
             c.sailSpeeds = new[] { 0f, 7f, 12.5f };
             c.turnRate = 16f;
             go.AddComponent<EnemyShipAI>();
+            return go;
+        }
+
+        /// <summary>An enemy ship of a given navy and size. Navies differ in colours, toughness,
+        /// gunnery and (for the Rhino) a ram; their behaviour lives in EnemyShipAI.</summary>
+        public static GameObject CreateEnemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size)
+        {
+            var style = Navies.Style(navy);
+            var spec = HullSpec.Of((HullTier)(int)size);
+            bool merchant = navy == Navy.Merchant;
+            const float scale = 1.15f; // a bit bigger than the same player hull, so easier to hit
+
+            var go = new GameObject($"{style.name} {spec.name}");
+            go.transform.SetPositionAndRotation(pos, rot);
+            var b = go.AddComponent<ShipBuilder>();
+            b.length = spec.length * scale; b.beam = spec.beam * scale;
+            b.freeboard = spec.freeboard * 1.1f; b.draft = spec.draft * 1.1f;
+            b.mastCount = spec.masts; b.mastHeight = spec.mastHeight * 1.1f;
+            b.cannonsPerSide = merchant ? Mathf.Max(2, spec.cannonsPerSide / 2 - 1) : spec.cannonsPerSide - 1;
+            b.chaseCannons = false; b.mortar = false; b.swivelGuns = false;
+            b.ram = navy == Navy.Rhino;
+            b.hullColor = style.hull; b.trimColor = style.trim; b.deckColor = style.deck;
+            b.sailColor = style.sail; b.flagColor = style.flag;
+            SetupCommon(go, spec.mass * 1.3f);
+
+            float hp = size switch { ShipSize.Small => 120f, ShipSize.Medium => 190f, _ => 300f };
+            if (navy == Navy.Lion) hp *= 1.3f;
+            if (navy == Navy.Rhino) hp *= 1.15f;
+            if (merchant) hp *= 0.75f;
+            var h = go.AddComponent<Health>();
+            h.team = 1; h.maxHealth = hp;
+            h.ResetHealth();
+
+            var c = go.AddComponent<ShipController>();
+            float speed = merchant ? 0.75f : navy == Navy.Rhino ? 0.95f : 0.88f;
+            c.sailSpeeds = new[] { 0f, spec.halfSail * speed, spec.fullSail * speed };
+            c.turnRate = spec.turnRate * (navy == Navy.Rhino ? 0.85f : 0.7f);
+            c.ramDamagePerMps = 11f;
+
+            var ai = go.AddComponent<EnemyShipAI>();
+            ai.navy = navy;
+            ai.size = size;
+            switch (navy)
+            {
+                case Navy.Eagle: ai.preferredRange = 85f; ai.inaccuracyDeg = 1.3f; ai.damagePerBall = 5.5f; break;
+                case Navy.Lion: ai.preferredRange = 50f; ai.damagePerBall = 6f; ai.broadsideReload = 6f; break;
+                case Navy.Rhino: ai.preferredRange = 60f; ai.damagePerBall = 4f; break;
+                case Navy.Merchant: ai.damagePerBall = 3f; ai.broadsideReload = 9f; ai.fireRangeMax = 140f; ai.engageRange = 320f; break;
+            }
             return go;
         }
     }

@@ -37,7 +37,7 @@ RenderSettings:
   m_ReflectionBounces: 1
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
-  m_Sun: {fileID: 736849186}
+  m_Sun: {fileID: 983900832}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &633835764
+--- !u!1 &187706766
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,38 +127,42 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 633835766}
-  - component: {fileID: 633835765}
+  - component: {fileID: 187706768}
+  - component: {fileID: 187706767}
   m_Layer: 0
-  m_Name: Enemy Spawner
+  m_Name: Global Volume
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &633835765
+--- !u!114 &187706767
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 633835764}
+  m_GameObject: {fileID: 187706766}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b8cac5edc982cf64d9c532669d2acb6c, type: 3}
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.EnemySpawner
-  maxEnemies: 3
-  spawnDistanceMin: 220
-  spawnDistanceMax: 340
-  respawnDelay: 12
---- !u!4 &633835766
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 0
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 11400000, guid: c8ab5ebd01e748c4db4b9fd6b4890f8c, type: 2}
+  m_SceneObjectReference:
+    m_OverrideState: 0
+    m_Value: {fileID: 0}
+--- !u!4 &187706768
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 633835764}
+  m_GameObject: {fileID: 187706766}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -167,7 +171,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &682627229
+--- !u!1 &608909367
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -175,56 +179,327 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 682627231}
-  - component: {fileID: 682627237}
-  - component: {fileID: 682627236}
-  - component: {fileID: 682627235}
-  - component: {fileID: 682627234}
-  - component: {fileID: 682627230}
-  - component: {fileID: 682627233}
-  - component: {fileID: 682627232}
+  - component: {fileID: 608909374}
+  - component: {fileID: 608909373}
+  - component: {fileID: 608909372}
+  - component: {fileID: 608909371}
+  - component: {fileID: 608909370}
+  - component: {fileID: 608909369}
+  - component: {fileID: 608909368}
   m_Layer: 0
-  m_Name: Player Ship
-  m_TagString: Untagged
+  m_Name: Main Camera
+  m_TagString: MainCamera
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &682627230
+--- !u!114 &608909368
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
+  m_GameObject: {fileID: 608909367}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8e2f7831e1f34df41a3bc007a2a64698, type: 3}
+  m_Script: {fileID: 11500000, guid: 67978a689e5d7a94a948855d548b76ed, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipController
-  sailSpeeds:
-  - 0
-  - 8
-  - 15
-  sailLevel: 0
-  accelerationRate: 1.8
-  decelerationRate: 2.2
-  turnRate: 24
-  turnRateWhenStill: 0.35
-  rudderSpeed: 1.6
-  keelGrip: 1.8
-  heelAmount: 0.5
-  ramDamagePerMps: 13
-  minRamSpeed: 3
-  steerInput: 0
-  controlsEnabled: 1
---- !u!4 &682627231
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.RunHUD
+--- !u!114 &608909369
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608909367}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79863fb947bb97d429babbe86b837bd4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.NavalHUD
+  player: {fileID: 1030305322}
+--- !u!114 &608909370
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608909367}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a052e66271fef34391bb3fdcd78cf5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipCamera
+  target: {fileID: 1030305323}
+  followCaptain: 1
+  distance: 15
+  minDistance: 6
+  maxDistance: 55
+  height: 2.4
+  mouseSensitivity: 0.09
+  minPitch: -12
+  maxPitch: 65
+  followSmoothTime: 0.18
+  rotationSmoothing: 18
+  aimDistance: 10
+  aimHeight: 2.2
+  aimFov: 48
+  normalFov: 60
+  aimSensitivityScale: 0.6
+  aiming: 0
+--- !u!114 &608909371
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608909367}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 1
+  m_RequiresDepthTextureOption: 2
+  m_RequiresOpaqueTextureOption: 2
+  m_CameraType: 0
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 1
+  m_Antialiasing: 2
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
+--- !u!81 &608909372
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608909367}
+  m_Enabled: 1
+--- !u!20 &608909373
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608909367}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_ClearFlags: 1
+  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 4000
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+--- !u!4 &608909374
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
+  m_GameObject: {fileID: 608909367}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.11436518, y: 0, z: 0, w: 0.9934388}
+  m_LocalPosition: {x: 0, y: 12, z: -30}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &935276631
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 935276636}
+  - component: {fileID: 935276635}
+  - component: {fileID: 935276634}
+  - component: {fileID: 935276633}
+  - component: {fileID: 935276632}
+  m_Layer: 0
+  m_Name: Ocean
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &935276632
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 935276631}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8540fa6048b6c4b47b19eaa67e84cdb2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.OceanSurface
+  resolution: 400
+  halfSize: 2000
+  centerDensity: 0.06
+  snapSize: 2
+  followTarget: {fileID: 0}
+--- !u!23 &935276633
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 935276631}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: d290be4581a3d674d802f5de29c8b522, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &935276634
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 935276631}
+  m_Mesh: {fileID: 0}
+--- !u!114 &935276635
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 935276631}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b3c8ba298011ed4e9beebd7776cfaba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.OceanWaves
+  wavesEnabled: 0
+  seaLevel: 0
+  timeScale: 1
+  waves:
+  - directionDeg: 20
+    steepness: 0.13
+    wavelength: 72
+  - directionDeg: -15
+    steepness: 0.11
+    wavelength: 41
+  - directionDeg: 55
+    steepness: 0.12
+    wavelength: 23
+  - directionDeg: -60
+    steepness: 0.1
+    wavelength: 13
+  - directionDeg: 100
+    steepness: 0.08
+    wavelength: 7.5
+  - directionDeg: 5
+    steepness: 0.06
+    wavelength: 4.2
+--- !u!4 &935276636
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 935276631}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -233,151 +508,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &682627232
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 70d020cfa84a1d147aa1c7683d217d7f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipWeapons
-  cam: {fileID: 998929443}
-  broadsideReload: 5
-  cannonSpeed: 80
-  broadsideDamage: 9
-  maxBroadsideYaw: 50
-  minElevation: -3
-  maxElevation: 14
-  chaseReload: 2.4
-  chaseSpeed: 95
-  chaseDamage: 14
-  chaseMaxYaw: 40
-  swivelReload: 1.4
-  swivelSpeed: 160
-  swivelDamage: 22
-  swivelRange: 120
-  swivelLockAngle: 25
-  mortarReload: 10
-  mortarDamage: 35
-  mortarRadius: 10
-  mortarMinRange: 35
-  mortarMaxRange: 190
-  mortarFlightTime: 3.2
-  mortarShells: 3
-  arcWidth: 0.28
-  chaseViewDistance: 9
-  broadsideViewDistance: 6
-  debugAlwaysAim: 0
---- !u!114 &682627233
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 791ba4b04a129234dafe002d1e2b4fee, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.PlayerShipInput
-  respawnDelay: 6
-  sailRepeatDelay: 0.45
---- !u!114 &682627234
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f5df4df603aea23488b702251e06e5d2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.Health
-  team: 0
-  maxHealth: 300
-  regenPerSecond: 4
-  regenDelay: 6
---- !u!114 &682627235
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cfd3f8b5a9788a64eb39ed6630c8c0ac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipBuoyancy
-  restDepth: 1
-  maxDepth: 3.5
-  verticalDamping: 2.2
-  uprightStrength: 3
-  tiltDamping: 1.5
-  floatPoints: []
---- !u!54 &682627236
-Rigidbody:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
-  serializedVersion: 5
-  m_Mass: 1000
-  m_LinearDamping: 0.05
-  m_AngularDamping: 1.2
-  m_CenterOfMass: {x: 0, y: 0, z: 0}
-  m_InertiaTensor: {x: 1, y: 1, z: 1}
-  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ImplicitCom: 1
-  m_ImplicitTensor: 1
-  m_UseGravity: 1
-  m_IsKinematic: 0
-  m_Interpolate: 1
-  m_Constraints: 0
-  m_CollisionDetection: 1
---- !u!114 &682627237
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 682627229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 00c4ddbc19ebf234fabd3e613d847195, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipBuilder
-  length: 34
-  beam: 9
-  freeboard: 2.4
-  draft: 2.4
-  mastCount: 3
-  mastHeight: 24
-  cannonsPerSide: 7
-  chaseCannons: 1
-  swivelGuns: 1
-  mortar: 1
-  ram: 1
-  captain: 1
-  coatColor: {r: 0.12, g: 0.16, b: 0.32, a: 1}
-  hullColor: {r: 0.2, g: 0.12, b: 0.07, a: 1}
-  trimColor: {r: 0.62, g: 0.46, b: 0.2, a: 1}
-  deckColor: {r: 0.5, g: 0.37, b: 0.24, a: 1}
-  sailColor: {r: 0.93, g: 0.89, b: 0.8, a: 1}
-  flagColor: {r: 0.65, g: 0.08, b: 0.06, a: 1}
---- !u!1 &736849185
+--- !u!1 &983900831
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -385,9 +516,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 736849187}
-  - component: {fileID: 736849186}
-  - component: {fileID: 736849188}
+  - component: {fileID: 983900833}
+  - component: {fileID: 983900832}
   m_Layer: 0
   m_Name: Sun
   m_TagString: Untagged
@@ -395,13 +525,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!108 &736849186
+--- !u!108 &983900832
 Light:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 736849185}
+  m_GameObject: {fileID: 983900831}
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
@@ -460,13 +590,13 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
---- !u!4 &736849187
+--- !u!4 &983900833
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 736849185}
+  m_GameObject: {fileID: 983900831}
   serializedVersion: 2
   m_LocalRotation: {x: -0.03610349, y: 0.96328735, z: -0.20475306, w: -0.16985357}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -475,36 +605,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &736849188
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 736849185}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
-  m_UsePipelineSettings: 1
-  m_AdditionalLightsShadowResolutionTier: 2
-  m_CustomShadowLayers: 0
-  m_LightCookieSize: {x: 1, y: 1}
-  m_LightCookieOffset: {x: 0, y: 0}
-  m_SoftShadowQuality: 0
-  m_RenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_ShadowRenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_Version: 4
-  m_LightLayerMask: 1
-  m_ShadowLayerMask: 1
-  m_RenderingLayers: 1
-  m_ShadowRenderingLayers: 1
---- !u!1 &850533299
+--- !u!1 &1030305321
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -512,133 +613,60 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 850533304}
-  - component: {fileID: 850533303}
-  - component: {fileID: 850533302}
-  - component: {fileID: 850533301}
-  - component: {fileID: 850533300}
+  - component: {fileID: 1030305323}
+  - component: {fileID: 1030305331}
+  - component: {fileID: 1030305330}
+  - component: {fileID: 1030305329}
+  - component: {fileID: 1030305328}
+  - component: {fileID: 1030305322}
+  - component: {fileID: 1030305327}
+  - component: {fileID: 1030305326}
+  - component: {fileID: 1030305325}
+  - component: {fileID: 1030305324}
   m_Layer: 0
-  m_Name: Ocean
+  m_Name: Player Ship
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &850533300
+--- !u!114 &1030305322
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 850533299}
+  m_GameObject: {fileID: 1030305321}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8540fa6048b6c4b47b19eaa67e84cdb2, type: 3}
+  m_Script: {fileID: 11500000, guid: 8e2f7831e1f34df41a3bc007a2a64698, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.OceanSurface
-  resolution: 400
-  halfSize: 2000
-  centerDensity: 0.06
-  snapSize: 2
-  followTarget: {fileID: 0}
---- !u!23 &850533301
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 850533299}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 1
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: d290be4581a3d674d802f5de29c8b522, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &850533302
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 850533299}
-  m_Mesh: {fileID: 0}
---- !u!114 &850533303
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 850533299}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1b3c8ba298011ed4e9beebd7776cfaba, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.OceanWaves
-  wavesEnabled: 0
-  seaLevel: 0
-  timeScale: 1
-  waves:
-  - directionDeg: 20
-    steepness: 0.13
-    wavelength: 72
-  - directionDeg: -15
-    steepness: 0.11
-    wavelength: 41
-  - directionDeg: 55
-    steepness: 0.12
-    wavelength: 23
-  - directionDeg: -60
-    steepness: 0.1
-    wavelength: 13
-  - directionDeg: 100
-    steepness: 0.08
-    wavelength: 7.5
-  - directionDeg: 5
-    steepness: 0.06
-    wavelength: 4.2
---- !u!4 &850533304
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipController
+  sailSpeeds:
+  - 0
+  - 8
+  - 15
+  sailLevel: 0
+  accelerationRate: 1.8
+  decelerationRate: 2.2
+  turnRate: 24
+  turnRateWhenStill: 0.35
+  rudderSpeed: 1.6
+  keelGrip: 1.8
+  heelAmount: 0.5
+  ramDamagePerMps: 13
+  minRamSpeed: 3
+  steerInput: 0
+  controlsEnabled: 1
+  speedMultiplier: 1
+  turnMultiplier: 1
+--- !u!4 &1030305323
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 850533299}
+  m_GameObject: {fileID: 1030305321}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -647,7 +675,213 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &998929441
+--- !u!114 &1030305324
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: adc86f78e383a1444a59faebd50621cd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.SailingSkill
+  needleSpeed: 0.75
+  perfectWidth: 0.12
+  cooldown: 4
+  perfectBoost: 1.3
+  perfectDuration: 5
+  perfectXP: 15
+  goodBoost: 1.12
+  goodDuration: 3
+  goodXP: 5
+  missSlow: 0.85
+  missDuration: 1.5
+  closeGap: 7
+  minSpeed: 5
+  maxShaveXP: 30
+  minShaveXP: 8
+--- !u!114 &1030305325
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 155a354a2368bfb4a92e742ece57f9a9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.Captain
+  displayName: Captain
+  loadout:
+    hull: 0
+    extraCannons: 0
+    ram: 0
+    chase: 0
+    swivels: 0
+    mortar: 0
+    fireShot: 0
+    damageMul: 1
+    reloadMul: 1
+    healthMul: 1
+    speedMul: 1
+    turnMul: 1
+    mortarRangeMul: 1
+    ramMul: 1
+    regen: 0
+    cargoBonus: 0
+    cargoWeight: 0.3
+    skillXpMul: 1
+    trimWindow: 1
+    boostMul: 1
+--- !u!114 &1030305326
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70d020cfa84a1d147aa1c7683d217d7f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipWeapons
+  cam: {fileID: 608909370}
+  broadsideReload: 5
+  cannonSpeed: 80
+  broadsideDamage: 9
+  maxBroadsideYaw: 50
+  minElevation: -3
+  maxElevation: 14
+  chaseReload: 2.4
+  chaseSpeed: 95
+  chaseDamage: 14
+  chaseMaxYaw: 40
+  swivelReload: 1.4
+  swivelSpeed: 160
+  swivelDamage: 22
+  swivelRange: 120
+  swivelLockAngle: 25
+  fireShot: 0
+  mortarReload: 10
+  mortarDamage: 35
+  mortarRadius: 10
+  mortarMinRange: 35
+  mortarMaxRange: 190
+  mortarFlightTime: 3.2
+  mortarShells: 3
+  arcWidth: 0.28
+  chaseViewDistance: 9
+  broadsideViewDistance: 6
+  debugAlwaysAim: 0
+--- !u!114 &1030305327
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 791ba4b04a129234dafe002d1e2b4fee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.PlayerShipInput
+  respawnDelay: 6
+  sailRepeatDelay: 0.45
+--- !u!114 &1030305328
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5df4df603aea23488b702251e06e5d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.Health
+  team: 0
+  maxHealth: 300
+  regenPerSecond: 4
+  regenDelay: 6
+--- !u!114 &1030305329
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfd3f8b5a9788a64eb39ed6630c8c0ac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipBuoyancy
+  restDepth: 1
+  maxDepth: 3.5
+  verticalDamping: 2.2
+  uprightStrength: 3
+  tiltDamping: 1.5
+  floatPoints: []
+--- !u!54 &1030305330
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  serializedVersion: 5
+  m_Mass: 1000
+  m_LinearDamping: 0.05
+  m_AngularDamping: 1.2
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 1
+  m_Constraints: 0
+  m_CollisionDetection: 1
+--- !u!114 &1030305331
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1030305321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00c4ddbc19ebf234fabd3e613d847195, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipBuilder
+  length: 34
+  beam: 9
+  freeboard: 2.4
+  draft: 2.4
+  mastCount: 3
+  mastHeight: 24
+  cannonsPerSide: 7
+  chaseCannons: 1
+  swivelGuns: 1
+  mortar: 1
+  ram: 1
+  captain: 1
+  coatColor: {r: 0.12, g: 0.16, b: 0.32, a: 1}
+  hullColor: {r: 0.2, g: 0.12, b: 0.07, a: 1}
+  trimColor: {r: 0.62, g: 0.46, b: 0.2, a: 1}
+  deckColor: {r: 0.5, g: 0.37, b: 0.24, a: 1}
+  sailColor: {r: 0.93, g: 0.89, b: 0.8, a: 1}
+  flagColor: {r: 0.65, g: 0.08, b: 0.06, a: 1}
+--- !u!1 &2123264812
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -655,223 +889,58 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 998929447}
-  - component: {fileID: 998929446}
-  - component: {fileID: 998929445}
-  - component: {fileID: 998929444}
-  - component: {fileID: 998929443}
-  - component: {fileID: 998929442}
+  - component: {fileID: 2123264815}
+  - component: {fileID: 2123264814}
+  - component: {fileID: 2123264813}
   m_Layer: 0
-  m_Name: Main Camera
-  m_TagString: MainCamera
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &998929442
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 998929441}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 79863fb947bb97d429babbe86b837bd4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.NavalHUD
-  player: {fileID: 682627230}
---- !u!114 &998929443
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 998929441}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5a052e66271fef34391bb3fdcd78cf5d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Naval.ShipCamera
-  target: {fileID: 682627231}
-  followCaptain: 1
-  distance: 15
-  minDistance: 6
-  maxDistance: 55
-  height: 2.4
-  mouseSensitivity: 0.09
-  minPitch: -12
-  maxPitch: 65
-  followSmoothTime: 0.18
-  rotationSmoothing: 18
-  aimDistance: 10
-  aimHeight: 2.2
-  aimFov: 48
-  normalFov: 60
-  aimSensitivityScale: 0.6
-  aiming: 0
---- !u!114 &998929444
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 998929441}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
-  m_RenderShadows: 1
-  m_RequiresDepthTextureOption: 2
-  m_RequiresOpaqueTextureOption: 2
-  m_CameraType: 0
-  m_Cameras: []
-  m_RendererIndex: -1
-  m_VolumeLayerMask:
-    serializedVersion: 2
-    m_Bits: 1
-  m_VolumeTrigger: {fileID: 0}
-  m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 1
-  m_Antialiasing: 2
-  m_AntialiasingQuality: 2
-  m_StopNaN: 0
-  m_Dithering: 0
-  m_ClearDepth: 1
-  m_AllowXRRendering: 1
-  m_AllowHDROutput: 1
-  m_UseScreenCoordOverride: 0
-  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
-  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
-  m_RequiresDepthTexture: 0
-  m_RequiresColorTexture: 0
-  m_TaaSettings:
-    m_Quality: 3
-    m_FrameInfluence: 0.1
-    m_JitterScale: 1
-    m_MipBias: 0
-    m_VarianceClampScale: 0.9
-    m_ContrastAdaptiveSharpening: 0
-  m_Version: 2
---- !u!81 &998929445
-AudioListener:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 998929441}
-  m_Enabled: 1
---- !u!20 &998929446
-Camera:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 998929441}
-  m_Enabled: 1
-  serializedVersion: 2
-  m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
-  m_projectionMatrixMode: 1
-  m_GateFitMode: 2
-  m_FOVAxisMode: 0
-  m_Iso: 200
-  m_ShutterSpeed: 0.005
-  m_Aperture: 16
-  m_FocusDistance: 10
-  m_FocalLength: 50
-  m_BladeCount: 5
-  m_Curvature: {x: 2, y: 11}
-  m_BarrelClipping: 0.25
-  m_Anamorphism: 0
-  m_SensorSize: {x: 36, y: 24}
-  m_LensShift: {x: 0, y: 0}
-  m_NormalizedViewPortRect:
-    serializedVersion: 2
-    x: 0
-    y: 0
-    width: 1
-    height: 1
-  near clip plane: 0.3
-  far clip plane: 4000
-  field of view: 60
-  orthographic: 0
-  orthographic size: 5
-  m_Depth: 0
-  m_CullingMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_RenderingPath: -1
-  m_TargetTexture: {fileID: 0}
-  m_TargetDisplay: 0
-  m_TargetEye: 3
-  m_HDR: 1
-  m_AllowMSAA: 1
-  m_AllowDynamicResolution: 0
-  m_ForceIntoRT: 0
-  m_OcclusionCulling: 1
-  m_StereoConvergence: 10
-  m_StereoSeparation: 0.022
---- !u!4 &998929447
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 998929441}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.11436518, y: 0, z: 0, w: 0.9934388}
-  m_LocalPosition: {x: 0, y: 12, z: -30}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1361667630
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1361667632}
-  - component: {fileID: 1361667631}
-  m_Layer: 0
-  m_Name: Global Volume
+  m_Name: Run Director
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1361667631
+--- !u!114 &2123264813
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1361667630}
+  m_GameObject: {fileID: 2123264812}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Script: {fileID: 11500000, guid: 2e4a2a09edb6e6847b573d5a31fe3bae, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
-  m_IsGlobal: 1
-  priority: 0
-  blendDistance: 0
-  weight: 1
-  sharedProfile: {fileID: 11400000, guid: c8ab5ebd01e748c4db4b9fd6b4890f8c, type: 2}
-  m_SceneObjectReference:
-    m_OverrideState: 0
-    m_Value: {fileID: 0}
---- !u!4 &1361667632
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.UpgradeDirector
+  interval: 120
+  slowTimeScale: 0.15
+  autoPickAfter: 25
+--- !u!114 &2123264814
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2123264812}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efdc6d03ae1a91041b06b45e126b1c49, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.RunDirector
+  targetDistance: 2200
+  bearingSpread: 60
+  havenRadius: 90
+  raidRadius: 450
+  routeHalfWidth: 240
+  featureSpacing: 95
+  runTimeLimit: 900
+  overtimeSpawnInterval: 35
+--- !u!4 &2123264815
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1361667630}
+  m_GameObject: {fileID: 2123264812}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -884,9 +953,9 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 736849187}
-  - {fileID: 850533304}
-  - {fileID: 682627231}
-  - {fileID: 998929447}
-  - {fileID: 633835766}
-  - {fileID: 1361667632}
+  - {fileID: 983900833}
+  - {fileID: 935276636}
+  - {fileID: 1030305323}
+  - {fileID: 608909374}
+  - {fileID: 2123264815}
+  - {fileID: 187706768}

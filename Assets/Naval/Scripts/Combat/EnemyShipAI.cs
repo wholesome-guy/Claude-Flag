@@ -5,12 +5,21 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// Simple enemy captain: patrols, then circles the player at broadside range and
-    /// fires a volley whenever the player sits abeam. Sinks when destroyed.
+    /// Enemy captain. Patrols round a guard point until a pirate comes in range, then fights the way
+    /// its navy does:
+    /// - Eagle: works round behind you and fires into your stern, keeping out of your broadsides.
+    /// - Lion: sails straight at you, then slugs it out broadside to broadside at close range.
+    /// - Rhino: charges to ram, breaks away, and comes round to ram again.
+    /// - Merchant: runs.
+    /// Sinks when destroyed.
     /// </summary>
     [RequireComponent(typeof(ShipController), typeof(ShipBuilder), typeof(Health))]
     public class EnemyShipAI : MonoBehaviour
     {
+        public Navy navy = Navy.Lion;
+        public ShipSize size = ShipSize.Medium;
+
+        [Header("Engagement")]
         public float engageRange = 280f;
         public float preferredRange = 80f;
         public float fireRangeMin = 25f, fireRangeMax = 210f;
@@ -21,6 +30,12 @@ namespace Naval
         public float fireArc = 22f;
         public float sinkRemoveTime = 18f;
 
+        [Header("Patrol")]
+        [Tooltip("Where this ship patrols when it has no target (its convoy, fort or patrol area).")]
+        public Vector3 guardPoint;
+        public float guardRadius = 160f;
+        public bool hasGuardPoint;
+
         public static int Sunk { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -30,10 +45,11 @@ namespace Naval
         ShipBuilder builder;
         Health health;
         ShipBuoyancy buoyancy;
-        Transform player;
-        Health playerHealth;
+        Captain target;
         Vector3 wanderTarget;
-        float nextLeft, nextRight, deathTime;
+        float nextLeft, nextRight, deathTime, nextRetarget;
+        // Rhino state
+        float breakAwayUntil, lastRamCheck;
 
         void Start()
         {
@@ -42,9 +58,9 @@ namespace Naval
             health = GetComponent<Health>();
             buoyancy = GetComponent<ShipBuoyancy>();
             builder.EnsureBuilt();
-            var p = FindAnyObjectByType<PlayerShipInput>();
-            if (p) { player = p.transform; playerHealth = p.GetComponent<Health>(); }
+            if (!hasGuardPoint) { guardPoint = transform.position; hasGuardPoint = true; }
             health.Died += OnDied;
+            health.Damaged += (_, _) => { if (navy == Navy.Merchant) engageRange = Mathf.Max(engageRange, 400f); };
             nextLeft = Time.time + Random.Range(2f, 5f);
             nextRight = Time.time + Random.Range(2f, 5f);
             PickWander();
@@ -61,9 +77,21 @@ namespace Naval
 
         void PickWander()
         {
-            Vector3 c = player ? player.position : transform.position;
-            Vector2 r = Random.insideUnitCircle.normalized * Random.Range(120f, 260f);
-            wanderTarget = c + new Vector3(r.x, 0f, r.y);
+            Vector2 r = Random.insideUnitCircle * guardRadius;
+            wanderTarget = guardPoint + new Vector3(r.x, 0f, r.y);
+        }
+
+        Captain FindTarget()
+        {
+            Captain best = null;
+            float bestD = engageRange;
+            foreach (var c in Captain.All)
+            {
+                if (c.IsSunk) continue;
+                float d = Vector3.Distance(c.transform.position, transform.position);
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            return best;
         }
 
         void Update()
@@ -73,6 +101,15 @@ namespace Naval
                 if (Time.time - deathTime > sinkRemoveTime) Destroy(gameObject);
                 return;
             }
+            if (!Net.IsAuthority) return;
+
+            if (Time.time >= nextRetarget || (target && target.IsSunk))
+            {
+                nextRetarget = Time.time + 1.5f;
+                // Keep chasing a target a bit beyond engage range once committed.
+                if (target == null || target.IsSunk || Vector3.Distance(target.transform.position, transform.position) > engageRange * 1.4f)
+                    target = FindTarget();
+            }
 
             Vector3 pos = transform.position;
             Vector3 fwd = Ballistics.Flat(transform.forward);
@@ -80,19 +117,19 @@ namespace Naval
             Vector3 desired;
             int sail;
 
-            bool engage = player && playerHealth && !playerHealth.IsDead;
-            Vector3 toP = engage ? player.position - pos : Vector3.zero;
-            toP.y = 0f;
-            float dist = toP.magnitude;
-            engage &= dist < engageRange;
-
-            if (engage)
+            if (target != null)
             {
-                Vector3 dirP = toP / Mathf.Max(dist, 0.01f);
-                float s = Mathf.Sign(Vector3.Dot(right, dirP));
-                float bias = Mathf.Clamp((dist - preferredRange) * 0.6f, -45f, 45f);
-                desired = Quaternion.AngleAxis((-90f + bias) * s, Vector3.up) * dirP;
-                sail = dist > 110f ? 2 : 1;
+                Vector3 toP = target.transform.position - pos;
+                toP.y = 0f;
+                float dist = Mathf.Max(toP.magnitude, 0.01f);
+                Vector3 dirP = toP / dist;
+                switch (navy)
+                {
+                    case Navy.Eagle: Eagle(pos, dirP, dist, right, out desired, out sail); break;
+                    case Navy.Rhino: Rhino(pos, dirP, dist, out desired, out sail); break;
+                    case Navy.Merchant: desired = Ballistics.Flat(-dirP + right * 0.3f); sail = 2; break;
+                    default: Lion(dirP, dist, right, out desired, out sail); break;
+                }
                 TryFire(dist, dirP, right);
             }
             else
@@ -102,21 +139,102 @@ namespace Naval
                 sail = 1;
             }
 
-            desired = AvoidOthers(pos, desired);
+            desired = Avoid(pos, fwd, desired);
             float ang = Vector3.SignedAngle(fwd, desired, Vector3.up);
             ship.steerInput = Mathf.Clamp(ang / 25f, -1f, 1f);
             ship.sailLevel = Mathf.Min(sail, ship.MaxSailLevel);
         }
 
-        Vector3 AvoidOthers(Vector3 pos, Vector3 desired)
+        // ---------- navy behaviours ----------
+
+        /// <summary>Circle at a set range with the target abeam (the classic broadside duel).</summary>
+        Vector3 Circle(Vector3 dirP, float dist, Vector3 right, float range)
+        {
+            float s = Mathf.Sign(Vector3.Dot(right, dirP));
+            float bias = Mathf.Clamp((dist - range) * 0.6f, -45f, 45f);
+            return Quaternion.AngleAxis((-90f + bias) * s, Vector3.up) * dirP;
+        }
+
+        void Lion(Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Straight at you until close, then a close-range broadside duel.
+            if (dist > preferredRange + 25f) { desired = dirP; sail = 2; }
+            else { desired = Circle(dirP, dist, right, preferredRange); sail = 1; }
+        }
+
+        void Eagle(Vector3 pos, Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            Vector3 tFwd = Ballistics.Flat(target.transform.forward);
+            Vector3 fromT = -dirP; // target -> me
+            float astern = Vector3.Angle(-tFwd, fromT);  // 0 = dead astern
+            float abeam = Mathf.Abs(90f - Vector3.Angle(tFwd, fromT)); // 0 = right in their broadside arc
+            if (astern < 55f && dist < 170f)
+            {
+                // In position: lay our broadside across their stern.
+                desired = Circle(dirP, dist, right, preferredRange);
+                sail = 1;
+            }
+            else
+            {
+                // Swing wide round to a point behind them.
+                Vector3 sternPoint = target.transform.position - tFwd * (preferredRange + 20f);
+                desired = Ballistics.Flat(sternPoint - pos);
+                // Inside their broadside arc and close: veer out of it.
+                if (abeam < 30f && dist < 200f) desired = Ballistics.Flat(desired + Vector3.Cross(Vector3.up, fromT) * 0.8f);
+                sail = 2;
+            }
+        }
+
+        void Rhino(Vector3 pos, Vector3 dirP, float dist, out Vector3 desired, out int sail)
+        {
+            sail = 2;
+            if (Time.time < breakAwayUntil)
+            {
+                // Peel off, then come round for another run.
+                desired = Quaternion.AngleAxis(50f, Vector3.up) * -dirP;
+                return;
+            }
+            // Charge: aim where they'll be.
+            var rb = target.GetComponent<Rigidbody>();
+            float closing = Mathf.Max(4f, ship.ForwardSpeed + 2f);
+            Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 6f) : Vector3.zero;
+            desired = Ballistics.Flat(target.transform.position + lead - pos);
+            // After a hit, or after a near pass, break away for a bit.
+            if (dist < builder.length * 0.6f + 6f && Time.time - lastRamCheck > 1f)
+            {
+                lastRamCheck = Time.time;
+                breakAwayUntil = Time.time + Random.Range(5f, 7f);
+            }
+        }
+
+        /// <summary>Steer round other ships, rocks and islands.</summary>
+        Vector3 Avoid(Vector3 pos, Vector3 fwd, Vector3 desired)
         {
             foreach (var h in Health.All)
             {
                 if (h == null || h == health || h.IsDead) continue;
+                if (navy == Navy.Rhino && target && h == target.Health) continue; // that's the point
                 Vector3 away = pos - h.transform.position;
                 away.y = 0f;
                 float d = away.magnitude;
                 if (d < 45f && d > 0.01f) desired += away / d * (1f - d / 45f) * 1.5f;
+            }
+            float look = builder.length * 0.5f + 60f;
+            foreach (var o in Obstacle.All)
+            {
+                Vector3 to = o.Center - pos;
+                to.y = 0f;
+                float d = to.magnitude;
+                float clear = o.radius + builder.beam + 12f;
+                if (d - o.radius > look) continue;
+                float ahead = Vector3.Dot(to, fwd);
+                if (ahead < -o.radius) continue;
+                float side = Vector3.Dot(to, Vector3.Cross(Vector3.up, fwd));
+                if (Mathf.Abs(side) > clear) continue;
+                // Turn away from the side the obstacle is on, harder the closer it is.
+                float urgency = Mathf.Clamp01(1f - (d - o.radius) / look) * 2.5f;
+                Vector3 sideDir = Vector3.Cross(Vector3.up, fwd) * (side > 0f ? -1f : 1f);
+                desired += sideDir * urgency;
             }
             return Ballistics.Flat(desired);
         }
@@ -139,17 +257,17 @@ namespace Naval
         IEnumerator Volley(List<Transform> cannons)
         {
             yield return new WaitForSeconds(Random.Range(0.2f, 0.6f));
-            var prb = player ? player.GetComponent<Rigidbody>() : null;
             foreach (var m in cannons)
             {
-                if (health.IsDead || player == null) yield break;
-                Vector3 aim = player.position + Vector3.up * 1.5f;
+                if (health.IsDead || target == null || target.IsSunk) yield break;
+                Vector3 aim = target.transform.position + Vector3.up * 1.5f;
                 float t = Vector3.Distance(m.position, aim) / (cannonSpeed * 0.9f);
+                var prb = target.GetComponent<Rigidbody>();
                 if (prb) aim += prb.linearVelocity * t;
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, cannonSpeed);
                 v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
                 FX.MuzzleFlash(m.position, v.normalized, 1f);
-                Projectile.Launch(m.position, v, damagePerBall, health.team, Projectile.Kind.Cannonball);
+                Projectile.Launch(m.position, v, damagePerBall, health.team, Projectile.Kind.Cannonball).Owner = health;
                 yield return new WaitForSeconds(Random.Range(0.06f, 0.14f));
             }
         }

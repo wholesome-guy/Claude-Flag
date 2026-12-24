@@ -29,6 +29,8 @@ namespace Naval
             }
             cam = Camera.main;
             white = Texture2D.whiteTexture;
+            // In a run the haven screen lists the controls, so keep the help panel tucked away (H shows it).
+            if (FindAnyObjectByType<RunDirector>()) showHelp = false;
         }
 
         void Update()
@@ -66,6 +68,9 @@ namespace Naval
         void OnGUI()
         {
             if (player == null || health == null) return;
+            // The haven and results screens have the screen to themselves.
+            var run = RunDirector.Instance;
+            if (run != null && (run.Phase == RunPhase.Haven || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)) return;
             Styles();
             float W = Screen.width, H = Screen.height;
 
@@ -137,18 +142,19 @@ namespace Naval
             {
                 var wp = new Rect(W - 316, H - 150, 300, 134);
                 Panel(wp);
-                Row(wp, 0, "Port broadside  [LMB]", weapons.LeftReady01);
-                Row(wp, 1, "Starboard broadside", weapons.RightReady01);
-                Row(wp, 2, "Chase cannons", weapons.ChaseReady01);
-                Row(wp, 3, "Swivel gun  [hold F]", weapons.SwivelReady01);
-                Row(wp, 4, "Mortar  [hold Q]", weapons.MortarReady01);
+                var b = weapons.GetComponent<ShipBuilder>();
+                Row(wp, 0, "Port broadside  [LMB]", weapons.LeftReady01, true);
+                Row(wp, 1, "Starboard broadside", weapons.RightReady01, true);
+                Row(wp, 2, "Chase cannons", weapons.ChaseReady01, b.ChaseCannons.Count > 0);
+                Row(wp, 3, "Swivel gun  [hold F]", weapons.SwivelReady01, b.Swivels.Count > 0);
+                Row(wp, 4, "Mortar  [hold Q]", weapons.MortarReady01, b.Mortar != null);
             }
 
-            GUI.Label(new Rect(W - 220, 16, 200, 24), $"Ships sunk: {EnemyShipAI.Sunk}", label);
+            if (run == null) GUI.Label(new Rect(W - 220, 16, 200, 24), $"Ships sunk: {EnemyShipAI.Sunk}", label);
 
             if (showHelp)
             {
-                var hp = new Rect(16, 16, 330, 208);
+                var hp = new Rect(16, 16, 330, 240);
                 Panel(hp);
                 GUI.Label(new Rect(28, 24, 310, 200),
                     "W          half sail, again for full (hold = full)\n" +
@@ -160,17 +166,22 @@ namespace Naval
                     "LMB      fire\n" +
                     "Hold F   aim swivel gun (LMB fires)\n" +
                     "Hold Q   aim mortar (LMB fires)\n" +
+                    "Space    trim sails (time it for a boost)\n" +
+                    "1/2/3    pick an upgrade card\n" +
                     "Scroll   zoom     Esc  free cursor     H  hide", small);
             }
 
             if (health.IsDead)
-                GUI.Label(new Rect(0, H * 0.3f, W, 40), "Your ship is going down... refitting shortly", big);
+                GUI.Label(new Rect(0, H * 0.3f, W, 40), run != null ? "Your ship is going down!" : "Your ship is going down... refitting shortly", big);
         }
 
-        void Row(Rect panel, int i, string name, float ready)
+        void Row(Rect panel, int i, string name, float ready, bool fitted)
         {
             float y = panel.y + 8 + i * 25;
+            GUI.color = fitted ? Color.white : new Color(1f, 1f, 1f, 0.35f);
             GUI.Label(new Rect(panel.x + 12, y, 180, 22), name, small);
+            GUI.color = Color.white;
+            if (!fitted) { GUI.Label(new Rect(panel.x + 188, y, 100, 22), "not fitted", small); return; }
             Bar(new Rect(panel.x + 188, y + 4, 100, 14), ready, ready >= 1f ? new Color(0.95f, 0.8f, 0.3f) : new Color(0.55f, 0.5f, 0.4f));
         }
     }

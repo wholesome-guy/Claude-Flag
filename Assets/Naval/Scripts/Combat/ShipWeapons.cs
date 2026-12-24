@@ -42,6 +42,10 @@ namespace Naval
         public float swivelRange = 120f;
         public float swivelLockAngle = 25f;
 
+        [Header("Upgrades")]
+        [Tooltip("Cannon and chase shots set targets on fire.")]
+        public bool fireShot;
+
         [Header("Mortar")]
         public float mortarReload = 10f;
         public float mortarDamage = 35f;
@@ -93,12 +97,17 @@ namespace Naval
             builder.EnsureBuilt();
             if (cam == null && Camera.main) cam = Camera.main.GetComponent<ShipCamera>();
 
-            // Bright white guide lines, one per previewed gun.
-            var lineMat = FX.LineMaterial;
+            EnsureArcs();
+            ring = MakeLine("Mortar Ring", FX.LineMaterial, 0.7f, new Color(1f, 0.3f, 0.2f, 0.95f), new Color(1f, 0.3f, 0.2f, 0.95f), true);
+            builder.Rebuilt += EnsureArcs; // a bigger hull may carry more guns
+        }
+
+        /// <summary>Bright white guide lines, one per previewed gun.</summary>
+        void EnsureArcs()
+        {
             int lines = Mathf.Max(builder.LeftCannons.Count, builder.RightCannons.Count, builder.ChaseCannons.Count, 1);
-            for (int i = 0; i < lines; i++)
-                arcs.Add(MakeLine("Aim Arc", lineMat, arcWidth, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.75f), false));
-            ring = MakeLine("Mortar Ring", lineMat, 0.7f, new Color(1f, 0.3f, 0.2f, 0.95f), new Color(1f, 0.3f, 0.2f, 0.95f), true);
+            while (arcs.Count < lines)
+                arcs.Add(MakeLine("Aim Arc", FX.LineMaterial, arcWidth, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.75f), false));
         }
 
         static LineRenderer MakeLine(string name, Material mat, float width, Color a, Color b, bool loop)
@@ -131,7 +140,7 @@ namespace Naval
             bool canFire = locked && wasLocked && !health.IsDead && cam != null;
             wasLocked = locked;
 
-            if (mouse == null || kb == null || cam == null || health.IsDead)
+            if (mouse == null || kb == null || cam == null || health.IsDead || GameUI.Blocking)
             {
                 Aiming = MortarAiming = SwivelAiming = false;
                 SwivelTarget = null;
@@ -355,7 +364,7 @@ namespace Naval
                 Vector3 v = Ballistics.VelocityForTime(from, p, mortarFlightTime * Random.Range(0.95f, 1.05f));
                 FX.MuzzleFlash(from, v.normalized, 1.3f);
                 Sfx.Play(Sfx.Kind.Mortar, from, 1f);
-                Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius);
+                Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius).Owner = health;
                 if (ship.Body) ship.Body.AddForceAtPosition(Vector3.down * ship.Body.mass * 0.6f, from, ForceMode.Impulse);
                 yield return new WaitForSeconds(0.3f);
             }
@@ -366,7 +375,9 @@ namespace Naval
         void Shoot(Vector3 from, Vector3 velocity, float damage, Projectile.Kind kind, float fxScale, float splash, float recoil)
         {
             FX.MuzzleFlash(from, velocity.normalized, fxScale);
-            Projectile.Launch(from, velocity, damage, health.team, kind, splash);
+            var p = Projectile.Launch(from, velocity, damage, health.team, kind, splash);
+            p.Owner = health;
+            p.Incendiary = fireShot && kind == Projectile.Kind.Cannonball;
             if (recoil > 0f && ship.Body)
                 ship.Body.AddForceAtPosition(-velocity.normalized * ship.Body.mass * recoil, from, ForceMode.Impulse);
         }

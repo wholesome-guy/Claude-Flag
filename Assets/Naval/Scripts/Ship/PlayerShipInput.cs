@@ -26,6 +26,18 @@ namespace Naval
             health.Died += _ => StartCoroutine(SinkAndRespawn());
         }
 
+        /// <summary>In a run a sunk captain stays sunk (the run decides what happens next).</summary>
+        bool CanRespawn => RunDirector.Instance == null;
+
+        void Sunk()
+        {
+            ship.controlsEnabled = false;
+            ship.sailLevel = 0;
+            ship.steerInput = 0f;
+            if (buoyancy) buoyancy.Sink();
+            FX.Explosion(transform.position + Vector3.up * 3f, 2f);
+        }
+
         void Update()
         {
             var kb = Keyboard.current;
@@ -48,11 +60,8 @@ namespace Naval
 
         IEnumerator SinkAndRespawn()
         {
-            ship.controlsEnabled = false;
-            ship.sailLevel = 0;
-            ship.steerInput = 0f;
-            if (buoyancy) buoyancy.Sink();
-            FX.Explosion(transform.position + Vector3.up * 3f, 2f);
+            Sunk();
+            if (!CanRespawn) yield break;
             yield return new WaitForSeconds(respawnDelay);
 
             var rb = ship.Body;

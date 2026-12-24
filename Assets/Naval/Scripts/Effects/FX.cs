@@ -243,5 +243,41 @@ namespace Naval
             ps.Play();
             return ps;
         }
+
+        /// <summary>Looping flames with smoke, parented to <paramref name="parent"/>. Stop or destroy it to put it out.</summary>
+        public static ParticleSystem CreateFire(Transform parent, Vector3 localPos, float scale = 1f)
+        {
+            var go = new GameObject("Fire");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.rotation = Quaternion.LookRotation(Vector3.up);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.1f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2f * scale, 4.5f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.2f * scale, 2.6f * scale);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.55f, 0.15f, 0.9f), new Color(1f, 0.85f, 0.35f, 0.8f));
+            main.maxParticles = 120;
+            var em = ps.emission;
+            em.rateOverTime = 28f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 12f;
+            shape.radius = 1.6f * scale;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.3f, 0.25f, 0.22f), 1f) },
+                      new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.5f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = FireMaterial;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            ps.Play();
+            return ps;
+        }
     }
 }

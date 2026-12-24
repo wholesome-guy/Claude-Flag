@@ -1,0 +1,69 @@
+using System;
+using UnityEngine;
+
+namespace Naval
+{
+    public enum HullTier { Sloop, Brig, Frigate }
+
+    /// <summary>Base numbers for each hull size. "New hull" cards move a captain up a tier.</summary>
+    public struct HullSpec
+    {
+        public string name;
+        public float length, beam, freeboard, draft, mastHeight, mass;
+        public int masts, cannonsPerSide, maxExtraCannons, cargoCapacity;
+        public float health, halfSail, fullSail, turnRate;
+        public bool swivels, chase, mortar; // fitted as standard on this hull
+
+        public static HullSpec Of(HullTier t) => t switch
+        {
+            HullTier.Sloop => new HullSpec
+            {
+                name = "Sloop", length = 24f, beam = 7f, freeboard = 2f, draft = 2f, masts = 2, mastHeight = 18f, mass = 700f,
+                cannonsPerSide = 5, maxExtraCannons = 2, cargoCapacity = 6,
+                health = 220f, halfSail = 8.5f, fullSail = 16f, turnRate = 30f,
+            },
+            HullTier.Brig => new HullSpec
+            {
+                name = "Brig", length = 32f, beam = 8.5f, freeboard = 2.3f, draft = 2.3f, masts = 2, mastHeight = 22f, mass = 1000f,
+                cannonsPerSide = 7, maxExtraCannons = 2, cargoCapacity = 10,
+                health = 340f, halfSail = 8f, fullSail = 15f, turnRate = 25f, swivels = true,
+            },
+            _ => new HullSpec
+            {
+                name = "Frigate", length = 40f, beam = 10.5f, freeboard = 2.8f, draft = 2.7f, masts = 3, mastHeight = 27f, mass = 1400f,
+                cannonsPerSide = 9, maxExtraCannons = 3, cargoCapacity = 14,
+                health = 480f, halfSail = 7.5f, fullSail = 14f, turnRate = 20f, swivels = true, chase = true, mortar = true,
+            },
+        };
+    }
+
+    /// <summary>
+    /// Everything that makes one captain's ship theirs this run: the hull plus every card and trinket.
+    /// Plain data, so it can be sent over the network later.
+    /// </summary>
+    [Serializable]
+    public class ShipLoadout
+    {
+        public HullTier hull = HullTier.Sloop;
+        public int extraCannons;
+        public bool ram, chase, swivels, mortar, fireShot;
+
+        public float damageMul = 1f, reloadMul = 1f, healthMul = 1f, speedMul = 1f, turnMul = 1f;
+        public float mortarRangeMul = 1f, ramMul = 1f;
+        public float regen;
+        public int cargoBonus;
+        [Tooltip("Top-speed loss with a full hold (0.3 = 30% slower).")]
+        public float cargoWeight = 0.3f;
+        public float skillXpMul = 1f;
+        [Tooltip("Width of the perfect zone on the sail-trim meter.")]
+        public float trimWindow = 1f;
+        public float boostMul = 1f;
+
+        public HullSpec Spec => HullSpec.Of(hull);
+        public int CannonsPerSide => Spec.cannonsPerSide + Mathf.Min(extraCannons, Spec.maxExtraCannons);
+        public bool HasChase => chase || Spec.chase;
+        public bool HasSwivels => swivels || Spec.swivels;
+        public bool HasMortar => mortar || Spec.mortar;
+        public int CargoCapacity => Spec.cargoCapacity + cargoBonus;
+    }
+}

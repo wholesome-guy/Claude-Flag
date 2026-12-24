@@ -77,9 +77,12 @@ namespace Naval.EditorTools
             camGo.transform.LookAt(player.transform.position + Vector3.up * 5f);
             player.GetComponent<ShipWeapons>().cam = shipCam;
             camGo.AddComponent<NavalHUD>().player = player.GetComponent<ShipController>();
+            camGo.AddComponent<RunHUD>();
 
-            // Enemies
-            new GameObject("Enemy Spawner").AddComponent<EnemySpawner>();
+            // The roguelike run: haven, voyage, raid and return, plus the upgrade moments.
+            var director = new GameObject("Run Director");
+            director.AddComponent<RunDirector>();
+            director.AddComponent<UpgradeDirector>();
 
             // Post-processing
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();

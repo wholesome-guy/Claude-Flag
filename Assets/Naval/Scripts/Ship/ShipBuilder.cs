@@ -53,6 +53,9 @@ namespace Naval
         public Quaternion WheelBaseRotation { get; private set; }
         public bool IsBuilt { get; private set; }
 
+        /// <summary>Raised after <see cref="Rebuild"/> replaces the ship's model (hull upgrades).</summary>
+        public event System.Action Rebuilt;
+
         Transform root;
         Material hullMat, trimMat, deckMat, ironMat, sailMat, ropeMat, darkMat, woodMat;
 
@@ -63,6 +66,21 @@ namespace Naval
             if (IsBuilt) return;
             IsBuilt = true;
             Build();
+        }
+
+        /// <summary>Throw away the generated model and build it again from the current settings.</summary>
+        public void Rebuild()
+        {
+            if (root) Destroy(root.gameObject);
+            foreach (var c in GetComponents<BoxCollider>()) Destroy(c);
+            if (BowPoint) Destroy(BowPoint.gameObject);
+            var ramCol = transform.Find("Ram Collider");
+            if (ramCol) Destroy(ramCol.gameObject);
+            LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear();
+            Mortar = null; Captain = null; Wheel = null;
+            IsBuilt = false;
+            EnsureBuilt();
+            Rebuilt?.Invoke();
         }
 
         // ---------- hull shape ----------

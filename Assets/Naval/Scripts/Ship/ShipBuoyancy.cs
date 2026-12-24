@@ -34,7 +34,8 @@ namespace Naval
             if (floatPoints == null || floatPoints.Length == 0) GeneratePoints();
         }
 
-        void GeneratePoints()
+        /// <summary>Re-sample float points from the ShipBuilder (after a hull change).</summary>
+        public void GeneratePoints()
         {
             var b = GetComponent<ShipBuilder>();
             float len = b ? b.length : 30f;

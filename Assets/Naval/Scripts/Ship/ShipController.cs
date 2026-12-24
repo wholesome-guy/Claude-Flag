@@ -35,6 +35,10 @@ namespace Naval
         public float steerInput;
         public bool controlsEnabled = true;
 
+        [Header("Modifiers (written by upgrades, cargo and boosts)")]
+        public float speedMultiplier = 1f;
+        public float turnMultiplier = 1f;
+
         public int MaxSailLevel => sailSpeeds.Length - 1;
         public float ForwardSpeed { get; private set; }
         public float Rudder { get; private set; }
@@ -58,6 +62,12 @@ namespace Naval
             if (builder) builder.EnsureBuilt();
             rb.centerOfMass = new Vector3(0f, -1.3f, 0f);
             if (builder && builder.BowPoint) bowSpray = FX.CreateBowSpray(transform, builder.BowPoint.localPosition);
+            if (builder) builder.Rebuilt += OnRebuilt;
+        }
+
+        void OnRebuilt()
+        {
+            if (bowSpray && builder.BowPoint) bowSpray.transform.localPosition = builder.BowPoint.localPosition;
         }
 
         void Update()
@@ -91,7 +101,7 @@ namespace Naval
             Vector3 right = Vector3.Cross(up, fwd);
             Vector3 vel = rb.linearVelocity;
 
-            float topSpeed = controlsEnabled ? sailSpeeds[Mathf.Clamp(sailLevel, 0, MaxSailLevel)] : 0f;
+            float topSpeed = controlsEnabled ? sailSpeeds[Mathf.Clamp(sailLevel, 0, MaxSailLevel)] * speedMultiplier : 0f;
             float rate = topSpeed > targetSpeed ? accelerationRate : decelerationRate;
             targetSpeed = Mathf.MoveTowards(targetSpeed, topSpeed, rate * dt);
 
@@ -105,7 +115,7 @@ namespace Naval
             float steer = controlsEnabled ? Mathf.Clamp(steerInput, -1f, 1f) : 0f;
             Rudder = Mathf.MoveTowards(Rudder, steer, rudderSpeed * dt);
             float speed01 = Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / Mathf.Max(1f, sailSpeeds[MaxSailLevel]));
-            float desiredYaw = Rudder * turnRate * Mathf.Lerp(turnRateWhenStill, 1f, speed01) * Mathf.Deg2Rad;
+            float desiredYaw = Rudder * turnRate * turnMultiplier * Mathf.Lerp(turnRateWhenStill, 1f, speed01) * Mathf.Deg2Rad;
             float yawError = desiredYaw - rb.angularVelocity.y;
             rb.AddTorque(up * (yawError * 4f), ForceMode.Acceleration);
 
@@ -115,9 +125,11 @@ namespace Naval
 
         void OnCollisionEnter(Collision c)
         {
+            var rock = c.collider.GetComponentInParent<Rock>();
+            if (rock) { rock.Struck(health, c); return; }
             if (!HasRam || !controlsEnabled) return;
             var other = c.collider.GetComponentInParent<Health>();
-            if (other == null || other == health || other.IsDead || (health && other.team == health.team)) return;
+            if (other == null || other == health || other.IsDead || (health && !other.CanBeHurtBy(health.team, health))) return;
             if (Time.time - lastRamHit < 0.6f) return;
 
             // Only counts if the contact is at the bow, where the ram is.
@@ -130,7 +142,7 @@ namespace Naval
             if (closing < minRamSpeed) return;
 
             lastRamHit = Time.time;
-            other.TakeDamage(closing * ramDamagePerMps, point);
+            other.TakeDamage(closing * ramDamagePerMps, point, health);
             if (health) health.TakeDamage(closing * ramDamagePerMps * 0.05f, point);
             FX.Explosion(point, 1.2f);
             FX.Splash(point, 1.6f);
