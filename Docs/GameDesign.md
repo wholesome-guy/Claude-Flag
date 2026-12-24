@@ -85,7 +85,18 @@ ships, ram ships. Naval forts sit on islands.
 
 - No Asset Store art. Models are made in Blender: ships for each hull tier, captains, forts,
   islands, rocks, flags for each nation.
-- Until then, gameplay uses the current procedural ships.
+- Ships are a kit of Blender parts on top of the procedural hull, so every hull tier and upgrade
+  still works. `Tools/Blender/ship_kit.py` builds the kit headless and exports
+  `Assets/Naval/Resources/ShipKit/ShipKit.fbx`:
+  `blender --background --factory-startup --python Tools/Blender/ship_kit.py -- Assets/Naval/Resources/ShipKit/ShipKit.fbx`
+  - Parts: cannon on carriage, gunport with lid, stern castle (gallery windows, quarter galleries),
+    forecastle, crow's nest, yard, mast, wheel, stern lantern, railing post, rhino ram, captain.
+  - Navy identity: figurehead (player serpent, Eagle, Lion, merchant scroll; Rhino has its ram) and
+    an emblem on every lowest sail (skull, eagle, lion, rhino, coin), bent over the sail's billow.
+  - Material slots (hull, trim, iron, glow, ...) take the ship's own colours, so one kit serves all navies.
+  - Parts are authored in Unity axes; the script converts them. If the kit is missing, ShipBuilder
+    falls back to primitives.
+- Still to model: forts, islands, rocks.
 
 ## Technical direction
 

@@ -52,6 +52,7 @@ namespace Naval
             var b = go.AddComponent<ShipBuilder>();
             b.hullColor = tb.hullColor; b.trimColor = tb.trimColor; b.deckColor = tb.deckColor;
             b.sailColor = tb.sailColor; b.flagColor = flag;
+            b.figurehead = tb.figurehead; b.emblem = tb.emblem; b.emblemColor = tb.emblemColor;
             b.captain = true;
             SetupCommon(go, 1000f);
             var h = go.AddComponent<Health>();
@@ -107,6 +108,7 @@ namespace Naval
             b.ram = navy == Navy.Rhino;
             b.hullColor = style.hull; b.trimColor = style.trim; b.deckColor = style.deck;
             b.sailColor = style.sail; b.flagColor = style.flag;
+            b.figurehead = style.figurehead; b.emblem = style.emblem; b.emblemColor = style.emblemColor;
             SetupCommon(go, spec.mass * 1.3f);
 
             float hp = size switch { ShipSize.Small => 120f, ShipSize.Medium => 190f, _ => 300f };
