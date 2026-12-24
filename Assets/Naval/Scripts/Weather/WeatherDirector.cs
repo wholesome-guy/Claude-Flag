@@ -35,29 +35,29 @@ namespace Naval
 
         struct Look
         {
-            public float waves, wind, rain, fog, sun, lightning, whirlpools, foam, gloom;
+            public float waves, wind, rain, fog, sun, lightning, whirlpools, foam, gloom, rogues;
             public Color fogColor, sky;
 
             public static Look Lerp(Look a, Look b, float t) => new()
             {
                 waves = Mathf.Lerp(a.waves, b.waves, t), wind = Mathf.Lerp(a.wind, b.wind, t), rain = Mathf.Lerp(a.rain, b.rain, t),
                 fog = Mathf.Lerp(a.fog, b.fog, t), sun = Mathf.Lerp(a.sun, b.sun, t), lightning = Mathf.Lerp(a.lightning, b.lightning, t),
-                whirlpools = Mathf.Lerp(a.whirlpools, b.whirlpools, t), foam = Mathf.Lerp(a.foam, b.foam, t), gloom = Mathf.Lerp(a.gloom, b.gloom, t),
+                whirlpools = Mathf.Lerp(a.whirlpools, b.whirlpools, t), rogues = Mathf.Lerp(a.rogues, b.rogues, t), foam = Mathf.Lerp(a.foam, b.foam, t), gloom = Mathf.Lerp(a.gloom, b.gloom, t),
                 fogColor = Color.Lerp(a.fogColor, b.fogColor, t), sky = Color.Lerp(a.sky, b.sky, t),
             };
         }
 
         static Look LookOf(Weather w) => w switch
         {
-            Weather.Windy => new Look { waves = 0.8f, wind = 1f, fog = 0.0013f, sun = 0.95f, foam = 0.75f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
-            Weather.Rain => new Look { waves = 0.7f, wind = 0.5f, rain = 0.55f, fog = 0.0035f, sun = 0.45f, foam = 0.7f, gloom = 0.45f, fogColor = new Color(0.5f, 0.55f, 0.6f), sky = new Color(0.42f, 0.44f, 0.47f) },
-            Weather.Storm => new Look { waves = 1f, wind = 1.1f, rain = 1f, fog = 0.0055f, sun = 0.25f, lightning = 1f, whirlpools = 0.6f, foam = 0.95f, gloom = 0.75f, fogColor = new Color(0.3f, 0.34f, 0.38f), sky = new Color(0.35f, 0.36f, 0.38f) },
-            Weather.Hurricane => new Look { waves = 1.25f, wind = 1.5f, rain = 1f, fog = 0.0075f, sun = 0.15f, lightning = 1.6f, whirlpools = 1.6f, foam = 1.15f, gloom = 0.9f, fogColor = new Color(0.22f, 0.26f, 0.29f), sky = new Color(0.3f, 0.31f, 0.33f) },
-            _ => new Look { waves = 0.45f, wind = 0f, fog = 0.0011f, sun = 1f, foam = 0.6f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
+            Weather.Windy => new Look { waves = 0.95f, rogues = 0.35f, wind = 1f, fog = 0.0013f, sun = 0.95f, foam = 0.75f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
+            Weather.Rain => new Look { waves = 0.85f, rogues = 0.3f, wind = 0.5f, rain = 0.55f, fog = 0.0035f, sun = 0.45f, foam = 0.7f, gloom = 0.45f, fogColor = new Color(0.5f, 0.55f, 0.6f), sky = new Color(0.42f, 0.44f, 0.47f) },
+            Weather.Storm => new Look { waves = 1.1f, rogues = 0.9f, wind = 1.1f, rain = 1f, fog = 0.0055f, sun = 0.25f, lightning = 1f, whirlpools = 0.6f, foam = 0.95f, gloom = 0.75f, fogColor = new Color(0.3f, 0.34f, 0.38f), sky = new Color(0.35f, 0.36f, 0.38f) },
+            Weather.Hurricane => new Look { waves = 1.25f, rogues = 1.5f, wind = 1.5f, rain = 1f, fog = 0.0075f, sun = 0.15f, lightning = 1.6f, whirlpools = 1.6f, foam = 1.15f, gloom = 0.9f, fogColor = new Color(0.22f, 0.26f, 0.29f), sky = new Color(0.3f, 0.31f, 0.33f) },
+            _ => new Look { waves = 0.65f, rogues = 0.2f, wind = 0f, fog = 0.0011f, sun = 1f, foam = 0.6f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
         };
 
         Look from, to, cur;
-        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool, sunElev;
+        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool, nextRogue, sunElev;
         bool wasNight;
         Light sun, moon, bolt;
         float sunBase = 1.6f;
@@ -105,7 +105,11 @@ namespace Naval
             nextChange = Time.time + Random.Range(weatherDuration.x, weatherDuration.y) * 0.6f;
             nextFlash = Time.time + 5f;
             nextWhirlpool = Time.time + 20f;
+            nextRogue = Time.time + 75f;
             camT = Camera.main ? Camera.main.transform : null;
+            if (!GetComponent<SeaAtmosphere>()) gameObject.AddComponent<SeaAtmosphere>();
+            if (!GetComponent<SeaLife>()) gameObject.AddComponent<SeaLife>();
+            if (!FindAnyObjectByType<AudioDirector>()) gameObject.AddComponent<AudioDirector>();
             rain = MakeRain();
         }
 
@@ -174,6 +178,7 @@ namespace Naval
             Apply();
             UpdateRain();
             UpdateWhirlpools();
+            UpdateRogueWaves();
         }
 
         // ---------- multiplayer ----------
@@ -411,6 +416,51 @@ namespace Naval
             float radius = Random.Range(55f, 80f) * (Current == Weather.Hurricane ? 1.25f : 1f);
             Whirlpool.Spawn(p, radius, radius * 0.17f, Random.Range(45f, 70f));
             RunLog.Post("A whirlpool is opening! Steer clear of its pull.", new Color(1f, 0.6f, 0.4f));
+        }
+
+        // ---------- rogue waves ----------
+
+        void UpdateRogueWaves()
+        {
+            if (cur.rogues < 0.05f || Time.time < nextRogue) return;
+            // Roughly 'rogues' per minute, never two on top of each other.
+            nextRogue = Time.time + Random.Range(0.7f, 1.3f) * 60f / Mathf.Max(0.05f, cur.rogues);
+            if (!Net.IsAuthority || RunDirector.Instance == null || (RunDirector.Instance.Phase != RunPhase.Outbound && RunDirector.Instance.Phase != RunPhase.Raid)) return;
+            if (RogueWave.All.Count >= 2) return;
+
+            var targets = new System.Collections.Generic.List<Captain>();
+            foreach (var c in Captain.All) if (!c.IsSunk) targets.Add(c);
+            if (targets.Count == 0) return;
+            Transform near = targets[Random.Range(0, targets.Count)].transform;
+
+            // Rolls in from ahead or the side so you can see it coming and turn into it.
+            const float speed = 15f;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector3 fwd = Ballistics.Flat(near.forward);
+                Vector3 from = Quaternion.Euler(0f, Random.Range(-100f, 100f), 0f) * fwd;
+                Vector3 origin = near.position + from * Random.Range(280f, 360f);
+                Vector3 dir = Quaternion.Euler(0f, Random.Range(-12f, 12f), 0f) * Ballistics.Flat(near.position - origin);
+                float life = (Vector3.Distance(origin, near.position) * 2f) / speed;
+                if (!PathClear(origin, dir, speed * life, 170f)) continue;
+                float height = Random.Range(7f, 11f) * Mathf.Lerp(0.85f, 1.3f, Mathf.InverseLerp(0.6f, 1.25f, cur.waves));
+                RogueWave.Spawn(origin, dir, height, life);
+                return;
+            }
+        }
+
+        /// <summary>True if a wave this wide rolling this far won't wash over an island.</summary>
+        static bool PathClear(Vector3 origin, Vector3 dir, float length, float halfWidth)
+        {
+            foreach (var o in Obstacle.All)
+            {
+                if (o == null || o.radius < 15f) continue; // rocks are fine: it washes over them
+                Vector3 r = o.Center - origin;
+                float along = r.x * dir.x + r.z * dir.z;
+                float lat = Mathf.Abs(-r.x * dir.z + r.z * dir.x);
+                if (along > -o.radius && along < length + o.radius && lat < halfWidth + o.radius) return false;
+            }
+            return true;
         }
     }
 }

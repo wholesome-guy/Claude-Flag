@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3dfac49c24693734ca4fb7947e50ee31, type: 3}
+  m_Name: AssetLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.AssetLibrary
+  musicCalm:
+  - {fileID: 8300000, guid: fc03c384fe6ea1149a4d1a5876d43fd2, type: 3}
+  - {fileID: 8300000, guid: 31a507d7b10175d43a37d50d122c7066, type: 3}
+  - {fileID: 8300000, guid: 85c1bdeda6a0dd04ab31bc4346d17744, type: 3}
+  - {fileID: 8300000, guid: ded2d11ea88d697468232cb3632f2983, type: 3}
+  musicBattle:
+  - {fileID: 8300000, guid: 4b5cd678e8116fc42a798cf6125f6bd0, type: 3}
+  - {fileID: 8300000, guid: af7cc93d19989cb4aaf5576e582ae887, type: 3}
+  - {fileID: 8300000, guid: 0a6bb92a2b29ed844babb54eeb63687e, type: 3}
+  musicStorm:
+  - {fileID: 8300000, guid: 0116dda942e8b2441b92948d188ee93e, type: 3}
+  - {fileID: 8300000, guid: 0a6bb92a2b29ed844babb54eeb63687e, type: 3}
+  musicHaven:
+  - {fileID: 8300000, guid: ded2d11ea88d697468232cb3632f2983, type: 3}
+  - {fileID: 8300000, guid: 85c1bdeda6a0dd04ab31bc4346d17744, type: 3}
+  seaLoop: {fileID: 8300000, guid: 7b005ace122a5a04ab13c39fe56a26cc, type: 3}
+  windLoop: {fileID: 8300000, guid: 1c27f3017b620224588fc52e67eaecbf, type: 3}
+  rainLoop: {fileID: 8300000, guid: 7ee33cd3d7437484d9c386fb0760a378, type: 3}
+  sfx:
+  - kind: 0
+    clips:
+    - {fileID: 8300000, guid: af66162561d2eed40ad49268cab318bb, type: 3}
+    - {fileID: 8300000, guid: 8401456349c492a489ed90469e317e43, type: 3}
+    volume: 1
+    pitch: {x: 0.9, y: 1.05}
+  - kind: 5
+    clips:
+    - {fileID: 8300000, guid: af66162561d2eed40ad49268cab318bb, type: 3}
+    - {fileID: 8300000, guid: 8401456349c492a489ed90469e317e43, type: 3}
+    volume: 1
+    pitch: {x: 0.6, y: 0.7}
+  - kind: 1
+    clips:
+    - {fileID: 8300000, guid: 6739c01659ad96d47987f4ddee226b36, type: 3}
+    - {fileID: 8300000, guid: 34b439bf70b80a6409eadecc6be92d68, type: 3}
+    - {fileID: 8300000, guid: 6dd7024f00606b44eb5884197a66a893, type: 3}
+    volume: 0.6
+    pitch: {x: 0.9, y: 1.1}
+  - kind: 3
+    clips:
+    - {fileID: 8300000, guid: 1fd31868d68903d4f9e2c4a3b7ef98f3, type: 3}
+    - {fileID: 8300000, guid: 986d6b30567e30e428f3f21373fe45ca, type: 3}
+    - {fileID: 8300000, guid: 5ff823f546b52574a931e1d9b44290a6, type: 3}
+    volume: 0.8
+    pitch: {x: 0.9, y: 1.1}
+  - kind: 4
+    clips:
+    - {fileID: 8300000, guid: 9930d5b4be15bb04c9d0a6fa0d7e6b2e, type: 3}
+    - {fileID: 8300000, guid: e11a5a019377fbd4c81caa0adcb4c236, type: 3}
+    volume: 0.7
+    pitch: {x: 0.85, y: 1.1}
+  - kind: 2
+    clips:
+    - {fileID: 8300000, guid: 4ffce47eec4ab1341bfc76dfe810a90a, type: 3}
+    - {fileID: 8300000, guid: c51b583142f699842aec5200aa7a0745, type: 3}
+    - {fileID: 8300000, guid: c14bcaa1ec2a315419cdedef6a27cdbb, type: 3}
+    volume: 0.7
+    pitch: {x: 0.85, y: 1.1}
+  - kind: 7
+    clips:
+    - {fileID: 8300000, guid: c14bcaa1ec2a315419cdedef6a27cdbb, type: 3}
+    - {fileID: 8300000, guid: fecb09269e285f54f854baba067a155e, type: 3}
+    - {fileID: 8300000, guid: 0f8c2c1f087c4b54fb4bc84ddae88da0, type: 3}
+    volume: 0.35
+    pitch: {x: 0.9, y: 1.15}
+  - kind: 6
+    clips:
+    - {fileID: 8300000, guid: 1a7e3a4dd0bc7ea46a112435bc55652e, type: 3}
+    - {fileID: 8300000, guid: 6d455800fd4c5e54d98b464fcf19541a, type: 3}
+    - {fileID: 8300000, guid: 2948a69d9415041459e0c165de58b1bc, type: 3}
+    - {fileID: 8300000, guid: 49444792d8aeaf94da49257c2de65a61, type: 3}
+    - {fileID: 8300000, guid: 2721c575d601b484f8ca20afccb12467, type: 3}
+    volume: 0.9
+    pitch: {x: 0.9, y: 1.05}
+  - kind: 8
+    clips:
+    - {fileID: 8300000, guid: 20d66f5fcde8ac64db3dee6d48d9b34a, type: 3}
+    volume: 0.5
+    pitch: {x: 0.95, y: 1.05}
+  splash: {fileID: 8205706795460263314, guid: 326e86d5729c54e479798cacab220bb2, type: 3}
+  splashBig: {fileID: 0}
+  explosion: {fileID: 2433282508537954060, guid: 3ef3ae421f71c5c4e97fe12dc2fc6312, type: 3}
+  muzzle: {fileID: 8194992990867289339, guid: 99bc28c0d45f51c4fbac01080b73edc7, type: 3}
+  hitSmoke: {fileID: 141433446842962269, guid: 9fe8f8b3288e45a44af36ff8aa04486e, type: 3}
+  fire: {fileID: 6294508013172393196, guid: 043176b6a68be2b43b073aaaa4782c7d, type: 3}

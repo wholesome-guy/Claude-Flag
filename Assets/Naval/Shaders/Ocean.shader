@@ -49,6 +49,50 @@ Shader "Naval/Ocean"
         float _OceanTime;
         float4 _Whirlpools[4];   // x, z, radius, depth
         float _WhirlpoolCount;
+        float4 _RogueA[4];       // origin x, origin z, dir x, dir z
+        float4 _RogueB[4];       // crest distance along dir, height, front width, half length
+        float _RogueCount;
+
+        // Rogue waves: a lone steep-fronted wall of water with a trough ahead of it. Matches
+        // OceanWaves.RogueHeight on the CPU. Returns the lift and adds the slope to n;
+        // foam (0..1) is high along the crest.
+        float Rogue(float2 p, inout float3 n, out float foam)
+        {
+            float y = 0;
+            foam = 0;
+            int rc = (int)_RogueCount;
+            [unroll]
+            for (int i = 0; i < 4; i++)
+            {
+                if (i < rc)
+                {
+                    float4 a = _RogueA[i];
+                    float4 b = _RogueB[i];
+                    if (b.y > 0)
+                    {
+                        float2 D = a.zw;
+                        float2 P = float2(-D.y, D.x);
+                        float2 r = p - a.xy;
+                        float along = dot(r, D) - b.x;
+                        float lat = dot(r, P);
+                        float w = along > 0 ? b.z : b.z * 2.2;
+                        float g = exp(-along * along / (w * w));
+                        float u = (along - b.z * 2.2) / b.z;
+                        float tr = -0.3 * exp(-u * u);
+                        float side = exp(-lat * lat / (b.w * b.w));
+                        y += b.y * side * (g + tr);
+                        float dAlong = b.y * side * (g * (-2.0 * along / (w * w)) + tr * (-2.0 * u / b.z));
+                        float dLat = b.y * (g + tr) * side * (-2.0 * lat / (b.w * b.w));
+                        float2 grad = D * dAlong + P * dLat;
+                        n += float3(-grad.x, 0, -grad.y);
+                        // Foam spills down the steep front and caps the crest.
+                        float cap = smoothstep(0.55, 0.9, g) * (along > -w * 0.25 ? 1.0 : 0.5);
+                        foam = max(foam, cap * side * saturate(b.y / 4.0));
+                    }
+                }
+            }
+            return y;
+        }
 
         // Whirlpools sink the surface into a funnel; returns the depression and adds the funnel's slope to n.
         float Whirl(float2 p, inout float3 n)
@@ -107,6 +151,7 @@ Shader "Naval/Ocean"
             float3 normalWS;
             float jacobian;
             float height;
+            float rogueFoam;
         };
 
         WaveSample SampleWaves(float3 basePosWS)
@@ -143,12 +188,15 @@ Shader "Naval/Ocean"
 
             float3 n = normalize(cross(binormal, tangent));
             disp.y -= Whirl(basePosWS.xz, n);
+            float rogueFoam;
+            disp.y += Rogue(basePosWS.xz, n, rogueFoam);
 
             WaveSample o;
             o.positionWS = basePosWS + disp;
             o.normalWS = normalize(n);
             o.jacobian = tangent.x * binormal.z - tangent.z * binormal.x;
             o.height = disp.y;
+            o.rogueFoam = rogueFoam;
             return o;
         }
         ENDHLSL
@@ -178,6 +226,7 @@ Shader "Naval/Ocean"
                 float3 normalWS   : TEXCOORD1;
                 float2 waveData   : TEXCOORD2; // x = jacobian, y = height
                 float  fogFactor  : TEXCOORD3;
+                float  rogueFoam  : TEXCOORD4;
             };
 
             // Small capillary waves, evaluated per pixel for normals only.
@@ -221,6 +270,7 @@ Shader "Naval/Ocean"
                 o.normalWS = w.normalWS;
                 o.positionCS = TransformWorldToHClip(w.positionWS);
                 o.waveData = float2(w.jacobian, w.height);
+                o.rogueFoam = w.rogueFoam;
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
@@ -253,7 +303,8 @@ Shader "Naval/Ocean"
 
                 // Toon body: crest height and how much the slope faces the light pick a flat band
                 // between the deep and the shallow colour.
-                float crest = saturate(i.waveData.y * 0.3 + 0.45);
+                // Scaled for big swells (several metres), so their crests and troughs still read.
+                float crest = saturate(i.waveData.y * 0.14 + 0.45);
                 float facing = saturate(dot(N, L) * 0.5 + 0.5);
                 float t = saturate(crest * 0.75 + facing * 0.45 - 0.3 + noise * 0.12 * detailFade);
                 t = Band(t, _Bands);
@@ -280,6 +331,7 @@ Shader "Naval/Ocean"
                 float crestLine = smoothstep(0.96, 0.99, crest + noise * 0.2) * detailFade;
                 foam = max(foam, crestLine * 0.8);
                 foam = max(foam, smoothstep(0.35, 0.45, WhirlFoam(posWS.xz)));
+                foam = max(foam, smoothstep(0.35, 0.5, i.rogueFoam * (0.65 + noise * 0.8)));
                 half3 foamCol = _FoamColor.rgb * lerp(0.8, 1.0, shadow);
                 color = lerp(color, foamCol, foam);
 

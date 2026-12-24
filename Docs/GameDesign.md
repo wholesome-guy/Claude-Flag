@@ -80,10 +80,35 @@ ships, ram ships. Naval forts sit on islands.
 - Dynamic weather: day and night, clear, windy, rain, storm and hurricane. Storms open whirlpools
   that pull ships in and hurt anything in the core.
 - Stylised look: ink outlines, a painted toon sky and a banded toon sea.
+- Sea: long swells under the wind waves, so there are many sizes of wave at once. Calm seas are
+  smaller now and storms bigger.
+- Rogue waves (`RogueWave`): a single huge crest (7–14 m) rolls in from far out at the player,
+  avoiding islands, with spray blowing off its lip. Take it on the bow and you ride over it;
+  take it side-on and it breaks over the deck once for heavy damage. They are rare in clear weather
+  and common in hurricanes. The host spawns them; clients replay them.
+- Shipwrecks: one or two per route, run aground on a reef. They're solid and count as rocks.
+- Atmosphere (`SeaAtmosphere`, local only): banks of mist drift low over the water, a little in
+  clear weather and thick in rain and storms. Big islands sit on the horizon beyond the fog as hazy
+  silhouettes (`Naval/Horizon` shader) and are recycled ahead as you sail.
+- Sea life (`SeaLife`, local only): dolphin pods race alongside a moving ship and leap; whales
+  cruise farther out, blow, dive with their flukes up and sometimes breach in a huge splash.
+- Audio (`AudioDirector`): sea, wind and rain ambience mixed by the weather. Music clips dropped into
+  `Resources/Audio/Music/{Calm,Battle,Storm,Haven}` play and cross-fade by mood (battle when
+  enemies are within ~260 m). Clips in `Resources/Audio/Sfx/<Kind>` replace the synthesised effects.
+- Imported packs: `Resources/AssetLibrary.asset` lists the clips and effect prefabs the game uses,
+  built from the Asset Store packs by **Naval → Rebuild Asset Library**
+  (`Assets/Naval/Editor/AssetLibraryBuilder.cs`, where every choice is written down). It uses the
+  Pirate Music Pack (tracks sorted by energy: 2, 6, 8 battle; 3, 6 storm; 1, 4, 5, 7 calm; 5, 7
+  haven), Nature Sound FX (sea, rain, thunder), Vefects Wind (wind loop and the gust whoosh),
+  Shooting Sound and Free Sound Effects Pack (cannons, explosions, hits), Small Sound Kit (splashes),
+  and Cartoon FX Remaster Free (explosions, muzzle fire, water splashes, hit smoke, ship fire).
+  Without the packs, everything falls back to the effects built in code.
+- Sea life splashes are soft and mostly silent; a whoosh plays when the golden trim window opens.
 
 ## Art
 
-- No Asset Store art. Models are made in Blender: ships for each hull tier, captains, forts,
+- No Asset Store models: models are made in Blender (sound, music and particle effects do come from
+  free Asset Store packs, see World): ships for each hull tier, captains, forts,
   islands, rocks, flags for each nation.
 - Ships are a kit of Blender parts on top of the procedural hull, so every hull tier and upgrade
   still works. `Tools/Blender/ship_kit.py` builds the kit headless and exports
@@ -99,9 +124,11 @@ ships, ram ships. Naval forts sit on islands.
 - World kit: `Tools/Blender/world_kit.py` exports `Assets/Naval/Resources/WorldKit/WorldKit.fbx`
   (three faceted rocks, three island shapes, two palms, a bush, the haven lighthouse, fort walls,
   gatehouse, gun towers and keep). WorldProps picks a random variant from the shared seed, so
-  host and clients still build the same world. Fort guns reuse the ship cannon. Shared Blender
+  host and clients still build the same world. Fort guns reuse the ship cannon. It also has three
+  horizon islands (unit size, scaled up to mountains), a shipwreck, and whale and dolphin bodies
+  with separate tails, so the tails can beat. Shared Blender
   helpers live in `Tools/Blender/kit_common.py`.
-- Sail trim cue: wind streaks turn gold for the perfect window, and a second stream blows past
+- Sail trim cue: wind ribbons (curving particle trails) turn gold for the perfect window, and a second stream blows past
   the captain at the helm (only during gusts), so the player can trim without looking up.
 
 ## Technical direction

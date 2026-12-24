@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Naval
 {
-    public enum NetKind : byte { Captain = 1, Enemy, Fort, Crate, Rock, Island, Whirlpool }
+    public enum NetKind : byte { Captain = 1, Enemy, Fort, Crate, Rock, Island, Whirlpool, RogueWave, Wreck }
 
     /// <summary>
     /// Gives a networked thing an id that every machine agrees on, so messages can name it.

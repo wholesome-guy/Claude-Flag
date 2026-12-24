@@ -1,0 +1,80 @@
+using System;
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>
+    /// Imported sounds, music and effects the game uses, all in one place (Resources/AssetLibrary).
+    /// Filled by the menu item Naval → Rebuild Asset Library, which picks the clips and prefabs from
+    /// the Asset Store packs by path. Anything left empty falls back to the effects built in code.
+    /// </summary>
+    public class AssetLibrary : ScriptableObject
+    {
+        [Serializable]
+        public class SfxSet
+        {
+            public Sfx.Kind kind;
+            public AudioClip[] clips = Array.Empty<AudioClip>();
+            [Range(0f, 2f)] public float volume = 1f;
+            public Vector2 pitch = new(0.92f, 1.08f);
+        }
+
+        [Header("Music")]
+        public AudioClip[] musicCalm = Array.Empty<AudioClip>();
+        public AudioClip[] musicBattle = Array.Empty<AudioClip>();
+        public AudioClip[] musicStorm = Array.Empty<AudioClip>();
+        public AudioClip[] musicHaven = Array.Empty<AudioClip>();
+
+        [Header("Ambience loops")]
+        public AudioClip seaLoop;
+        public AudioClip windLoop;
+        public AudioClip rainLoop;
+
+        [Header("Sound effects")]
+        public SfxSet[] sfx = Array.Empty<SfxSet>();
+
+        [Header("Effects (prefabs)")]
+        public GameObject splash;
+        public GameObject splashBig;
+        public GameObject explosion;
+        public GameObject muzzle;
+        public GameObject hitSmoke;
+        public GameObject fire;
+
+        static AssetLibrary instance;
+        static bool looked;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { instance = null; looked = false; }
+
+        /// <summary>The library, or null if it hasn't been built.</summary>
+        public static AssetLibrary I
+        {
+            get
+            {
+                if (!looked) { instance = Resources.Load<AssetLibrary>("AssetLibrary"); looked = true; }
+                return instance;
+            }
+        }
+
+        /// <summary>The set for a sound, or null if it has no clips that exist here (packs not imported
+        /// on this machine), so the caller falls back to the synthesised sound.</summary>
+        public SfxSet Find(Sfx.Kind kind)
+        {
+            foreach (var s in sfx)
+            {
+                if (s == null || s.kind != kind || s.clips == null) continue;
+                foreach (var c in s.clips) if (c != null) return s;
+            }
+            return null;
+        }
+
+        public AudioClip[] Music(AudioDirector.Mood mood) => mood switch
+        {
+            AudioDirector.Mood.Battle => musicBattle,
+            AudioDirector.Mood.Storm => musicStorm,
+            AudioDirector.Mood.Haven => musicHaven,
+            _ => musicCalm,
+        };
+    }
+}

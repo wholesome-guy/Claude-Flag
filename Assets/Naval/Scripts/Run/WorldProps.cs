@@ -30,6 +30,8 @@ namespace Naval
             "iron" => Mat(new Color(0.08f, 0.08f, 0.09f), 0.5f),
             "glow" => ShipMaterials.Emissive(new Color(1f, 0.78f, 0.42f), 2.5f),
             "dark" => Mat(new Color(0.05f, 0.04f, 0.04f)),
+            "hull" => Mat(new Color(0.27f, 0.21f, 0.16f)),
+            "cloth" => ShipMaterials.Lit(new Color(0.72f, 0.68f, 0.58f), 0.05f, true),
             _ => Mat(new Color(0.5f, 0.5f, 0.5f)),
         };
 
@@ -102,6 +104,29 @@ namespace Naval
             }
             var rock = go.AddComponent<Rock>();
             rock.radius = size * 0.5f;
+            return rock;
+        }
+
+        /// <summary>A broken ship run aground on a reef, bow up and stern sunk, barrels floating
+        /// around it. Solid: it hurts like a rock (and counts as one for close shaves).</summary>
+        public static Rock Wreck(Vector3 pos, Transform parent)
+        {
+            var go = new GameObject("Shipwreck");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(pos.x, OceanWaves.SeaLevel - 0.6f, pos.z);
+            go.transform.rotation = Quaternion.Euler(0f, Random.value * 360f, 0f);
+            float s = Random.Range(1.05f, 1.35f);
+            var hull = Kit("Shipwreck", go.transform, Vector3.zero, Quaternion.identity, Vector3.one * s, "Hull");
+            if (hull)
+                hull.AddComponent<MeshCollider>().sharedMesh = hull.GetComponent<MeshFilter>().sharedMesh;
+            else
+                Part(PrimitiveType.Cube, go.transform, new Vector3(0f, 0.5f, 0f), new Vector3(-14f, 0f, 8f), new Vector3(7f, 4f, 26f) * s,
+                    Mat(new Color(0.3f, 0.2f, 0.12f)), true, "Hull");
+            // The reef it broke on.
+            Kit(RockKinds[Random.Range(0, RockKinds.Length)], go.transform, new Vector3((Random.value < 0.5f ? -1f : 1f) * 9f * s, -1.2f, -4f * s),
+                Quaternion.Euler(0f, Random.value * 360f, 0f), new Vector3(9f, 4f, 8f), "Reef");
+            var rock = go.AddComponent<Rock>();
+            rock.radius = 15f * s;
             return rock;
         }
 

@@ -89,7 +89,7 @@ namespace Naval
                 RunLog.PostFor(best, $"+{taken} cargo  ({best.Cargo}/{best.Capacity})", new Color(0.6f, 0.9f, 1f));
                 best.AddXP(3f * taken, "Loot");
                 Sfx.Play(Sfx.Kind.Wood, p, 0.6f);
-                FX.Splash(p, 0.5f);
+                FX.Splash(p, 0.5f, true);
                 amount -= taken;
                 if (amount <= 0) { Destroy(gameObject); return; }
                 return;

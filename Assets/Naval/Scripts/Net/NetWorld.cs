@@ -46,6 +46,14 @@ namespace Naval
             return island;
         }
 
+        public static Rock Wreck(Vector3 pos, Transform parent)
+        {
+            int seed = NewSeed();
+            var wreck = Seeded(seed, () => WorldProps.Wreck(pos, parent));
+            if (Net.IsServing) NetSession.Instance.HostSpawned(NetKind.Wreck, 0, seed, w => NetIO.Write(w, pos));
+            return wreck;
+        }
+
         public static Fort Fort(Vector3 pos, Transform parent)
         {
             int seed = NewSeed();
@@ -88,6 +96,12 @@ namespace Naval
                         Seeded(seed, () => WorldProps.Island(pos, radius, parent));
                         break;
                     }
+                    case NetKind.Wreck:
+                    {
+                        Vector3 pos = NetIO.ReadV3(r);
+                        Seeded(seed, () => WorldProps.Wreck(pos, parent));
+                        break;
+                    }
                     case NetKind.Fort:
                     {
                         Vector3 pos = NetIO.ReadV3(r);
@@ -118,6 +132,13 @@ namespace Naval
                     {
                         Vector3 pos = NetIO.ReadV3(r); float radius = r.ReadSingle(), depth = r.ReadSingle(), life = r.ReadSingle();
                         Whirlpool.Spawn(pos, radius, depth, life);
+                        break;
+                    }
+                    case NetKind.RogueWave:
+                    {
+                        Vector3 origin = NetIO.ReadV3(r), dir = NetIO.ReadV3(r);
+                        float height = r.ReadSingle(), life = r.ReadSingle();
+                        RogueWave.Spawn(origin, dir, height, life);
                         break;
                     }
                 }

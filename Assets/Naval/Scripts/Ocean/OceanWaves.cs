@@ -36,6 +36,22 @@ namespace Naval
         [Range(0f, 1.4f)] public float waveScale = 1f;
         public float seaLevel = 0f;
 
+        [Tooltip("Long, slow swells rolling under the wind waves. They go first, so they're never dropped.")]
+        public Wave[] swells =
+        {
+            new Wave(35f, 0.075f, 230f),
+            new Wave(-25f, 0.06f, 135f),
+        };
+
+        public const int MaxRogues = 4;
+        /// <summary>
+        /// Active rogue waves, a lone wall of water rolling across the sea, on the GPU and CPU alike.
+        /// A = origin x, origin z, direction x, direction z. B = crest distance travelled along the
+        /// direction, height, front width (the back is 2.2x as long), half length of the crest.
+        /// </summary>
+        public static readonly System.Collections.Generic.List<Vector4> RogueA = new(), RogueB = new();
+        const float RogueBack = 2.2f, RogueTrough = 0.3f;
+
         public const int MaxWhirlpools = 4;
         /// <summary>Active whirlpools: x, z, radius, depth. They sink the surface into a funnel, on the GPU and CPU alike.</summary>
         public static readonly System.Collections.Generic.List<Vector4> Whirlpools = new();
@@ -58,9 +74,25 @@ namespace Naval
         static readonly int TimeId = Shader.PropertyToID("_OceanTime");
         static readonly int WhirlId = Shader.PropertyToID("_Whirlpools");
         static readonly int WhirlCountId = Shader.PropertyToID("_WhirlpoolCount");
+        static readonly int RogueAId = Shader.PropertyToID("_RogueA");
+        static readonly int RogueBId = Shader.PropertyToID("_RogueB");
+        static readonly int RogueCountId = Shader.PropertyToID("_RogueCount");
         readonly Vector4[] packedWhirl = new Vector4[MaxWhirlpools];
+        readonly Vector4[] packedRogueA = new Vector4[MaxRogues], packedRogueB = new Vector4[MaxRogues];
 
-        int ActiveWaveCount => !wavesEnabled || waves == null ? 0 : Mathf.Min(waves.Length, MaxWaves);
+        // Swells then wind waves, up to MaxWaves: what both the shader and the CPU use.
+        readonly Wave[] active = new Wave[MaxWaves];
+        int activeCount;
+
+        int ActiveWaveCount => activeCount;
+
+        void BuildActive()
+        {
+            activeCount = 0;
+            if (!wavesEnabled) return;
+            if (swells != null) foreach (var w in swells) if (activeCount < MaxWaves) active[activeCount++] = w;
+            if (waves != null) foreach (var w in waves) if (activeCount < MaxWaves) active[activeCount++] = w;
+        }
 
         /// <summary>Clients add this so their waves match the host's (multiplayer).</summary>
         public static float NetTimeOffset;
@@ -78,11 +110,12 @@ namespace Naval
 
         // No domain reload between play sessions: start each one with no whirlpools.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetWhirlpools() => Whirlpools.Clear();
+        static void ResetWhirlpools() { Whirlpools.Clear(); RogueA.Clear(); RogueB.Clear(); }
 
         void OnEnable()
         {
             Instance = this;
+            BuildActive();
             PushToShader();
         }
 
@@ -97,13 +130,14 @@ namespace Naval
 
         void PushToShader()
         {
+            BuildActive();
             int count = ActiveWaveCount;
             for (int i = 0; i < MaxWaves; i++)
             {
                 if (i < count)
                 {
-                    float r = waves[i].directionDeg * Mathf.Deg2Rad;
-                    packed[i] = new Vector4(Mathf.Cos(r), Mathf.Sin(r), waves[i].steepness * waveScale, Mathf.Max(0.5f, waves[i].wavelength));
+                    float r = active[i].directionDeg * Mathf.Deg2Rad;
+                    packed[i] = new Vector4(Mathf.Cos(r), Mathf.Sin(r), active[i].steepness * waveScale, Mathf.Max(0.5f, active[i].wavelength));
                 }
                 else packed[i] = new Vector4(1f, 0f, 0f, 1f);
             }
@@ -115,6 +149,41 @@ namespace Naval
             for (int i = 0; i < MaxWhirlpools; i++) packedWhirl[i] = i < wc ? Whirlpools[i] : Vector4.zero;
             Shader.SetGlobalVectorArray(WhirlId, packedWhirl);
             Shader.SetGlobalFloat(WhirlCountId, wc);
+
+            int rc = Mathf.Min(Mathf.Min(RogueA.Count, RogueB.Count), MaxRogues);
+            for (int i = 0; i < MaxRogues; i++)
+            {
+                packedRogueA[i] = i < rc ? RogueA[i] : new Vector4(0f, 0f, 1f, 0f);
+                packedRogueB[i] = i < rc ? RogueB[i] : new Vector4(0f, 0f, 1f, 1f);
+            }
+            Shader.SetGlobalVectorArray(RogueAId, packedRogueA);
+            Shader.SetGlobalVectorArray(RogueBId, packedRogueB);
+            Shader.SetGlobalFloat(RogueCountId, rc);
+        }
+
+        /// <summary>
+        /// How high rogue waves lift the sea at (x, z). Matches Rogue() in Ocean.shader: a steep-fronted
+        /// crest with a shallow trough just ahead of it, tapering off at both ends.
+        /// </summary>
+        public static float RogueHeight(float x, float z)
+        {
+            float y = 0f;
+            int rc = Mathf.Min(Mathf.Min(RogueA.Count, RogueB.Count), MaxRogues);
+            for (int i = 0; i < rc; i++)
+            {
+                Vector4 a = RogueA[i], b = RogueB[i];
+                if (b.y <= 0f) continue;
+                float rx = x - a.x, rz = z - a.y;
+                float along = rx * a.z + rz * a.w - b.x;
+                float lat = -rx * a.w + rz * a.z;
+                float w = along > 0f ? b.z : b.z * RogueBack;
+                float g = Mathf.Exp(-along * along / (w * w));
+                float u = (along - b.z * RogueBack) / b.z;
+                float trough = -RogueTrough * Mathf.Exp(-u * u);
+                float side = Mathf.Exp(-lat * lat / (b.w * b.w));
+                y += b.y * side * (g + trough);
+            }
+            return y;
         }
 
         /// <summary>How far a whirlpool sinks the surface at (x, z): a smooth funnel.</summary>
@@ -142,7 +211,7 @@ namespace Naval
             int count = ActiveWaveCount;
             for (int i = 0; i < count; i++)
             {
-                Wave w = waves[i];
+                Wave w = active[i];
                 float len = Mathf.Max(0.5f, w.wavelength);
                 float k = 2f * Mathf.PI / len;
                 float c = Mathf.Sqrt(Gravity / k);
@@ -171,7 +240,7 @@ namespace Naval
                 pz = worldPos.z - d.z;
             }
             d = Displacement(px, pz, t);
-            return seaLevel + d.y - WhirlpoolDepression(px, pz);
+            return seaLevel + d.y - WhirlpoolDepression(px, pz) + RogueHeight(px, pz);
         }
 
         public static float HeightAt(Vector3 worldPos) => Instance ? Instance.GetHeight(worldPos) : 0f;

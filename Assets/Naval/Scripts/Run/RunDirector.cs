@@ -402,6 +402,13 @@ namespace Naval
                         break;
                 }
             }
+            // A wreck or two along the way: a reminder of what the reefs do to careless captains.
+            int wrecks = Random.Range(1, 3);
+            for (int i = 0; i < wrecks; i++)
+            {
+                float d = distance * Random.Range(0.2f, 0.8f);
+                NetWorld.Wreck(from + dir * d + perp * Random.Range(-routeHalfWidth, routeHalfWidth), world);
+            }
             // A couple of islands off to the sides.
             for (int i = 0; i < 2; i++)
             {

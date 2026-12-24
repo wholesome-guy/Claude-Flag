@@ -36,6 +36,7 @@ namespace Naval
         public float Gust { get; private set; }
         /// <summary>The gust is at its peak: trim now for a perfect.</summary>
         public bool GustPeak { get; private set; }
+        bool wasPeak;
         public bool CanTrim => ship.sailLevel > 0 && ship.controlsEnabled && !captain.IsSunk;
         public float BoostRemaining => Mathf.Max(0f, boostEnd - Time.time);
         public string LastTrimResult { get; private set; }
@@ -66,12 +67,8 @@ namespace Naval
             nextGustAt = Time.time + 2f;
             streaks = FX.CreateWindStreaks(transform);
             // A second, lower stream past the helm, so the captain can read the wind without looking up.
-            deckStreaks = FX.CreateWindStreaks(transform);
+            deckStreaks = FX.CreateWindStreaks(transform, 0.32f); // bolder ribbons: it's the cue
             deckStreaks.name = "Helm Wind";
-            var dm = deckStreaks.main;
-            dm.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.4f); // bolder than the sail streaks: it's the cue
-            var dr = deckStreaks.GetComponent<ParticleSystemRenderer>();
-            dr.lengthScale = 3f;
             PlaceStreaks();
             if (captain.Builder) captain.Builder.Rebuilt += PlaceStreaks;
         }
@@ -108,14 +105,14 @@ namespace Naval
             if (golden == streaksGolden) return;
             streaksGolden = golden;
             Color c = golden ? Gold : Color.white;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(c, 0f), new GradientColorKey(c, 1f) },
-                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
             foreach (var ps in new[] { streaks, deckStreaks })
             {
                 if (!ps) continue;
                 var col = ps.colorOverLifetime;
-                col.color = g;
+                col.color = FX.WindGradient(c);
+                // The ribbons already in the air change colour too.
+                var tr = ps.trails;
+                tr.colorOverTrail = FX.TrailGradient(c);
             }
         }
 
@@ -145,6 +142,10 @@ namespace Naval
                 em.rateOverTime = CanTrim && !gustUsed ? Gust * (GustPeak ? 110f : 40f) : 0f;
             }
             TintStreaks(GustPeak && CanTrim);
+            // A soft whoosh as the golden window opens, so you can trim by ear too.
+            bool peakNow = GustPeak && CanTrim;
+            if (peakNow && !wasPeak && captain && captain.IsLocal) Sfx.Play(Sfx.Kind.Gust, transform.position, 0.7f);
+            wasPeak = peakNow;
             TrackRocks();
         }
 

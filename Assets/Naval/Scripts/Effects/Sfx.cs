@@ -3,10 +3,11 @@ using UnityEngine;
 
 namespace Naval
 {
-    /// <summary>Procedurally synthesised sound effects (filtered noise), so the demo needs no audio files.</summary>
+    /// <summary>Sound effects. Uses clips from Resources/Audio/Sfx/&lt;Kind&gt; when there are any, and otherwise
+    /// synthesises them (filtered noise), so the game needs no audio files.</summary>
     public static class Sfx
     {
-        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar, Thunder }
+        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar, Thunder, SoftSplash, Gust }
 
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;
@@ -19,27 +20,38 @@ namespace Naval
         public static void Play(Kind kind, Vector3 pos, float volume = 1f)
         {
             if (!Application.isPlaying) return;
-            var set = Get(kind);
+            // Imported recordings (Resources/AssetLibrary) first, then Resources/Audio/Sfx, then synthesised.
+            var lib = AssetLibrary.I ? AssetLibrary.I.Find(kind) : null;
+            var set = lib != null ? lib.clips : Get(kind);
             var clip = set[Random.Range(0, set.Length)];
+            for (int i = 0; clip == null && i < set.Length; i++) clip = set[i];
             if (clip == null) return;
             var go = new GameObject("Sfx " + kind);
             go.transform.position = pos;
             var src = go.AddComponent<AudioSource>();
             src.clip = clip;
-            src.volume = volume;
-            src.pitch = kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
-            src.spatialBlend = kind == Kind.Thunder ? 0f : 1f;
+            src.volume = Mathf.Clamp01(volume * (lib != null ? lib.volume : SynthVolume(kind)));
+            src.pitch = lib != null ? Random.Range(lib.pitch.x, lib.pitch.y)
+                : kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
+            bool flat = kind == Kind.Thunder || kind == Kind.Gust;
+            src.spatialBlend = flat ? 0f : 1f;
             src.rolloffMode = AudioRolloffMode.Linear;
-            src.minDistance = 15f;
-            src.maxDistance = kind == Kind.Splash || kind == Kind.Wood ? 220f : 600f;
+            src.minDistance = kind == Kind.SoftSplash ? 6f : 15f;
+            src.maxDistance = kind == Kind.SoftSplash ? 140f : kind == Kind.Splash || kind == Kind.Wood ? 220f : 600f;
             src.dopplerLevel = 0f;
             src.Play();
             Object.Destroy(go, clip.length / src.pitch + 0.1f);
         }
 
+        /// <summary>The synthesised fallbacks are harsh, so the gentle kinds play quieter.</summary>
+        static float SynthVolume(Kind kind) => kind switch { Kind.SoftSplash => 0.25f, Kind.Gust => 0.3f, Kind.Splash => 0.6f, _ => 1f };
+
         static AudioClip[] Get(Kind kind)
         {
-            if (clips.TryGetValue(kind, out var c) && c[0] != null) return c;
+            if (clips.TryGetValue(kind, out var c) && c.Length > 0 && c[0] != null) return c;
+            // Real recordings win: any clips in Resources/Audio/Sfx/<Kind> (e.g. Audio/Sfx/Cannon).
+            var imported = Resources.LoadAll<AudioClip>("Audio/Sfx/" + kind);
+            if (imported.Length > 0) { clips[kind] = imported; return imported; }
             c = new AudioClip[3];
             for (int i = 0; i < c.Length; i++)
             {
@@ -49,7 +61,10 @@ namespace Naval
                     Kind.Cannon => Make("cannon", 2.2f, 3.2f, 260f, 900f, 42f, 0.9f, seed),
                     Kind.Mortar => Make("mortar", 2.6f, 2.6f, 180f, 600f, 35f, 1.0f, seed),
                     Kind.Swivel => Make("swivel", 0.7f, 9f, 1400f, 3000f, 90f, 0.4f, seed),
-                    Kind.Splash => Make("splash", 1.0f, 4.5f, 2500f, 6000f, 0f, 0f, seed),
+                    Kind.Splash => Make("splash", 1.0f, 4.5f, 1400f, 3000f, 0f, 0f, seed),
+                    // Low, soft and short: no hiss.
+                    Kind.SoftSplash => Make("softsplash", 0.6f, 6f, 500f, 1200f, 0f, 0f, seed),
+                    Kind.Gust => Make("gust", 1.2f, 2f, 500f, 900f, 0f, 0f, seed),
                     Kind.Explosion => Make("explosion", 2.6f, 2.2f, 350f, 1200f, 38f, 0.8f, seed),
                     Kind.Thunder => Make("thunder", 5f, 0.8f, 110f, 700f, 24f, 0.5f, seed),
                     _ => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),
