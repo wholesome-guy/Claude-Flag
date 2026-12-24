@@ -48,7 +48,9 @@ namespace Naval
         Collider hull;
         float boostEnd, boostValue = 1f, gustStart = -99f, nextGustAt, luffEnd;
         bool gustUsed;
-        ParticleSystem streaks;
+        ParticleSystem streaks, deckStreaks;
+        bool streaksGolden;
+        static readonly Color Gold = new(1f, 0.76f, 0.22f);
 
         float PeakTime => gustPeak * (captain ? captain.loadout.trimWindow : 1f);
         float GustLength => gustRise + PeakTime + gustFall;
@@ -63,6 +65,13 @@ namespace Naval
             ship = GetComponent<ShipController>();
             nextGustAt = Time.time + 2f;
             streaks = FX.CreateWindStreaks(transform);
+            // A second, lower stream past the helm, so the captain can read the wind without looking up.
+            deckStreaks = FX.CreateWindStreaks(transform);
+            deckStreaks.name = "Helm Wind";
+            var dm = deckStreaks.main;
+            dm.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.4f); // bolder than the sail streaks: it's the cue
+            var dr = deckStreaks.GetComponent<ParticleSystemRenderer>();
+            dr.lengthScale = 3f;
             PlaceStreaks();
             if (captain.Builder) captain.Builder.Rebuilt += PlaceStreaks;
         }
@@ -81,6 +90,33 @@ namespace Naval
             streaks.transform.localPosition = new Vector3(0f, (lo + hi) * 0.5f - 2f, -b.length * 0.3f);
             var shape = streaks.shape;
             shape.scale = new Vector3(b.beam * 2.2f, Mathf.Max(6f, hi - lo + 6f), b.length * 0.6f);
+
+            if (deckStreaks && b.Captain)
+            {
+                // Around and just ahead of the captain, at head height, where the chase camera looks.
+                Vector3 helm = transform.InverseTransformPoint(b.Captain.position);
+                deckStreaks.transform.localPosition = helm + new Vector3(0f, 2.2f, 3f);
+                var ds = deckStreaks.shape;
+                ds.scale = new Vector3(b.beam * 1.3f, 3f, 8f);
+            }
+        }
+
+        /// <summary>Gold while the gust peaks (trim now!), white otherwise. Colour over lifetime
+        /// tints particles already in flight, so the change is instant.</summary>
+        void TintStreaks(bool golden)
+        {
+            if (golden == streaksGolden) return;
+            streaksGolden = golden;
+            Color c = golden ? Gold : Color.white;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(c, 0f), new GradientColorKey(c, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            foreach (var ps in new[] { streaks, deckStreaks })
+            {
+                if (!ps) continue;
+                var col = ps.colorOverLifetime;
+                col.color = g;
+            }
         }
 
         void Update()
@@ -102,6 +138,13 @@ namespace Naval
                 var em = streaks.emission;
                 em.rateOverTime = CanTrim ? (Gust * 70f + boosting * 30f + WeatherDirector.Wind * 18f) * ship.SailAmount : 0f;
             }
+            if (deckStreaks)
+            {
+                // Only gusts blow past the helm, so a stream there always means "a gust is coming".
+                var em = deckStreaks.emission;
+                em.rateOverTime = CanTrim && !gustUsed ? Gust * (GustPeak ? 110f : 40f) : 0f;
+            }
+            TintStreaks(GustPeak && CanTrim);
             TrackRocks();
         }
 

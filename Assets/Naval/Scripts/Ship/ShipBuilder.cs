@@ -686,19 +686,7 @@ namespace Naval
 
         /// <summary>Places a modelled part from <see cref="ShipKit"/>, painted in this ship's colours. Null if the kit lacks it.</summary>
         GameObject Kit(string piece, Vector3 localPos, Quaternion localRot, Vector3 scale, string name, Transform parent = null)
-        {
-            if (!ShipKit.TryGet(piece, out var p)) return null;
-            var go = new GameObject(name);
-            go.transform.SetParent(parent != null ? parent : root, false);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = localRot;
-            go.transform.localScale = scale;
-            go.AddComponent<MeshFilter>().sharedMesh = p.Mesh;
-            var mats = new Material[p.Slots.Length];
-            for (int i = 0; i < mats.Length; i++) mats[i] = Slot(p.Slots[i]);
-            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
-            return go;
-        }
+            => ShipKit.Spawn(piece, parent != null ? parent : root, localPos, localRot, scale, Slot, name);
 
         Material Slot(string slot) => slot switch
         {

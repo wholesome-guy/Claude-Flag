@@ -2,11 +2,55 @@ using UnityEngine;
 
 namespace Naval
 {
-    /// <summary>Placeholder world pieces built from primitives: rocks, islands, the haven and forts.
-    /// To be replaced by Blender models.</summary>
+    /// <summary>World pieces: rocks, islands, the haven and forts. Uses the Blender world kit
+    /// (Tools/Blender/world_kit.py) and falls back to primitives if it is missing.</summary>
     public static class WorldProps
     {
         static Material Mat(Color c, float smooth = 0.1f) => ShipMaterials.Lit(c, smooth);
+
+        /// <summary>Colours for the world kit's material slots.</summary>
+        static Material WorldSlot(string slot) => slot switch
+        {
+            "rock" => Mat(new Color(0.36f, 0.35f, 0.37f), 0.1f),
+            "rockLight" => Mat(new Color(0.56f, 0.53f, 0.5f), 0.05f),
+            "moss" => Mat(new Color(0.34f, 0.5f, 0.24f), 0.05f),
+            "sand" => Mat(new Color(0.93f, 0.82f, 0.56f), 0.05f),
+            "grass" => Mat(new Color(0.38f, 0.64f, 0.25f), 0.05f),
+            "grassDark" => Mat(new Color(0.29f, 0.52f, 0.21f), 0.05f),
+            "bark" => Mat(new Color(0.52f, 0.37f, 0.22f)),
+            "barkDark" => Mat(new Color(0.36f, 0.25f, 0.15f)),
+            "leaf" => ShipMaterials.Lit(new Color(0.32f, 0.64f, 0.22f), 0.1f, true),
+            "leafDark" => ShipMaterials.Lit(new Color(0.21f, 0.48f, 0.18f), 0.1f, true),
+            "white" => Mat(new Color(0.93f, 0.91f, 0.86f)),
+            "red" => Mat(new Color(0.75f, 0.15f, 0.12f), 0.2f),
+            "stone" => Mat(new Color(0.63f, 0.59f, 0.53f)),
+            "stoneDark" => Mat(new Color(0.46f, 0.43f, 0.39f)),
+            "roof" => Mat(new Color(0.62f, 0.2f, 0.14f), 0.2f),
+            "wood" => Mat(new Color(0.45f, 0.32f, 0.2f)),
+            "iron" => Mat(new Color(0.08f, 0.08f, 0.09f), 0.5f),
+            "glow" => ShipMaterials.Emissive(new Color(1f, 0.78f, 0.42f), 2.5f),
+            "dark" => Mat(new Color(0.05f, 0.04f, 0.04f)),
+            _ => Mat(new Color(0.5f, 0.5f, 0.5f)),
+        };
+
+        static GameObject Kit(string piece, Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, string name = null)
+            => ShipKit.Spawn(piece, parent, pos, rot, scale, WorldSlot, name);
+
+        static readonly string[] RockKinds = { "RockA", "RockB", "RockC" };
+        static readonly string[] IslandKinds = { "IslandA", "IslandB", "IslandC" };
+        static readonly string[] PalmKinds = { "PalmA", "PalmB" };
+
+        /// <summary>Height of an island's ground at a local x/z point (its local y), or <paramref name="fallback"/>.</summary>
+        static float GroundY(GameObject island, Vector3 local, float fallback = 5f)
+        {
+            var col = island.GetComponentInChildren<MeshCollider>();
+            if (col == null) return fallback;
+            Physics.SyncTransforms();
+            Vector3 top = island.transform.TransformPoint(new Vector3(local.x, 60f, local.z));
+            return col.Raycast(new Ray(top, Vector3.down), out var hit, 120f)
+                ? island.transform.InverseTransformPoint(hit.point).y
+                : fallback;
+        }
 
         static GameObject Part(PrimitiveType type, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale, Material mat, bool keepCollider, string name)
         {
@@ -31,6 +75,16 @@ namespace Naval
             var dark = Mat(new Color(0.22f, 0.21f, 0.2f), 0.15f);
             var light = Mat(new Color(0.34f, 0.32f, 0.3f), 0.1f);
 
+            var kitRock = Kit(RockKinds[Random.Range(0, RockKinds.Length)], go.transform, Vector3.zero, Quaternion.identity,
+                new Vector3(size, size * Random.Range(0.75f, 1.2f), size * Random.Range(0.8f, 1f)), "Body");
+            if (kitRock)
+            {
+                kitRock.AddComponent<MeshCollider>().sharedMesh = kitRock.GetComponent<MeshFilter>().sharedMesh;
+                var kr = go.AddComponent<Rock>();
+                kr.radius = size * 0.5f;
+                return kr;
+            }
+
             // Main body: one collider that ships hit.
             float h = size * Random.Range(0.6f, 1.1f);
             var body = Part(PrimitiveType.Sphere, go.transform, new Vector3(0f, h * 0.15f, 0f), new Vector3(Random.Range(-15f, 15f), 0f, Random.Range(-15f, 15f)),
@@ -52,11 +106,40 @@ namespace Naval
         }
 
         /// <summary>A sandy island with grass and a few trees. The beach is solid.</summary>
-        public static GameObject Island(Vector3 pos, float radius, Transform parent, string name = "Island")
+        public static GameObject Island(Vector3 pos, float radius, Transform parent, string name = "Island", bool plants = true, string kind = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(pos.x, OceanWaves.SeaLevel, pos.z);
+
+            var ground = Kit(kind ?? IslandKinds[Random.Range(0, IslandKinds.Length)], go.transform, Vector3.zero,
+                Quaternion.Euler(0f, Random.value * 360f, 0f), new Vector3(radius, 1f, radius), "Ground");
+            if (ground)
+            {
+                ground.AddComponent<MeshCollider>().sharedMesh = ground.GetComponent<MeshFilter>().sharedMesh;
+                if (plants)
+                {
+                    int palms = Mathf.Max(2, Mathf.RoundToInt(radius / 7f));
+                    for (int i = 0; i < palms; i++)
+                    {
+                        float a = Random.value * Mathf.PI * 2f, r = Random.Range(0.15f, 0.62f) * radius;
+                        var at = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                        at.y = GroundY(go, at) - 0.3f;
+                        Kit(PalmKinds[Random.Range(0, PalmKinds.Length)], go.transform, at, Quaternion.Euler(0f, Random.value * 360f, 0f),
+                            Vector3.one * Random.Range(0.85f, 1.25f), "Palm");
+                    }
+                    int bushes = Mathf.RoundToInt(radius / 9f);
+                    for (int i = 0; i < bushes; i++)
+                    {
+                        float a = Random.value * Mathf.PI * 2f, r = Random.Range(0.1f, 0.6f) * radius;
+                        var at = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                        at.y = GroundY(go, at) - 0.2f;
+                        Kit("Bush", go.transform, at, Quaternion.Euler(0f, Random.value * 360f, 0f), Vector3.one * Random.Range(0.8f, 1.5f), "Bush");
+                    }
+                }
+                go.AddComponent<Obstacle>().radius = radius;
+                return go;
+            }
             var sand = Part(PrimitiveType.Sphere, go.transform, new Vector3(0f, -6f, 0f), Vector3.zero, new Vector3(radius * 2f, 20f, radius * 2f),
                 Mat(new Color(0.85f, 0.76f, 0.55f), 0.05f), false, "Beach");
             var mc = sand.AddComponent<MeshCollider>();
@@ -94,9 +177,14 @@ namespace Naval
                 foreach (float s in new[] { -2.7f, 2.7f })
                     Part(PrimitiveType.Cylinder, dock, new Vector3(s, 0f, 50f + i * 7f), Vector3.zero, new Vector3(0.5f, 2.5f, 0.5f), wood, false, "Post");
             // Lighthouse
+            var lhAt = new Vector3(-15f, 0f, -10f);
+            lhAt.y = GroundY(island, lhAt, 4f) - 0.5f;
+            if (!Kit("Lighthouse", t, lhAt, Quaternion.Euler(0f, 200f, 0f), Vector3.one))
+            {
             Part(PrimitiveType.Cylinder, t, new Vector3(-15f, 14f, -10f), Vector3.zero, new Vector3(5f, 10f, 5f), Mat(new Color(0.92f, 0.9f, 0.85f)), false, "Lighthouse");
             Part(PrimitiveType.Cylinder, t, new Vector3(-15f, 20f, -10f), Vector3.zero, new Vector3(5.2f, 1.2f, 5.2f), Mat(new Color(0.7f, 0.12f, 0.1f)), false, "Band");
             Part(PrimitiveType.Sphere, t, new Vector3(-15f, 26f, -10f), Vector3.zero, Vector3.one * 4f, ShipMaterials.Emissive(new Color(1f, 0.85f, 0.5f), 4f), false, "Lamp");
+            }
 
             // Buoys round the safe water.
             var red = Mat(new Color(0.75f, 0.12f, 0.1f), 0.3f);
@@ -115,40 +203,57 @@ namespace Naval
         /// <summary>A walled fort on its own island, with guns on the walls.</summary>
         public static Fort FortIsland(Vector3 pos, Transform parent)
         {
-            Island(pos, 42f, parent, "Fort Island");
+            // Gentle island (no palms) so the walls sit flat inside it.
+            Island(pos, 42f, parent, "Fort Island", plants: false, kind: "IslandC");
             var go = new GameObject("Naval Fort");
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(pos.x, OceanWaves.SeaLevel, pos.z);
             var stone = Mat(new Color(0.55f, 0.52f, 0.47f), 0.1f);
             var darkStone = Mat(new Color(0.4f, 0.38f, 0.35f), 0.1f);
+            bool kit = ShipKit.TryGet("FortWall", out _);
 
             float wallR = 24f, baseY = 4f;
             for (int i = 0; i < 6; i++)
             {
                 float a = (i + 0.5f) / 6f * 360f;
                 Vector3 p = Quaternion.Euler(0f, a, 0f) * new Vector3(0f, baseY + 4f, wallR * 0.87f);
-                Part(PrimitiveType.Cube, go.transform, p, new Vector3(0f, a, 0f), new Vector3(wallR * 1.0f, 8f, 3f), stone, false, "Wall");
+                if (kit) Kit(i == 0 ? "FortGate" : "FortWall", go.transform, p, Quaternion.Euler(0f, a, 0f), Vector3.one, "Wall");
+                else Part(PrimitiveType.Cube, go.transform, p, new Vector3(0f, a, 0f), new Vector3(wallR * 1.0f, 8f, 3f), stone, false, "Wall");
             }
             var fort = go.AddComponent<Fort>();
             for (int i = 0; i < 6; i++)
             {
                 float a = i / 6f * 360f;
                 Vector3 p = Quaternion.Euler(0f, a, 0f) * new Vector3(0f, baseY + 5f, wallR);
-                Part(PrimitiveType.Cylinder, go.transform, p, Vector3.zero, new Vector3(7f, 5f, 7f), darkStone, false, "Bastion");
+                if (kit) Kit("FortBastion", go.transform, p, Quaternion.Euler(0f, a, 0f), Vector3.one, "Bastion");
+                else Part(PrimitiveType.Cylinder, go.transform, p, Vector3.zero, new Vector3(7f, 5f, 7f), darkStone, false, "Bastion");
                 var gun = new GameObject("Fort Gun").transform;
                 gun.SetParent(go.transform, false);
                 gun.localPosition = p + Vector3.up * 6f;
                 gun.localRotation = Quaternion.Euler(0f, a, 0f);
-                Part(PrimitiveType.Cylinder, gun, new Vector3(0f, 0f, 1.2f), new Vector3(90f, 0f, 0f), new Vector3(0.7f, 1.6f, 0.7f),
-                    Mat(new Color(0.08f, 0.08f, 0.09f), 0.5f), false, "Barrel");
+                // The ship cannon, a size up; it turns with the gun transform as the fort aims.
+                if (!Kit("Cannon", gun, Vector3.zero, Quaternion.identity, Vector3.one * 1.4f, "Barrel"))
+                    Part(PrimitiveType.Cylinder, gun, new Vector3(0f, 0f, 1.2f), new Vector3(90f, 0f, 0f), new Vector3(0.7f, 1.6f, 0.7f),
+                        Mat(new Color(0.08f, 0.08f, 0.09f), 0.5f), false, "Barrel");
                 fort.Guns.Add(gun);
             }
             var keep = new GameObject("Keep").transform;
             keep.SetParent(go.transform, false);
             keep.localPosition = new Vector3(0f, baseY, 0f);
-            Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 9f, 0f), Vector3.zero, new Vector3(12f, 9f, 12f), stone, false, "Tower");
-            Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 18.5f, 0f), Vector3.zero, new Vector3(13.5f, 0.6f, 13.5f), darkStone, false, "Battlements");
-            Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 24f, 0f), Vector3.zero, new Vector3(0.3f, 5f, 0.3f), Mat(new Color(0.3f, 0.2f, 0.1f)), false, "Flagpole");
+            var pole = Mat(new Color(0.3f, 0.2f, 0.1f));
+            if (Kit("FortKeep", keep, Vector3.zero, Quaternion.identity, Vector3.one, "Tower"))
+            {
+                Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 29.5f, 0f), Vector3.zero, new Vector3(0.3f, 3f, 0.3f), pole, false, "Flagpole");
+                var flag = Part(PrimitiveType.Cube, keep, new Vector3(0f, 31.4f, -1.6f), Vector3.zero, new Vector3(0.06f, 1.8f, 3.2f),
+                    ShipMaterials.Lit(new Color(0.75f, 0.12f, 0.1f), 0.1f, true), false, "Flag");
+                flag.AddComponent<FlagWave>();
+            }
+            else
+            {
+                Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 9f, 0f), Vector3.zero, new Vector3(12f, 9f, 12f), stone, false, "Tower");
+                Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 18.5f, 0f), Vector3.zero, new Vector3(13.5f, 0.6f, 13.5f), darkStone, false, "Battlements");
+                Part(PrimitiveType.Cylinder, keep, new Vector3(0f, 24f, 0f), Vector3.zero, new Vector3(0.3f, 5f, 0.3f), pole, false, "Flagpole");
+            }
             fort.Keep = keep;
 
             // Hitbox for cannon fire: the walls and the keep, above the beach.

@@ -96,7 +96,13 @@ ships, ram ships. Naval forts sit on islands.
   - Material slots (hull, trim, iron, glow, ...) take the ship's own colours, so one kit serves all navies.
   - Parts are authored in Unity axes; the script converts them. If the kit is missing, ShipBuilder
     falls back to primitives.
-- Still to model: forts, islands, rocks.
+- World kit: `Tools/Blender/world_kit.py` exports `Assets/Naval/Resources/WorldKit/WorldKit.fbx`
+  (three faceted rocks, three island shapes, two palms, a bush, the haven lighthouse, fort walls,
+  gatehouse, gun towers and keep). WorldProps picks a random variant from the shared seed, so
+  host and clients still build the same world. Fort guns reuse the ship cannon. Shared Blender
+  helpers live in `Tools/Blender/kit_common.py`.
+- Sail trim cue: wind streaks turn gold for the perfect window, and a second stream blows past
+  the captain at the helm (only during gusts), so the player can trim without looking up.
 
 ## Technical direction
 
