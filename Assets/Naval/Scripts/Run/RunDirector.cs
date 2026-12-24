@@ -44,7 +44,13 @@ namespace Naval
         [Tooltip("Seconds after beating a target before its avengers turn up.")]
         public float pursuitDelay = 10f;
         [Tooltip("Most pursuers alive at once.")]
-        public int maxPursuers = 4;
+        public int maxPursuers = 6;
+
+        [Header("Roaming packs")]
+        [Tooltip("Seconds between packs of enemy ships turning up near you.")]
+        public float waveInterval = 40f;
+        [Tooltip("No new packs while this many enemy ships are afloat.")]
+        public int maxEnemiesAlive = 18;
 
         public RunPhase Phase { get; private set; } = RunPhase.Haven;
         public Encounter EncounterType { get; private set; }
@@ -80,7 +86,7 @@ namespace Naval
 
         Transform world;
         GameObject targetBeacon;
-        float runStart, endTime = -1f, nextOvertimeSpawn, allSunkAt = -1f, nextMissionAt = -1f, pursuitAt = -1f, lockedNoticeAt = -99f;
+        float nextWaveAt, runStart, endTime = -1f, nextOvertimeSpawn, allSunkAt = -1f, nextMissionAt = -1f, pursuitAt = -1f, lockedNoticeAt = -99f;
         readonly List<Health> pursuers = new();
         readonly List<Health> encounterShips = new();
         readonly HashSet<Captain> returned = new();
@@ -101,6 +107,9 @@ namespace Naval
             GameUI.OpenMenus = 0;
             RunLog.Entries.Clear();
         }
+
+        // Re-register after a script reload in the editor (statics are cleared, Awake doesn't run again).
+        void OnEnable() => Instance = this;
 
         void OnDestroy()
         {
@@ -154,6 +163,7 @@ namespace Naval
             StartMission(HavenPoint, dir, distance);
             runStart = Time.time;
             nextOvertimeSpawn = runStart + runTimeLimit;
+            nextWaveAt = runStart + waveInterval;
             if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = true;
         }
 
@@ -227,6 +237,12 @@ namespace Naval
             bool stillOut = false;
             foreach (var c in Captain.All) if (!c.IsSunk && !returned.Contains(c)) stillOut = true;
             if (returned.Count > 0 && !stillOut) { End(true); return; }
+
+            if (Time.time >= nextWaveAt && lead != null)
+            {
+                nextWaveAt = Time.time + waveInterval;
+                SpawnWave(lead);
+            }
 
             if (Overtime && Time.time >= nextOvertimeSpawn)
             {
@@ -344,12 +360,13 @@ namespace Naval
                 WorldProps.Island(from + dir * d + perp * side, Random.Range(35f, 60f), world);
             }
             // Patrols along the way.
-            foreach (float f in new[] { 0.4f, 0.7f })
+            foreach (float f in new[] { 0.3f, 0.55f, 0.8f })
             {
                 var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
-                Vector3 p = from + dir * (distance * f) + perp * Random.Range(-220f, 220f);
+                Vector3 p = from + dir * (distance * f) + perp * Random.Range(-200f, 200f);
                 SpawnShip(navy, ShipSize.Small, p + perp * 30f, p, 220f, 1, false);
                 SpawnShip(navy, Random.value < 0.5f ? ShipSize.Small : ShipSize.Medium, p - perp * 30f, p, 220f, 1, false);
+                if (Random.value < 0.5f || Mission >= 2) SpawnShip(navy, ShipSize.Small, p + dir * 40f, p, 220f, 1, false);
             }
         }
 
@@ -366,12 +383,14 @@ namespace Naval
                     SpawnShip(Navy.Merchant, ShipSize.Small, t + new Vector3(-50f, 0f, 20f), t, 140f, 2, true);
                     SpawnShip(EnemyNavy, escort, t + new Vector3(0f, 0f, -90f), t, 160f, 1, true);
                     SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(80f, 0f, -60f), t, 160f, 1, true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(-80f, 0f, -60f), t, 160f, 1, true);
                     break;
                 case Encounter.Fleet:
                     SpawnShip(EnemyNavy, ShipSize.Large, t, t, 150f, 5, true);
                     SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(70f, 0f, -40f), t, 150f, 2, true);
                     SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(-70f, 0f, -40f), t, 150f, 2, true);
-                    if (Mission >= 2) SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -110f), t, 150f, 1, true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -110f), t, 150f, 1, true);
+                    if (Mission >= 2) SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, 110f), t, 150f, 1, true);
                     break;
                 default:
                     var fort = WorldProps.FortIsland(t, world);
@@ -385,6 +404,7 @@ namespace Naval
                         CheckCleared();
                     };
                     SpawnShip(EnemyNavy, escort, t + new Vector3(0f, 0f, -110f), t, 180f, 1, true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(90f, 0f, -80f), t, 180f, 1, true);
                     break;
             }
         }
@@ -431,6 +451,35 @@ namespace Naval
                 go.GetComponent<EnemyShipAI>().engageRange = 600f;
             }
             RunLog.Post($"Out of time! The {Navies.Style(navy).name} is hunting you.", new Color(1f, 0.4f, 0.3f));
+        }
+
+        /// <summary>
+        /// A pack of ships turns up a few hundred metres off, and the packs grow as the run goes on:
+        /// a steady stream of things to sink.
+        /// </summary>
+        void SpawnWave(Captain lead)
+        {
+            int alive = 0;
+            foreach (var h in Health.All) if (h != null && !h.IsDead && h.team != 0) alive++;
+            if (alive >= maxEnemiesAlive) return;
+
+            float minutes = Elapsed / 60f;
+            int count = Mathf.Min(1 + Mathf.FloorToInt(minutes / 2f) + Random.Range(0, 2), 5);
+            count = Mathf.Min(count, maxEnemiesAlive - alive);
+            float mediumChance = Mathf.Clamp01(minutes / 8f);
+
+            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            // From off to one side or astern, never straight ahead into the route.
+            Vector3 back = -Ballistics.Flat(lead.transform.forward);
+            Vector3 dir = Quaternion.Euler(0f, Random.Range(-110f, 110f), 0f) * back;
+            Vector3 p = lead.transform.position + dir * Random.Range(260f, 340f);
+            Vector3 across = Vector3.Cross(Vector3.up, dir);
+            for (int i = 0; i < count; i++)
+            {
+                var size = Random.value < mediumChance ? ShipSize.Medium : ShipSize.Small;
+                var go = SpawnShip(navy, size, p + across * ((i - (count - 1) * 0.5f) * 40f), lead.transform.position, 260f, 1, false);
+                go.GetComponent<EnemyShipAI>().engageRange = 450f;
+            }
         }
 
         /// <summary>Beating a target brings avengers: they chase you down, and the haven stays shut until they're sunk.</summary>

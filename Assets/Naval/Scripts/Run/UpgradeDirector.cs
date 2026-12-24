@@ -38,6 +38,9 @@ namespace Naval
             timer = interval - firstMomentAfter; // the first moment comes sooner
         }
 
+        // Re-register after a script reload in the editor (statics are cleared, Awake doesn't run again).
+        void OnEnable() => Instance = this;
+
         void OnDestroy()
         {
             if (Instance == this) Instance = null;

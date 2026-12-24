@@ -2,14 +2,17 @@ using UnityEngine;
 
 namespace Naval
 {
-    /// <summary>Floating cargo. Sail through it to haul it aboard, if your hold has room.</summary>
+    /// <summary>Floating cargo. Sail near it and it's pulled aboard, if your hold has room.</summary>
     public class LootCrate : MonoBehaviour
     {
         public int amount = 1;
-        public float pickupRadius = 10f;
+        [Tooltip("Hauled aboard within this distance of the hull.")]
+        public float pickupRadius = 6f;
+        [Tooltip("Pulled toward a ship within this distance of its hull (times the captain's loot-pull upgrades).")]
+        public float pullRadius = 45f;
         public float lifetime = 240f;
 
-        float spawnTime, phase;
+        float spawnTime, phase, pullSpeed;
         Transform visual;
 
         public static LootCrate Spawn(Vector3 pos, int amount = 1)
@@ -52,21 +55,39 @@ namespace Naval
             if (visual) visual.localRotation = Quaternion.Euler(Mathf.Sin(Time.time + phase) * 8f, Time.time * 20f + phase * 30f, 0f);
 
             if (!Net.IsAuthority) return;
+
+            // The nearest captain with room in the hold pulls the crate in.
+            Captain best = null;
+            float bestD = float.MaxValue;
+            Vector3 bestPoint = p;
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk) continue;
+                if (c.IsSunk || c.Cargo >= c.Capacity) continue;
                 var col = c.GetComponent<BoxCollider>();
                 Vector3 nearest = col ? col.ClosestPoint(p) : c.transform.position;
-                if ((nearest - p).sqrMagnitude > pickupRadius * pickupRadius) continue;
-                if (c.Cargo >= c.Capacity) continue;
-                int taken = c.AddCargo(amount);
-                RunLog.Post($"+{taken} cargo  ({c.Cargo}/{c.Capacity})", new Color(0.6f, 0.9f, 1f));
-                c.AddXP(3f * taken, "Loot");
+                float d = Vector3.Distance(new Vector3(nearest.x, 0f, nearest.z), new Vector3(p.x, 0f, p.z));
+                if (d > pullRadius * c.loadout.lootPullMul || d >= bestD) continue;
+                bestD = d; best = c; bestPoint = nearest;
+            }
+            if (best == null) { pullSpeed = 0f; return; }
+
+            if (bestD <= pickupRadius)
+            {
+                int taken = best.AddCargo(amount);
+                RunLog.Post($"+{taken} cargo  ({best.Cargo}/{best.Capacity})", new Color(0.6f, 0.9f, 1f));
+                best.AddXP(3f * taken, "Loot");
                 Sfx.Play(Sfx.Kind.Wood, p, 0.6f);
                 FX.Splash(p, 0.5f);
                 amount -= taken;
                 if (amount <= 0) { Destroy(gameObject); return; }
+                return;
             }
+            // Reel it in: it speeds up as it comes, and keeps pace with the ship.
+            var rb = best.GetComponent<Rigidbody>();
+            Vector3 shipV = rb ? new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z) : Vector3.zero;
+            pullSpeed = Mathf.Min(pullSpeed + Time.deltaTime * 30f, 45f);
+            Vector3 to = new Vector3(bestPoint.x - p.x, 0f, bestPoint.z - p.z).normalized;
+            transform.position += (to * pullSpeed + shipV) * Time.deltaTime;
         }
 
         /// <summary>Scatter <paramref name="count"/> crates around a point.</summary>

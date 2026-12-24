@@ -757,6 +757,11 @@ MonoBehaviour:
     swivels: 0
     mortar: 0
     fireShot: 0
+    autoBroadside: 0
+    autoChase: 0
+    autoSwivel: 0
+    autoMortar: 0
+    lootPullMul: 1
     damageMul: 1
     reloadMul: 1
     healthMul: 1
@@ -766,7 +771,6 @@ MonoBehaviour:
     ramMul: 1
     regen: 0
     cargoBonus: 0
-    cargoWeight: 0.3
     skillXpMul: 1
     trimWindow: 1
     boostMul: 1
@@ -800,6 +804,12 @@ MonoBehaviour:
   swivelRange: 120
   swivelLockAngle: 25
   fireShot: 0
+  autoBroadside: 0
+  autoChase: 0
+  autoSwivel: 0
+  autoMortar: 0
+  autoBroadsideRange: 200
+  autoChaseRange: 240
   mortarReload: 7
   mortarDamage: 35
   mortarRadius: 10
@@ -974,7 +984,9 @@ MonoBehaviour:
   runTimeLimit: 600
   overtimeSpawnInterval: 30
   pursuitDelay: 10
-  maxPursuers: 4
+  maxPursuers: 6
+  waveInterval: 40
+  maxEnemiesAlive: 18
 --- !u!4 &2123264815
 Transform:
   m_ObjectHideFlags: 0

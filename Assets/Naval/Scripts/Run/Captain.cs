@@ -21,8 +21,8 @@ namespace Naval
         public int PendingLevels { get; set; }
         public int Cargo { get; private set; }
         public int Capacity => loadout.CargoCapacity;
-        /// <summary>Gentle at first (50, 83, 132, 197...) so the first upgrades come quickly.</summary>
-        public float XPToNext => 50f + 25f * (Level - 1) + 8f * (Level - 1) * (Level - 1);
+        /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming.</summary>
+        public float XPToNext => 40f + 18f * (Level - 1) + 5f * (Level - 1) * (Level - 1);
         public bool IsSunk => Health.IsDead;
         /// <summary>Speed multiplier from sail trimming, written by SailingSkill.</summary>
         public float BoostMultiplier { get; set; } = 1f;
@@ -151,6 +151,10 @@ namespace Naval
                 Weapons.mortarDamage = baseMortarDamage * L.damageMul;
                 Weapons.mortarMaxRange = baseMortarRange * L.mortarRangeMul;
                 Weapons.fireShot = L.fireShot;
+                Weapons.autoBroadside = L.autoBroadside;
+                Weapons.autoChase = L.autoChase && L.HasChase;
+                Weapons.autoSwivel = L.autoSwivel && L.HasSwivels;
+                Weapons.autoMortar = L.autoMortar && L.HasMortar;
             }
         }
     }

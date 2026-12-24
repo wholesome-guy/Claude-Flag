@@ -25,6 +25,36 @@ namespace Naval
                 id = "guns", title = "Extra Guns", description = "+1 cannon on each side.", rebuild = true, weight = 1.2f,
                 canOffer = L => L.extraCannons < L.Spec.maxExtraCannons, apply = L => L.extraCannons++,
             },
+            // Auto-fire crews: guns that fire by themselves.
+            new UpgradeCard
+            {
+                id = "autobroadside", title = "Gun Crew", description = "Your broadsides fire by themselves at any ship abeam.",
+                weight = 1.8f,
+                canOffer = L => !L.autoBroadside, apply = L => L.autoBroadside = true,
+            },
+            new UpgradeCard
+            {
+                id = "autochase", title = "Bow Gunners", description = "Chase guns on the bow that fire by themselves at ships ahead.",
+                rebuild = true, weight = 1.4f,
+                canOffer = L => !L.autoChase, apply = L => { L.chase = true; L.autoChase = true; },
+            },
+            new UpgradeCard
+            {
+                id = "autoswivel", title = "Swivel Gunners", description = "Swivel guns that fire by themselves at the nearest ship in range.",
+                rebuild = true, weight = 1.4f,
+                canOffer = L => !L.autoSwivel, apply = L => { L.swivels = true; L.autoSwivel = true; },
+            },
+            new UpgradeCard
+            {
+                id = "automortar", title = "Mortar Crew", description = "A deck mortar that lobs shells by itself at ships in range.",
+                rebuild = true, minLevel = 4, weight = 1.2f,
+                canOffer = L => !L.autoMortar && (L.HasMortar || L.hull != HullTier.Sloop), apply = L => { L.mortar = true; L.autoMortar = true; },
+            },
+            new UpgradeCard
+            {
+                id = "hooks", title = "Grappling Hooks", description = "Floating loot is pulled in from 60% further away.",
+                apply = L => L.lootPullMul *= 1.6f,
+            },
             new UpgradeCard
             {
                 id = "heavy", title = "Heavy Shot", description = "+20% damage on every gun.",

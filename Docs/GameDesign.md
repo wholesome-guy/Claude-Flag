@@ -117,6 +117,11 @@ ships, ram ships. Naval forts sit on islands.
 - Navies: Eagle flanks to the stern, Lion charges then duels close, Rhino rams and circles back,
   merchants flee.
 - Cargo never slows the ship. A sunk captain's cargo floats free.
+- Loot is pulled in from about 45 m (Grappling Hooks card: +60%); no need to line the ship up.
+- Auto-fire crew cards: Gun Crew (broadsides), Bow Gunners, Swivel Gunners, Mortar Crew fire by
+  themselves at enemies in their arc.
+- Roaming packs of enemy ships turn up every 40 s, growing with run time (capped at 18 afloat).
+- XP curve: 40, 63, 96, 139, 192... per level.
 - Friendly fire between pirates is on; enemy navies don't hit each other.
 - Trinkets: 10 kinds, up to 3 worn, saved in PlayerPrefs. On a win: 1 trinket, +1 for a hold at least
   60% full, +1 for each target beaten. On a loss, nothing new and nothing worn is lost.

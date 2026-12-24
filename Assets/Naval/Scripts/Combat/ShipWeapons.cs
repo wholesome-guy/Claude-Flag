@@ -48,6 +48,17 @@ namespace Naval
         [Tooltip("Cannon and chase shots set targets on fire.")]
         public bool fireShot;
 
+        [Header("Auto-fire crews (upgrade cards)")]
+        [Tooltip("Broadsides fire by themselves at enemies abeam.")]
+        public bool autoBroadside;
+        [Tooltip("Chase guns fire by themselves at enemies ahead.")]
+        public bool autoChase;
+        [Tooltip("Swivel guns fire by themselves at the nearest enemy in range.")]
+        public bool autoSwivel;
+        [Tooltip("The mortar fires by itself at enemies in range.")]
+        public bool autoMortar;
+        public float autoBroadsideRange = 200f, autoChaseRange = 240f;
+
         [Header("Mortar")]
         public float mortarReload = 7f;
         public float mortarDamage = 35f;
@@ -151,6 +162,8 @@ namespace Naval
                 HidePreviews();
                 return;
             }
+
+            AutoFire();
 
             // The battery is picked when you start aiming and stays locked until you let go of RMB,
             // so swinging the camera while aiming never switches guns.
@@ -388,6 +401,103 @@ namespace Naval
                 Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius).Owner = health;
                 if (ship.Body) ship.Body.AddForceAtPosition(Vector3.down * ship.Body.mass * 0.6f, from, ForceMode.Impulse);
                 yield return new WaitForSeconds(0.3f);
+            }
+        }
+
+        // ---------- auto-fire crews ----------
+
+        /// <summary>Crews fire any gun they man as soon as it's loaded and an enemy is in its arc.
+        /// They share the reload with your own shots.</summary>
+        void AutoFire()
+        {
+            if (!(autoBroadside || autoChase || autoSwivel || autoMortar)) return;
+            Vector3 pos = transform.position;
+            Vector3 fwd = Ballistics.Flat(transform.forward);
+
+            if (autoBroadside)
+            {
+                if (Time.time >= nextLeft && builder.LeftCannons.Count > 0)
+                {
+                    var t = NearestEnemy(pos, autoBroadsideRange, -transform.right, maxBroadsideYaw);
+                    if (t) { nextLeft = Time.time + broadsideReload; StartCoroutine(AutoVolley(builder.LeftCannons, t, cannonSpeed, broadsideDamage, 0.06f)); }
+                }
+                if (Time.time >= nextRight && builder.RightCannons.Count > 0)
+                {
+                    var t = NearestEnemy(pos, autoBroadsideRange, transform.right, maxBroadsideYaw);
+                    if (t) { nextRight = Time.time + broadsideReload; StartCoroutine(AutoVolley(builder.RightCannons, t, cannonSpeed, broadsideDamage, 0.06f)); }
+                }
+            }
+            if (autoChase && Time.time >= nextChase && builder.ChaseCannons.Count > 0)
+            {
+                var t = NearestEnemy(pos, autoChaseRange, fwd, chaseMaxYaw);
+                if (t) { nextChase = Time.time + chaseReload; StartCoroutine(AutoVolley(builder.ChaseCannons, t, chaseSpeed, chaseDamage, 0.04f)); }
+            }
+            if (autoSwivel && Time.time >= nextSwivel && builder.Swivels.Count > 0)
+            {
+                Health best = null;
+                float bestD = swivelRange;
+                foreach (var h in Health.All)
+                {
+                    if (!IsFoe(h)) continue;
+                    float d = SwivelDistance(h);
+                    if (d < bestD) { bestD = d; best = h; }
+                }
+                if (best) { nextSwivel = Time.time + swivelReload; FireSwivel(best); }
+            }
+            if (autoMortar && Time.time >= nextMortar && builder.Mortar != null)
+            {
+                var t = NearestEnemy(pos, mortarMaxRange, Vector3.zero, 180f, mortarMinRange);
+                if (t)
+                {
+                    Vector3 p = t.transform.position;
+                    var trb = t.GetComponent<Rigidbody>();
+                    if (trb) p += Ballistics.Flat(trb.linearVelocity) * trb.linearVelocity.magnitude * mortarFlightTime * 0.9f;
+                    p.y = OceanWaves.HeightAt(p);
+                    StartCoroutine(FireMortar(p));
+                }
+            }
+        }
+
+        bool IsFoe(Health h) => h != null && h != health && !h.IsDead && h.team != health.team;
+
+        /// <summary>The nearest enemy within <paramref name="range"/>, and within <paramref name="arc"/> degrees of
+        /// <paramref name="dir"/> (pass a zero dir for any bearing).</summary>
+        Health NearestEnemy(Vector3 from, float range, Vector3 dir, float arc, float minRange = 0f)
+        {
+            Health best = null;
+            float bestD = range;
+            bool anyBearing = dir.sqrMagnitude < 0.01f;
+            Vector3 flatDir = anyBearing ? Vector3.zero : Ballistics.Flat(dir);
+            foreach (var h in Health.All)
+            {
+                if (!IsFoe(h)) continue;
+                Vector3 to = h.transform.position - from;
+                to.y = 0f;
+                float d = to.magnitude;
+                if (d >= bestD || d < minRange) continue;
+                if (!anyBearing && Vector3.Angle(flatDir, to) > arc) continue;
+                bestD = d;
+                best = h;
+            }
+            return best;
+        }
+
+        /// <summary>A volley from <paramref name="guns"/>, each gun leading the target.</summary>
+        IEnumerator AutoVolley(List<Transform> guns, Health target, float speed, float damage, float recoil)
+        {
+            foreach (var muzzle in guns)
+            {
+                if (health.IsDead || target == null || target.IsDead) yield break;
+                Vector3 aim = TargetCenter(target) - Vector3.up * 1.2f;
+                Vector3 shipV = ShipFlatVelocity();
+                var trb = target.GetComponent<Rigidbody>();
+                float t = Vector3.Distance(muzzle.position, aim) / speed;
+                if (trb) aim += (new Vector3(trb.linearVelocity.x, 0f, trb.linearVelocity.z) - shipV) * t;
+                Vector3 v = Ballistics.LaunchVelocity(muzzle.position, aim, speed);
+                // Crews aren't perfect.
+                v = Quaternion.Euler(Random.Range(-0.8f, 0.8f), Random.Range(-1.5f, 1.5f), 0f) * v;
+                Shoot(muzzle.position, v + shipV, damage, Projectile.Kind.Cannonball, 1f, 0f, recoil);
+                yield return new WaitForSeconds(Random.Range(0.05f, 0.11f));
             }
         }
 

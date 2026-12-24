@@ -47,6 +47,10 @@ namespace Naval
         public HullTier hull = HullTier.Sloop;
         public int extraCannons;
         public bool ram, chase, swivels, mortar, fireShot;
+        /// <summary>Auto-fire crews: these guns fire by themselves.</summary>
+        public bool autoBroadside, autoChase, autoSwivel, autoMortar;
+        /// <summary>Multiplies how far floating loot is pulled in from.</summary>
+        public float lootPullMul = 1f;
 
         public float damageMul = 1f, reloadMul = 1f, healthMul = 1f, speedMul = 1f, turnMul = 1f;
         public float mortarRangeMul = 1f, ramMul = 1f;
