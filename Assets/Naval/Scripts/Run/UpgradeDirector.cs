@@ -16,7 +16,7 @@ namespace Naval
         [Tooltip("Seconds of sailing between upgrade moments.")]
         public float interval = 60f;
         [Tooltip("Seconds of sailing before the first upgrade moment.")]
-        public float firstMomentAfter = 45f;
+        public float firstMomentAfter = 30f;
         [Tooltip("Game speed while choosing.")]
         public float slowTimeScale = 0.15f;
         [Tooltip("Real seconds before a card is picked for you.")]

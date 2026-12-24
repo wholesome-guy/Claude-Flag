@@ -525,8 +525,48 @@ namespace Naval
             return best;
         }
 
+        public enum BotGun { Left, Right, Chase, Swivel }
+
+        /// <summary>Playtest bot: fire a battery at a target like a player would (leading it, with a
+        /// human's aim error). False if that battery is missing or reloading.</summary>
+        public bool BotFire(BotGun gun, Health target, float aimError = 2.5f)
+        {
+            if (target == null || health.IsDead || GameUI.Blocking) return false;
+            switch (gun)
+            {
+                case BotGun.Left:
+                    if (Time.time < nextLeft || builder.LeftCannons.Count == 0) return false;
+                    nextLeft = Time.time + broadsideReload;
+                    StartCoroutine(AutoVolley(builder.LeftCannons, target, cannonSpeed, broadsideDamage, 0.06f, aimError));
+                    return true;
+                case BotGun.Right:
+                    if (Time.time < nextRight || builder.RightCannons.Count == 0) return false;
+                    nextRight = Time.time + broadsideReload;
+                    StartCoroutine(AutoVolley(builder.RightCannons, target, cannonSpeed, broadsideDamage, 0.06f, aimError));
+                    return true;
+                case BotGun.Chase:
+                    if (Time.time < nextChase || builder.ChaseCannons.Count == 0) return false;
+                    nextChase = Time.time + chaseReload;
+                    StartCoroutine(AutoVolley(builder.ChaseCannons, target, chaseSpeed, chaseDamage, 0.04f, aimError));
+                    return true;
+                default:
+                    if (Time.time < nextSwivel || builder.Swivels.Count == 0 || SwivelDistance(target) > swivelRange) return false;
+                    nextSwivel = Time.time + swivelReload;
+                    FireSwivel(target);
+                    return true;
+            }
+        }
+
+        public bool HasGun(BotGun gun) => gun switch
+        {
+            BotGun.Left => builder.LeftCannons.Count > 0,
+            BotGun.Right => builder.RightCannons.Count > 0,
+            BotGun.Chase => builder.ChaseCannons.Count > 0,
+            _ => builder.Swivels.Count > 0,
+        };
+
         /// <summary>A volley from <paramref name="guns"/>, each gun leading the target.</summary>
-        IEnumerator AutoVolley(List<Transform> guns, Health target, float speed, float damage, float recoil)
+        IEnumerator AutoVolley(List<Transform> guns, Health target, float speed, float damage, float recoil, float aimError = 1f)
         {
             foreach (var muzzle in guns)
             {
@@ -538,7 +578,7 @@ namespace Naval
                 if (trb) aim += (new Vector3(trb.linearVelocity.x, 0f, trb.linearVelocity.z) - shipV) * t;
                 Vector3 v = Ballistics.LaunchVelocity(muzzle.position, aim, speed);
                 // Crews aren't perfect.
-                v = Quaternion.Euler(Random.Range(-0.8f, 0.8f), Random.Range(-1.5f, 1.5f), 0f) * v;
+                v = Quaternion.Euler(Random.Range(-0.8f, 0.8f) * aimError, Random.Range(-1.5f, 1.5f) * aimError, 0f) * v;
                 Shoot(muzzle.position, v + shipV, damage, Projectile.Kind.Cannonball, 1f, 0f, recoil);
                 yield return new WaitForSeconds(Random.Range(0.05f, 0.11f));
             }

@@ -64,7 +64,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hooks", title = "Grappling Hooks", description = "Floating loot is pulled in from 60% further away.",
+                id = "hooks", title = "Grappling Hooks", description = "Floating loot is pulled in from 60% further away.", weight = 0.6f,
                 apply = L => L.lootPullMul *= 1.6f,
             },
             new UpgradeCard
@@ -130,7 +130,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "rudder", title = "Sharp Rudder", description = "Turn 15% faster.",
+                id = "rudder", title = "Sharp Rudder", description = "Turn 15% faster.", weight = 0.6f,
                 apply = L => L.turnMul *= 1.15f,
             },
             new UpgradeCard
@@ -140,7 +140,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hold", title = "Deep Hold", description = "+30 cargo space.",
+                id = "hold", title = "Deep Hold", description = "+30 cargo space.", weight = 0.6f,
                 apply = L => { L.cargoBonus += 30; },
             },
             new UpgradeCard

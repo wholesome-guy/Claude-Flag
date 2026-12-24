@@ -176,6 +176,9 @@ namespace Naval
             if (gustUsed) Gust *= 0.6f;
         }
 
+        /// <summary>Trim as if Space was pressed (used by the playtest bot).</summary>
+        public void BotTrim() { if (CanTrim && !GameUI.Blocking && Time.time >= LastTrimTime + cooldown) Trim(); }
+
         void Trim()
         {
             float boostMul = captain.loadout.boostMul;

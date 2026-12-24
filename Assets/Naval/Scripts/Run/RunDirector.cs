@@ -521,9 +521,10 @@ namespace Naval
             if (alive >= maxEnemiesAlive) return;
 
             float minutes = Elapsed / 60f;
-            int count = Mathf.Min(1 + Mathf.FloorToInt(minutes / 2f) + Random.Range(0, 2), 5);
+            // Waves grow every 3 minutes (was 2): by minute 4 the old curve brought more hull than a sloop can sink.
+            int count = Mathf.Min(1 + Mathf.FloorToInt(minutes / 3f) + Random.Range(0, 2), 4);
             count = Mathf.Min(count, maxEnemiesAlive - alive);
-            float mediumChance = Mathf.Clamp01(minutes / 8f);
+            float mediumChance = Mathf.Clamp01(minutes / 10f);
 
             var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
             // From off to one side or astern, never straight ahead into the route.

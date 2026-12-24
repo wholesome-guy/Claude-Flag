@@ -48,6 +48,8 @@ namespace Naval
         public ShipWeapons Weapons { get; private set; }
 
         public event Action<Captain> LeveledUp;
+        /// <summary>Any captain gained XP (after multipliers): captain, amount, reason, from sailing skill.</summary>
+        public static event Action<Captain, float, string, bool> AnyXP;
 
         // Weapon numbers before any upgrades, so multipliers never stack on themselves.
         float baseBroadsideReload, baseChaseReload, baseSwivelReload, baseMortarReload;
@@ -102,6 +104,7 @@ namespace Naval
             if (Net.IsClient) { if (IsLocal) NetSession.ClientXP(amount, reason, skill); return; }
             if (skill) amount *= loadout.skillXpMul;
             XP += amount;
+            AnyXP?.Invoke(this, amount, reason, skill);
             RunLog.PostFor(this, $"+{Mathf.RoundToInt(amount)} XP  {reason}", new Color(1f, 0.85f, 0.35f));
             while (XP >= XPToNext)
             {

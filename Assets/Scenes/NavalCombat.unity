@@ -962,7 +962,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Naval.UpgradeDirector
   interval: 60
-  firstMomentAfter: 45
+  firstMomentAfter: 30
   slowTimeScale: 0.15
   autoPickAfter: 25
 --- !u!114 &2123264814
