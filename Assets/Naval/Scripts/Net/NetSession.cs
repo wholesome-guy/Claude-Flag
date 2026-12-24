@@ -2,9 +2,14 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
+using Unity.Services.Relay;
+using Unity.Services.Relay.Models;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -90,7 +95,8 @@ namespace Naval
 
         /// <summary>
         /// Called by RunDirector each time the harbour loads. The first time, command-line flags can host
-        /// or join straight away (for testing builds): -host, -join 192.168.1.5, -name Anne, -port 7777.
+        /// or join straight away (for testing builds): -room (Relay room), -host (direct), -join CODE or
+        /// -join 192.168.1.5, -name Anne, -port 7777, -autosail 2.
         /// </summary>
         public void OnRunStarted()
         {
@@ -99,23 +105,25 @@ namespace Naval
             var args = Environment.GetCommandLineArgs();
             ushort port = DefaultPort;
             string join = null;
-            bool host = false;
+            bool host = false, room = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i].ToLowerInvariant();
                 string next = i + 1 < args.Length ? args[i + 1] : null;
                 if (a == "-host") host = true;
+                else if (a == "-room") room = true;
                 else if (a == "-join") join = next != null && !next.StartsWith("-") ? next : "127.0.0.1";
                 else if (a == "-name" && next != null) playerName = next;
                 else if (a == "-port" && next != null && ushort.TryParse(next, out var p)) port = p;
                 else if (a == "-autosail" && next != null && int.TryParse(next, out var n)) autoSail = n;
             }
-            if (host) StartCoroutine(NextFrame(() => Host(port)));
-            else if (join != null) StartCoroutine(NextFrame(() => Join(join, port)));
+            if (room) StartCoroutine(NextFrame(HostRoom));
+            else if (host) StartCoroutine(NextFrame(() => Host(port)));
+            else if (join != null) StartCoroutine(NextFrame(() => { if (LooksLikeAddress(join)) Join(join, port); else JoinRoom(join); }));
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { argsDone = false; autoSail = 0; Status = ""; clockOffset.Clear(); Instance = null; }
+        static void ResetStatics() { argsDone = false; autoSail = 0; Status = ""; RoomCode = ""; clockOffset.Clear(); Instance = null; }
 
         static IEnumerator NextFrame(Action a) { yield return null; a(); }
 
@@ -142,35 +150,170 @@ namespace Naval
             return nm;
         }
 
+        /// <summary>The room code friends type to join (Relay), while hosting one. Empty for direct IP games.</summary>
+        public static string RoomCode = "";
+        /// <summary>Signing in or opening/joining a room: the menu waits.</summary>
+        public bool Busy { get; private set; }
+
+        UnityTransport Transport => (UnityTransport)Manager().NetworkConfig.NetworkTransport;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        const string RelayProtocol = "wss";
+#else
+        const string RelayProtocol = "dtls";
+#endif
+
+        /// <summary>Sign in to Unity's services (anonymously, once per run of the game).</summary>
+        async Task SignIn()
+        {
+            if (UnityServices.State != ServicesInitializationState.Initialized)
+            {
+                var options = new InitializationOptions();
+                // Two copies of the game on one computer need different players: -name gives each its own.
+                string profile = ProfileFromArgs();
+                if (profile != null) options.SetProfile(profile);
+                await UnityServices.InitializeAsync(options);
+            }
+            if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+        }
+
+        static string ProfileFromArgs()
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (!string.Equals(args[i], "-name", StringComparison.OrdinalIgnoreCase)) continue;
+                var sb = new System.Text.StringBuilder();
+                foreach (char ch in args[i + 1]) if (char.IsLetterOrDigit(ch) && sb.Length < 30) sb.Append(ch);
+                return sb.Length > 0 ? sb.ToString() : null;
+            }
+            return null;
+        }
+
+        static string Explain(Exception e)
+        {
+            if (e is RelayServiceException r && r.Reason == RelayExceptionReason.JoinCodeNotFound) return "no room with that code";
+            if (e is RelayServiceException r2 && r2.Reason == RelayExceptionReason.InvalidRequest) return "that isn't a room code";
+            if (e is AuthenticationException || e is RequestFailedException)
+            {
+                string msg = e.Message;
+                if (msg.Length > 90) msg = msg.Substring(0, 90) + "...";
+                return msg;
+            }
+            return "check your internet connection";
+        }
+
+        /// <summary>Open a room through Unity Relay: friends join with a short code, no port forwarding.</summary>
+        public async void HostRoom()
+        {
+            if (Net.Online || Busy) return;
+            Busy = true;
+            SaveName();
+            Status = "Opening a room...";
+            try
+            {
+                await SignIn();
+                var alloc = await RelayService.Instance.CreateAllocationAsync(MaxPlayers - 1);
+                string code = await RelayService.Instance.GetJoinCodeAsync(alloc.AllocationId);
+                if (Net.Online) return;
+                Transport.UseWebSockets = RelayProtocol == "wss";
+                Transport.SetRelayServerData(alloc.ToRelayServerData(RelayProtocol));
+                if (StartHosting($"Room code {code}: friends press JOIN and type it in."))
+                {
+                    RoomCode = code;
+                    Debug.Log($"[Net] Room open: {code}");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Net] Couldn't open a room: {e}");
+                Status = "Couldn't open a room: " + Explain(e);
+            }
+            finally { Busy = false; }
+        }
+
+        /// <summary>Join a friend's room by its code.</summary>
+        public async void JoinRoom(string code)
+        {
+            if (Net.Online || Busy) return;
+            code = (code ?? "").Trim().ToUpperInvariant();
+            if (code.Length == 0) { Status = "Type the host's room code first"; return; }
+            Busy = true;
+            SaveName();
+            PlayerPrefs.SetString("PirateRun.Address", code);
+            Status = $"Looking for room {code}...";
+            try
+            {
+                await SignIn();
+                var join = await RelayService.Instance.JoinAllocationAsync(code);
+                if (Net.Online) return;
+                Transport.UseWebSockets = RelayProtocol == "wss";
+                Transport.SetRelayServerData(join.ToRelayServerData(RelayProtocol));
+                address = code;
+                StartJoining($"Joining room {code}...");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Net] Couldn't join room {code}: {e}");
+                Status = $"Couldn't join {code}: " + Explain(e);
+            }
+            finally { Busy = false; }
+        }
+
+        /// <summary>A room code or an IP address, whichever was typed.</summary>
+        public void JoinAny(string text)
+        {
+            text = (text ?? "").Trim();
+            if (LooksLikeAddress(text)) Join(text);
+            else JoinRoom(text);
+        }
+
+        public static bool LooksLikeAddress(string text) =>
+            text.Length == 0 || text.Contains(".") || text.Contains(":") || text.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Host directly on this machine's IP (LAN, or with the port forwarded).</summary>
         public void Host(ushort port = DefaultPort)
         {
-            if (Net.Online) return;
+            if (Net.Online || Busy) return;
             SaveName();
+            Transport.UseWebSockets = false;
+            Transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
+            StartHosting($"Hosting on port {port}. Friends join with your IP: {LocalAddresses()}");
+        }
+
+        bool StartHosting(string status)
+        {
             var m = Manager();
-            ((UnityTransport)m.NetworkConfig.NetworkTransport).SetConnectionData("127.0.0.1", port, "0.0.0.0");
-            if (!m.StartHost()) { Status = $"Couldn't host on port {port}"; return; }
+            if (!m.StartHost()) { Status = "Couldn't start hosting"; return false; }
             Net.Online = true; Net.IsHost = true; connected = true;
             Application.runInBackground = true;
             m.CustomMessagingManager.RegisterNamedMessageHandler(Channel, OnMessage);
             Roster.Clear();
             Roster.Add(new Member { client = m.LocalClientId, slot = 0, name = playerName, equipped = new List<string>(Trinkets.Equipped) });
             EnsureCaptains();
-            Status = $"Hosting on port {port}. Friends join with your IP: {LocalAddresses()}";
+            Status = status;
+            return true;
         }
 
         public void Join(string addr, ushort port = DefaultPort)
         {
-            if (Net.Online) return;
+            if (Net.Online || Busy) return;
             address = string.IsNullOrWhiteSpace(addr) ? "127.0.0.1" : addr.Trim();
             SaveName();
             PlayerPrefs.SetString("PirateRun.Address", address);
+            Transport.UseWebSockets = false;
+            Transport.SetConnectionData(address, port);
+            StartJoining($"Connecting to {address}...");
+        }
+
+        void StartJoining(string status)
+        {
             var m = Manager();
-            ((UnityTransport)m.NetworkConfig.NetworkTransport).SetConnectionData(address, port);
             Net.Online = true; Net.IsHost = false; connected = false;
             Application.runInBackground = true;
             if (!m.StartClient()) { Status = "Couldn't start the connection"; GoOffline(); return; }
             m.CustomMessagingManager.RegisterNamedMessageHandler(Channel, OnMessage);
-            Status = $"Connecting to {address}...";
+            Status = status;
         }
 
         public void Leave()
@@ -184,6 +327,7 @@ namespace Naval
             bool wasOnline = Net.Online;
             if (nm && nm.IsListening) nm.Shutdown();
             Net.Online = false; Net.IsHost = true; connected = false;
+            RoomCode = "";
             Roster.Clear();
             copies.Clear();
             clockOffset.Clear();

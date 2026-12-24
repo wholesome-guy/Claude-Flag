@@ -321,7 +321,7 @@ namespace Naval
         void DrawHaven(RunDirector run, float W, float H)
         {
             UIKit.Dim(new Vector2(W, H), 0.35f);
-            float ph = Mathf.Min(690f, H - 32f);
+            float ph = Mathf.Min(720f, H - 32f);
             var r = new Rect(W * 0.5f - 350, H * 0.5f - ph * 0.5f, 700, ph);
             UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
 
@@ -340,7 +340,7 @@ namespace Naval
             y += 22;
 
             var owned = Trinkets.Owned;
-            var listRect = new Rect(x, y, w, Mathf.Max(80f, r.yMax - 222 - y));
+            var listRect = new Rect(x, y, w, Mathf.Max(70f, r.yMax - 252 - y));
             UIKit.Box(listRect, new Color(0f, 0f, 0f, 0.3f), 10f);
             if (owned.Count == 0)
             {
@@ -372,7 +372,7 @@ namespace Naval
                 GUI.EndScrollView();
             }
 
-            DrawCrew(new Rect(x, r.yMax - 206, w, 90));
+            DrawCrew(new Rect(x, r.yMax - 238, w, 124));
 
             var sail = new Rect(r.x + r.width * 0.5f - 140, r.yMax - 104, 280, 54);
             var ns = NetSession.Instance;
@@ -483,7 +483,10 @@ namespace Naval
             return GUI.TextField(r, value ?? "", max, fieldStyle);
         }
 
-        /// <summary>Haven: play with friends. Host on this machine, or join one by its IP address.</summary>
+        /// <summary>
+        /// Haven: play with friends. Host a room (Relay: friends type a short code) or host on the LAN
+        /// (friends type your IP); join with whichever they give you.
+        /// </summary>
         void DrawCrew(Rect r)
         {
             var ns = NetSession.Ensure();
@@ -491,16 +494,38 @@ namespace Naval
             float y = r.y + 22;
             if (!Net.Online)
             {
+                bool busy = ns.Busy;
                 UIKit.Text(new Rect(r.x, y, 50, 30), "Name", 12, UIKit.Muted);
-                ns.playerName = Field(new Rect(r.x + 44, y, 150, 30), ns.playerName, 16);
-                if (UIKit.Button(new Rect(r.x + 206, y, 90, 30), "HOST", false, 13)) ns.Host();
-                UIKit.Text(new Rect(r.x + 316, y, 30, 30), "IP", 12, UIKit.Muted);
-                ns.address = Field(new Rect(r.x + 336, y, 180, 30), ns.address, 64);
-                if (UIKit.Button(new Rect(r.x + 526, y, r.xMax - r.x - 526, 30), "JOIN", false, 13)) ns.Join(ns.address);
-                string hint = string.IsNullOrEmpty(NetSession.Status) ? $"Up to {NetSession.MaxPlayers} captains. Friends join your IP on port {NetSession.DefaultPort} before you set sail." : NetSession.Status;
+                ns.playerName = Field(new Rect(r.x + 44, y, 170, 30), ns.playerName, 16);
+                if (UIKit.Button(new Rect(r.x + 226, y, 150, 30), "HOST ROOM", true, 13, !busy)) ns.HostRoom();
+                if (UIKit.Button(new Rect(r.x + 386, y, 120, 30), "HOST LAN", false, 12, !busy)) ns.Host();
+                y += 38;
+                UIKit.Text(new Rect(r.x, y, 50, 30), "Join", 12, UIKit.Muted);
+                ns.address = Field(new Rect(r.x + 44, y, 332, 30), ns.address, 64);
+                bool enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter);
+                if (UIKit.Button(new Rect(r.x + 386, y, 120, 30), "JOIN", false, 13, !busy) || (enter && !busy)) ns.JoinAny(ns.address);
+                string hint = string.IsNullOrEmpty(NetSession.Status)
+                    ? $"Up to {NetSession.MaxPlayers} captains. Type a room code, or an IP for a LAN game. Join before the host sets sail."
+                    : NetSession.Status;
                 UIKit.Text(new Rect(r.x, y + 38, r.width, 18), hint, 12, string.IsNullOrEmpty(NetSession.Status) ? UIKit.Muted : UIKit.Cream, false, TextAnchor.MiddleLeft, true);
                 return;
             }
+
+            // Hosting a room: the code, big, with a copy button.
+            if (!string.IsNullOrEmpty(NetSession.RoomCode))
+            {
+                var box = new Rect(r.x, y, 300, 30);
+                UIKit.Box(box, new Color(0f, 0f, 0f, 0.45f), 6f);
+                UIKit.Text(new Rect(box.x + 12, box.y, 90, 30), "ROOM CODE", 11, UIKit.Muted, true);
+                UIKit.Text(new Rect(box.x + 100, box.y, 140, 30), NetSession.RoomCode, 20, UIKit.Gold, true);
+                if (UIKit.Button(new Rect(box.xMax - 64, box.y + 4, 56, 22), copiedAt > Time.unscaledTime - 1.5f ? "COPIED" : "COPY", false, 10))
+                {
+                    GUIUtility.systemCopyBuffer = NetSession.RoomCode;
+                    copiedAt = Time.unscaledTime;
+                }
+                y += 38;
+            }
+
             float x = r.x;
             foreach (var m in ns.Roster)
             {
@@ -513,9 +538,12 @@ namespace Naval
                 x += pw + 8;
             }
             if (ns.Roster.Count == 0) UIKit.Text(new Rect(x, y, 300, 28), "...", 12, UIKit.Muted);
-            if (UIKit.Button(new Rect(r.xMax - 92, y, 92, 28), "LEAVE", false, 12)) ns.Leave();
-            UIKit.Text(new Rect(r.x, y + 36, r.width, 18), NetSession.Status, 12, UIKit.Muted, false, TextAnchor.MiddleLeft, true);
+            if (UIKit.Button(new Rect(r.xMax - 92, r.y + 22, 92, 28), "LEAVE", false, 12)) ns.Leave();
+            if (string.IsNullOrEmpty(NetSession.RoomCode))
+                UIKit.Text(new Rect(r.x, y + 36, r.width, 18), NetSession.Status, 12, UIKit.Muted, false, TextAnchor.MiddleLeft, true);
         }
+
+        float copiedAt = -99f;
 
         /// <summary>Names over the other captains' ships.</summary>
         void DrawCrewTags()

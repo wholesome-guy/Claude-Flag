@@ -93,16 +93,22 @@ ships, ram ships. Naval forts sit on islands.
 - Gameplay is written from the start so the game's state has one owner (the host) and players only
   send input. Single-player is the same game with one captain, so multiplayer is not a rewrite.
 - Multiplayer stack: Netcode for GameObjects 2.x (not 3.x, which pulls in Entities), direct connect
-  by IP now, Unity Relay and Lobby for room hosting later.
+  room codes through Unity Relay, direct IP for LAN.
 
 ## Multiplayer (first pass, `multiplayer` branch)
 
-Direct connect by IP for up to 4 captains, on Netcode for GameObjects 2.14 (transport and custom
-messages only, no NetworkObjects). Code lives in `Assets/Naval/Scripts/Net/`.
+Up to 4 captains, joining by room code (Unity Relay) or by IP on a LAN. Netcode for GameObjects 2.14
+(transport and custom messages only, no NetworkObjects) plus the Multiplayer Services package for
+Relay. Code lives in `Assets/Naval/Scripts/Net/`.
 
-- **How to play:** in the haven, type a name and press HOST, or type the host's IP and press JOIN
-  (port 7777, UDP). The host needs that port open or forwarded for players outside their network.
+- **How to play:** in the haven, type a name and press HOST ROOM. A 6-letter room code shows in the
+  crew panel (with a COPY button); friends type it into the Join field and press JOIN. No port
+  forwarding needed. HOST LAN hosts on this machine's IP instead (port 7777, UDP); friends type the IP.
+  The Join field takes either: anything with a dot or colon is treated as an IP.
   Joining only works in the haven, before the host sets sail. Only the host can set sail and sail again.
+- **Relay:** players sign in anonymously to Unity Services the first time they host or join a room.
+  The project is linked to Unity Cloud (project "Claude Flag"); Relay's free tier covers testing.
+  Web builds use secure websockets for Relay; desktop uses DTLS.
 - **Who owns what:** the host runs the whole game (enemies, loot, damage, XP, weather, the run).
   Each client steers and fires its own ship and sends its position 20 times a second; the host sends
   everyone else's position 15 times a second and the run state 4 times a second. Remote ships are
@@ -115,12 +121,13 @@ messages only, no NetworkObjects). Code lives in `Assets/Naval/Scripts/Net/`.
   everyone has picked (or the auto-pick runs out).
 - **Trinkets:** each captain wears their own player's trinkets. At the end each player's own save
   gets the trinkets found.
-- **Testing from a build:** `PirateRun.exe -host`, `-join 192.168.1.5`, `-name Anne`, `-port 7777`,
-  `-autosail 2` (host sets sail by itself once 2 captains are in).
+- **Testing from a build:** `PirateRun.exe -room` (host a room; the code is written to the log as
+  `[Net] Room open: CODE`), `-host` (LAN), `-join CODE` or `-join 192.168.1.5`, `-name Anne` (also
+  keeps two copies on one PC signed in as different players), `-port 7777`, `-autosail 2` (host sets
+  sail by itself once 2 captains are in).
 
 Known gaps:
-- Relay and Lobby (room codes, no port forwarding) are not set up: they need the project linked to
-  Unity Cloud first.
+- No Lobby yet, so there's no list of open rooms to browse: you share the code yourself.
 - No joining mid-run. A player who drops out is removed and the run carries on.
 - Fire on burning ships isn't shown on clients. Ramming another player's ship pushes against a
   frozen copy of it, so rams between players feel stiff.
