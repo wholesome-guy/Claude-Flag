@@ -12,6 +12,7 @@ Shader "Naval/Outline"
         _Strength ("Strength", Range(0, 1)) = 0.85
         _FadeStart ("Fade Start (m)", Float) = 140
         _FadeEnd ("Fade End (m)", Float) = 520
+        _WaterLevel ("Water Level (no edges below, on upward faces)", Float) = 2.5
     }
 
     SubShader
@@ -33,7 +34,20 @@ Shader "Naval/Outline"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
 
             float4 _OutlineColor;
-            float _Thickness, _DepthThreshold, _NormalThreshold, _Strength, _FadeStart, _FadeEnd;
+            float _Thickness, _DepthThreshold, _NormalThreshold, _Strength, _FadeStart, _FadeEnd, _WaterLevel;
+
+            // Open sea: low and facing up. Wave crests overlapping each other draw no ink.
+            float IsWater(float2 uv, float3 n)
+            {
+                float raw = SampleSceneDepth(uv);
+                #if UNITY_REVERSED_Z
+                    if (raw <= 0.0) return 0; // sky
+                #else
+                    if (raw >= 1.0) return 0;
+                #endif
+                float3 ws = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
+                return step(ws.y, _WaterLevel) * step(0.5, n.y);
+            }
 
             float EyeDepth(float2 uv) { return LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams); }
 
@@ -57,15 +71,16 @@ Shader "Naval/Outline"
 
                 // Creases and waterlines: sharp changes in surface direction.
                 float3 n0 = SampleSceneNormals(uv);
-                float nd = min(min(dot(n0, SampleSceneNormals(uvL)), dot(n0, SampleSceneNormals(uvR))),
-                               min(dot(n0, SampleSceneNormals(uvD)), dot(n0, SampleSceneNormals(uvU))));
+                float3 nL = SampleSceneNormals(uvL), nR = SampleSceneNormals(uvR), nD = SampleSceneNormals(uvD), nU = SampleSceneNormals(uvU);
+                float nd = min(min(dot(n0, nL), dot(n0, nR)), min(dot(n0, nD), dot(n0, nU)));
                 float normalEdge = saturate(((1.0 - nd) - _NormalThreshold) * 4.0);
 
                 // Fade with the nearest depth around the pixel, so silhouettes against the sky still draw.
                 float dMin = min(d0, min(min(dL, dR), min(dD, dU)));
                 float fade = 1.0 - saturate((dMin - _FadeStart) / max(1.0, _FadeEnd - _FadeStart));
 
-                float edge = saturate(max(depthEdge, normalEdge)) * fade * _Strength;
+                float sea = IsWater(uv, n0) * IsWater(uvL, nL) * IsWater(uvR, nR) * IsWater(uvD, nD) * IsWater(uvU, nU);
+                float edge = saturate(max(depthEdge, normalEdge)) * fade * _Strength * (1.0 - sea);
                 col.rgb = lerp(col.rgb, _OutlineColor.rgb, edge);
                 return col;
             }

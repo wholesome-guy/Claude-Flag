@@ -57,7 +57,7 @@ namespace Naval
         };
 
         Look from, to, cur;
-        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool;
+        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool, sunElev;
         bool wasNight;
         Light sun, moon, bolt;
         float sunBase = 1.6f;
@@ -83,6 +83,7 @@ namespace Naval
 
             // Work on copies so the project's assets aren't changed by play.
             if (RenderSettings.skybox) { sky = new Material(RenderSettings.skybox); RenderSettings.skybox = sky; }
+            if (sky && !sky.HasProperty("_ZenithColor")) sky = null; // only drive the stylised sky
             var ocean = GameObject.Find("Ocean");
             var or = ocean ? ocean.GetComponent<Renderer>() : null;
             if (or)
@@ -195,7 +196,10 @@ namespace Naval
                 azim = Mathf.Lerp(290f, 470f, p);
             }
             dayFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-8f, 12f, elev));
+            sunElev = elev;
             if (sun) sun.transform.rotation = Quaternion.Euler(elev, azim, 0f);
+            // The moon rides opposite the sun, a little lower.
+            if (moon) moon.transform.rotation = Quaternion.Euler(Mathf.Max(15f, -elev * 0.8f + 20f), azim + 180f, 0f);
 
             bool night = IsNight;
             if (night != wasNight && Time.timeSinceLevelLoad > 2f)
@@ -249,12 +253,12 @@ namespace Naval
                 sun.intensity = sunBase * day * cur.sun;
                 sun.shadowStrength = Mathf.Lerp(0.3f, 1f, cur.sun);
             }
-            if (moon) moon.intensity = (1f - day) * Mathf.Lerp(0.18f, 0.4f, cur.sun);
+            if (moon) moon.intensity = (1f - day) * Mathf.Lerp(0.3f, 0.75f, cur.sun);
             if (bolt) bolt.intensity = flash * 2.6f;
 
             // Ambient: bright and blue by day, deep blue at night, grey under cloud.
-            Color skyAmb = Color.Lerp(new Color(0.06f, 0.08f, 0.14f), new Color(0.55f, 0.62f, 0.72f), day);
-            Color eqAmb = Color.Lerp(new Color(0.04f, 0.05f, 0.09f), new Color(0.45f, 0.5f, 0.55f), day);
+            Color skyAmb = Color.Lerp(new Color(0.16f, 0.21f, 0.34f), new Color(0.55f, 0.62f, 0.72f), day);
+            Color eqAmb = Color.Lerp(new Color(0.11f, 0.14f, 0.24f), new Color(0.45f, 0.5f, 0.55f), day);
             Color groundAmb = Color.Lerp(new Color(0.02f, 0.03f, 0.05f), new Color(0.22f, 0.24f, 0.26f), day);
             Color grey = new(0.45f, 0.47f, 0.5f);
             float g = cur.gloom * 0.6f;
@@ -266,23 +270,55 @@ namespace Naval
             RenderSettings.ambientGroundColor = groundAmb;
 
             RenderSettings.fogDensity = cur.fog * Mathf.Lerp(1.4f, 1f, day);
-            Color fogNight = new(0.03f, 0.04f, 0.07f);
-            RenderSettings.fogColor = Color.Lerp(fogNight, cur.fogColor, day) + new Color(0.35f, 0.38f, 0.45f) * flash;
+
+            // Sky palette: clear day, sunset, night, then greyed by the weather.
+            float sunset = (1f - Mathf.InverseLerp(0f, 22f, Mathf.Abs(sunElev))) * Mathf.Clamp01(day * 1.6f);
+            Color zenith = Color.Lerp(new Color(0.04f, 0.07f, 0.19f), new Color(0.2f, 0.47f, 0.86f), day);
+            Color horizon = Color.Lerp(new Color(0.13f, 0.19f, 0.33f), new Color(0.7f, 0.85f, 0.95f), day);
+            zenith = Color.Lerp(zenith, new Color(0.3f, 0.33f, 0.62f), sunset * 0.6f);
+            horizon = Color.Lerp(horizon, new Color(1f, 0.6f, 0.38f), sunset * 0.8f);
+            float gl = cur.gloom;
+            Color stormZen = cur.fogColor * 0.75f * Mathf.Lerp(0.25f, 1f, day);
+            Color stormHor = cur.fogColor * Mathf.Lerp(0.25f, 1f, day);
+            zenith = Color.Lerp(zenith, stormZen, gl * 0.85f);
+            horizon = Color.Lerp(horizon, stormHor, gl * 0.85f);
+            Color flashCol = new Color(0.55f, 0.6f, 0.75f) * flash;
+
+            // The fog is the horizon, so the sea melts into the sky.
+            RenderSettings.fogColor = horizon + flashCol;
 
             if (sky)
             {
-                sky.SetFloat("_Exposure", Mathf.Lerp(0.12f, 1.3f, day) * Mathf.Lerp(1f, 0.55f, cur.gloom) + flash * 1.5f);
-                sky.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 2.2f, cur.gloom));
-                sky.SetColor("_SkyTint", cur.sky);
-                sky.SetFloat("_SunSize", Mathf.Lerp(0.04f, 0.005f, cur.gloom));
+                sky.SetColor("_ZenithColor", zenith + flashCol * 0.6f);
+                sky.SetColor("_HorizonColor", horizon + flashCol);
+                sky.SetColor("_GroundColor", Color.Lerp(horizon, zenith, 0.35f) * 0.9f + flashCol);
+                if (sun) sky.SetVector("_SunDir", -sun.transform.forward);
+                if (moon) sky.SetVector("_MoonDir", -moon.transform.forward);
+                sky.SetColor("_SunColor", Color.Lerp(new Color(1f, 0.97f, 0.84f), new Color(1f, 0.7f, 0.42f), sunset));
+                sky.SetFloat("_SunGlow", Mathf.Lerp(0.35f, 1.2f, sunset) * (1f - gl));
+                sky.SetFloat("_Night", Mathf.Clamp01(1f - day * 1.4f) * (1f - gl * 0.8f));
+                sky.SetFloat("_CloudCover", Mathf.Lerp(0.38f, 0.97f, gl));
+                sky.SetFloat("_CloudSpeed", 0.012f + cur.wind * 0.03f);
+                Color lit = Color.Lerp(new Color(1f, 1f, 1f), new Color(1f, 0.8f, 0.65f), sunset * 0.7f);
+                lit = Color.Lerp(lit, new Color(0.62f, 0.65f, 0.7f), gl);
+                Color shade = Color.Lerp(new Color(0.66f, 0.74f, 0.88f), new Color(0.75f, 0.55f, 0.6f), sunset * 0.6f);
+                shade = Color.Lerp(shade, new Color(0.3f, 0.33f, 0.37f), gl);
+                // Moonlit clouds: cool blue-grey at night.
+                lit = Color.Lerp(new Color(0.3f, 0.36f, 0.52f), lit, day);
+                shade = Color.Lerp(new Color(0.13f, 0.16f, 0.26f), shade, day);
+                sky.SetColor("_CloudLit", lit + flashCol);
+                sky.SetColor("_CloudShade", shade + flashCol * 0.6f);
+                sky.SetFloat("_Exposure", 1f);
             }
             if (oceanMat)
             {
-                Color stormy = new(0.03f, 0.05f, 0.06f);
-                oceanMat.SetColor("_DeepColor", Color.Lerp(deepBase, stormy, cur.gloom * 0.6f) * Mathf.Lerp(0.35f, 1f, day));
-                oceanMat.SetColor("_ScatterColor", Color.Lerp(scatterBase, scatterBase * 0.35f, cur.gloom) * Mathf.Lerp(0.3f, 1f, day));
-                oceanMat.SetFloat("_ReflectionStrength", reflBase * Mathf.Lerp(0.2f, 1f, day) * Mathf.Lerp(1f, 0.55f, cur.gloom));
+                Color stormy = new(0.06f, 0.12f, 0.15f);
+                oceanMat.SetColor("_DeepColor", Color.Lerp(deepBase, stormy, gl * 0.7f));
+                oceanMat.SetColor("_ScatterColor", Color.Lerp(scatterBase, new Color(0.2f, 0.32f, 0.34f), gl * 0.7f));
+                oceanMat.SetColor("_HorizonColor", horizon);
+                oceanMat.SetFloat("_ReflectionStrength", reflBase);
                 oceanMat.SetFloat("_FoamAmount", cur.foam);
+                oceanMat.SetFloat("_LightLevel", Mathf.Lerp(0.42f, 1f, day) * Mathf.Lerp(1f, 0.7f, gl) + flash * 0.6f);
             }
         }
 

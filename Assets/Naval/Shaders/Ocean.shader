@@ -15,6 +15,9 @@ Shader "Naval/Ocean"
         _DetailScale ("Detail Scale", Range(0.2, 4)) = 1
         _ReflectionStrength ("Reflection Strength", Range(0, 2)) = 1
         _SunSpecular ("Sun Specular", Range(0, 40)) = 12
+        _HorizonColor ("Horizon Colour", Color) = (0.72, 0.86, 0.95, 1)
+        _Bands ("Colour Bands", Range(2, 8)) = 4
+        _LightLevel ("Light Level", Range(0, 2)) = 1
     }
 
     SubShader
@@ -36,6 +39,9 @@ Shader "Naval/Ocean"
             half _DetailScale;
             half _ReflectionStrength;
             half _SunSpecular;
+            half4 _HorizonColor;
+            half _Bands;
+            half _LightLevel;
         CBUFFER_END
 
         float4 _OceanWaves[8];   // dir.x, dir.z, steepness, wavelength
@@ -219,6 +225,14 @@ Shader "Naval/Ocean"
                 return o;
             }
 
+            // Snap t into flat bands with a thin soft edge between them.
+            float Band(float t, float n)
+            {
+                float x = t * (n - 1.0);
+                float f = frac(x);
+                return (floor(x) + smoothstep(0.42, 0.58, f)) / (n - 1.0);
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
                 float3 posWS = i.positionWS;
@@ -226,51 +240,50 @@ Shader "Naval/Ocean"
                 float dist = length(toCam);
                 float3 V = toCam / max(dist, 1e-4);
 
-                // Detail normals fade with distance so the horizon stays calm.
                 float noise;
                 float2 grad = DetailWaves(posWS.xz, _OceanTime, noise);
                 float detailFade = saturate(1.0 - dist / 90.0);
                 float3 N = normalize(i.normalWS);
-                N = normalize(N + float3(-grad.x, 0, -grad.y) * (_DetailStrength * detailFade));
+                float3 Nd = normalize(N + float3(-grad.x, 0, -grad.y) * (_DetailStrength * detailFade));
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(posWS));
                 float3 L = mainLight.direction;
                 half shadow = mainLight.shadowAttenuation;
                 half3 lightCol = mainLight.color;
 
-                float NdotL = saturate(dot(N, L));
+                // Toon body: crest height and how much the slope faces the light pick a flat band
+                // between the deep and the shallow colour.
+                float crest = saturate(i.waveData.y * 0.3 + 0.45);
+                float facing = saturate(dot(N, L) * 0.5 + 0.5);
+                float t = saturate(crest * 0.75 + facing * 0.45 - 0.3 + noise * 0.12 * detailFade);
+                t = Band(t, _Bands);
+                half3 color = lerp(_DeepColor.rgb, _ScatterColor.rgb, t);
+                color *= lerp(0.72, 1.0, shadow);
+
+                // Grazing angles fade to the sky's horizon colour so the sea meets the sky.
                 float NdotV = saturate(dot(N, V));
-                float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
-                half3 ambient = SampleSH(N);
+                float rim = smoothstep(0.55, 0.9, 1.0 - NdotV) * _ReflectionStrength;
+                color = lerp(color, _HorizonColor.rgb, rim * 0.55);
 
-                // Water body: deep colour plus light scattering through the wave crests.
-                float crest = saturate(i.waveData.y * 0.35 + 0.35);
-                float2 vh = normalize(V.xz + 1e-4);
-                float2 lh = normalize(-L.xz + 1e-4);
-                float towardSun = pow(saturate(dot(vh, -lh)), 4.0);
-                float scatter = _ScatterStrength * crest * (0.25 + towardSun);
-                half3 body = _DeepColor.rgb * (ambient + lightCol * NdotL * shadow * 0.4)
-                           + _ScatterColor.rgb * scatter * (lightCol * shadow * 0.8 + ambient * 0.3);
-
-                // Sky reflection.
-                float3 R = reflect(-V, N);
-                R.y = abs(R.y);
-                half3 refl = GlossyEnvironmentReflection(R, 1.0 - _Smoothness, 1.0) * _ReflectionStrength;
-
-                // Sun glint.
+                // Cartoon sun sparkle: hard-edged glints on the detail ripples.
                 float3 H = normalize(L + V);
-                float NdotH = saturate(dot(N, H));
-                float spec = pow(NdotH, 900.0) * _SunSpecular + pow(NdotH, 120.0) * 0.4;
+                float NdotH = saturate(dot(Nd, H));
+                float glint = smoothstep(0.6, 0.66, pow(NdotH, 900.0) * _SunSpecular * 0.08) * detailFade;
+                float sheen = smoothstep(0.5, 0.55, pow(NdotH, 50.0)) * 0.12;
+                color += lightCol * (glint + sheen) * shadow;
 
-                half3 color = lerp(body, refl, fresnel) + lightCol * spec * shadow;
+                // Whitecaps where the surface bunches up, as flat shapes with a crisp edge.
+                float foamRaw = (_FoamAmount - i.waveData.x) * _FoamSharpness;
+                foamRaw *= 0.6 + noise * 1.2;
+                float foam = smoothstep(0.85, 0.92, foamRaw);
+                // Thin foam lines along the tops of the crests, close to the camera.
+                float crestLine = smoothstep(0.96, 0.99, crest + noise * 0.2) * detailFade;
+                foam = max(foam, crestLine * 0.8);
+                foam = max(foam, smoothstep(0.35, 0.45, WhirlFoam(posWS.xz)));
+                half3 foamCol = _FoamColor.rgb * lerp(0.8, 1.0, shadow);
+                color = lerp(color, foamCol, foam);
 
-                // Whitecaps where the surface is compressed (low Jacobian), broken up by detail noise.
-                float foam = saturate((_FoamAmount - i.waveData.x) * _FoamSharpness);
-                foam *= saturate(0.55 + noise * 1.6);
-                foam = max(foam, WhirlFoam(posWS.xz));
-                half3 foamLit = _FoamColor.rgb * (ambient + lightCol * (NdotL * 0.7 + 0.3) * shadow);
-                color = lerp(color, foamLit, foam * 0.85);
-
+                color *= _LightLevel;
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
             }
