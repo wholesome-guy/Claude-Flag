@@ -48,6 +48,7 @@ namespace Naval
             if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { DrawResults(run, size); return; }
 
             DrawMarkers(run, W, H);
+            DrawCrewTags();
             DrawObjective(run, W);
             if (me != null)
             {
@@ -320,7 +321,7 @@ namespace Naval
         void DrawHaven(RunDirector run, float W, float H)
         {
             UIKit.Dim(new Vector2(W, H), 0.35f);
-            float ph = Mathf.Min(600f, H - 32f);
+            float ph = Mathf.Min(690f, H - 32f);
             var r = new Rect(W * 0.5f - 350, H * 0.5f - ph * 0.5f, 700, ph);
             UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
 
@@ -339,7 +340,7 @@ namespace Naval
             y += 22;
 
             var owned = Trinkets.Owned;
-            var listRect = new Rect(x, y, w, Mathf.Max(90f, r.yMax - 130 - y));
+            var listRect = new Rect(x, y, w, Mathf.Max(80f, r.yMax - 222 - y));
             UIKit.Box(listRect, new Color(0f, 0f, 0f, 0.3f), 10f);
             if (owned.Count == 0)
             {
@@ -371,7 +372,13 @@ namespace Naval
                 GUI.EndScrollView();
             }
 
-            if (UIKit.Button(new Rect(r.x + r.width * 0.5f - 140, r.yMax - 104, 280, 54), "SET SAIL", true, 22)) run.SetSail();
+            DrawCrew(new Rect(x, r.yMax - 206, w, 90));
+
+            var sail = new Rect(r.x + r.width * 0.5f - 140, r.yMax - 104, 280, 54);
+            var ns = NetSession.Instance;
+            if (Net.IsClient)
+                UIKit.Text(sail, ns != null && ns.IsConnecting ? "Connecting..." : "Waiting for the host to set sail", 16, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22)) run.SetSail();
 
             // Controls strip.
             float cy = r.yMax - 36, cx = r.x + 34;
@@ -450,7 +457,81 @@ namespace Naval
             if (!won)
                 UIKit.Text(new Rect(x, r.yMax - 110, w, 18), $"Tip: after {run.havenOpensAfter} targets a haven opens - escape to keep every trinket.", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
-            if (UIKit.Button(new Rect(r.x + r.width * 0.5f - 140, r.yMax - 76, 280, 50), "SAIL AGAIN", true, 18)) run.Restart();
+            var again = new Rect(r.x + r.width * 0.5f - 140, r.yMax - 76, 280, 50);
+            if (Net.IsClient)
+            {
+                UIKit.Text(again, "Waiting for the host to sail again", 14, UIKit.Muted, true, TextAnchor.MiddleCenter);
+                if (UIKit.Button(new Rect(r.xMax - 112, r.yMax - 64, 92, 28), "LEAVE", false, 12)) NetSession.Instance.Leave();
+            }
+            else if (UIKit.Button(again, "SAIL AGAIN", true, 18)) run.Restart();
         }
-    }
+    
+        // ---------- multiplayer ----------
+
+        GUIStyle fieldStyle;
+
+        string Field(Rect r, string value, int max)
+        {
+            if (fieldStyle == null)
+            {
+                fieldStyle = UIKit.Style(14, false, TextAnchor.MiddleLeft);
+                fieldStyle.padding = new RectOffset(10, 10, 0, 0);
+                fieldStyle.normal.textColor = fieldStyle.focused.textColor = fieldStyle.hover.textColor = UIKit.Cream;
+            }
+            UIKit.Box(r, new Color(0f, 0f, 0f, 0.45f), 6f);
+            UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f), 1f, 6f);
+            return GUI.TextField(r, value ?? "", max, fieldStyle);
+        }
+
+        /// <summary>Haven: play with friends. Host on this machine, or join one by its IP address.</summary>
+        void DrawCrew(Rect r)
+        {
+            var ns = NetSession.Ensure();
+            UIKit.Heading(new Rect(r.x, r.y, r.width - 80, 14), "CREW");
+            float y = r.y + 22;
+            if (!Net.Online)
+            {
+                UIKit.Text(new Rect(r.x, y, 50, 30), "Name", 12, UIKit.Muted);
+                ns.playerName = Field(new Rect(r.x + 44, y, 150, 30), ns.playerName, 16);
+                if (UIKit.Button(new Rect(r.x + 206, y, 90, 30), "HOST", false, 13)) ns.Host();
+                UIKit.Text(new Rect(r.x + 316, y, 30, 30), "IP", 12, UIKit.Muted);
+                ns.address = Field(new Rect(r.x + 336, y, 180, 30), ns.address, 64);
+                if (UIKit.Button(new Rect(r.x + 526, y, r.xMax - r.x - 526, 30), "JOIN", false, 13)) ns.Join(ns.address);
+                string hint = string.IsNullOrEmpty(NetSession.Status) ? $"Up to {NetSession.MaxPlayers} captains. Friends join your IP on port {NetSession.DefaultPort} before you set sail." : NetSession.Status;
+                UIKit.Text(new Rect(r.x, y + 38, r.width, 18), hint, 12, string.IsNullOrEmpty(NetSession.Status) ? UIKit.Muted : UIKit.Cream, false, TextAnchor.MiddleLeft, true);
+                return;
+            }
+            float x = r.x;
+            foreach (var m in ns.Roster)
+            {
+                string label = m.name + (m.slot == 0 ? "  (host)" : "");
+                float pw = UIKit.TextWidth(label, 12, true) + 30f;
+                var pill = new Rect(x, y, pw, 28);
+                UIKit.Box(pill, new Color(1f, 1f, 1f, 0.06f), 14f);
+                UIKit.Box(new Rect(pill.x + 9, pill.y + 9, 10, 10), NetSession.FlagOf(m.slot), 5f);
+                UIKit.Text(new Rect(pill.x + 24, pill.y, pw - 24, 28), label, 12, UIKit.Cream, true);
+                x += pw + 8;
+            }
+            if (ns.Roster.Count == 0) UIKit.Text(new Rect(x, y, 300, 28), "...", 12, UIKit.Muted);
+            if (UIKit.Button(new Rect(r.xMax - 92, y, 92, 28), "LEAVE", false, 12)) ns.Leave();
+            UIKit.Text(new Rect(r.x, y + 36, r.width, 18), NetSession.Status, 12, UIKit.Muted, false, TextAnchor.MiddleLeft, true);
+        }
+
+        /// <summary>Names over the other captains' ships.</summary>
+        void DrawCrewTags()
+        {
+            if (!Net.Online || cam == null) return;
+            foreach (var c in Captain.All)
+            {
+                if (c == null || c.IsLocal || string.IsNullOrEmpty(c.displayName)) continue;
+                var sp = UIKit.WorldToUI(cam, c.transform.position + Vector3.up * 36f);
+                if (sp.z < 0f) continue;
+                string text = c.IsSunk ? c.displayName + " (sunk)" : c.displayName;
+                float w = UIKit.TextWidth(text, 12, true) + 16f;
+                var r = new Rect(sp.x - w * 0.5f, sp.y - 11, w, 22);
+                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.6f), 11f);
+                UIKit.Text(r, text, 12, c.IsSunk ? UIKit.Muted : UIKit.Cream, true, TextAnchor.MiddleCenter);
+            }
+        }
+}
 }

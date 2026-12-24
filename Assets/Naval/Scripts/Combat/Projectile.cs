@@ -20,6 +20,18 @@ namespace Naval
         public Health Owner;
         /// <summary>Sets what it hits on fire.</summary>
         public bool Incendiary;
+        /// <summary>Only for show: a client's copy of a shot. The host's copy does the damage.</summary>
+        public bool VisualOnly;
+        /// <summary>Set while creating a copy of a shot that came over the network, so it isn't sent on again.</summary>
+        public static bool FromNetwork;
+
+        public Vector3 LaunchPosition { get; private set; }
+        public Vector3 LaunchVelocity { get; private set; }
+        public float Damage => damage;
+        public int Team => team;
+        public Kind ShotKind => kind;
+        public float SplashRadius => splashRadius;
+        bool sendOnStart;
 
         static readonly List<Health> scratch = new();
 
@@ -56,7 +68,17 @@ namespace Naval
             p.kind = kind;
             p.splashRadius = splashRadius;
             p.trail = tr;
+            p.LaunchPosition = position;
+            p.LaunchVelocity = velocity;
+            p.VisualOnly = Net.IsClient;
+            p.sendOnStart = Net.Online && !FromNetwork;
             return p;
+        }
+
+        // By Start the shooter has set Owner and Incendiary, so the shot can be sent on whole.
+        void Start()
+        {
+            if (sendOnStart) NetSession.ShotFired(this);
         }
 
         void Update()
@@ -96,7 +118,7 @@ namespace Naval
 
         void HitSolid(Vector3 point, Vector3 normal, Health target)
         {
-            if (target != null && !target.IsDead)
+            if (!VisualOnly && target != null && !target.IsDead)
             {
                 target.TakeDamage(damage, point, Owner);
                 if (Incendiary) Burning.Ignite(target, Owner);
@@ -132,7 +154,7 @@ namespace Naval
 
         void AreaDamage(Vector3 point, Health alreadyHit)
         {
-            if (splashRadius <= 0f) return;
+            if (splashRadius <= 0f || VisualOnly) return;
             scratch.Clear();
             foreach (var col in Physics.OverlapSphere(point, splashRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {

@@ -92,8 +92,39 @@ ships, ram ships. Naval forts sit on islands.
 - One codebase. Multiplayer code is left out of the web build with a build-time switch.
 - Gameplay is written from the start so the game's state has one owner (the host) and players only
   send input. Single-player is the same game with one captain, so multiplayer is not a rewrite.
-- Planned multiplayer stack: Netcode for GameObjects, with Unity Relay and Lobby for room hosting.
-  Direct connection works for LAN and testing.
+- Multiplayer stack: Netcode for GameObjects 2.x (not 3.x, which pulls in Entities), direct connect
+  by IP now, Unity Relay and Lobby for room hosting later.
+
+## Multiplayer (first pass, `multiplayer` branch)
+
+Direct connect by IP for up to 4 captains, on Netcode for GameObjects 2.14 (transport and custom
+messages only, no NetworkObjects). Code lives in `Assets/Naval/Scripts/Net/`.
+
+- **How to play:** in the haven, type a name and press HOST, or type the host's IP and press JOIN
+  (port 7777, UDP). The host needs that port open or forwarded for players outside their network.
+  Joining only works in the haven, before the host sets sail. Only the host can set sail and sail again.
+- **Who owns what:** the host runs the whole game (enemies, loot, damage, XP, weather, the run).
+  Each client steers and fires its own ship and sends its position 20 times a second; the host sends
+  everyone else's position 15 times a second and the run state 4 times a second. Remote ships are
+  shown 0.15 s behind and blended between reports.
+- **World:** rocks, islands, forts, enemies, crates and whirlpools are sent as "build this with seed
+  N", so every machine builds the same shapes.
+- **Shots:** every shot is sent as an event. A client's shots are only visual on the client; the host
+  fires the same shot and applies the damage.
+- **Cards:** at the upgrade moment each captain picks their own card; the slow-down lasts until
+  everyone has picked (or the auto-pick runs out).
+- **Trinkets:** each captain wears their own player's trinkets. At the end each player's own save
+  gets the trinkets found.
+- **Testing from a build:** `PirateRun.exe -host`, `-join 192.168.1.5`, `-name Anne`, `-port 7777`,
+  `-autosail 2` (host sets sail by itself once 2 captains are in).
+
+Known gaps:
+- Relay and Lobby (room codes, no port forwarding) are not set up: they need the project linked to
+  Unity Cloud first.
+- No joining mid-run. A player who drops out is removed and the run carries on.
+- Fire on burning ships isn't shown on clients. Ramming another player's ship pushes against a
+  frozen copy of it, so rams between players feel stiff.
+- The host's clock drives waves; clients match it, but a long lag spike can put them briefly out of step.
 
 ## Build order
 

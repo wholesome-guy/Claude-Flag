@@ -14,6 +14,21 @@ namespace Naval
         public static readonly List<Captain> All = new();
 
         public string displayName = "Captain";
+        /// <summary>The captain this machine steers. Others are other players, mirrored here.</summary>
+        public bool IsLocal { get; private set; }
+        /// <summary>The network client that steers this captain (multiplayer).</summary>
+        public ulong OwnerClientId { get; set; }
+        /// <summary>Reached the haven and left the run (multiplayer clients hear this from the host).</summary>
+        public bool Escaped { get; set; }
+
+        public static Captain Local
+        {
+            get
+            {
+                foreach (var c in All) if (c.IsLocal) return c;
+                return null;
+            }
+        }
         public ShipLoadout loadout = new();
 
         public int Level { get; private set; } = 1;
@@ -41,6 +56,7 @@ namespace Naval
 
         void Awake()
         {
+            IsLocal = GetComponent<PlayerShipInput>() != null;
             Health = GetComponent<Health>();
             Ship = GetComponent<ShipController>();
             Builder = GetComponent<ShipBuilder>();
@@ -72,20 +88,47 @@ namespace Naval
 
         // ---------- XP ----------
 
+        /// <summary>This copy is another player's ship (multiplayer).</summary>
+        public void MarkRemote(ulong owner)
+        {
+            IsLocal = false;
+            OwnerClientId = owner;
+        }
+
         public void AddXP(float amount, string reason, bool skill = false)
         {
-            if (!Net.IsAuthority || amount <= 0f || IsSunk) return;
+            if (amount <= 0f || IsSunk) return;
+            // Clients earn skill XP by sailing; the host keeps the books.
+            if (Net.IsClient) { if (IsLocal) NetSession.ClientXP(amount, reason, skill); return; }
             if (skill) amount *= loadout.skillXpMul;
             XP += amount;
-            RunLog.Post($"+{Mathf.RoundToInt(amount)} XP  {reason}", new Color(1f, 0.85f, 0.35f));
+            RunLog.PostFor(this, $"+{Mathf.RoundToInt(amount)} XP  {reason}", new Color(1f, 0.85f, 0.35f));
             while (XP >= XPToNext)
             {
                 XP -= XPToNext;
                 Level++;
                 PendingLevels++;
-                RunLog.Post($"LEVEL {Level}!  Upgrade ready", new Color(0.5f, 1f, 0.6f));
+                RunLog.PostFor(this, $"LEVEL {Level}!  Upgrade ready", new Color(0.5f, 1f, 0.6f));
                 LeveledUp?.Invoke(this);
             }
+        }
+
+        public void NetWrite(System.IO.BinaryWriter w)
+        {
+            w.Write(XP); w.Write((short)Level); w.Write((short)PendingLevels); w.Write((short)Cargo); w.Write(Escaped);
+        }
+
+        public void NetRead(System.IO.BinaryReader r)
+        {
+            XP = r.ReadSingle();
+            int level = r.ReadInt16();
+            PendingLevels = r.ReadInt16();
+            Cargo = r.ReadInt16();
+            bool escaped = r.ReadBoolean();
+            if (level > Level) { Level = level; LeveledUp?.Invoke(this); }
+            Level = level;
+            if (escaped && !Escaped && IsLocal) Ship.controlsEnabled = false;
+            Escaped = escaped;
         }
 
         // ---------- cargo ----------

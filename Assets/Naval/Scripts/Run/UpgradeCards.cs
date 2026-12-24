@@ -151,6 +151,8 @@ namespace Naval
         };
 
         /// <summary>Up to <paramref name="count"/> different cards this captain can take, picked by weight.</summary>
+        public static UpgradeCard Get(string id) => All.Find(x => x.id == id);
+
         public static List<UpgradeCard> Roll(Captain c, int count)
         {
             var pool = new List<UpgradeCard>();
@@ -178,7 +180,7 @@ namespace Naval
         {
             card.apply(c.loadout);
             c.ApplyLoadout(card.rebuild, card.id == "planks" || card.id == "hull");
-            RunLog.Post($"Upgrade: {card.title}", new Color(0.5f, 1f, 0.6f));
+            if (c.IsLocal) RunLog.PostLocal($"Upgrade: {card.title}", new Color(0.5f, 1f, 0.6f));
         }
     }
 }

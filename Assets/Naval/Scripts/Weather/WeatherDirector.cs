@@ -124,12 +124,14 @@ namespace Naval
         // ---------- weather ----------
 
         /// <summary>Change the weather now (blends over a few seconds).</summary>
-        public void SetWeather(Weather w)
+        public void SetWeather(Weather w) => SetWeather(w, true);
+
+        public void SetWeather(Weather w, bool announce)
         {
             from = cur;
             to = LookOf(w);
             blendStart = Time.time;
-            if (w != Current) Announce(w);
+            if (w != Current && announce) Announce(w);
             Current = w;
             nextChange = Time.time + Random.Range(weatherDuration.x, weatherDuration.y);
         }
@@ -163,7 +165,7 @@ namespace Naval
         void Update()
         {
             float now = Time.time;
-            if (randomWeather && now >= nextChange) SetWeather(PickNext());
+            if (randomWeather && Net.IsAuthority && now >= nextChange) SetWeather(PickNext());
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((now - blendStart) / blendTime));
             cur = Look.Lerp(from, to, t);
 
@@ -174,13 +176,32 @@ namespace Naval
             UpdateWhirlpools();
         }
 
+        // ---------- multiplayer ----------
+
+        public void NetWrite(System.IO.BinaryWriter w)
+        {
+            w.Write((byte)Current);
+            w.Write(clock);
+        }
+
+        /// <summary>Client: follow the host's weather and time of day.</summary>
+        public void NetRead(System.IO.BinaryReader r)
+        {
+            var w = (Weather)r.ReadByte();
+            float hostClock = r.ReadSingle();
+            if (w != Current) SetWeather(w, false);
+            float total = dayLength + nightLength;
+            float diff = Mathf.Repeat(hostClock - clock + total * 0.5f, total) - total * 0.5f;
+            clock = Mathf.Abs(diff) > 5f ? hostClock : clock + diff * 0.2f;
+        }
+
         // ---------- day and night ----------
 
         void UpdateClock()
         {
             clock += Time.deltaTime;
             float total = dayLength + nightLength;
-            clock %= total;
+            clock = Mathf.Repeat(clock, total);
             // Day runs sun elevation 0 -> 70 -> 0 over dayLength, night 0 -> -60 -> 0 over nightLength.
             float elev, azim;
             if (clock < dayLength)
@@ -203,7 +224,7 @@ namespace Naval
 
             bool night = IsNight;
             if (night != wasNight && Time.timeSinceLevelLoad > 2f)
-                RunLog.Post(night ? "Night falls." : "Dawn breaks.", new Color(0.75f, 0.8f, 1f));
+                RunLog.PostLocal(night ? "Night falls." : "Dawn breaks.", new Color(0.75f, 0.8f, 1f));
             wasNight = night;
 
             if (sun)

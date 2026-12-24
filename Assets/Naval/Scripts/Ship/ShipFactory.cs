@@ -40,6 +40,28 @@ namespace Naval
             Ensure<SailingSkill>(go);
         }
 
+        /// <summary>
+        /// Another player's ship (multiplayer): looks like <paramref name="template"/> but with its own flag,
+        /// and nothing here steers or fires it.
+        /// </summary>
+        public static Captain CreateRemoteCaptain(Captain template, Vector3 pos, Quaternion rot, Color flag)
+        {
+            var go = new GameObject("Captain");
+            go.transform.SetPositionAndRotation(pos, rot);
+            var tb = template.Builder;
+            var b = go.AddComponent<ShipBuilder>();
+            b.hullColor = tb.hullColor; b.trimColor = tb.trimColor; b.deckColor = tb.deckColor;
+            b.sailColor = tb.sailColor; b.flagColor = flag;
+            b.captain = true;
+            SetupCommon(go, 1000f);
+            var h = go.AddComponent<Health>();
+            h.team = 0; h.regenPerSecond = template.Health.regenPerSecond; h.regenDelay = template.Health.regenDelay;
+            var c = go.AddComponent<ShipController>();
+            c.sailSpeeds = (float[])template.Ship.sailSpeeds.Clone();
+            c.ramDamagePerMps = template.Ship.ramDamagePerMps;
+            return go.AddComponent<Captain>();
+        }
+
         public static GameObject CreateEnemy(Vector3 pos, Quaternion rot)
         {
             var go = new GameObject("Enemy Ship");

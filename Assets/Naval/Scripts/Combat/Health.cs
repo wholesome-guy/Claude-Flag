@@ -34,6 +34,8 @@ namespace Naval
 
         void Update()
         {
+            // Clients are told the health; the host does the regenerating.
+            if (!Net.IsAuthority) return;
             if (IsDead || regenPerSecond <= 0f || Current >= maxHealth) return;
             if (Time.time - lastDamageTime < regenDelay) return;
             Current = Mathf.Min(maxHealth, Current + regenPerSecond * Time.deltaTime);
@@ -42,12 +44,36 @@ namespace Naval
         public void TakeDamage(float amount, Vector3 point, Health source = null)
         {
             if (IsDead || amount <= 0f) return;
+            // Clients don't decide damage: report what concerns their own ship to the host.
+            if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
             if (source != null && source != this) LastAttacker = source;
             Current -= amount;
             lastDamageTime = Time.time;
             Damaged?.Invoke(amount, point);
             AnyDamaged?.Invoke(this, Mathf.Min(amount, Current + amount), point, source);
             if (Current <= 0f)
+            {
+                Current = 0f;
+                IsDead = true;
+                Died?.Invoke(this);
+            }
+        }
+
+        /// <summary>Client: take the health the host reports, with the usual events for damage and death.</summary>
+        public void NetSet(float current, float max, Health attacker, bool dead)
+        {
+            maxHealth = max;
+            if (IsDead && !dead) { IsDead = false; Current = current; return; }
+            if (IsDead) return;
+            float lost = Current - current;
+            if (attacker != null && attacker != this) LastAttacker = attacker;
+            Current = current;
+            if (lost > 0.05f)
+            {
+                Damaged?.Invoke(lost, transform.position);
+                AnyDamaged?.Invoke(this, lost, transform.position + Vector3.up * 4f, attacker);
+            }
+            if (dead || Current <= 0f)
             {
                 Current = 0f;
                 IsDead = true;

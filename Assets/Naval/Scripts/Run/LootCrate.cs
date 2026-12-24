@@ -15,8 +15,14 @@ namespace Naval
         float spawnTime, phase, pullSpeed;
         Transform visual;
 
+        /// <summary>A client's copy: the host moves it and decides who gets it.</summary>
+        [HideInInspector] public bool remote;
+        [HideInInspector] public Vector3 netTarget;
+
         public static LootCrate Spawn(Vector3 pos, int amount = 1)
         {
+            // Loot is the host's to hand out; clients make crates only when the host says so.
+            if (Net.IsClient && !Net.Replaying) return null;
             var go = new GameObject("Loot Crate");
             go.transform.position = new Vector3(pos.x, OceanWaves.SeaLevel, pos.z);
             var crate = go.AddComponent<LootCrate>();
@@ -36,6 +42,7 @@ namespace Naval
             glint.transform.localScale = new Vector3(0.5f, 0.35f, 0.6f);
             glint.GetComponent<MeshRenderer>().sharedMaterial = ShipMaterials.Emissive(new Color(1f, 0.8f, 0.25f), 3f);
             crate.visual = box.transform;
+            if (Net.IsServing) NetSession.Instance.HostSpawnedCrate(crate);
             return crate;
         }
 
@@ -47,9 +54,14 @@ namespace Naval
 
         void Update()
         {
-            if (Time.time - spawnTime > lifetime) { Destroy(gameObject); return; }
+            if (!remote && Time.time - spawnTime > lifetime) { Destroy(gameObject); return; }
 
             Vector3 p = transform.position;
+            if (remote)
+            {
+                Vector3 goal = new Vector3(netTarget.x, p.y, netTarget.z);
+                p = Vector3.Lerp(p, goal, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            }
             p.y = OceanWaves.HeightAt(p) + 0.1f + Mathf.Sin(Time.time * 1.7f + phase) * 0.12f;
             transform.position = p;
             if (visual) visual.localRotation = Quaternion.Euler(Mathf.Sin(Time.time + phase) * 8f, Time.time * 20f + phase * 30f, 0f);
@@ -74,7 +86,7 @@ namespace Naval
             if (bestD <= pickupRadius)
             {
                 int taken = best.AddCargo(amount);
-                RunLog.Post($"+{taken} cargo  ({best.Cargo}/{best.Capacity})", new Color(0.6f, 0.9f, 1f));
+                RunLog.PostFor(best, $"+{taken} cargo  ({best.Cargo}/{best.Capacity})", new Color(0.6f, 0.9f, 1f));
                 best.AddXP(3f * taken, "Loot");
                 Sfx.Play(Sfx.Kind.Wood, p, 0.6f);
                 FX.Splash(p, 0.5f);
@@ -84,7 +96,9 @@ namespace Naval
             }
             // Reel it in: it speeds up as it comes, and keeps pace with the ship.
             var rb = best.GetComponent<Rigidbody>();
-            Vector3 shipV = rb ? new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z) : Vector3.zero;
+            var pup = best.GetComponent<NetPuppet>();
+            Vector3 v = pup ? pup.Velocity : rb ? rb.linearVelocity : Vector3.zero;
+            Vector3 shipV = new Vector3(v.x, 0f, v.z);
             pullSpeed = Mathf.Min(pullSpeed + Time.deltaTime * 30f, 45f);
             Vector3 to = new Vector3(bestPoint.x - p.x, 0f, bestPoint.z - p.z).normalized;
             transform.position += (to * pullSpeed + shipV) * Time.deltaTime;

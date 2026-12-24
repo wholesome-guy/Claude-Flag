@@ -472,6 +472,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Naval.OceanWaves
   wavesEnabled: 0
+  waveScale: 1
   seaLevel: 0
   timeScale: 1
   waves:
@@ -688,6 +689,7 @@ MonoBehaviour:
   minRamSpeed: 3
   steerInput: 0
   controlsEnabled: 1
+  remote: 0
   speedMultiplier: 1
   turnMultiplier: 1
   windFill: 0
@@ -762,6 +764,7 @@ MonoBehaviour:
     autoSwivel: 0
     autoMortar: 0
     lootPullMul: 1
+    spotRange: 0
     damageMul: 1
     reloadMul: 1
     healthMul: 1
@@ -810,6 +813,7 @@ MonoBehaviour:
   autoMortar: 0
   autoBroadsideRange: 200
   autoChaseRange: 240
+  spotRange: 0
   mortarReload: 7
   mortarDamage: 35
   mortarRadius: 10
@@ -978,6 +982,9 @@ MonoBehaviour:
   nextMissionDelay: 5
   bearingSpread: 60
   havenRadius: 90
+  havenOpensAfter: 3
+  havenDistance: 650
+  cargoPerTrinket: 40
   raidRadius: 380
   routeHalfWidth: 240
   featureSpacing: 95

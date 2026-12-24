@@ -79,9 +79,12 @@ namespace Naval
 
         public static string RandomId() => Catalog[UnityEngine.Random.Range(0, Catalog.Count)].id;
 
-        public static void ApplyEquipped(ShipLoadout loadout)
+        public static void ApplyEquipped(ShipLoadout loadout) => ApplyList(Data.equipped, loadout);
+
+        /// <summary>Apply a list of trinket ids, e.g. the ones another player is wearing.</summary>
+        public static void ApplyList(IEnumerable<string> ids, ShipLoadout loadout)
         {
-            foreach (var id in Data.equipped) Get(id)?.apply(loadout);
+            foreach (var id in ids) Get(id)?.apply(loadout);
         }
 
         static void Save()

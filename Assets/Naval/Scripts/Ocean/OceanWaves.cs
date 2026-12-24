@@ -62,6 +62,9 @@ namespace Naval
 
         int ActiveWaveCount => !wavesEnabled || waves == null ? 0 : Mathf.Min(waves.Length, MaxWaves);
 
+        /// <summary>Clients add this so their waves match the host's (multiplayer).</summary>
+        public static float NetTimeOffset;
+
         public float CurrentTime
         {
             get
@@ -69,7 +72,7 @@ namespace Naval
 #if UNITY_EDITOR
                 if (!Application.isPlaying) return (float)UnityEditor.EditorApplication.timeSinceStartup * timeScale;
 #endif
-                return Time.time * timeScale;
+                return (Time.time + NetTimeOffset) * timeScale;
             }
         }
 

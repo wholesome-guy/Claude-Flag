@@ -39,6 +39,8 @@ namespace Naval
 
         public static Whirlpool Spawn(Vector3 pos, float radius, float depth, float lifetime)
         {
+            if (Net.IsClient && !Net.Replaying) return null;
+            if (Net.IsServing) NetSession.Instance.HostSpawnedWhirlpool(pos, radius, depth, lifetime);
             var go = new GameObject("Whirlpool");
             go.transform.position = new Vector3(pos.x, 0f, pos.z);
             var w = go.AddComponent<Whirlpool>();
@@ -104,7 +106,7 @@ namespace Naval
                 // Spin the ship round with the water a little.
                 rb.AddTorque(Vector3.up * 0.25f * f * s, ForceMode.Acceleration);
 
-                if (r < radius * coreFraction)
+                if (r < radius * coreFraction && Net.IsAuthority)
                     h.TakeDamage(coreDamage * s * Time.fixedDeltaTime, rb.position, null);
             }
         }

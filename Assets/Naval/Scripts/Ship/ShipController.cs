@@ -34,6 +34,8 @@ namespace Naval
         [Header("Input (written by controllers)")]
         public float steerInput;
         public bool controlsEnabled = true;
+        /// <summary>Driven by another machine (multiplayer): no physics or rams here, only the looks.</summary>
+        [HideInInspector] public bool remote;
 
         [Header("Modifiers (written by upgrades, cargo and boosts)")]
         public float speedMultiplier = 1f;
@@ -79,6 +81,11 @@ namespace Naval
         void Update()
         {
             float dt = Time.deltaTime;
+            if (remote)
+            {
+                var pup = GetComponent<NetPuppet>();
+                if (pup) ForwardSpeed = Vector3.Dot(pup.Velocity, Ballistics.Flat(transform.forward));
+            }
             float sailTarget = controlsEnabled ? sailLevel / (float)Mathf.Max(1, MaxSailLevel) : 0f;
             SailAmount = Mathf.MoveTowards(SailAmount, sailTarget, dt * 0.8f);
 
@@ -103,6 +110,7 @@ namespace Naval
 
         void FixedUpdate()
         {
+            if (remote) return;
             float dt = Time.fixedDeltaTime;
             Vector3 up = Vector3.up;
             Vector3 fwd = Ballistics.Flat(transform.forward);
@@ -133,6 +141,7 @@ namespace Naval
 
         void OnCollisionEnter(Collision c)
         {
+            if (remote) return;
             var rock = c.collider.GetComponentInParent<Rock>();
             if (rock) { rock.Struck(health, c); return; }
             if (!HasRam || !controlsEnabled) return;

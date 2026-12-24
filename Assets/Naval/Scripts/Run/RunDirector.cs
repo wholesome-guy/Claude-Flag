@@ -65,7 +65,7 @@ namespace Naval
         /// <summary>Current mission, from 1. Each one is a little tougher.</summary>
         public int Mission { get; private set; } = 1;
         public int MissionsCompleted { get; private set; }
-        public bool BetweenMissions => nextMissionAt > 0f;
+        public bool BetweenMissions => Net.IsClient ? netBetween : nextMissionAt > 0f;
         /// <summary>Where the open haven is. Only meaningful once <see cref="HavenOpen"/>.</summary>
         public Vector3 HavenPoint { get; private set; }
         /// <summary>A haven has opened: sail into it to end the run with your trinkets.</summary>
@@ -73,7 +73,7 @@ namespace Naval
         /// <summary>Targets still to beat before the haven opens.</summary>
         public int TargetsToHaven => Mathf.Max(0, havenOpensAfter - MissionsCompleted);
         public Vector3 TargetPoint { get; private set; }
-        public float Elapsed => Phase == RunPhase.Haven ? 0f : (endTime > 0f ? endTime : Time.time) - runStart;
+        public float Elapsed => Net.IsClient ? netElapsed : Phase == RunPhase.Haven ? 0f : (endTime > 0f ? endTime : Time.time) - runStart;
         public bool Overtime => Elapsed > runTimeLimit;
 
         public string Objective { get; private set; } = "";
@@ -98,9 +98,15 @@ namespace Naval
         public readonly List<string> TrinketsBroken = new();
 
         Transform world;
+        /// <summary>Parent for everything laid out during the run.</summary>
+        public Transform World => world;
         GameObject targetBeacon;
         Transform havenProps;
-        Vector3 nextDir, lastTargetFrom;
+        Vector3 nextDir, lastTargetFrom, havenSide, beaconAt = new(float.NaN, 0f, 0f), havenBuiltAt = new(float.NaN, 0f, 0f);
+        // What clients are told instead of working out themselves.
+        bool netBetween;
+        float netElapsed;
+        int netNearestPursuer;
         float nextWaveAt, runStart, endTime = -1f, nextOvertimeSpawn, allSunkAt = -1f, nextMissionAt = -1f, pursuitAt = -1f, lockedNoticeAt = -99f;
         readonly List<Health> pursuers = new();
         readonly List<Health> encounterShips = new();
@@ -142,6 +148,7 @@ namespace Naval
             foreach (var c in Captain.All) c.Ship.controlsEnabled = false;
             GameUI.OpenMenus++;
             SetObjective("Choose your trinkets, then set sail", HavenPoint, false);
+            NetSession.Ensure().OnRunStarted();
         }
 
         // ---------- phases ----------
@@ -158,9 +165,11 @@ namespace Naval
 
             foreach (var c in Captain.All)
             {
-                Trinkets.ApplyEquipped(c.loadout);
+                // Each captain wears their own player's trinkets.
+                var worn = NetSession.EquippedOf(c);
+                Trinkets.ApplyList(worn, c.loadout);
                 c.ApplyLoadout(c.Builder.IsBuilt, true);
-                if (Trinkets.IsEquipped("medal")) c.PendingLevels++;
+                if (worn.Contains("medal")) c.PendingLevels++;
                 c.Ship.controlsEnabled = true;
                 // Point the ship roughly at the target to start.
                 var rb = c.GetComponent<Rigidbody>();
@@ -175,12 +184,29 @@ namespace Naval
                 };
             }
             CaptainsTotal = Captain.All.Count;
+            if (Net.IsServing) NetSession.Instance.HostSail(dir);
 
             StartMission(Vector3.zero, dir, distance);
             runStart = Time.time;
             nextOvertimeSpawn = runStart + runTimeLimit;
             nextWaveAt = runStart + waveInterval;
             if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = true;
+        }
+
+        /// <summary>Client: the host set sail. Trinkets are already on the ships.</summary>
+        public void ClientSailed(Vector3 dir)
+        {
+            if (Phase != RunPhase.Haven) return;
+            GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            Phase = RunPhase.Outbound;
+            var me = Captain.Local;
+            if (me != null)
+            {
+                me.Ship.controlsEnabled = true;
+                var rb = me.GetComponent<Rigidbody>();
+                if (rb) rb.rotation = Quaternion.LookRotation(dir);
+                me.transform.rotation = Quaternion.LookRotation(dir);
+            }
         }
 
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
@@ -195,8 +221,7 @@ namespace Naval
 
             BuildRoute(from, dir, distance);
             SpawnEncounter();
-            if (targetBeacon) Destroy(targetBeacon);
-            targetBeacon = WorldProps.Beacon(TargetPoint, new Color(1f, 0.75f, 0.25f), world);
+            UpdateTargetBeacon();
 
             Phase = RunPhase.Outbound;
             RunLog.Post($"Mission {Mission}: raid the {EncounterName}!", new Color(1f, 0.85f, 0.4f));
@@ -244,6 +269,7 @@ namespace Naval
                     continue;
                 }
                 returned.Add(c);
+                c.Escaped = true;
                 c.Ship.sailLevel = 0;
                 c.Ship.controlsEnabled = false;
                 RunLog.Post($"{c.displayName} escaped with {c.Cargo} cargo!", new Color(0.5f, 1f, 0.6f));
@@ -325,9 +351,18 @@ namespace Naval
             }
             GameUI.OpenMenus++;
             SetObjective(escaped ? "Escaped!" : "All hands lost", HavenPoint, false);
+            if (Net.IsServing) NetSession.Instance.HostResults();
         }
 
         public void Restart()
+        {
+            // In multiplayer the host starts the next voyage for everyone.
+            if (Net.IsClient) return;
+            if (Net.IsServing) { NetSession.Instance.HostRestart(); return; }
+            LocalRestart();
+        }
+
+        public void LocalRestart()
         {
             GameUI.OpenMenus = 0;
             Time.timeScale = 1f;
@@ -348,22 +383,22 @@ namespace Naval
                 switch (Random.Range(0, 3))
                 {
                     case 0:
-                        WorldProps.Rock(c, Random.Range(14f, 22f), world);
+                        NetWorld.Rock(c, Random.Range(14f, 22f), world);
                         break;
                     case 1:
                         int count = Random.Range(3, 6);
                         for (int i = 0; i < count; i++)
                         {
                             Vector2 r = Random.insideUnitCircle * 30f;
-                            WorldProps.Rock(c + new Vector3(r.x, 0f, r.y), Random.Range(6f, 12f), world);
+                            NetWorld.Rock(c + new Vector3(r.x, 0f, r.y), Random.Range(6f, 12f), world);
                         }
                         break;
                     default:
                         // A gate: two rocks with a narrow gap to thread for a close shave.
                         float half = Random.Range(15f, 19f);
                         Vector3 across = Quaternion.Euler(0f, Random.Range(-25f, 25f), 0f) * perp;
-                        WorldProps.Rock(c + across * half, Random.Range(10f, 13f), world);
-                        WorldProps.Rock(c - across * half, Random.Range(10f, 13f), world);
+                        NetWorld.Rock(c + across * half, Random.Range(10f, 13f), world);
+                        NetWorld.Rock(c - across * half, Random.Range(10f, 13f), world);
                         break;
                 }
             }
@@ -372,7 +407,7 @@ namespace Naval
             {
                 float d = distance * Random.Range(0.25f, 0.75f);
                 float side = (i == 0 ? 1f : -1f) * Random.Range(320f, 480f);
-                WorldProps.Island(from + dir * d + perp * side, Random.Range(35f, 60f), world);
+                NetWorld.Island(from + dir * d + perp * side, Random.Range(35f, 60f), world);
             }
             // Patrols along the way.
             foreach (float f in new[] { 0.3f, 0.55f, 0.8f })
@@ -408,7 +443,7 @@ namespace Naval
                     if (Mission >= 2) SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, 110f), t, 150f, 1, true);
                     break;
                 default:
-                    var fort = WorldProps.FortIsland(t, world);
+                    var fort = NetWorld.Fort(t, world);
                     var fh = fort.GetComponent<Health>();
                     fh.SetMaxHealth(fh.maxHealth * Toughness, true);
                     encounterShips.Add(fh);
@@ -430,7 +465,7 @@ namespace Naval
         GameObject SpawnShip(Navy navy, ShipSize size, Vector3 pos, Vector3 guard, float guardRadius, int loot, bool encounter)
         {
             var rot = Quaternion.Euler(0f, Random.value * 360f, 0f);
-            var go = ShipFactory.CreateEnemy(new Vector3(pos.x, 0f, pos.z), rot, navy, size);
+            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, navy, size);
             go.transform.SetParent(world, true);
             var ai = go.GetComponent<EnemyShipAI>();
             ai.guardPoint = guard;
@@ -579,16 +614,88 @@ namespace Naval
         /// <summary>Put the haven off to one side of the target just beaten, away from the next one.</summary>
         void OpenHaven()
         {
-            if (havenProps) Destroy(havenProps.gameObject);
-            Vector3 side = Quaternion.Euler(0f, (Random.value < 0.5f ? -1f : 1f) * Random.Range(100f, 150f), 0f) * nextDir;
-            HavenPoint = TargetPoint + side * havenDistance;
+            havenSide = Quaternion.Euler(0f, (Random.value < 0.5f ? -1f : 1f) * Random.Range(100f, 150f), 0f) * nextDir;
+            HavenPoint = TargetPoint + havenSide * havenDistance;
             HavenPoint = new Vector3(HavenPoint.x, 0f, HavenPoint.z);
+            HavenOpen = true;
+            BuildHavenProps();
+        }
+
+        /// <summary>The island, buoys and beacon of the open haven (every machine builds its own).</summary>
+        void BuildHavenProps()
+        {
+            if (havenBuiltAt == HavenPoint && havenProps) return;
+            if (havenProps) Destroy(havenProps.gameObject);
+            havenBuiltAt = HavenPoint;
             havenProps = new GameObject("Escape Haven").transform;
             havenProps.SetParent(world, false);
-            Vector3 island = HavenPoint + side * (havenRadius + 60f);
+            Vector3 island = HavenPoint + havenSide * (havenRadius + 60f);
             WorldProps.Haven(island, HavenPoint, havenRadius, havenProps);
             WorldProps.Beacon(island, new Color(0.3f, 1f, 0.45f), havenProps);
-            HavenOpen = true;
+        }
+
+        void UpdateTargetBeacon()
+        {
+            if (beaconAt == TargetPoint && targetBeacon) return;
+            if (targetBeacon) Destroy(targetBeacon);
+            beaconAt = TargetPoint;
+            targetBeacon = WorldProps.Beacon(TargetPoint, new Color(1f, 0.75f, 0.25f), world);
+        }
+
+        // ---------- multiplayer ----------
+
+        public void NetWrite(System.IO.BinaryWriter w)
+        {
+            w.Write((byte)Phase); w.Write((short)Mission); w.Write((short)MissionsCompleted);
+            w.Write(Objective ?? ""); NetIO.Write(w, ObjectivePoint); w.Write(HasObjectivePoint);
+            NetIO.Write(w, TargetPoint); w.Write((byte)EncounterType); w.Write((byte)EnemyNavy);
+            w.Write(HavenOpen); NetIO.Write(w, HavenPoint); NetIO.Write(w, havenSide);
+            w.Write((short)PursuersLeft); w.Write(PursuerName ?? ""); w.Write(NetId.IdOf(NearestPursuer));
+            w.Write((short)ShipsSunk); w.Write(Elapsed); w.Write(BetweenMissions); w.Write((short)CaptainsTotal);
+        }
+
+        /// <summary>Client: take the host's view of the run.</summary>
+        public void NetRead(System.IO.BinaryReader r)
+        {
+            var phase = (RunPhase)r.ReadByte();
+            Mission = r.ReadInt16(); MissionsCompleted = r.ReadInt16();
+            string objective = r.ReadString(); Vector3 objPoint = NetIO.ReadV3(r); bool hasPoint = r.ReadBoolean();
+            TargetPoint = NetIO.ReadV3(r); EncounterType = (Encounter)r.ReadByte(); EnemyNavy = (Navy)r.ReadByte();
+            HavenOpen = r.ReadBoolean(); HavenPoint = NetIO.ReadV3(r); havenSide = NetIO.ReadV3(r);
+            PursuersLeft = r.ReadInt16(); PursuerName = r.ReadString(); netNearestPursuer = r.ReadInt32();
+            ShipsSunk = r.ReadInt16(); netElapsed = r.ReadSingle(); netBetween = r.ReadBoolean(); CaptainsTotal = r.ReadInt16();
+            SetObjective(objective, objPoint, hasPoint);
+            var np = NetId.Get(netNearestPursuer);
+            NearestPursuer = np ? np.transform : null;
+
+            // Leaving the haven comes with the Sail message, the end with the Results message.
+            bool ended = Phase == RunPhase.Won || Phase == RunPhase.Lost;
+            if (Phase != RunPhase.Haven && !ended && (phase == RunPhase.Outbound || phase == RunPhase.Raid)) Phase = phase;
+            if (Phase != RunPhase.Haven && world)
+            {
+                UpdateTargetBeacon();
+                if (HavenOpen) BuildHavenProps();
+            }
+        }
+
+        public void NetWriteResults(System.IO.BinaryWriter w)
+        {
+            w.Write((byte)Phase); w.Write((short)CaptainsReturned); w.Write(CargoDelivered); w.Write((short)TrinketsEarned);
+            w.Write(string.Join(",", TrinketsFound)); w.Write(string.Join(",", TrinketsBroken));
+        }
+
+        /// <summary>Client: the run is over. The trinkets found are this player's to keep too.</summary>
+        public void NetReadResults(System.IO.BinaryReader r)
+        {
+            var phase = (RunPhase)r.ReadByte();
+            CaptainsReturned = r.ReadInt16(); CargoDelivered = r.ReadInt32(); TrinketsEarned = r.ReadInt16();
+            string found = r.ReadString(), broken = r.ReadString();
+            TrinketsFound.Clear(); TrinketsBroken.Clear();
+            if (found.Length > 0) TrinketsFound.AddRange(found.Split(','));
+            if (broken.Length > 0) TrinketsBroken.AddRange(broken.Split(','));
+            foreach (var id in TrinketsFound) Trinkets.Add(id);
+            if (Phase != RunPhase.Won && Phase != RunPhase.Lost) GameUI.OpenMenus++;
+            Phase = phase;
         }
 
         /// <summary>The killer gets the full XP; the rest of the crew gets a share, so nobody falls far behind.</summary>
