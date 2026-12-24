@@ -41,6 +41,59 @@ Shader "Naval/Ocean"
         float4 _OceanWaves[8];   // dir.x, dir.z, steepness, wavelength
         float _OceanWaveCount;
         float _OceanTime;
+        float4 _Whirlpools[4];   // x, z, radius, depth
+        float _WhirlpoolCount;
+
+        // Whirlpools sink the surface into a funnel; returns the depression and adds the funnel's slope to n.
+        float Whirl(float2 p, inout float3 n)
+        {
+            float y = 0;
+            int wc = (int)_WhirlpoolCount;
+            [unroll]
+            for (int i = 0; i < 4; i++)
+            {
+                if (i < wc)
+                {
+                    float4 w = _Whirlpools[i];
+                    float2 d = p - w.xy;
+                    float r = length(d);
+                    if (w.z > 0 && r < w.z)
+                    {
+                        float f = 1.0 - r / w.z;
+                        y += w.w * f * f;
+                        float slope = 2.0 * w.w * f / w.z;      // the surface rises outward
+                        float2 u = d / max(r, 1e-3);
+                        n += float3(-u.x * slope, 0, -u.y * slope);
+                    }
+                }
+            }
+            return y;
+        }
+
+        // Spiral foam streaks inside whirlpools (0..1).
+        float WhirlFoam(float2 p)
+        {
+            float foam = 0;
+            int wc = (int)_WhirlpoolCount;
+            [unroll]
+            for (int i = 0; i < 4; i++)
+            {
+                if (i < wc)
+                {
+                    float4 w = _Whirlpools[i];
+                    float2 d = p - w.xy;
+                    float r = length(d);
+                    if (w.z > 0 && r < w.z * 1.15)
+                    {
+                        float f = saturate(1.0 - r / w.z);
+                        float ang = atan2(d.y, d.x);
+                        float spiral = sin(ang * 4.0 + log(r + 1.0) * 9.0 + _OceanTime * 3.5);
+                        foam = max(foam, saturate(spiral * 2.2 - 0.6) * saturate(f * 3.0) * (0.45 + 0.55 * f));
+                    }
+                }
+            }
+            return foam;
+        }
 
         struct WaveSample
         {
@@ -82,9 +135,12 @@ Shader "Naval/Ocean"
                 }
             }
 
+            float3 n = normalize(cross(binormal, tangent));
+            disp.y -= Whirl(basePosWS.xz, n);
+
             WaveSample o;
             o.positionWS = basePosWS + disp;
-            o.normalWS = normalize(cross(binormal, tangent));
+            o.normalWS = normalize(n);
             o.jacobian = tangent.x * binormal.z - tangent.z * binormal.x;
             o.height = disp.y;
             return o;
@@ -211,6 +267,7 @@ Shader "Naval/Ocean"
                 // Whitecaps where the surface is compressed (low Jacobian), broken up by detail noise.
                 float foam = saturate((_FoamAmount - i.waveData.x) * _FoamSharpness);
                 foam *= saturate(0.55 + noise * 1.6);
+                foam = max(foam, WhirlFoam(posWS.xz));
                 half3 foamLit = _FoamColor.rgb * (ambient + lightCol * (NdotL * 0.7 + 0.3) * shadow);
                 color = lerp(color, foamLit, foam * 0.85);
 

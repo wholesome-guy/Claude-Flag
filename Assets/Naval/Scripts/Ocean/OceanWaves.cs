@@ -32,7 +32,13 @@ namespace Naval
 
         [Tooltip("Untick for a flat, calm sea. The wave settings below are kept for later.")]
         public bool wavesEnabled = true;
+        [Tooltip("Scales every wave's steepness (weather drives this: calm 0.4, storm 1, hurricane 1.25).")]
+        [Range(0f, 1.4f)] public float waveScale = 1f;
         public float seaLevel = 0f;
+
+        public const int MaxWhirlpools = 4;
+        /// <summary>Active whirlpools: x, z, radius, depth. They sink the surface into a funnel, on the GPU and CPU alike.</summary>
+        public static readonly System.Collections.Generic.List<Vector4> Whirlpools = new();
         [Tooltip("Speeds up or slows down the whole sea.")]
         public float timeScale = 1f;
         [Tooltip("Keep total steepness under ~0.8 or crests will loop over themselves.")]
@@ -50,6 +56,9 @@ namespace Naval
         static readonly int WavesId = Shader.PropertyToID("_OceanWaves");
         static readonly int CountId = Shader.PropertyToID("_OceanWaveCount");
         static readonly int TimeId = Shader.PropertyToID("_OceanTime");
+        static readonly int WhirlId = Shader.PropertyToID("_Whirlpools");
+        static readonly int WhirlCountId = Shader.PropertyToID("_WhirlpoolCount");
+        readonly Vector4[] packedWhirl = new Vector4[MaxWhirlpools];
 
         int ActiveWaveCount => !wavesEnabled || waves == null ? 0 : Mathf.Min(waves.Length, MaxWaves);
 
@@ -63,6 +72,10 @@ namespace Naval
                 return Time.time * timeScale;
             }
         }
+
+        // No domain reload between play sessions: start each one with no whirlpools.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetWhirlpools() => Whirlpools.Clear();
 
         void OnEnable()
         {
@@ -87,13 +100,36 @@ namespace Naval
                 if (i < count)
                 {
                     float r = waves[i].directionDeg * Mathf.Deg2Rad;
-                    packed[i] = new Vector4(Mathf.Cos(r), Mathf.Sin(r), waves[i].steepness, Mathf.Max(0.5f, waves[i].wavelength));
+                    packed[i] = new Vector4(Mathf.Cos(r), Mathf.Sin(r), waves[i].steepness * waveScale, Mathf.Max(0.5f, waves[i].wavelength));
                 }
                 else packed[i] = new Vector4(1f, 0f, 0f, 1f);
             }
             Shader.SetGlobalVectorArray(WavesId, packed);
             Shader.SetGlobalFloat(CountId, count);
             Shader.SetGlobalFloat(TimeId, CurrentTime);
+
+            int wc = Mathf.Min(Whirlpools.Count, MaxWhirlpools);
+            for (int i = 0; i < MaxWhirlpools; i++) packedWhirl[i] = i < wc ? Whirlpools[i] : Vector4.zero;
+            Shader.SetGlobalVectorArray(WhirlId, packedWhirl);
+            Shader.SetGlobalFloat(WhirlCountId, wc);
+        }
+
+        /// <summary>How far a whirlpool sinks the surface at (x, z): a smooth funnel.</summary>
+        public static float WhirlpoolDepression(float x, float z)
+        {
+            float y = 0f;
+            int wc = Mathf.Min(Whirlpools.Count, MaxWhirlpools);
+            for (int i = 0; i < wc; i++)
+            {
+                var w = Whirlpools[i];
+                if (w.z <= 0f) continue;
+                float dx = x - w.x, dz = z - w.y;
+                float r = Mathf.Sqrt(dx * dx + dz * dz);
+                if (r >= w.z) continue;
+                float f = 1f - r / w.z;
+                y += w.w * f * f;
+            }
+            return y;
         }
 
         /// <summary>Horizontal + vertical displacement of the undisplaced point (x, z).</summary>
@@ -110,7 +146,7 @@ namespace Naval
                 float r = w.directionDeg * Mathf.Deg2Rad;
                 float dx = Mathf.Cos(r), dz = Mathf.Sin(r);
                 float f = k * (dx * x + dz * z - c * t);
-                float a = w.steepness / k;
+                float a = w.steepness * waveScale / k;
                 float cos = Mathf.Cos(f);
                 d.x += dx * a * cos;
                 d.z += dz * a * cos;
@@ -132,7 +168,7 @@ namespace Naval
                 pz = worldPos.z - d.z;
             }
             d = Displacement(px, pz, t);
-            return seaLevel + d.y;
+            return seaLevel + d.y - WhirlpoolDepression(px, pz);
         }
 
         public static float HeightAt(Vector3 worldPos) => Instance ? Instance.GetHeight(worldPos) : 0f;

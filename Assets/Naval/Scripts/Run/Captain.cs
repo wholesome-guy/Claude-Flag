@@ -65,7 +65,8 @@ namespace Naval
         void Update()
         {
             // Cargo never slows the ship: only the loadout and trim boosts set its speed.
-            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier;
+            // Wind (weather) adds up to ~12% speed.
+            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * (1f + 0.08f * WeatherDirector.Wind);
             Ship.turnMultiplier = loadout.turnMul;
         }
 
@@ -155,6 +156,7 @@ namespace Naval
                 Weapons.autoChase = L.autoChase && L.HasChase;
                 Weapons.autoSwivel = L.autoSwivel && L.HasSwivels;
                 Weapons.autoMortar = L.autoMortar && L.HasMortar;
+                Weapons.spotRange = L.spotRange;
             }
         }
     }

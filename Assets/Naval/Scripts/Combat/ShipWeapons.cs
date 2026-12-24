@@ -58,6 +58,11 @@ namespace Naval
         [Tooltip("The mortar fires by itself at enemies in range.")]
         public bool autoMortar;
         public float autoBroadsideRange = 200f, autoChaseRange = 240f;
+        [Tooltip("Spotter card: aim at a ship within this range to mark it; crews fire at it first. 0 = no spotter.")]
+        public float spotRange;
+
+        /// <summary>The ship you've marked for your crews (Spotter card), or null.</summary>
+        public Health MarkedTarget { get; private set; }
 
         [Header("Mortar")]
         public float mortarReload = 7f;
@@ -163,6 +168,7 @@ namespace Naval
                 return;
             }
 
+            UpdateMark(mouse.rightButton.isPressed);
             AutoFire();
 
             // The battery is picked when you start aiming and stays locked until you let go of RMB,
@@ -418,18 +424,18 @@ namespace Naval
             {
                 if (Time.time >= nextLeft && builder.LeftCannons.Count > 0)
                 {
-                    var t = NearestEnemy(pos, autoBroadsideRange, -transform.right, maxBroadsideYaw);
+                    var t = Prefer(NearestEnemy(pos, autoBroadsideRange, -transform.right, maxBroadsideYaw), autoBroadsideRange, -transform.right, maxBroadsideYaw);
                     if (t) { nextLeft = Time.time + broadsideReload; StartCoroutine(AutoVolley(builder.LeftCannons, t, cannonSpeed, broadsideDamage, 0.06f)); }
                 }
                 if (Time.time >= nextRight && builder.RightCannons.Count > 0)
                 {
-                    var t = NearestEnemy(pos, autoBroadsideRange, transform.right, maxBroadsideYaw);
+                    var t = Prefer(NearestEnemy(pos, autoBroadsideRange, transform.right, maxBroadsideYaw), autoBroadsideRange, transform.right, maxBroadsideYaw);
                     if (t) { nextRight = Time.time + broadsideReload; StartCoroutine(AutoVolley(builder.RightCannons, t, cannonSpeed, broadsideDamage, 0.06f)); }
                 }
             }
             if (autoChase && Time.time >= nextChase && builder.ChaseCannons.Count > 0)
             {
-                var t = NearestEnemy(pos, autoChaseRange, fwd, chaseMaxYaw);
+                var t = Prefer(NearestEnemy(pos, autoChaseRange, fwd, chaseMaxYaw), autoChaseRange, fwd, chaseMaxYaw);
                 if (t) { nextChase = Time.time + chaseReload; StartCoroutine(AutoVolley(builder.ChaseCannons, t, chaseSpeed, chaseDamage, 0.04f)); }
             }
             if (autoSwivel && Time.time >= nextSwivel && builder.Swivels.Count > 0)
@@ -442,11 +448,12 @@ namespace Naval
                     float d = SwivelDistance(h);
                     if (d < bestD) { bestD = d; best = h; }
                 }
+                if (MarkedTarget != null && IsFoe(MarkedTarget) && SwivelDistance(MarkedTarget) <= swivelRange) best = MarkedTarget;
                 if (best) { nextSwivel = Time.time + swivelReload; FireSwivel(best); }
             }
             if (autoMortar && Time.time >= nextMortar && builder.Mortar != null)
             {
-                var t = NearestEnemy(pos, mortarMaxRange, Vector3.zero, 180f, mortarMinRange);
+                var t = Prefer(NearestEnemy(pos, mortarMaxRange, Vector3.zero, 180f, mortarMinRange), mortarMaxRange, Vector3.zero, 180f, mortarMinRange);
                 if (t)
                 {
                     Vector3 p = t.transform.position;
@@ -456,6 +463,42 @@ namespace Naval
                     StartCoroutine(FireMortar(p));
                 }
             }
+        }
+
+        /// <summary>Spotter: the ship under the crosshair (wider cone while aiming) becomes the marked target.
+        /// It stays marked until it sinks, drifts out of range, or you aim at another ship.</summary>
+        void UpdateMark(bool aiming)
+        {
+            if (spotRange <= 0f) { MarkedTarget = null; return; }
+            if (MarkedTarget != null && (!IsFoe(MarkedTarget) ||
+                Vector3.Distance(MarkedTarget.transform.position, transform.position) > spotRange * 1.2f))
+                MarkedTarget = null;
+
+            float cone = aiming ? 12f : 5f;
+            Vector3 camPos = cam.transform.position, camFwd = cam.transform.forward;
+            Health best = null;
+            float bestAngle = cone;
+            foreach (var h in Health.All)
+            {
+                if (!IsFoe(h)) continue;
+                if (Vector3.Distance(h.transform.position, transform.position) > spotRange) continue;
+                float a = Vector3.Angle(camFwd, TargetCenter(h) - camPos);
+                if (a < bestAngle) { bestAngle = a; best = h; }
+            }
+            if (best != null) MarkedTarget = best;
+        }
+
+        /// <summary>The marked ship if it's in this gun's arc and range, else the given fallback.</summary>
+        Health Prefer(Health fallback, float range, Vector3 dir, float arc, float minRange = 0f)
+        {
+            var m = MarkedTarget;
+            if (m == null || !IsFoe(m)) return fallback;
+            Vector3 to = m.transform.position - transform.position;
+            to.y = 0f;
+            float d = to.magnitude;
+            if (d > range || d < minRange) return fallback;
+            if (dir.sqrMagnitude > 0.01f && Vector3.Angle(Ballistics.Flat(dir), to) > arc) return fallback;
+            return m;
         }
 
         bool IsFoe(Health h) => h != null && h != health && !h.IsDead && h.team != health.team;

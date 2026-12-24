@@ -1,0 +1,359 @@
+using UnityEngine;
+
+namespace Naval
+{
+    public enum Weather { Clear, Windy, Rain, Storm, Hurricane }
+
+    /// <summary>
+    /// Day and night, and weather that changes every minute or so: clear, windy, rain, storm, hurricane.
+    /// Everything blends: waves, wind, rain, fog, light, sky, the sea's colour, lightning and thunder.
+    /// Storms and hurricanes open whirlpools near you.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public class WeatherDirector : MonoBehaviour
+    {
+        public static WeatherDirector Instance { get; private set; }
+
+        [Header("Day and night")]
+        [Tooltip("Seconds of daylight, sunrise to sunset.")]
+        public float dayLength = 300f;
+        [Tooltip("Seconds of night, sunset to sunrise.")]
+        public float nightLength = 150f;
+        [Range(0f, 1f)] public float startOfDay = 0.15f;
+
+        [Header("Weather")]
+        public Vector2 weatherDuration = new(55f, 95f);
+        public float blendTime = 14f;
+        [Tooltip("No hurricanes before this many seconds of sailing.")]
+        public float hurricaneAfter = 180f;
+        public bool randomWeather = true;
+
+        /// <summary>0..1.5: how hard the wind blows. Sails gust more often and the ship runs faster.</summary>
+        public static float Wind => Instance ? Instance.cur.wind : 0f;
+        public Weather Current { get; private set; } = Weather.Clear;
+        public bool IsNight => dayFactor < 0.3f;
+
+        struct Look
+        {
+            public float waves, wind, rain, fog, sun, lightning, whirlpools, foam, gloom;
+            public Color fogColor, sky;
+
+            public static Look Lerp(Look a, Look b, float t) => new()
+            {
+                waves = Mathf.Lerp(a.waves, b.waves, t), wind = Mathf.Lerp(a.wind, b.wind, t), rain = Mathf.Lerp(a.rain, b.rain, t),
+                fog = Mathf.Lerp(a.fog, b.fog, t), sun = Mathf.Lerp(a.sun, b.sun, t), lightning = Mathf.Lerp(a.lightning, b.lightning, t),
+                whirlpools = Mathf.Lerp(a.whirlpools, b.whirlpools, t), foam = Mathf.Lerp(a.foam, b.foam, t), gloom = Mathf.Lerp(a.gloom, b.gloom, t),
+                fogColor = Color.Lerp(a.fogColor, b.fogColor, t), sky = Color.Lerp(a.sky, b.sky, t),
+            };
+        }
+
+        static Look LookOf(Weather w) => w switch
+        {
+            Weather.Windy => new Look { waves = 0.8f, wind = 1f, fog = 0.0013f, sun = 0.95f, foam = 0.75f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
+            Weather.Rain => new Look { waves = 0.7f, wind = 0.5f, rain = 0.55f, fog = 0.0035f, sun = 0.45f, foam = 0.7f, gloom = 0.45f, fogColor = new Color(0.5f, 0.55f, 0.6f), sky = new Color(0.42f, 0.44f, 0.47f) },
+            Weather.Storm => new Look { waves = 1f, wind = 1.1f, rain = 1f, fog = 0.0055f, sun = 0.25f, lightning = 1f, whirlpools = 0.6f, foam = 0.95f, gloom = 0.75f, fogColor = new Color(0.3f, 0.34f, 0.38f), sky = new Color(0.35f, 0.36f, 0.38f) },
+            Weather.Hurricane => new Look { waves = 1.25f, wind = 1.5f, rain = 1f, fog = 0.0075f, sun = 0.15f, lightning = 1.6f, whirlpools = 1.6f, foam = 1.15f, gloom = 0.9f, fogColor = new Color(0.22f, 0.26f, 0.29f), sky = new Color(0.3f, 0.31f, 0.33f) },
+            _ => new Look { waves = 0.45f, wind = 0f, fog = 0.0011f, sun = 1f, foam = 0.6f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
+        };
+
+        Look from, to, cur;
+        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool;
+        bool wasNight;
+        Light sun, moon, bolt;
+        float sunBase = 1.6f;
+        Color sunColorBase;
+        Material sky, oceanMat;
+        Color deepBase, scatterBase;
+        float reflBase = 1f;
+        ParticleSystem rain;
+        Transform camT;
+
+        void Awake() => Instance = this;
+        void OnEnable() => Instance = this;
+        void OnDestroy() { if (Instance == this) Instance = null; }
+
+        void Start()
+        {
+            sun = RenderSettings.sun;
+            if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
+            if (sun) { sunBase = sun.intensity; sunColorBase = sun.color; }
+
+            moon = MakeLight("Moon", new Color(0.55f, 0.65f, 1f), Quaternion.Euler(45f, 30f, 0f));
+            bolt = MakeLight("Lightning", new Color(0.85f, 0.9f, 1f), Quaternion.Euler(75f, 120f, 0f));
+
+            // Work on copies so the project's assets aren't changed by play.
+            if (RenderSettings.skybox) { sky = new Material(RenderSettings.skybox); RenderSettings.skybox = sky; }
+            var ocean = GameObject.Find("Ocean");
+            var or = ocean ? ocean.GetComponent<Renderer>() : null;
+            if (or)
+            {
+                oceanMat = or.material;
+                deepBase = oceanMat.GetColor("_DeepColor");
+                scatterBase = oceanMat.GetColor("_ScatterColor");
+                reflBase = oceanMat.GetFloat("_ReflectionStrength");
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+
+            var waves = OceanWaves.Instance;
+            if (waves) waves.wavesEnabled = true;
+
+            from = to = cur = LookOf(Weather.Clear);
+            clock = startOfDay * dayLength;
+            nextChange = Time.time + Random.Range(weatherDuration.x, weatherDuration.y) * 0.6f;
+            nextFlash = Time.time + 5f;
+            nextWhirlpool = Time.time + 20f;
+            camT = Camera.main ? Camera.main.transform : null;
+            rain = MakeRain();
+        }
+
+        static Light MakeLight(string name, Color c, Quaternion rot)
+        {
+            var go = new GameObject(name);
+            go.transform.rotation = rot;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Directional;
+            l.color = c;
+            l.intensity = 0f;
+            l.shadows = LightShadows.None;
+            return l;
+        }
+
+        // ---------- weather ----------
+
+        /// <summary>Change the weather now (blends over a few seconds).</summary>
+        public void SetWeather(Weather w)
+        {
+            from = cur;
+            to = LookOf(w);
+            blendStart = Time.time;
+            if (w != Current) Announce(w);
+            Current = w;
+            nextChange = Time.time + Random.Range(weatherDuration.x, weatherDuration.y);
+        }
+
+        void Announce(Weather w)
+        {
+            string msg = w switch
+            {
+                Weather.Windy => "The wind is picking up - the sails fill faster.",
+                Weather.Rain => "Rain is sweeping in.",
+                Weather.Storm => "A storm is rolling in! Watch for whirlpools.",
+                Weather.Hurricane => "HURRICANE! Whirlpools are opening up all around.",
+                _ => "The skies are clearing.",
+            };
+            RunLog.Post(msg, w >= Weather.Storm ? new Color(1f, 0.55f, 0.4f) : new Color(0.75f, 0.88f, 1f));
+        }
+
+        Weather PickNext()
+        {
+            float sailing = RunDirector.Instance != null ? RunDirector.Instance.Elapsed : Time.timeSinceLevelLoad;
+            // Weights: mostly fair weather, storms now and then, hurricanes rarely and only later on.
+            float[] wts = { 3f, 2.5f, 2f, 1.3f, sailing > hurricaneAfter ? 0.6f : 0f };
+            wts[(int)Current] *= 0.3f; // usually change
+            float total = 0f;
+            foreach (var x in wts) total += x;
+            float r = Random.value * total;
+            for (int i = 0; i < wts.Length; i++) { r -= wts[i]; if (r <= 0f) return (Weather)i; }
+            return Weather.Clear;
+        }
+
+        void Update()
+        {
+            float now = Time.time;
+            if (randomWeather && now >= nextChange) SetWeather(PickNext());
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((now - blendStart) / blendTime));
+            cur = Look.Lerp(from, to, t);
+
+            UpdateClock();
+            UpdateLightning();
+            Apply();
+            UpdateRain();
+            UpdateWhirlpools();
+        }
+
+        // ---------- day and night ----------
+
+        void UpdateClock()
+        {
+            clock += Time.deltaTime;
+            float total = dayLength + nightLength;
+            clock %= total;
+            // Day runs sun elevation 0 -> 70 -> 0 over dayLength, night 0 -> -60 -> 0 over nightLength.
+            float elev, azim;
+            if (clock < dayLength)
+            {
+                float p = clock / dayLength;
+                elev = Mathf.Sin(p * Mathf.PI) * 70f;
+                azim = Mathf.Lerp(110f, 290f, p);
+            }
+            else
+            {
+                float p = (clock - dayLength) / nightLength;
+                elev = -Mathf.Sin(p * Mathf.PI) * 60f;
+                azim = Mathf.Lerp(290f, 470f, p);
+            }
+            dayFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-8f, 12f, elev));
+            if (sun) sun.transform.rotation = Quaternion.Euler(elev, azim, 0f);
+
+            bool night = IsNight;
+            if (night != wasNight && Time.timeSinceLevelLoad > 2f)
+                RunLog.Post(night ? "Night falls." : "Dawn breaks.", new Color(0.75f, 0.8f, 1f));
+            wasNight = night;
+
+            if (sun)
+            {
+                float low = Mathf.InverseLerp(0f, 25f, elev);
+                sun.color = Color.Lerp(new Color(1f, 0.55f, 0.3f), sunColorBase, low);
+            }
+        }
+
+        // ---------- lightning ----------
+
+        void UpdateLightning()
+        {
+            flash = Mathf.Max(0f, flash - Time.deltaTime * 6f);
+            if (cur.lightning > 0.05f && Time.time >= nextFlash)
+            {
+                flash = 1f;
+                // A second flicker shortly after.
+                Invoke(nameof(Flicker), Random.Range(0.08f, 0.18f));
+                float delay = Random.Range(0.4f, 2.2f);
+                Invoke(nameof(Thunder), delay);
+                float gap = Mathf.Lerp(9f, 2.5f, Mathf.Clamp01(cur.lightning / 1.6f));
+                nextFlash = Time.time + Random.Range(gap * 0.5f, gap * 1.5f);
+                if (bolt) bolt.transform.rotation = Quaternion.Euler(Random.Range(40f, 80f), Random.Range(0f, 360f), 0f);
+            }
+            else if (cur.lightning <= 0.05f) nextFlash = Mathf.Max(nextFlash, Time.time + 2f);
+        }
+
+        void Flicker() => flash = Mathf.Max(flash, 0.8f);
+
+        void Thunder()
+        {
+            Vector3 at = camT ? camT.position : Vector3.zero;
+            Sfx.Play(Sfx.Kind.Thunder, at, Mathf.Clamp01(0.45f + cur.lightning * 0.35f));
+        }
+
+        // ---------- apply ----------
+
+        void Apply()
+        {
+            var waves = OceanWaves.Instance;
+            if (waves) { waves.wavesEnabled = true; waves.waveScale = cur.waves; }
+
+            float day = dayFactor;
+            if (sun)
+            {
+                sun.intensity = sunBase * day * cur.sun;
+                sun.shadowStrength = Mathf.Lerp(0.3f, 1f, cur.sun);
+            }
+            if (moon) moon.intensity = (1f - day) * Mathf.Lerp(0.18f, 0.4f, cur.sun);
+            if (bolt) bolt.intensity = flash * 2.6f;
+
+            // Ambient: bright and blue by day, deep blue at night, grey under cloud.
+            Color skyAmb = Color.Lerp(new Color(0.06f, 0.08f, 0.14f), new Color(0.55f, 0.62f, 0.72f), day);
+            Color eqAmb = Color.Lerp(new Color(0.04f, 0.05f, 0.09f), new Color(0.45f, 0.5f, 0.55f), day);
+            Color groundAmb = Color.Lerp(new Color(0.02f, 0.03f, 0.05f), new Color(0.22f, 0.24f, 0.26f), day);
+            Color grey = new(0.45f, 0.47f, 0.5f);
+            float g = cur.gloom * 0.6f;
+            skyAmb = Color.Lerp(skyAmb, grey * Mathf.Lerp(0.25f, 1f, day), g);
+            eqAmb = Color.Lerp(eqAmb, grey * Mathf.Lerp(0.2f, 0.8f, day), g);
+            Color flashAmb = new Color(0.6f, 0.65f, 0.8f) * flash;
+            RenderSettings.ambientSkyColor = skyAmb + flashAmb;
+            RenderSettings.ambientEquatorColor = eqAmb + flashAmb * 0.7f;
+            RenderSettings.ambientGroundColor = groundAmb;
+
+            RenderSettings.fogDensity = cur.fog * Mathf.Lerp(1.4f, 1f, day);
+            Color fogNight = new(0.03f, 0.04f, 0.07f);
+            RenderSettings.fogColor = Color.Lerp(fogNight, cur.fogColor, day) + new Color(0.35f, 0.38f, 0.45f) * flash;
+
+            if (sky)
+            {
+                sky.SetFloat("_Exposure", Mathf.Lerp(0.12f, 1.3f, day) * Mathf.Lerp(1f, 0.55f, cur.gloom) + flash * 1.5f);
+                sky.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 2.2f, cur.gloom));
+                sky.SetColor("_SkyTint", cur.sky);
+                sky.SetFloat("_SunSize", Mathf.Lerp(0.04f, 0.005f, cur.gloom));
+            }
+            if (oceanMat)
+            {
+                Color stormy = new(0.03f, 0.05f, 0.06f);
+                oceanMat.SetColor("_DeepColor", Color.Lerp(deepBase, stormy, cur.gloom * 0.6f) * Mathf.Lerp(0.35f, 1f, day));
+                oceanMat.SetColor("_ScatterColor", Color.Lerp(scatterBase, scatterBase * 0.35f, cur.gloom) * Mathf.Lerp(0.3f, 1f, day));
+                oceanMat.SetFloat("_ReflectionStrength", reflBase * Mathf.Lerp(0.2f, 1f, day) * Mathf.Lerp(1f, 0.55f, cur.gloom));
+                oceanMat.SetFloat("_FoamAmount", cur.foam);
+            }
+        }
+
+        // ---------- rain ----------
+
+        ParticleSystem MakeRain()
+        {
+            var go = new GameObject("Rain");
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = 1.1f;
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.09f);
+            main.startColor = new Color(0.8f, 0.85f, 0.9f, 0.35f);
+            main.maxParticles = 8000;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(110f, 1f, 110f);
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-2f, 2f);
+            vel.y = new ParticleSystem.MinMaxCurve(-48f, -40f);
+            vel.z = new ParticleSystem.MinMaxCurve(-2f, 2f);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = FX.SmokeMaterial;
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.035f;
+            r.lengthScale = 1f;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ps.Play();
+            return ps;
+        }
+
+        void UpdateRain()
+        {
+            if (rain == null) return;
+            if (camT == null && Camera.main) camT = Camera.main.transform;
+            if (camT) rain.transform.position = camT.position + Vector3.up * 32f + Ballistics.Flat(camT.forward) * 25f;
+            var em = rain.emission;
+            em.rateOverTime = cur.rain * 4500f;
+            // Wind slants the rain.
+            var vel = rain.velocityOverLifetime;
+            float slant = cur.wind * 9f;
+            vel.x = new ParticleSystem.MinMaxCurve(slant - 2f, slant + 2f);
+        }
+
+        // ---------- whirlpools ----------
+
+        void UpdateWhirlpools()
+        {
+            if (cur.whirlpools < 0.2f || Time.time < nextWhirlpool) return;
+            // Roughly 'whirlpools' per minute.
+            nextWhirlpool = Time.time + Random.Range(0.6f, 1.4f) * 60f / Mathf.Max(0.2f, cur.whirlpools);
+            if (!Net.IsAuthority) return;
+
+            Transform near = null;
+            foreach (var c in Captain.All) if (!c.IsSunk) { near = c.transform; break; }
+            if (near == null) return;
+            // Off to one side and ahead, so you see it coming.
+            Vector3 fwd = Ballistics.Flat(near.forward);
+            Vector3 dir = Quaternion.Euler(0f, Random.Range(-70f, 70f), 0f) * fwd;
+            Vector3 p = near.position + dir * Random.Range(170f, 300f);
+            float radius = Random.Range(55f, 80f) * (Current == Weather.Hurricane ? 1.25f : 1f);
+            Whirlpool.Spawn(p, radius, radius * 0.17f, Random.Range(45f, 70f));
+            RunLog.Post("A whirlpool is opening! Steer clear of its pull.", new Color(1f, 0.6f, 0.4f));
+        }
+    }
+}

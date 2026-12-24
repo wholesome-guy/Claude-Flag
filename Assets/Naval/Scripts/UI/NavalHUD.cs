@@ -27,6 +27,12 @@ namespace Naval
                 health = player.GetComponent<Health>();
             }
             cam = Camera.main;
+            if (health)
+            {
+                var dn = GetComponent<DamageNumbers>();
+                if (dn == null) dn = gameObject.AddComponent<DamageNumbers>();
+                dn.player = health;
+            }
             // In a run the haven screen lists the controls, so keep the help panel tucked away (H shows it).
             if (FindAnyObjectByType<RunDirector>()) showHelp = false;
         }
@@ -54,7 +60,7 @@ namespace Naval
             var size = UIKit.Begin();
             float W = size.x, H = size.y;
 
-            if (cam) { DrawEnemyBars(); DrawSwivelLock(); }
+            if (cam) { DrawEnemyBars(); DrawSwivelLock(); DrawMark(); }
             if (weapons) DrawCrosshair(W, H);
             DrawShipCard(H);
             if (weapons) DrawGunIcon(W, H);
@@ -86,6 +92,21 @@ namespace Naval
                 UIKit.Box(new Rect(r.x - 2, r.y - 2, r.width + 4, r.height + 4), new Color(0f, 0f, 0f, 0.45f), bh);
                 UIKit.Bar(r, h.Normalized, foe ? UIKit.Red : UIKit.Green);
             }
+        }
+
+        /// <summary>Spotter card: a red diamond over the ship your crews are told to fire at.</summary>
+        void DrawMark()
+        {
+            if (!weapons || weapons.MarkedTarget == null) return;
+            var p = UIKit.WorldToUI(cam, weapons.MarkedTarget.transform.position + Vector3.up * 44f);
+            if (p.z <= 0f) return;
+            var old = GUI.matrix;
+            float bob = Mathf.Sin(Time.time * 5f) * 2f;
+            GUI.matrix = old * Matrix4x4.TRS(new Vector3(p.x, p.y + bob, 0f), Quaternion.Euler(0, 0, 45f), Vector3.one);
+            UIKit.Box(new Rect(-8, -8, 16, 16), new Color(0f, 0f, 0f, 0.5f), 3f);
+            UIKit.Box(new Rect(-6, -6, 12, 12), UIKit.Red, 2f);
+            GUI.matrix = old;
+            UIKit.Text(new Rect(p.x - 40, p.y - 26 + bob, 80, 14), "MARKED", 10, UIKit.Red, true, TextAnchor.MiddleCenter);
         }
 
         void DrawSwivelLock()

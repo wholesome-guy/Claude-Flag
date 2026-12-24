@@ -100,7 +100,7 @@ namespace Naval
             if (streaks)
             {
                 var em = streaks.emission;
-                em.rateOverTime = CanTrim ? (Gust * 70f + boosting * 30f) * ship.SailAmount : 0f;
+                em.rateOverTime = CanTrim ? (Gust * 70f + boosting * 30f + WeatherDirector.Wind * 18f) * ship.SailAmount : 0f;
             }
             TrackRocks();
         }
@@ -117,7 +117,8 @@ namespace Naval
                 {
                     gustStart = now;
                     gustUsed = false;
-                    nextGustAt = now + GustLength + Random.Range(gustGap.x, gustGap.y);
+                    // Windy weather brings gusts more often.
+                    nextGustAt = now + GustLength + Random.Range(gustGap.x, gustGap.y) / (1f + 0.7f * WeatherDirector.Wind);
                 }
                 return;
             }

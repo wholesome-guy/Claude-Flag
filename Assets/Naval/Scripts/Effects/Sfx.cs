@@ -6,7 +6,7 @@ namespace Naval
     /// <summary>Procedurally synthesised sound effects (filtered noise), so the demo needs no audio files.</summary>
     public static class Sfx
     {
-        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar }
+        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar, Thunder }
 
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;
@@ -27,8 +27,8 @@ namespace Naval
             var src = go.AddComponent<AudioSource>();
             src.clip = clip;
             src.volume = volume;
-            src.pitch = Random.Range(0.9f, 1.1f);
-            src.spatialBlend = 1f;
+            src.pitch = kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
+            src.spatialBlend = kind == Kind.Thunder ? 0f : 1f;
             src.rolloffMode = AudioRolloffMode.Linear;
             src.minDistance = 15f;
             src.maxDistance = kind == Kind.Splash || kind == Kind.Wood ? 220f : 600f;
@@ -51,6 +51,7 @@ namespace Naval
                     Kind.Swivel => Make("swivel", 0.7f, 9f, 1400f, 3000f, 90f, 0.4f, seed),
                     Kind.Splash => Make("splash", 1.0f, 4.5f, 2500f, 6000f, 0f, 0f, seed),
                     Kind.Explosion => Make("explosion", 2.6f, 2.2f, 350f, 1200f, 38f, 0.8f, seed),
+                    Kind.Thunder => Make("thunder", 5f, 0.8f, 110f, 700f, 24f, 0.5f, seed),
                     _ => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),
                 };
             }

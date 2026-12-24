@@ -23,6 +23,8 @@ namespace Naval
 
         public event Action<Health> Died;
         public event Action<float, Vector3> Damaged;
+        /// <summary>Any Health took damage: (victim, amount, point, source). For damage numbers.</summary>
+        public static event Action<Health, float, Vector3, Health> AnyDamaged;
 
         float lastDamageTime = -999f;
 
@@ -44,6 +46,7 @@ namespace Naval
             Current -= amount;
             lastDamageTime = Time.time;
             Damaged?.Invoke(amount, point);
+            AnyDamaged?.Invoke(this, Mathf.Min(amount, Current + amount), point, source);
             if (Current <= 0f)
             {
                 Current = 0f;

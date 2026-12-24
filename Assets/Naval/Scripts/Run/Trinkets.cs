@@ -27,7 +27,7 @@ namespace Naval
             new Trinket { id = "figurehead", title = "Carved Figurehead", description = "+15% hull strength.", apply = L => L.healthMul *= 1.15f },
             new Trinket { id = "rum", title = "Rum Flask", description = "+2 hull repaired per second.", apply = L => L.regen += 2f },
             new Trinket { id = "sextant", title = "Weathered Sextant", description = "+25% XP from sailing skill.", apply = L => L.skillXpMul *= 1.25f },
-            new Trinket { id = "seaglass", title = "Sea Glass Charm", description = "+2 cargo space.", apply = L => L.cargoBonus += 2 },
+            new Trinket { id = "seaglass", title = "Sea Glass Charm", description = "+6 cargo space.", apply = L => L.cargoBonus += 6 },
             new Trinket { id = "feather", title = "Storm Feather", description = "+6% top speed.", apply = L => L.speedMul *= 1.06f },
             new Trinket { id = "hook", title = "Old Hook", description = "Start every run with a ram fitted.", apply = L => L.ram = true },
             new Trinket { id = "medal", title = "Tarnished Medal", description = "Start every run with a level ready." },

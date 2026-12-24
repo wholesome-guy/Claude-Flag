@@ -19,19 +19,19 @@ namespace Naval
             HullTier.Sloop => new HullSpec
             {
                 name = "Sloop", length = 24f, beam = 7f, freeboard = 2f, draft = 2f, masts = 2, mastHeight = 24f, mass = 700f,
-                cannonsPerSide = 5, maxExtraCannons = 2, cargoCapacity = 6,
+                cannonsPerSide = 5, maxExtraCannons = 2, cargoCapacity = 20,
                 health = 220f, halfSail = 8.5f, fullSail = 16f, turnRate = 30f,
             },
             HullTier.Brig => new HullSpec
             {
                 name = "Brig", length = 32f, beam = 8.5f, freeboard = 2.3f, draft = 2.3f, masts = 2, mastHeight = 27f, mass = 1000f,
-                cannonsPerSide = 7, maxExtraCannons = 2, cargoCapacity = 10,
+                cannonsPerSide = 7, maxExtraCannons = 2, cargoCapacity = 32,
                 health = 340f, halfSail = 8f, fullSail = 15f, turnRate = 25f, swivels = true,
             },
             _ => new HullSpec
             {
                 name = "Frigate", length = 40f, beam = 10.5f, freeboard = 2.8f, draft = 2.7f, masts = 3, mastHeight = 31f, mass = 1400f,
-                cannonsPerSide = 9, maxExtraCannons = 3, cargoCapacity = 14,
+                cannonsPerSide = 9, maxExtraCannons = 3, cargoCapacity = 45,
                 health = 480f, halfSail = 7.5f, fullSail = 14f, turnRate = 20f, swivels = true, chase = true, mortar = true,
             },
         };
@@ -51,6 +51,8 @@ namespace Naval
         public bool autoBroadside, autoChase, autoSwivel, autoMortar;
         /// <summary>Multiplies how far floating loot is pulled in from.</summary>
         public float lootPullMul = 1f;
+        /// <summary>Spotter card: range (m) at which aiming marks a target for the crews. 0 = none.</summary>
+        public float spotRange;
 
         public float damageMul = 1f, reloadMul = 1f, healthMul = 1f, speedMul = 1f, turnMul = 1f;
         public float mortarRangeMul = 1f, ramMul = 1f;

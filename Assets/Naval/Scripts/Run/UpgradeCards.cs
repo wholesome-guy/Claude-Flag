@@ -52,6 +52,18 @@ namespace Naval
             },
             new UpgradeCard
             {
+                id = "spotter", title = "Spotter", description = "Aim at a ship to mark it: your gun crews fire at it first. Range 260 m.",
+                weight = 1.5f,
+                canOffer = L => L.spotRange <= 0f && (L.autoBroadside || L.autoChase || L.autoSwivel || L.autoMortar),
+                apply = L => L.spotRange = 260f,
+            },
+            new UpgradeCard
+            {
+                id = "longglass", title = "Long Glass", description = "Mark ships from 40% further away.",
+                canOffer = L => L.spotRange > 0f, apply = L => L.spotRange *= 1.4f,
+            },
+            new UpgradeCard
+            {
                 id = "hooks", title = "Grappling Hooks", description = "Floating loot is pulled in from 60% further away.",
                 apply = L => L.lootPullMul *= 1.6f,
             },
@@ -128,8 +140,8 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hold", title = "Deep Hold", description = "+4 cargo space.",
-                apply = L => { L.cargoBonus += 4; },
+                id = "hold", title = "Deep Hold", description = "+12 cargo space.",
+                apply = L => { L.cargoBonus += 12; },
             },
             new UpgradeCard
             {

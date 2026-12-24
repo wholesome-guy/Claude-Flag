@@ -118,6 +118,7 @@ namespace Naval
 
         void Start()
         {
+            if (FindAnyObjectByType<WeatherDirector>() == null) gameObject.AddComponent<WeatherDirector>();
             world = new GameObject("Run World").transform;
             HavenPoint = Vector3.zero;
             WorldProps.Haven(new Vector3(0f, 0f, -150f), HavenPoint, havenRadius, world);
