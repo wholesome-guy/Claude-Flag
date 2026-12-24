@@ -4,14 +4,15 @@ using UnityEngine.SceneManagement;
 
 namespace Naval
 {
-    public enum RunPhase { Haven, Outbound, Raid, Return, Won, Lost }
+    public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
     public enum Encounter { Convoy, Fleet, Fort }
 
     /// <summary>
-    /// Runs one voyage: start in the safe haven, sail out past rocks and patrols to a random target
-    /// (merchant convoy, navy fleet or fort). Beat it and the next mission is marked further out;
-    /// keep going, or sail home whenever you like to bank the cargo.
-    /// At least one captain back in the haven with cargo wins; every captain sunk loses.
+    /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
+    /// navy fleet or fort), each one further out. There is no going back. After a few targets a haven
+    /// opens near the last one beaten: sail into it to escape with what you found, or keep raiding.
+    /// Every captain who escapes improves the odds the trinkets survive; if every captain sinks,
+    /// half the trinkets found this run are lost with the ships.
     /// Game rules only run on the authority (the host, in multiplayer).
     /// </summary>
     public class RunDirector : MonoBehaviour
@@ -28,6 +29,12 @@ namespace Naval
         [Tooltip("How far (deg) either side of straight ahead the target can be.")]
         public float bearingSpread = 60f;
         public float havenRadius = 90f;
+        [Tooltip("Targets to beat before a haven opens and you can escape.")]
+        public int havenOpensAfter = 3;
+        [Tooltip("How far from the last target beaten the haven opens (m).")]
+        public float havenDistance = 650f;
+        [Tooltip("Cargo carried into the haven per extra trinket.")]
+        public int cargoPerTrinket = 40;
         [Tooltip("Within this distance of the target the raid starts.")]
         public float raidRadius = 380f;
 
@@ -59,7 +66,12 @@ namespace Naval
         public int Mission { get; private set; } = 1;
         public int MissionsCompleted { get; private set; }
         public bool BetweenMissions => nextMissionAt > 0f;
+        /// <summary>Where the open haven is. Only meaningful once <see cref="HavenOpen"/>.</summary>
         public Vector3 HavenPoint { get; private set; }
+        /// <summary>A haven has opened: sail into it to end the run with your trinkets.</summary>
+        public bool HavenOpen { get; private set; }
+        /// <summary>Targets still to beat before the haven opens.</summary>
+        public int TargetsToHaven => Mathf.Max(0, havenOpensAfter - MissionsCompleted);
         public Vector3 TargetPoint { get; private set; }
         public float Elapsed => Phase == RunPhase.Haven ? 0f : (endTime > 0f ? endTime : Time.time) - runStart;
         public bool Overtime => Elapsed > runTimeLimit;
@@ -67,11 +79,11 @@ namespace Naval
         public string Objective { get; private set; } = "";
         public Vector3 ObjectivePoint { get; private set; }
         public bool HasObjectivePoint { get; private set; }
-        /// <summary>Show the haven as a second marker: you have cargo you could bank.</summary>
-        public bool ShowHavenMarker { get; private set; }
-        /// <summary>Ships hunting you after you beat a target. The haven stays shut while any are afloat.</summary>
+        /// <summary>Show the haven as a second marker.</summary>
+        public bool ShowHavenMarker => HavenOpen;
+        /// <summary>Ships hunting you after you beat a target. An open haven stays shut while any are afloat.</summary>
         public int PursuersLeft { get; private set; }
-        public bool HavenLocked => PursuersLeft > 0;
+        public bool HavenLocked => HavenOpen && PursuersLeft > 0;
         public string PursuerName { get; private set; } = "";
         /// <summary>The closest pursuer to the lead captain, for the HUD marker.</summary>
         public Transform NearestPursuer { get; private set; }
@@ -80,12 +92,15 @@ namespace Naval
         public int CargoDelivered { get; private set; }
         public int ShipsSunk { get; private set; }
         public int CaptainsReturned { get; private set; }
+        public int TrinketsEarned { get; private set; }
         public int CaptainsTotal { get; private set; }
         public readonly List<string> TrinketsFound = new();
         public readonly List<string> TrinketsBroken = new();
 
         Transform world;
         GameObject targetBeacon;
+        Transform havenProps;
+        Vector3 nextDir, lastTargetFrom;
         float nextWaveAt, runStart, endTime = -1f, nextOvertimeSpawn, allSunkAt = -1f, nextMissionAt = -1f, pursuitAt = -1f, lockedNoticeAt = -99f;
         readonly List<Health> pursuers = new();
         readonly List<Health> encounterShips = new();
@@ -120,8 +135,8 @@ namespace Naval
         {
             if (FindAnyObjectByType<WeatherDirector>() == null) gameObject.AddComponent<WeatherDirector>();
             world = new GameObject("Run World").transform;
-            HavenPoint = Vector3.zero;
-            WorldProps.Haven(new Vector3(0f, 0f, -150f), HavenPoint, havenRadius, world);
+            // The starting harbour, where trinkets are chosen. There's no sailing back to it.
+            WorldProps.Haven(new Vector3(0f, 0f, -150f), Vector3.zero, havenRadius, world);
             WorldProps.Beacon(new Vector3(0f, 0f, -150f), new Color(0.3f, 1f, 0.45f), world);
 
             foreach (var c in Captain.All) c.Ship.controlsEnabled = false;
@@ -161,7 +176,7 @@ namespace Naval
             }
             CaptainsTotal = Captain.All.Count;
 
-            StartMission(HavenPoint, dir, distance);
+            StartMission(Vector3.zero, dir, distance);
             runStart = Time.time;
             nextOvertimeSpawn = runStart + runTimeLimit;
             nextWaveAt = runStart + waveInterval;
@@ -171,6 +186,7 @@ namespace Naval
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
         void StartMission(Vector3 from, Vector3 dir, float distance)
         {
+            lastTargetFrom = from;
             TargetPoint = from + dir * distance;
             EncounterType = (Encounter)Random.Range(0, 3);
             EnemyNavy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
@@ -205,10 +221,7 @@ namespace Naval
             {
                 nextMissionAt = -1f;
                 Mission++;
-                Vector3 onward = Flat(TargetPoint - HavenPoint).normalized;
-                if (onward.sqrMagnitude < 0.5f) onward = Vector3.forward;
-                Vector3 dir = Quaternion.Euler(0f, Random.Range(-75f, 75f), 0f) * onward;
-                StartMission(TargetPoint, dir, nextMissionDistance);
+                StartMission(TargetPoint, nextDir, nextMissionDistance);
             }
 
             var lead = LeadCaptain();
@@ -216,10 +229,10 @@ namespace Naval
             UpdatePursuers(lead);
             if (lead != null) UpdateObjective(lead);
 
-            // Captains with cargo who reach the haven are home safe, whenever they choose to go.
+            // Captains who reach an open haven escape, whenever they choose to go.
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk || returned.Contains(c) || c.Cargo <= 0) continue;
+                if (!HavenOpen || c.IsSunk || returned.Contains(c)) continue;
                 if (Flat(c.transform.position - HavenPoint).magnitude > havenRadius) continue;
                 if (HavenLocked)
                 {
@@ -232,7 +245,8 @@ namespace Naval
                 }
                 returned.Add(c);
                 c.Ship.sailLevel = 0;
-                RunLog.Post($"{c.displayName} is home with {c.Cargo} cargo!", new Color(0.5f, 1f, 0.6f));
+                c.Ship.controlsEnabled = false;
+                RunLog.Post($"{c.displayName} escaped with {c.Cargo} cargo!", new Color(0.5f, 1f, 0.6f));
             }
             // Done once nobody is still out at sea.
             bool stillOut = false;
@@ -254,17 +268,6 @@ namespace Naval
 
         void UpdateObjective(Captain lead)
         {
-            ShowHavenMarker = lead.Cargo > 0;
-            if (lead.Cargo >= lead.Capacity)
-            {
-                if (Phase != RunPhase.Return) RunLog.Post("Hold's full - sail home to bank it!", new Color(0.5f, 1f, 0.6f));
-                Phase = RunPhase.Return;
-                ShowHavenMarker = false;
-                SetObjective(HavenLocked ? $"Hold's full! Sink the {PursuerName}, then sail home" : "Hold's full! Sail home to the haven", HavenPoint, true);
-                return;
-            }
-            if (Phase == RunPhase.Return) Phase = RunPhase.Raid; // spent or lost cargo: back to it
-
             if (BetweenMissions)
             {
                 SetObjective("Target beaten! Grab the loot - next target coming up", TargetPoint, true);
@@ -285,32 +288,43 @@ namespace Naval
             SetObjective(what, TargetPoint, true);
         }
 
-        void End(bool won)
+        void End(bool escaped)
         {
-            Phase = won ? RunPhase.Won : RunPhase.Lost;
+            Phase = escaped ? RunPhase.Won : RunPhase.Lost;
             endTime = Time.time;
             if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = false;
             CaptainsReturned = returned.Count;
             foreach (var c in returned) CargoDelivered += c.Cargo;
 
-            if (won)
+            // Trinkets: one per target beaten, one for escaping, one per load of cargo brought in.
+            int count = MissionsCompleted;
+            if (escaped) count += 1 + CargoDelivered / Mathf.Max(1, cargoPerTrinket);
+            TrinketsEarned = count;
+            var ids = new List<string>();
+            for (int i = 0; i < count; i++) ids.Add(Trinkets.RandomId());
+
+            if (escaped)
             {
-                // Trinkets: one for coming home, one per target beaten, one for a good haul.
-                int count = 1 + MissionsCompleted;
-                int capacity = 0;
-                foreach (var c in returned) capacity += c.Capacity;
-                if (capacity > 0 && CargoDelivered >= capacity * 0.6f) count++;
-                // The fewer captains made it home, the likelier each trinket comes back broken.
+                // The fewer captains made it out, the likelier each trinket comes back broken.
                 float breakChance = 1f - CaptainsReturned / (float)Mathf.Max(1, CaptainsTotal);
-                for (int i = 0; i < count; i++)
+                foreach (var id in ids)
                 {
-                    string id = Trinkets.RandomId();
                     if (Random.value < breakChance) TrinketsBroken.Add(id);
                     else { TrinketsFound.Add(id); Trinkets.Add(id); }
                 }
             }
+            else
+            {
+                // Everyone sank: half of what was found goes down with the ships.
+                int broken = Mathf.CeilToInt(ids.Count * 0.5f);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (i < broken) TrinketsBroken.Add(ids[i]);
+                    else { TrinketsFound.Add(ids[i]); Trinkets.Add(ids[i]); }
+                }
+            }
             GameUI.OpenMenus++;
-            SetObjective(won ? "Home safe!" : "All hands lost", HavenPoint, false);
+            SetObjective(escaped ? "Escaped!" : "All hands lost", HavenPoint, false);
         }
 
         public void Restart()
@@ -511,7 +525,7 @@ namespace Naval
                 pursuers.Add(go.GetComponent<Health>());
             }
             RunLog.Post($"The {PursuerName} are on your tail!", new Color(1f, 0.45f, 0.35f));
-            RunLog.Post("Sink them - the haven won't open while they hunt you.", new Color(1f, 0.75f, 0.6f));
+            if (HavenOpen) RunLog.Post("Sink them - the haven won't open while they hunt you.", new Color(1f, 0.75f, 0.6f));
         }
 
         void UpdatePursuers(Captain lead)
@@ -530,7 +544,7 @@ namespace Naval
                 if (d < best) { best = d; NearestPursuer = h.transform; }
             }
             if (before > 0 && PursuersLeft == 0)
-                RunLog.Post($"The {PursuerName} are sunk - the haven is open.", new Color(0.5f, 1f, 0.6f));
+                RunLog.Post(HavenOpen ? $"The {PursuerName} are sunk - the haven is open." : $"The {PursuerName} are sunk.", new Color(0.5f, 1f, 0.6f));
         }
 
         void CheckCleared()
@@ -542,7 +556,39 @@ namespace Naval
             nextMissionAt = Time.time + nextMissionDelay;
             pursuitAt = Time.time + pursuitDelay;
             RunLog.Post($"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
-            RunLog.Post("Grab the loot, then push on to the next target or sail home to bank it.", new Color(0.85f, 0.95f, 1f));
+
+            // The next target lies further on, turning up to 75 degrees either way.
+            Vector3 onward = Flat(TargetPoint - lastTargetFrom).normalized;
+            if (onward.sqrMagnitude < 0.5f) onward = Vector3.forward;
+            nextDir = Quaternion.Euler(0f, Random.Range(-75f, 75f), 0f) * onward;
+
+            if (MissionsCompleted >= havenOpensAfter)
+            {
+                bool first = !HavenOpen;
+                OpenHaven();
+                RunLog.Post(first ? "A haven has opened! Sail in to escape with your trinkets - or keep raiding." : "The haven has moved closer.",
+                    new Color(0.5f, 1f, 0.6f));
+            }
+            else
+            {
+                int left = TargetsToHaven;
+                RunLog.Post($"Grab the loot and push on. {left} more target{(left == 1 ? "" : "s")} until a haven opens.", new Color(0.85f, 0.95f, 1f));
+            }
+        }
+
+        /// <summary>Put the haven off to one side of the target just beaten, away from the next one.</summary>
+        void OpenHaven()
+        {
+            if (havenProps) Destroy(havenProps.gameObject);
+            Vector3 side = Quaternion.Euler(0f, (Random.value < 0.5f ? -1f : 1f) * Random.Range(100f, 150f), 0f) * nextDir;
+            HavenPoint = TargetPoint + side * havenDistance;
+            HavenPoint = new Vector3(HavenPoint.x, 0f, HavenPoint.z);
+            havenProps = new GameObject("Escape Haven").transform;
+            havenProps.SetParent(world, false);
+            Vector3 island = HavenPoint + side * (havenRadius + 60f);
+            WorldProps.Haven(island, HavenPoint, havenRadius, havenProps);
+            WorldProps.Beacon(island, new Color(0.3f, 1f, 0.45f), havenProps);
+            HavenOpen = true;
         }
 
         /// <summary>The killer gets the full XP; the rest of the crew gets a share, so nobody falls far behind.</summary>

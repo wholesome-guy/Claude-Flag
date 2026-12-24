@@ -4,8 +4,8 @@ Working notes for the game built on the `naval-combat` prototype. Names are plac
 
 ## Pitch
 
-A co-op pirate roguelike for 1–4 captains. Each run, the crew sails out from a safe haven,
-raids a random target for money and cargo, and races home. Levels earned during the run
+A co-op pirate roguelike for 1–4 captains. Each run, the crew sails out and raids one target
+after another, never turning back, until they escape into a haven or go down fighting. Levels earned during the run
 upgrade your ship; trinkets earned from the run upgrade your captain permanently.
 
 Two builds from one codebase:
@@ -14,24 +14,23 @@ Two builds from one codebase:
 - **Download (PC):** multiplayer with room hosting, up to 4 players. We also try multiplayer in the
   web build; if it doesn't hold up, multiplayer becomes download-only.
 
-## The run (15 minutes max)
+## The run
 
-1. **Safe haven.** Pick trinkets to equip, then set sail. In multiplayer the host opens a room,
-   up to 3 others join, and the host starts the run.
-2. **Outbound voyage (about 5 minutes).** Sailing is a skill section, and it earns XP:
-   - well-timed speed boosts (catching a gust or wave at the right moment)
-   - narrow misses on rocks
-   - hard manoeuvres, riding massive waves
-3. **The target.** A random location, one of:
+1. **Start.** Pick trinkets to equip, then set sail. In multiplayer the host opens a room,
+   up to 3 others join, and the host starts the run. There is no sailing back here.
+2. **Target after target.** Target 1 is marked; beat it and target 2 is marked further on, and so
+   on, each a little tougher. Sailing between them is a skill section that earns XP. Targets are:
    - merchant convoy
    - military fleet
    - naval fort on an island
-   Goal: steal money and cargo.
-4. **Return voyage.** Sail back to the safe haven with the loot, through the same kinds of hazards.
-5. **End of run.**
-   - **Win:** at least one captain makes it back. The more captains return, the better the chance
-     that the run's trinkets come back intact rather than broken.
-   - **Lose:** every captain is sunk.
+3. **The haven opens.** After a set number of targets (3 for now) a haven opens near the last
+   target beaten, and moves up after each one after that. Sail into it to escape and end the run,
+   or keep raiding for more trinkets. Hunters chasing you keep it shut until they're sunk.
+4. **End of run.**
+   - **Escape:** at least one captain reaches the haven. The more captains escape, the better the
+     chance the run's trinkets come back intact rather than broken.
+   - **All sunk:** every captain goes down. Half the trinkets found this run are lost.
+   - Because dying costs half, players are expected to escape early rather than push their luck.
 
 ## Players
 
@@ -76,8 +75,11 @@ ships, ram ships. Naval forts sit on islands.
 
 ## World
 
-- Open sea with islands, rocks, a safe haven and random target locations.
-- Big waves come back as a hazard; the Gerstner ocean is still in the project, currently switched off.
+- Open sea with islands, rocks, a starting harbour, a haven that opens late, and random target locations.
+- Gerstner waves are on and scale with the weather.
+- Dynamic weather: day and night, clear, windy, rain, storm and hurricane. Storms open whirlpools
+  that pull ships in and hurt anything in the core.
+- Stylised look: ink outlines, a painted toon sky and a banded toon sea.
 
 ## Art
 
@@ -95,7 +97,7 @@ ships, ram ships. Naval forts sit on islands.
 
 ## Build order
 
-1. **Single-player core loop (web).** Run flow (haven, voyage, target, return), loot, XP, the
+1. **Single-player core loop (web).** Run flow (start, chained targets, haven escape), loot, XP, the
    slow-down card pick, hull tiers, enemy nations, a fort on an island, trinkets saved between runs.
    Placeholder art.
 2. **Blender art.** Replace placeholders with modelled ships, forts and islands.
@@ -103,12 +105,13 @@ ships, ram ships. Naval forts sit on islands.
 
 ## Built so far (stage 1, first pass)
 
-- Run flow: haven screen (wear trinkets, set sail), outbound voyage, raid, return, results.
-- First target 1.5 km from the haven, random bearing. Beat it and the next target is marked 1.1 km
-  further on, a little tougher each time; sail home whenever you like to bank the cargo.
-  Tune with `RunDirector.targetDistance` and `nextMissionDistance`.
-- Beating a target sends hunters after you (bounty hunters or a navy); the haven stays locked until
-  they're sunk.
+- Run flow: start screen (wear trinkets, set sail), chained targets, haven escape, results.
+- First target 1.5 km from the start, random bearing. Beat it and the next target is marked 1.1 km
+  further on, a little tougher each time. Tune with `RunDirector.targetDistance` and `nextMissionDistance`.
+- After `havenOpensAfter` (3) targets a haven opens 650 m off to the side of the last target, and
+  moves up after each target after that. Reaching it ends the run for that captain.
+- Beating a target sends hunters after you (bounty hunters or a navy); an open haven stays locked
+  until they're sunk.
 - Route: rock singles, clusters and narrow "gates", two side islands, two enemy patrols.
 - Encounters: merchant convoy with escorts, navy fleet, fort on an island.
 - XP: kills (killer full, rest of crew 30%), loot pickups, close shaves past rocks, sail trim (Space as a gust fills the sails).
@@ -116,21 +119,25 @@ ships, ram ships. Naval forts sit on islands.
 - Hulls: Sloop (5 guns a side), Brig (7, swivels), Frigate (9, swivels, chase guns, mortar).
 - Navies: Eagle flanks to the stern, Lion charges then duels close, Rhino rams and circles back,
   merchants flee.
-- Cargo never slows the ship. A sunk captain's cargo floats free.
+- Cargo never slows the ship. A sunk captain's cargo floats free. Holds: Sloop 100, Brig 130, Frigate 160.
 - Loot is pulled in from about 45 m (Grappling Hooks card: +60%); no need to line the ship up.
 - Auto-fire crew cards: Gun Crew (broadsides), Bow Gunners, Swivel Gunners, Mortar Crew fire by
   themselves at enemies in their arc.
 - Roaming packs of enemy ships turn up every 40 s, growing with run time (capped at 18 afloat).
 - XP curve: 40, 63, 96, 139, 192... per level.
 - Friendly fire between pirates is on; enemy navies don't hit each other.
-- Trinkets: 10 kinds, up to 3 worn, saved in PlayerPrefs. On a win: 1 trinket, +1 for a hold at least
-  60% full, +1 for each target beaten. On a loss, nothing new and nothing worn is lost.
+- Trinkets: 10 kinds, up to 3 worn, saved in PlayerPrefs. 1 per target beaten; escaping adds 1, plus
+  1 per 40 cargo brought in. On escape each breaks with chance 1 - escaped/total captains. If every
+  captain sinks, half (rounded up) are lost. Worn trinkets are never lost.
+- Upgrade cards include auto-fire crews and a Spotter (aim at a ship to mark it for the crews).
+- Floating damage numbers for damage dealt and taken.
 - Overtime: after 10 minutes, hunter pairs spawn behind you every 30 s.
 
-Not built yet: big waves as a hazard, hard-manoeuvre XP, multiplayer, Blender art.
+Not built yet: hard-manoeuvre XP, multiplayer, Blender art.
 
 ## Open questions
 
 - Whether cargo is lost when you sink (for now it floats free).
-- Exact trinket-breaking odds per number of captains returned.
+- What cargo is for beyond extra trinkets on escape.
+- Exact trinket-breaking odds per number of captains escaped.
 - Nation names.

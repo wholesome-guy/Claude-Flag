@@ -19,19 +19,19 @@ namespace Naval
             HullTier.Sloop => new HullSpec
             {
                 name = "Sloop", length = 24f, beam = 7f, freeboard = 2f, draft = 2f, masts = 2, mastHeight = 24f, mass = 700f,
-                cannonsPerSide = 5, maxExtraCannons = 2, cargoCapacity = 20,
+                cannonsPerSide = 5, maxExtraCannons = 2, cargoCapacity = 100,
                 health = 220f, halfSail = 8.5f, fullSail = 16f, turnRate = 30f,
             },
             HullTier.Brig => new HullSpec
             {
                 name = "Brig", length = 32f, beam = 8.5f, freeboard = 2.3f, draft = 2.3f, masts = 2, mastHeight = 27f, mass = 1000f,
-                cannonsPerSide = 7, maxExtraCannons = 2, cargoCapacity = 32,
+                cannonsPerSide = 7, maxExtraCannons = 2, cargoCapacity = 130,
                 health = 340f, halfSail = 8f, fullSail = 15f, turnRate = 25f, swivels = true,
             },
             _ => new HullSpec
             {
                 name = "Frigate", length = 40f, beam = 10.5f, freeboard = 2.8f, draft = 2.7f, masts = 3, mastHeight = 31f, mass = 1400f,
-                cannonsPerSide = 9, maxExtraCannons = 3, cargoCapacity = 45,
+                cannonsPerSide = 9, maxExtraCannons = 3, cargoCapacity = 160,
                 health = 480f, halfSail = 7.5f, fullSail = 14f, turnRate = 20f, swivels = true, chase = true, mortar = true,
             },
         };

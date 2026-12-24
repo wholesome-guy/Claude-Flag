@@ -92,9 +92,9 @@ namespace Naval
                 UIKit.Pill(W * 0.5f - pw * 0.5f, y, "OUT OF TIME - THE NAVY IS HUNTING YOU", UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
                 y += 27;
             }
-            if (run.HavenLocked)
+            if (run.PursuersLeft > 0)
             {
-                string text = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL  ·  HAVEN LOCKED";
+                string text = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL" + (run.HavenLocked ? "  ·  HAVEN LOCKED" : "");
                 float pw = UIKit.TextWidth(text, 11, true) + 16f;
                 UIKit.Pill(W * 0.5f - pw * 0.5f, y, text, UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
                 y += 27;
@@ -138,9 +138,15 @@ namespace Naval
             bool full = me.Cargo >= me.Capacity;
             UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
             UIKit.Text(r, text, 15, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+
+            // How far off escape is.
+            int left = run.TargetsToHaven;
+            string haven = run.HavenOpen ? (run.HavenLocked ? "HAVEN LOCKED" : "HAVEN OPEN") : $"HAVEN IN {left} TARGET{(left == 1 ? "" : "S")}";
+            Color hc = run.HavenOpen ? (run.HavenLocked ? UIKit.Red : UIKit.Green) : UIKit.Muted;
+            UIKit.Text(new Rect(r.x - 60, r.yMax + 4, r.width + 60, 16), haven, 11, hc, true, TextAnchor.MiddleRight);
         }
 
-        /// <summary>The target (gold) and, if you've cargo to bank, the haven (green).</summary>
+        /// <summary>The target (gold) and, once it's open, the haven (green).</summary>
         void DrawMarkers(RunDirector run, float W, float H)
         {
             if (cam == null || me == null) return;
@@ -211,7 +217,7 @@ namespace Naval
 
         void DrawFeed(float W)
         {
-            float y = 64f;
+            float y = 76f; // below the cargo panel and the haven status
             int shown = 0;
             for (int i = RunLog.Entries.Count - 1; i >= 0 && shown < 6; i--)
             {
@@ -321,8 +327,8 @@ namespace Naval
             UIKit.Text(new Rect(r.x, r.y + 20, r.width, 46), "SAFE HAVEN", 40, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Line(new Rect(r.x + r.width * 0.5f - 60, r.y + 70, 120, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
             UIKit.Text(new Rect(r.x + 50, r.y + 80, r.width - 100, 44),
-                "Raid the marked target and take its cargo. Beat it and a new target is marked further out - " +
-                "but hunters will come after you, and the haven stays shut until they're sunk.",
+                $"Sail from target to target - there's no turning back. Each one beaten finds a trinket. After {run.havenOpensAfter} targets " +
+                "a haven opens: escape into it to keep them all. If every ship sinks, half are lost.",
                 14, UIKit.Cream, false, TextAnchor.MiddleCenter, true);
 
             float x = r.x + 32, w = r.width - 64, y = r.y + 140;
@@ -389,9 +395,9 @@ namespace Naval
             var r = new Rect(W * 0.5f - 320, H * 0.5f - ph * 0.5f, 640, ph);
             UIKit.Panel(r, won ? UIKit.WithAlpha(UIKit.Gold, 0.8f) : UIKit.WithAlpha(UIKit.Red, 0.7f), 16f, new Color(0.06f, 0.07f, 0.09f, 0.95f));
 
-            UIKit.Text(new Rect(r.x, r.y + 22, r.width, 48), won ? "HOME SAFE" : "ALL HANDS LOST", 40, won ? UIKit.Gold : UIKit.Red, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 22, r.width, 48), won ? "ESCAPED" : "ALL HANDS LOST", 40, won ? UIKit.Gold : UIKit.Red, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 70, r.width, 20),
-                won ? "The cargo is banked and the crew is paid." : "Your trinkets are safe in the haven. The cargo is at the bottom of the sea.",
+                won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.",
                 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             // Stat tiles.
@@ -413,41 +419,38 @@ namespace Naval
             }
 
             float y = ty + 92, x = r.x + 32, w = r.width - 64;
-            if (won)
+            string sub = won ? $"Cargo brought in: {run.CargoDelivered}" +
+                               (run.CaptainsTotal > 1 ? $"   ·   captains escaped {run.CaptainsReturned}/{run.CaptainsTotal}" : "")
+                             : $"Targets beaten: {run.MissionsCompleted}";
+            UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            y += 30;
+            UIKit.Heading(new Rect(x, y, w, 14), "TRINKETS FOUND");
+            y += 22;
+            var rows = new List<(string id, bool ok)>();
+            foreach (var id in run.TrinketsFound) rows.Add((id, true));
+            foreach (var id in run.TrinketsBroken) rows.Add((id, false));
+            float bottom = r.yMax - (won ? 90 : 120);
+            for (int i = 0; i < rows.Count; i++)
             {
-                string sub = $"Cargo delivered: {run.CargoDelivered}" +
-                             (run.CaptainsTotal > 1 ? $"   ·   captains home {run.CaptainsReturned}/{run.CaptainsTotal}" : "");
-                UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
-                y += 30;
-                UIKit.Heading(new Rect(x, y, w, 14), "TRINKETS FOUND");
-                y += 22;
-                foreach (var id in run.TrinketsFound)
+                if (y + 24 > bottom - 20 && i < rows.Count - 1)
                 {
-                    var t = Trinkets.Get(id);
-                    if (t == null) continue;
-                    UIKit.Text(new Rect(x + 8, y, 200, 20), t.title, 14, UIKit.Gold, true);
-                    UIKit.Text(new Rect(x + 190, y, w - 190, 20), t.description, 12, UIKit.Cream);
-                    y += 24;
+                    UIKit.Text(new Rect(x + 8, y, w, 20), $"+{rows.Count - i} more", 12, UIKit.Muted);
+                    break;
                 }
-                foreach (var id in run.TrinketsBroken)
-                {
-                    var t = Trinkets.Get(id);
-                    if (t == null) continue;
-                    UIKit.Text(new Rect(x + 8, y, 200, 20), t.title, 14, UIKit.WithAlpha(UIKit.Red, 0.8f), true);
-                    UIKit.Text(new Rect(x + 190, y, w - 190, 20), "broken on the way home", 12, UIKit.WithAlpha(UIKit.Red, 0.8f));
-                    y += 24;
-                }
-                if (run.TrinketsFound.Count + run.TrinketsBroken.Count == 0)
-                    UIKit.Text(new Rect(x + 8, y, w, 20), "None this time.", 12, UIKit.Muted);
-                if (run.MissionsCompleted == 0)
-                    UIKit.Text(new Rect(x, r.yMax - 110, w, 18), "Tip: beat a target before heading home for an extra trinket each.", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+                var t = Trinkets.Get(rows[i].id);
+                if (t == null) continue;
+                Color c = rows[i].ok ? UIKit.Gold : UIKit.WithAlpha(UIKit.Red, 0.8f);
+                UIKit.Text(new Rect(x + 8, y, 200, 20), t.title, 14, c, true);
+                UIKit.Text(new Rect(x + 190, y, w - 190, 20), rows[i].ok ? t.description : (won ? "broken in the escape" : "lost with the ship"), 12,
+                    rows[i].ok ? UIKit.Cream : c);
+                y += 24;
             }
-            else
-            {
-                UIKit.Text(new Rect(x, y + 10, w, 40), "Tip: you can sail home with any cargo to bank it - you don't have to fill the hold.", 13, UIKit.Cream, false, TextAnchor.MiddleCenter, true);
-            }
+            if (run.TrinketsFound.Count + run.TrinketsBroken.Count == 0)
+                UIKit.Text(new Rect(x + 8, y, w, 20), "None this time - each target beaten finds one.", 12, UIKit.Muted);
+            if (!won)
+                UIKit.Text(new Rect(x, r.yMax - 110, w, 18), $"Tip: after {run.havenOpensAfter} targets a haven opens - escape to keep every trinket.", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
-            if (UIKit.Button(new Rect(r.x + r.width * 0.5f - 140, r.yMax - 76, 280, 50), "BACK TO THE HAVEN", true, 18)) run.Restart();
+            if (UIKit.Button(new Rect(r.x + r.width * 0.5f - 140, r.yMax - 76, 280, 50), "SAIL AGAIN", true, 18)) run.Restart();
         }
     }
 }
