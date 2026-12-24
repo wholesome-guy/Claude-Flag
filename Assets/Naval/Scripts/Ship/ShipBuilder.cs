@@ -20,6 +20,8 @@ namespace Naval
         [Header("Rig")]
         [Range(1, 3)] public int mastCount = 3;
         public float mastHeight = 24f;
+        [Tooltip("Height above the deck where the lowest sails end. Above the camera's eye line so the view ahead stays clear.")]
+        public float sailClearance = 10f;
 
         [Header("Armament")]
         public int cannonsPerSide = 7;
@@ -350,7 +352,7 @@ namespace Naval
                 _ => new[] { 0.88f, 1f, 0.74f },
             };
 
-            Vector3 foreTop = Vector3.zero, foreZ = Vector3.zero;
+            Vector3 foreTop = Vector3.zero;
             for (int m = 0; m < mastZn.Length; m++)
             {
                 float zn = mastZn[m];
@@ -359,23 +361,27 @@ namespace Naval
                 float z = ZOf(zn);
                 Part(PrimitiveType.Cylinder, new Vector3(0f, deck + h * 0.5f, z), Vector3.zero, new Vector3(0.6f, h * 0.5f, 0.6f), woodMat, "Mast");
 
-                float lowY = deck + h * 0.42f, upY = deck + h * 0.78f;
+                // Sails hang high, starting above the camera's eye line, so you can see where you're going.
+                float bottomY = deck + Mathf.Min(sailClearance, h * 0.55f);
+                float upY = deck + h * 0.94f;
+                float lowY = (bottomY + upY) * 0.5f;
+                float topsY = lowY + 0.3f;
                 float lowW = beam * 1.75f * mastScale[m], upW = beam * 1.3f * mastScale[m];
                 Part(PrimitiveType.Cylinder, new Vector3(0f, lowY, z + 0.35f), new Vector3(0f, 0f, 90f), new Vector3(0.3f, lowW * 0.5f, 0.3f), woodMat, "Yard");
                 Part(PrimitiveType.Cylinder, new Vector3(0f, upY, z + 0.35f), new Vector3(0f, 0f, 90f), new Vector3(0.24f, upW * 0.5f, 0.24f), woodMat, "Yard");
-                Part(PrimitiveType.Cylinder, new Vector3(0f, deck + h * 0.62f, z), Vector3.zero, new Vector3(1.9f, 0.25f, 1.9f), woodMat, "Top");
+                Part(PrimitiveType.Cylinder, new Vector3(0f, topsY, z), Vector3.zero, new Vector3(1.9f, 0.25f, 1.9f), woodMat, "Top");
 
-                AddSail(new Vector3(0f, lowY - 0.15f, z + 0.5f), lowW * 0.92f, lowW * 1.0f, lowY - deck - 2.6f, 1.6f);
+                AddSail(new Vector3(0f, lowY - 0.15f, z + 0.5f), lowW * 0.92f, lowW * 1.0f, lowY - bottomY, 1.6f);
                 AddSail(new Vector3(0f, upY - 0.15f, z + 0.5f), upW * 0.9f, lowW * 0.88f, upY - lowY - 0.6f, 1.1f);
 
                 // Shrouds
                 float sideW = ProfileX(zn, DeckY(zn)) + 0.1f;
                 foreach (float s in new[] { -1f, 1f })
                     for (int k = -1; k <= 1; k++)
-                        Rope(new Vector3(0f, deck + h * 0.62f, z), new Vector3(s * sideW, Sheer(zn), z + k * 1.1f - 1.2f));
+                        Rope(new Vector3(0f, topsY, z), new Vector3(s * sideW, Sheer(zn), z + k * 1.1f - 1.2f));
                 Rope(new Vector3(0f, deck + h, z), new Vector3(0f, Sheer(-1f), ZOf(-0.98f)));
 
-                if (m == 0) { foreTop = new Vector3(0f, deck + h * 0.86f, z); foreZ = new Vector3(0f, deck + 2.6f, z); }
+                if (m == 0) foreTop = new Vector3(0f, deck + h * 0.86f, z);
                 if (m == Mathf.Min(1, mastZn.Length - 1))
                 {
                     var flag = Part(PrimitiveType.Cube, new Vector3(0f, deck + h + 0.9f, z - 1.3f), Vector3.zero, new Vector3(0.04f, 1.4f, 2.6f), ShipMaterials.Lit(flagColor, 0.1f, true), "Flag");
@@ -383,19 +389,13 @@ namespace Naval
                 }
             }
 
-            // Bowsprit and jib
+            // Bowsprit and forestay (no jib: it blocked the view ahead)
             var bowBase = new Vector3(0f, Sheer(1f) - 0.3f, ZOf(0.97f));
             var dir = Quaternion.Euler(-20f, 0f, 0f) * Vector3.forward;
             float spritLen = length * 0.3f;
             Part(PrimitiveType.Cylinder, bowBase + dir * spritLen * 0.5f, Quaternion.FromToRotation(Vector3.up, dir).eulerAngles, new Vector3(0.35f, spritLen * 0.5f, 0.35f), woodMat, "Bowsprit");
             Vector3 tip = bowBase + dir * spritLen;
             Rope(tip, foreTop);
-            var jib = new Mesh { name = "Jib" };
-            jib.vertices = new[] { tip + Vector3.down * 0.3f, foreTop + Vector3.down * 0.5f, foreZ + new Vector3(0f, 0.5f, 1.2f) };
-            jib.triangles = new[] { 0, 1, 2 };
-            jib.RecalculateNormals();
-            jib.RecalculateBounds();
-            AddMesh("Jib Sail", jib, sailMat);
         }
 
         void AddSail(Vector3 topCenter, float wTop, float wBot, float height, float billow)

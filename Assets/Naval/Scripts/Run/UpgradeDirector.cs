@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 namespace Naval
 {
     /// <summary>
-    /// Every couple of minutes the sea slows down, and a captain with a level ready picks
+    /// Every minute the sea slows down, and a captain with a level ready picks
     /// 1 of 3 upgrade cards. In multiplayer every captain picks at the same moment.
     /// </summary>
     public class UpgradeDirector : MonoBehaviour
@@ -13,7 +13,9 @@ namespace Naval
         public static UpgradeDirector Instance { get; private set; }
 
         [Tooltip("Seconds of sailing between upgrade moments.")]
-        public float interval = 120f;
+        public float interval = 60f;
+        [Tooltip("Seconds of sailing before the first upgrade moment.")]
+        public float firstMomentAfter = 45f;
         [Tooltip("Game speed while choosing.")]
         public float slowTimeScale = 0.15f;
         [Tooltip("Real seconds before a card is picked for you.")]
@@ -30,7 +32,11 @@ namespace Naval
         float choiceStart;
         const float BaseFixedDelta = 0.02f;
 
-        void Awake() => Instance = this;
+        void Awake()
+        {
+            Instance = this;
+            timer = interval - firstMomentAfter; // the first moment comes sooner
+        }
 
         void OnDestroy()
         {

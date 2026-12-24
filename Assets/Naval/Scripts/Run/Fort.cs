@@ -13,7 +13,9 @@ namespace Naval
         public float reload = 5f;
         public float damage = 8f;
         public float shotSpeed = 85f;
-        public float inaccuracyDeg = 2f;
+        public float inaccuracyDeg = 3.5f;
+        [Tooltip("Chance that a shot is badly aimed.")]
+        [Range(0f, 1f)] public float wildShotChance = 0.35f;
         public int treasure = 8;
 
         public readonly List<Transform> Guns = new();
@@ -62,9 +64,12 @@ namespace Naval
             Vector3 aim = target.transform.position + Vector3.up * 1.5f;
             float t = Vector3.Distance(gun.position, aim) / (shotSpeed * 0.9f);
             var rb = target.GetComponent<Rigidbody>();
-            if (rb) aim += rb.linearVelocity * t;
+            bool wild = Random.value < wildShotChance;
+            float spread = inaccuracyDeg * (wild ? 3f : 1f);
+            if (rb) aim += rb.linearVelocity * t * (wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.7f, 1.1f));
+            if (wild) aim += Random.insideUnitSphere * 12f;
             Vector3 v = Ballistics.LaunchVelocity(gun.position, aim, shotSpeed);
-            v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
+            v = Quaternion.Euler(Random.Range(-spread, spread) * 0.5f, Random.Range(-spread, spread), 0f) * v;
             gun.rotation = Quaternion.LookRotation(Ballistics.Flat(v));
             FX.MuzzleFlash(gun.position, v.normalized, 1.2f);
             Sfx.Play(Sfx.Kind.Cannon, gun.position, 0.9f);

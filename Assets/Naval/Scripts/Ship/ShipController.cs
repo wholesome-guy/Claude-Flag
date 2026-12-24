@@ -70,6 +70,12 @@ namespace Naval
             if (bowSpray && builder.BowPoint) bowSpray.transform.localPosition = builder.BowPoint.localPosition;
         }
 
+        /// <summary>0..1, set by the sailing skill: how hard the wind is filling the sails right now.</summary>
+        [HideInInspector] public float windFill;
+        /// <summary>0..1: the sails are luffing (flapping) after a bad trim.</summary>
+        [HideInInspector] public float sailLuff;
+        float windFillShown;
+
         void Update()
         {
             float dt = Time.deltaTime;
@@ -78,8 +84,10 @@ namespace Naval
 
             if (builder)
             {
-                float flutter = Mathf.Sin(Time.time * 2.1f + transform.position.x) * 0.04f;
-                float billow = Mathf.Lerp(0.15f, 1f, SailAmount) * (1f + flutter);
+                // Gusts swell the sails; a luffed sail flaps.
+                windFillShown = Mathf.MoveTowards(windFillShown, windFill, dt * 2.5f);
+                float flutter = Mathf.Sin(Time.time * Mathf.Lerp(2.1f, 14f, sailLuff) + transform.position.x) * Mathf.Lerp(0.04f, 0.25f, sailLuff);
+                float billow = Mathf.Lerp(0.15f, 1f, SailAmount) * (1f + flutter) * (1f + 0.7f * windFillShown * SailAmount);
                 foreach (var s in builder.Sails)
                     s.localScale = new Vector3(1f, Mathf.Lerp(0.1f, 1f, SailAmount), billow);
                 if (builder.Wheel)

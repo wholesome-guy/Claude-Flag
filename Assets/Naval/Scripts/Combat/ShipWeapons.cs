@@ -20,7 +20,7 @@ namespace Naval
         public ShipCamera cam;
 
         [Header("Broadside")]
-        public float broadsideReload = 5f;
+        public float broadsideReload = 3.2f;
         public float cannonSpeed = 80f;
         public float broadsideDamage = 9f;
         [Tooltip("How far (deg) the broadside can swing fore/aft of the beam. The camera is held to the same limit while aiming.")]
@@ -28,14 +28,16 @@ namespace Naval
         public float minElevation = -3f, maxElevation = 14f;
 
         [Header("Chase cannons")]
-        public float chaseReload = 2.4f;
+        public float chaseReload = 1.6f;
         public float chaseSpeed = 95f;
         public float chaseDamage = 14f;
         [Tooltip("How far (deg) the chase guns can swing off the bow. The camera is held to the same limit while aiming.")]
         public float chaseMaxYaw = 40f;
+        [Tooltip("Look within this many degrees of the bow to pick the chase guns; further round picks a broadside.")]
+        public float frontZoneAngle = 25f;
 
         [Header("Swivel gun")]
-        public float swivelReload = 1.4f;
+        public float swivelReload = 1f;
         public float swivelSpeed = 160f;
         public float swivelDamage = 22f;
         [Tooltip("Range to the target's hull, not its centre.")]
@@ -47,7 +49,7 @@ namespace Naval
         public bool fireShot;
 
         [Header("Mortar")]
-        public float mortarReload = 10f;
+        public float mortarReload = 7f;
         public float mortarDamage = 35f;
         public float mortarRadius = 10f;
         public float mortarMinRange = 35f, mortarMaxRange = 190f;
@@ -152,9 +154,10 @@ namespace Naval
 
             // The battery is picked when you start aiming and stays locked until you let go of RMB,
             // so swinging the camera while aiming never switches guns.
-            bool wasAiming = Aiming;
-            Aiming = mouse.rightButton.isPressed || debugAlwaysAim;
-            if (!Aiming || !wasAiming || Zone == AimZone.Rear) Zone = ComputeZone();
+            // You can only aim a battery the ship actually has (no chase guns = nothing to aim forward).
+            bool wantAim = mouse.rightButton.isPressed || debugAlwaysAim;
+            if (!wantAim || !Aiming) Zone = ComputeZone();
+            Aiming = wantAim && HasBattery(Zone);
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
@@ -200,11 +203,29 @@ namespace Naval
             UpdatePreviews();
         }
 
+        /// <summary>Does the ship carry guns that fire into this zone?</summary>
+        public bool HasBattery(AimZone zone) => zone switch
+        {
+            AimZone.Left => builder.LeftCannons.Count > 0,
+            AimZone.Right => builder.RightCannons.Count > 0,
+            AimZone.Front => builder.ChaseCannons.Count > 0,
+            _ => false,
+        };
+
+        /// <summary>
+        /// Which battery the view points at. Uses where the mouse is taking the camera (not the smoothed camera),
+        /// so the guns switch as soon as you look. With chase guns the bow cone is narrow; without them there's
+        /// no bow cone at all: just ahead keeps the last broadside, and a small turn either way picks a side.
+        /// </summary>
         AimZone ComputeZone()
         {
-            float a = Vector3.SignedAngle(Ballistics.Flat(transform.forward), Ballistics.Flat(cam.transform.forward), Vector3.up);
-            if (Mathf.Abs(a) <= 40f) return AimZone.Front;
-            if (Mathf.Abs(a) >= 150f) return AimZone.Rear;
+            float a = Mathf.DeltaAngle(transform.eulerAngles.y, cam.TargetYaw);
+            float abs = Mathf.Abs(a);
+            if (abs >= 155f) return AimZone.Rear;
+            bool chasers = HasBattery(AimZone.Front);
+            float bowCone = chasers ? frontZoneAngle : 8f;
+            if (abs <= bowCone)
+                return chasers ? AimZone.Front : (Zone == AimZone.Left || Zone == AimZone.Right ? Zone : AimZone.Front);
             return a > 0f ? AimZone.Right : AimZone.Left;
         }
 

@@ -35,6 +35,8 @@ namespace Naval
         [HideInInspector] public bool aiming;
 
         public float Yaw => yaw;
+        /// <summary>Where the mouse has the camera heading, before smoothing catches up.</summary>
+        public float TargetYaw => targetYaw;
         public float Pitch => pitch;
 
         Camera cam;

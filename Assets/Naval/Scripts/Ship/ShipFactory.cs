@@ -106,7 +106,7 @@ namespace Naval
             ai.size = size;
             switch (navy)
             {
-                case Navy.Eagle: ai.preferredRange = 85f; ai.inaccuracyDeg = 1.3f; ai.damagePerBall = 5.5f; break;
+                case Navy.Eagle: ai.preferredRange = 85f; ai.inaccuracyDeg = 2.2f; ai.damagePerBall = 5.5f; break;
                 case Navy.Lion: ai.preferredRange = 50f; ai.damagePerBall = 6f; ai.broadsideReload = 6f; break;
                 case Navy.Rhino: ai.preferredRange = 60f; ai.damagePerBall = 4f; break;
                 case Navy.Merchant: ai.damagePerBall = 3f; ai.broadsideReload = 9f; ai.fireRangeMax = 140f; ai.engageRange = 320f; break;

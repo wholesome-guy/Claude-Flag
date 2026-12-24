@@ -244,6 +244,49 @@ namespace Naval
             return ps;
         }
 
+        /// <summary>Thin streaks of wind blowing forward past the sails. Caller drives emission and fits the box shape.</summary>
+        public static ParticleSystem CreateWindStreaks(Transform parent)
+        {
+            var go = new GameObject("Wind Streaks");
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.22f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.75f), new Color(0.85f, 0.95f, 1f, 0.55f));
+            main.maxParticles = 300;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(18f, 14f, 20f);
+            // Blow from astern to ahead, a touch faster than the ship.
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.5f, 0.5f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
+            vel.z = new ParticleSystem.MinMaxCurve(26f, 36f);
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = SmokeMaterial;
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.12f;
+            r.lengthScale = 2f;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            ps.Play();
+            return ps;
+        }
+
         /// <summary>Looping flames with smoke, parented to <paramref name="parent"/>. Stop or destroy it to put it out.</summary>
         public static ParticleSystem CreateFire(Transform parent, Vector3 localPos, float scale = 1f)
         {

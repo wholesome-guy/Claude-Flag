@@ -46,7 +46,7 @@ Two builds from one codebase:
 - XP is shared with the team, with limits, so nobody falls far behind. Whoever gets the kill gets
   a lot more.
 - XP also comes from sailing skill (see the outbound voyage).
-- **Upgrade moment:** about every 2 minutes the game slows down, and anyone with enough XP to level
+- **Upgrade moment:** every minute the game slows down, and anyone with enough XP to level
   up picks 1 of 3 random cards. In multiplayer this happens for everyone at the same time.
 - Card examples: ram, more cannons, fire shot, longer mortar range, swivel guns, faster reload,
   sail speed, hull strength. Leveling up also expands which cards can be offered.
@@ -104,26 +104,28 @@ ships, ram ships. Naval forts sit on islands.
 ## Built so far (stage 1, first pass)
 
 - Run flow: haven screen (wear trinkets, set sail), outbound voyage, raid, return, results.
-- Target 2.2 km from the haven (about 2.5 minutes at full sail each way), random bearing.
-  Tune with `RunDirector.targetDistance`.
+- First target 1.5 km from the haven, random bearing. Beat it and the next target is marked 1.1 km
+  further on, a little tougher each time; sail home whenever you like to bank the cargo.
+  Tune with `RunDirector.targetDistance` and `nextMissionDistance`.
+- Beating a target sends hunters after you (bounty hunters or a navy); the haven stays locked until
+  they're sunk.
 - Route: rock singles, clusters and narrow "gates", two side islands, two enemy patrols.
 - Encounters: merchant convoy with escorts, navy fleet, fort on an island.
-- XP: kills (killer full, rest of crew 30%), loot pickups, close shaves past rocks, sail trim (Space).
-- Upgrade moment every 120 s: slow motion, pick 1 of 3 cards (17 cards), auto-pick after 25 s.
+- XP: kills (killer full, rest of crew 30%), loot pickups, close shaves past rocks, sail trim (Space as a gust fills the sails).
+- Upgrade moment every 60 s (first at 45 s): slow motion, pick 1 of 3 cards (17 cards), auto-pick after 25 s.
 - Hulls: Sloop (5 guns a side), Brig (7, swivels), Frigate (9, swivels, chase guns, mortar).
 - Navies: Eagle flanks to the stern, Lion charges then duels close, Rhino rams and circles back,
   merchants flee.
-- Cargo slows the ship (30% at a full hold). A sunk captain's cargo floats free.
+- Cargo never slows the ship. A sunk captain's cargo floats free.
 - Friendly fire between pirates is on; enemy navies don't hit each other.
 - Trinkets: 10 kinds, up to 3 worn, saved in PlayerPrefs. On a win: 1 trinket, +1 for a hold at least
-  60% full, +1 for beating the target. On a loss, nothing new and nothing worn is lost.
-- Overtime: after 15 minutes, hunter pairs spawn behind you every 35 s.
+  60% full, +1 for each target beaten. On a loss, nothing new and nothing worn is lost.
+- Overtime: after 10 minutes, hunter pairs spawn behind you every 30 s.
 
 Not built yet: big waves as a hazard, hard-manoeuvre XP, multiplayer, Blender art.
 
 ## Open questions
 
-- How the 15 minutes split between outbound, target and return.
-- How cargo works: does it slow the ship down, and is it lost when you sink?
+- Whether cargo is lost when you sink (for now it floats free).
 - Exact trinket-breaking odds per number of captains returned.
 - Nation names.

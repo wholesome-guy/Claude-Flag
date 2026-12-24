@@ -6,16 +6,22 @@ namespace Naval
 {
     /// <summary>
     /// Sailing well earns XP:
-    /// - Trim the sails (Space) while the needle is in the bright zone for a speed boost.
+    /// - Gusts of wind fill the sails every few seconds (they swell and streaks of wind blow past).
+    ///   Press Space as a gust peaks to trim the sails for a speed boost; trim on a slack sail and it luffs.
     /// - Pass a rock very close at speed without touching it for a "close shave".
     /// </summary>
     [RequireComponent(typeof(Captain))]
     public class SailingSkill : MonoBehaviour
     {
-        [Header("Sail trim (Space)")]
-        public float needleSpeed = 0.75f;
-        public float perfectWidth = 0.12f;
-        public float cooldown = 4f;
+        [Header("Wind gusts (Space)")]
+        [Tooltip("Seconds a gust takes to build.")]
+        public float gustRise = 1.3f;
+        [Tooltip("Seconds the gust holds at full strength: the perfect window.")]
+        public float gustPeak = 0.6f;
+        public float gustFall = 1.0f;
+        public Vector2 gustGap = new(1.5f, 3.5f);
+        [Tooltip("Seconds after a trim before the next gust can come.")]
+        public float cooldown = 2.5f;
         public float perfectBoost = 1.3f, perfectDuration = 5f, perfectXP = 15f;
         public float goodBoost = 1.12f, goodDuration = 3f, goodXP = 5f;
         public float missSlow = 0.85f, missDuration = 1.5f;
@@ -26,19 +32,26 @@ namespace Naval
         public float minSpeed = 5f;
         public float maxShaveXP = 30f, minShaveXP = 8f;
 
-        /// <summary>0..1 position of the trim needle.</summary>
-        public float Needle { get; private set; }
-        public float ZoneCenter { get; private set; } = 0.5f;
-        public float ZoneWidth => perfectWidth * (captain ? captain.loadout.trimWindow : 1f);
-        public bool TrimReady => Time.time >= nextTrim && ship.sailLevel > 0 && ship.controlsEnabled;
+        /// <summary>0..1: how full the current gust has the sails.</summary>
+        public float Gust { get; private set; }
+        /// <summary>The gust is at its peak: trim now for a perfect.</summary>
+        public bool GustPeak { get; private set; }
+        public bool CanTrim => ship.sailLevel > 0 && ship.controlsEnabled && !captain.IsSunk;
         public float BoostRemaining => Mathf.Max(0f, boostEnd - Time.time);
         public string LastTrimResult { get; private set; }
         public float LastTrimTime { get; private set; } = -99f;
+        /// <summary>Good or perfect trims so far, for the first-time hint.</summary>
+        public int GoodTrims { get; private set; }
 
         Captain captain;
         ShipController ship;
         Collider hull;
-        float nextTrim, boostEnd, boostValue = 1f, needleT;
+        float boostEnd, boostValue = 1f, gustStart = -99f, nextGustAt, luffEnd;
+        bool gustUsed;
+        ParticleSystem streaks;
+
+        float PeakTime => gustPeak * (captain ? captain.loadout.trimWindow : 1f);
+        float GustLength => gustRise + PeakTime + gustFall;
 
         class Pass { public float minGap = float.MaxValue; public float speed; public bool touched; }
         readonly Dictionary<Rock, Pass> passes = new();
@@ -48,49 +61,104 @@ namespace Naval
         {
             captain = GetComponent<Captain>();
             ship = GetComponent<ShipController>();
-            NewZone();
+            nextGustAt = Time.time + 2f;
+            streaks = FX.CreateWindStreaks(transform);
+            PlaceStreaks();
+            if (captain.Builder) captain.Builder.Rebuilt += PlaceStreaks;
         }
 
-        void NewZone() => ZoneCenter = Random.Range(0.2f, 0.8f);
+        /// <summary>Fit the wind streaks around the sails.</summary>
+        void PlaceStreaks()
+        {
+            var b = captain.Builder;
+            if (streaks == null || b == null || b.Sails.Count == 0) return;
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var sail in b.Sails)
+            {
+                float y = transform.InverseTransformPoint(sail.position).y;
+                lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
+            }
+            streaks.transform.localPosition = new Vector3(0f, (lo + hi) * 0.5f - 2f, -b.length * 0.3f);
+            var shape = streaks.shape;
+            shape.scale = new Vector3(b.beam * 2.2f, Mathf.Max(6f, hi - lo + 6f), b.length * 0.6f);
+        }
 
         void Update()
         {
-            needleT += Time.deltaTime * needleSpeed;
-            Needle = Mathf.PingPong(needleT, 1f);
+            UpdateGust();
 
             var kb = Keyboard.current;
-            if (kb != null && kb.spaceKey.wasPressedThisFrame && TrimReady && !GameUI.Blocking && !captain.IsSunk)
+            if (kb != null && kb.spaceKey.wasPressedThisFrame && CanTrim && !GameUI.Blocking)
                 Trim();
 
             captain.BoostMultiplier = Time.time < boostEnd ? boostValue : 1f;
+
+            // Drive the sails: a gust (or a boost) fills them, a bad trim sets them flapping.
+            float boosting = Time.time < boostEnd && boostValue > 1f ? 0.45f : 0f;
+            ship.windFill = Mathf.Max(Gust, boosting);
+            ship.sailLuff = Time.time < luffEnd ? 1f : 0f;
+            if (streaks)
+            {
+                var em = streaks.emission;
+                em.rateOverTime = CanTrim ? (Gust * 70f + boosting * 30f) * ship.SailAmount : 0f;
+            }
             TrackRocks();
+        }
+
+        void UpdateGust()
+        {
+            float now = Time.time;
+            if (now - gustStart > GustLength)
+            {
+                // Between gusts: wait, then start the next one if the sails are up.
+                Gust = 0f;
+                GustPeak = false;
+                if (now >= nextGustAt && CanTrim)
+                {
+                    gustStart = now;
+                    gustUsed = false;
+                    nextGustAt = now + GustLength + Random.Range(gustGap.x, gustGap.y);
+                }
+                return;
+            }
+            float t = now - gustStart;
+            float peak = PeakTime;
+            if (t < gustRise) Gust = Mathf.SmoothStep(0f, 1f, t / gustRise);
+            else if (t < gustRise + peak) Gust = 1f;
+            else Gust = Mathf.SmoothStep(1f, 0f, (t - gustRise - peak) / gustFall);
+            // A little grace either side of the peak.
+            GustPeak = !gustUsed && t >= gustRise - 0.1f && t <= gustRise + peak + 0.1f;
+            if (gustUsed) Gust *= 0.6f;
         }
 
         void Trim()
         {
-            float off = Mathf.Abs(Needle - ZoneCenter);
-            float half = ZoneWidth * 0.5f;
             float boostMul = captain.loadout.boostMul;
-            if (off <= half)
+            bool inGust = !gustUsed && Time.time - gustStart <= GustLength;
+            if (inGust && GustPeak)
             {
                 Boost(1f + (perfectBoost - 1f) * boostMul, perfectDuration);
                 captain.AddXP(perfectXP, "Perfect trim!", true);
                 LastTrimResult = "PERFECT";
+                GoodTrims++;
             }
-            else if (off <= half * 2.2f)
+            else if (inGust && Gust > 0.45f)
             {
                 Boost(1f + (goodBoost - 1f) * boostMul, goodDuration);
                 captain.AddXP(goodXP, "Good trim", true);
                 LastTrimResult = "GOOD";
+                GoodTrims++;
             }
             else
             {
                 Boost(missSlow, missDuration);
+                luffEnd = Time.time + missDuration;
                 LastTrimResult = "LUFFED";
             }
             LastTrimTime = Time.time;
-            nextTrim = Time.time + cooldown;
-            NewZone();
+            gustUsed = true;
+            // The next gust comes a little after this one would have ended.
+            nextGustAt = Mathf.Max(nextGustAt, Time.time + cooldown);
         }
 
         void Boost(float value, float duration)

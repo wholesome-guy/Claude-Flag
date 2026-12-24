@@ -26,7 +26,9 @@ namespace Naval
         public float broadsideReload = 7f;
         public float damagePerBall = 5f;
         public float cannonSpeed = 80f;
-        public float inaccuracyDeg = 2.2f;
+        public float inaccuracyDeg = 3f;
+        [Tooltip("Chance that a whole volley is badly aimed.")]
+        [Range(0f, 1f)] public float wildVolleyChance = 0.35f;
         public float fireArc = 22f;
         public float sinkRemoveTime = 18f;
 
@@ -257,15 +259,20 @@ namespace Naval
         IEnumerator Volley(List<Transform> cannons)
         {
             yield return new WaitForSeconds(Random.Range(0.2f, 0.6f));
+            // Gun crews misjudge: the lead is rarely perfect, and some volleys go well wide.
+            bool wild = Random.value < wildVolleyChance;
+            float spread = inaccuracyDeg * (wild ? 3f : 1f);
+            float leadFactor = wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.7f, 1.1f);
+            Vector3 volleyOffset = wild ? Random.insideUnitSphere * 12f : Vector3.zero;
             foreach (var m in cannons)
             {
                 if (health.IsDead || target == null || target.IsSunk) yield break;
-                Vector3 aim = target.transform.position + Vector3.up * 1.5f;
+                Vector3 aim = target.transform.position + Vector3.up * 1.5f + volleyOffset;
                 float t = Vector3.Distance(m.position, aim) / (cannonSpeed * 0.9f);
                 var prb = target.GetComponent<Rigidbody>();
-                if (prb) aim += prb.linearVelocity * t;
+                if (prb) aim += prb.linearVelocity * t * leadFactor;
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, cannonSpeed);
-                v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
+                v = Quaternion.Euler(Random.Range(-spread, spread) * 0.5f, Random.Range(-spread, spread), 0f) * v;
                 FX.MuzzleFlash(m.position, v.normalized, 1f);
                 Projectile.Launch(m.position, v, damagePerBall, health.team, Projectile.Kind.Cannonball).Owner = health;
                 yield return new WaitForSeconds(Random.Range(0.06f, 0.14f));

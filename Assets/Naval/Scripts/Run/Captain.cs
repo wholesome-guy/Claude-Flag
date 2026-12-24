@@ -21,7 +21,8 @@ namespace Naval
         public int PendingLevels { get; set; }
         public int Cargo { get; private set; }
         public int Capacity => loadout.CargoCapacity;
-        public float XPToNext => 100f + 60f * (Level - 1);
+        /// <summary>Gentle at first (50, 83, 132, 197...) so the first upgrades come quickly.</summary>
+        public float XPToNext => 50f + 25f * (Level - 1) + 8f * (Level - 1) * (Level - 1);
         public bool IsSunk => Health.IsDead;
         /// <summary>Speed multiplier from sail trimming, written by SailingSkill.</summary>
         public float BoostMultiplier { get; set; } = 1f;
@@ -63,8 +64,8 @@ namespace Naval
 
         void Update()
         {
-            float load = Capacity > 0 ? Cargo / (float)Capacity : 0f;
-            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * (1f - loadout.cargoWeight * load);
+            // Cargo never slows the ship: only the loadout and trim boosts set its speed.
+            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier;
             Ship.turnMultiplier = loadout.turnMul;
         }
 

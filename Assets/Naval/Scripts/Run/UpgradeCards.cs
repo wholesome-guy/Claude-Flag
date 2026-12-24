@@ -98,12 +98,12 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hold", title = "Deep Hold", description = "+3 cargo space, and a full hold slows you less.",
-                apply = L => { L.cargoBonus += 3; L.cargoWeight *= 0.6f; },
+                id = "hold", title = "Deep Hold", description = "+4 cargo space.",
+                apply = L => { L.cargoBonus += 4; },
             },
             new UpgradeCard
             {
-                id = "sailmaster", title = "Sail Master", description = "Bigger perfect zone on the sail trim, and stronger boosts.",
+                id = "sailmaster", title = "Sail Master", description = "Gusts hold their peak longer, and trim boosts are stronger.",
                 apply = L => { L.trimWindow *= 1.35f; L.boostMul *= 1.15f; },
             },
         };
