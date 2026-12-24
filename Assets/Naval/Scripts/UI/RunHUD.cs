@@ -63,74 +63,81 @@ namespace Naval
 
         // ---------- in-run ----------
 
+        string lastObjective = "";
+        float objectiveShownAt = -99f;
+
+        /// <summary>
+        /// Top centre: the countdown to the next upgrade moment. The objective only shows for a few seconds
+        /// when it changes (the markers keep pointing the way); warnings show while they matter.
+        /// </summary>
         void DrawObjective(RunDirector run, float W)
         {
-            float w = Mathf.Min(600f, W - 680f);
-            if (w < 360f) w = 360f;
-            var r = new Rect(W * 0.5f - w * 0.5f, 14, w, 70);
-            UIKit.Panel(r, run.Overtime ? UIKit.WithAlpha(UIKit.Red, 0.7f) : null);
+            float y = 16f;
+            var up = UpgradeDirector.Instance;
+            if (up != null && up.Running)
+            {
+                string t = UIKit.Clock(up.TimeToNext);
+                float w = 150f;
+                var r = new Rect(W * 0.5f - w * 0.5f, y, w, 46);
+                UIKit.Panel(r, null, 10f, UIKit.InkSoft);
+                UIKit.Text(new Rect(r.x, r.y + 5, r.width, 12), "NEXT UPGRADE", 10, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                bool soon = up.TimeToNext < 5f;
+                UIKit.Text(new Rect(r.x, r.y + 18, r.width, 24), t, 20, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+                y = r.yMax + 6;
+            }
 
-            string head = run.Phase == RunPhase.Return ? "HEAD HOME" : $"MISSION {run.Mission}  ·  {run.EncounterName.ToUpper()}";
-            UIKit.Heading(new Rect(r.x + 16, r.y + 10, r.width - 120, 14), head);
-
-            // Clock on the right; red once the navies are hunting.
-            string clock = UIKit.Clock(run.Elapsed);
-            Color cc = run.Overtime ? UIKit.Red : UIKit.Cream;
-            UIKit.Text(new Rect(r.xMax - 96, r.y + 6, 80, 22), clock, 18, cc, true, TextAnchor.MiddleRight);
+            if (run.Overtime)
+            {
+                float pw = UIKit.TextWidth("OUT OF TIME - THE NAVY IS HUNTING YOU", 11, true) + 16f;
+                UIKit.Pill(W * 0.5f - pw * 0.5f, y, "OUT OF TIME - THE NAVY IS HUNTING YOU", UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
+                y += 27;
+            }
             if (run.HavenLocked)
-                UIKit.Pill(r.x + 16, r.yMax + 6, $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL  ·  HAVEN LOCKED", UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
-            if (run.Overtime) UIKit.Pill(r.xMax - 16, r.yMax + 6, "OUT OF TIME - THE NAVY IS COMING", UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11, true);
-            else UIKit.Text(new Rect(r.xMax - 96, r.y + 26, 80, 14), "of " + UIKit.Clock(run.runTimeLimit), 10, UIKit.Muted, false, TextAnchor.MiddleRight);
+            {
+                string text = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL  ·  HAVEN LOCKED";
+                float pw = UIKit.TextWidth(text, 11, true) + 16f;
+                UIKit.Pill(W * 0.5f - pw * 0.5f, y, text, UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
+                y += 27;
+            }
 
-            UIKit.Text(new Rect(r.x + 16, r.y + 32, r.width - 32, 28), run.Objective, 17, UIKit.Cream, true);
+            // The objective, briefly, whenever it changes.
+            if (run.Objective != lastObjective) { lastObjective = run.Objective; objectiveShownAt = Time.unscaledTime; }
+            float age = Time.unscaledTime - objectiveShownAt;
+            if (age < 5f && !string.IsNullOrEmpty(run.Objective))
+            {
+                float a = Mathf.Clamp01(5f - age) * Mathf.Clamp01(age * 4f);
+                UIKit.Text(new Rect(0, y + 4, W, 26), run.Objective, 18, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+            }
         }
 
+        /// <summary>Top left: level, XP bar and XP needed.</summary>
         void DrawCaptain(float W)
         {
-            var r = new Rect(16, 16, 300, 84);
-            UIKit.Panel(r);
-            // Level medallion.
-            var badge = new Rect(r.x + 12, r.y + 12, 60, 60);
-            UIKit.Box(badge, new Color(0.35f, 0.25f, 0.08f, 0.95f), 30f);
-            UIKit.Box(new Rect(badge.x + 4, badge.y + 4, 52, 52), UIKit.Gold, 26f);
-            UIKit.Box(new Rect(badge.x + 5, badge.y + 5, 50, 22), new Color(1f, 1f, 1f, 0.2f), 25f);
+            var r = new Rect(16, 16, 240, 46);
+            UIKit.Panel(r, null, 10f, UIKit.InkSoft);
             var ink = new Color(0.2f, 0.12f, 0.03f);
-            UIKit.Text(new Rect(badge.x, badge.y + 5, badge.width, 14), "LVL", 9, ink, true, TextAnchor.MiddleCenter);
-            var num = UIKit.Style(24, true, TextAnchor.MiddleCenter);
+            var badge = new Rect(r.x + 8, r.y + 7, 32, 32);
+            UIKit.Box(badge, UIKit.Gold, 16f);
+            var num = UIKit.Style(16, true, TextAnchor.MiddleCenter);
             num.normal.textColor = ink;
-            GUI.Label(new Rect(badge.x, badge.y + 15, badge.width, 36), me.Level.ToString(), num);
+            GUI.Label(badge, me.Level.ToString(), num);
 
-            float x = badge.xMax + 12, w = r.xMax - 14 - x;
-            UIKit.Text(new Rect(x, r.y + 10, w, 16), me.displayName, 13, UIKit.Cream, true);
-            UIKit.Text(new Rect(x, r.y + 10, w, 16), $"{Mathf.FloorToInt(me.XP)} / {Mathf.RoundToInt(me.XPToNext)} XP", 11, UIKit.Muted, false, TextAnchor.MiddleRight);
-            UIKit.Bar(new Rect(x, r.y + 31, w, 12), shownXP, UIKit.Gold);
-
-            var up = UpgradeDirector.Instance;
+            float x = badge.xMax + 10, w = r.xMax - 12 - x;
+            UIKit.Bar(new Rect(x, r.y + 12, w, 8), shownXP, UIKit.Gold);
+            UIKit.Text(new Rect(x, r.y + 24, w, 14), $"{Mathf.FloorToInt(me.XP)} / {Mathf.RoundToInt(me.XPToNext)} XP", 11, UIKit.Muted);
             if (me.PendingLevels > 0)
-            {
-                UIKit.Pill(x, r.y + 52, $"+{me.PendingLevels} UPGRADE{(me.PendingLevels > 1 ? "S" : "")} READY", UIKit.Gold, ink, 10);
-                if (up != null && up.Running)
-                    UIKit.Text(new Rect(x, r.y + 52, w, 20), "in " + UIKit.Clock(up.TimeToNext), 11, UIKit.Muted, false, TextAnchor.MiddleRight);
-            }
-            else if (up != null && up.Running)
-                UIKit.Text(new Rect(x, r.y + 52, w, 20), "Level up to earn an upgrade", 11, UIKit.Muted);
+                UIKit.Text(new Rect(x, r.y + 24, w, 14), $"+{me.PendingLevels} ready", 11, UIKit.Gold, true, TextAnchor.MiddleRight);
         }
 
+        /// <summary>Top right: cargo as a fraction.</summary>
         void DrawCargo(RunDirector run, float W)
         {
-            var r = new Rect(W - 316, 16, 300, 84);
-            UIKit.Panel(r);
-            float x = r.x + 16, w = r.width - 32;
-            UIKit.Heading(new Rect(x, r.y + 10, w - 90, 14), "CARGO HOLD");
-            UIKit.Text(new Rect(x, r.y + 6, w, 22), $"{me.Cargo} / {me.Capacity}", 18, me.Cargo >= me.Capacity ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleRight);
-            int cap = Mathf.Max(1, me.Capacity);
-            if (cap <= 24) UIKit.Pips(new Rect(x, r.y + 34, w, 12), me.Cargo, cap, UIKit.Gold, 3f);
-            else UIKit.Bar(new Rect(x, r.y + 34, w, 12), me.Cargo / (float)cap, UIKit.Gold);
-
-            string note = run.MissionsCompleted > 0 ? $"Targets beaten: {run.MissionsCompleted}" : me.loadout.Spec.name;
-            UIKit.Text(new Rect(x, r.y + 54, w, 18), note, 11, UIKit.Muted);
-            if (me.Cargo > 0 && me.Cargo < me.Capacity)
-                UIKit.Text(new Rect(x, r.y + 54, w, 18), "bank it at the haven any time", 11, UIKit.WithAlpha(UIKit.Green, 0.85f), false, TextAnchor.MiddleRight);
+            string text = $"CARGO  {me.Cargo} / {me.Capacity}";
+            float w = UIKit.TextWidth(text, 15, true) + 28f;
+            var r = new Rect(W - 16 - w, 16, w, 34);
+            bool full = me.Cargo >= me.Capacity;
+            UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
+            UIKit.Text(r, text, 15, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>The target (gold) and, if you've cargo to bank, the haven (green).</summary>
@@ -204,7 +211,7 @@ namespace Naval
 
         void DrawFeed(float W)
         {
-            float y = 134f;
+            float y = 64f;
             int shown = 0;
             for (int i = RunLog.Entries.Count - 1; i >= 0 && shown < 6; i--)
             {
@@ -408,7 +415,7 @@ namespace Naval
             float y = ty + 92, x = r.x + 32, w = r.width - 64;
             if (won)
             {
-                string sub = $"Cargo delivered: {run.CargoDelivered}" + (me != null ? $"   ·   {me.loadout.Spec.name}" : "") +
+                string sub = $"Cargo delivered: {run.CargoDelivered}" +
                              (run.CaptainsTotal > 1 ? $"   ·   captains home {run.CaptainsReturned}/{run.CaptainsTotal}" : "");
                 UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
                 y += 30;

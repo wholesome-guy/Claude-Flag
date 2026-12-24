@@ -407,7 +407,7 @@ namespace Naval
             float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 80f, _ => 120f };
             if (navy == Navy.Merchant) xp *= 0.7f;
             xp *= Toughness;
-            string what = $"a {Navies.Style(navy).name.ToLower()} {HullSpec.Of((HullTier)(int)size).name.ToLower()}";
+            string what = $"a {size.ToString().ToLower()} {Navies.Style(navy).name} ship";
             h.Died += _ =>
             {
                 ShipsSunk++;
