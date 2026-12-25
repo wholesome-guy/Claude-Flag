@@ -68,7 +68,7 @@ namespace Naval
             if (slot < 0) return;
             // Free the slot: rebuild the list from whirlpools still alive.
             OceanWaves.Whirlpools.Clear();
-            foreach (var w in FindObjectsByType<Whirlpool>(FindObjectsSortMode.None))
+            foreach (var w in FindObjectsByType<Whirlpool>())
             {
                 if (w == this || w.slot < 0) continue;
                 w.slot = OceanWaves.Whirlpools.Count;

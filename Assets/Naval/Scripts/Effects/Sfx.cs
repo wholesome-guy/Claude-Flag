@@ -41,23 +41,68 @@ namespace Naval
             var clip = set[Random.Range(0, set.Length)];
             for (int i = 0; clip == null && i < set.Length; i++) clip = set[i];
             if (clip == null) return;
-            var go = new GameObject("Sfx " + kind);
-            go.transform.position = pos;
-            var src = go.AddComponent<AudioSource>();
+            var src = Voice(kind);
+            if (src == null) return;
+            src.transform.position = pos;
             src.clip = clip;
             src.volume = Mathf.Clamp01(volume * (lib != null ? lib.volume : SynthVolume(kind)));
             src.pitch = lib != null ? Random.Range(lib.pitch.x, lib.pitch.y)
                 : kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
             bool flat = Flat(kind);
             src.spatialBlend = flat ? 0f : 1f;
-            // Interface sounds keep playing through the level-up slow motion at normal pitch.
-            if (kind is Kind.LevelUp or Kind.CardPick or Kind.CardFly) src.ignoreListenerPause = true;
             src.rolloffMode = AudioRolloffMode.Linear;
             src.minDistance = kind == Kind.SoftSplash ? 6f : 15f;
             src.maxDistance = kind == Kind.SoftSplash ? 140f : kind == Kind.Splash || kind == Kind.Wood ? 220f : 600f;
             src.dopplerLevel = 0f;
             src.Play();
-            Object.Destroy(go, clip.length / src.pitch + 0.1f);
+        }
+
+        // ---------- voice pool ----------
+        // One-shot sounds reuse a fixed set of AudioSources instead of making a GameObject each time.
+
+        const int PoolSize = 48;
+        const int MaxPerKind = 6;          // a broadside of nine guns sounds the same with six, and clearer
+        static readonly List<AudioSource> pool = new();
+        static readonly Dictionary<AudioSource, Kind> poolKind = new();
+        static GameObject poolRoot;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetPool() { pool.Clear(); poolKind.Clear(); poolRoot = null; }
+
+        static AudioSource Voice(Kind kind)
+        {
+            if (poolRoot == null)
+            {
+                pool.Clear(); poolKind.Clear();
+                poolRoot = new GameObject("Sfx Pool");
+                Object.DontDestroyOnLoad(poolRoot);
+            }
+            AudioSource free = null, oldest = null;
+            int same = 0;
+            float oldestLeft = float.MaxValue;
+            foreach (var s in pool)
+            {
+                if (s == null) continue;
+                if (!s.isPlaying) { free ??= s; continue; }
+                if (poolKind.TryGetValue(s, out var k) && k == kind)
+                {
+                    same++;
+                    float left = s.clip ? (s.clip.length - s.time) / Mathf.Max(0.01f, s.pitch) : 0f;
+                    if (left < oldestLeft) { oldestLeft = left; oldest = s; }
+                }
+            }
+            if (same >= MaxPerKind) { oldest.Stop(); free = oldest; }   // replace the one nearly done
+            if (free == null && pool.Count < PoolSize)
+            {
+                var go = new GameObject("Sfx");
+                go.transform.SetParent(poolRoot.transform, false);
+                free = go.AddComponent<AudioSource>();
+                free.playOnAwake = false;
+                pool.Add(free);
+            }
+            if (free == null) return null;   // everything busy: skip it rather than cut a big sound short
+            poolKind[free] = kind;
+            return free;
         }
 
         /// <summary>The synthesised fallbacks are harsh, so the gentle kinds play quieter.</summary>

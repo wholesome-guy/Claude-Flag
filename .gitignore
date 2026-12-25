@@ -119,21 +119,7 @@ __pycache__/
 # Asset Store packs: too big for GitHub and not ours to redistribute. Download them from the
 # Asset Store (My Assets) and import; then Naval > Rebuild Asset Library. Without them the game
 # falls back to its built-in sounds and effects.
-/Assets/Pirate Music Pack/
-/Assets/Pirate Music Pack.meta
-/Assets/Nature Sound FX/
-/Assets/Nature Sound FX.meta
-/Assets/Free Pack/
-/Assets/Free Pack.meta
-/Assets/Small Sound Kit/
-/Assets/Small Sound Kit.meta
-/Assets/ShootingSound/
-/Assets/ShootingSound.meta
-/Assets/JMO Assets/
-/Assets/JMO Assets.meta
-/Assets/NamuFX/
-/Assets/NamuFX.meta
-/Assets/Vefects/
-/Assets/Vefects.meta
-/Assets/Fog Particles/
-/Assets/Fog Particles.meta
+
+# Asset Store packs (licensed per user, not redistributed): import them into Assets/ThirdParty/
+/Assets/ThirdParty/
+/Assets/ThirdParty.meta

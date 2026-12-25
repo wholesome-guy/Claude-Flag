@@ -12,11 +12,11 @@ namespace Naval.EditorTools
     public static class AssetLibraryBuilder
     {
         const string LibPath = "Assets/Naval/Resources/AssetLibrary.asset";
-        const string Music = "Assets/Pirate Music Pack/mp3/Pirate ";
-        const string Nature = "Assets/Nature Sound FX/";
-        const string FreePack = "Assets/Free Pack/";
-        const string Kit = "Assets/Small Sound Kit/";
-        const string Cfxr = "Assets/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/";
+        const string Music = "Assets/ThirdParty/Pirate Music Pack/mp3/Pirate ";
+        const string Nature = "Assets/ThirdParty/Nature Sound FX/";
+        const string FreePack = "Assets/ThirdParty/Free Pack/";
+        const string Kit = "Assets/ThirdParty/Small Sound Kit/";
+        const string Cfxr = "Assets/ThirdParty/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/";
 
         [MenuItem("Naval/Rebuild Asset Library")]
         public static void Build()
@@ -39,15 +39,15 @@ namespace Naval.EditorTools
             foreach (var c in lib.musicHaven) Stream(c);
 
             lib.seaLoop = Clip(Nature + "Beach/Beach (9) Loop.wav");
-            lib.windLoop = Clip("Assets/Vefects/Wind VFX URP/SFX/SFX_Vefects_Wind_VFX_Wind_Environmental_Loop_01.wav");
+            lib.windLoop = Clip("Assets/ThirdParty/Vefects/Wind VFX URP/SFX/SFX_Vefects_Wind_VFX_Wind_Environmental_Loop_01.wav");
             lib.rainLoop = Clip(Nature + "Rain/Rain (1) Loop.wav");
             lib.fireLoop = Clip(Nature + "Fire/Fire (2) Loop.wav");
             lib.washLoop = Clip(Nature + "Water/Water (3) Loop.wav");
 
             lib.sfx = new[]
             {
-                Set(Sfx.Kind.Cannon, 1f, 0.9f, 1.05f, "Assets/ShootingSound/cannon_01.wav", "Assets/ShootingSound/cannon_02.wav"),
-                Set(Sfx.Kind.Mortar, 1f, 0.6f, 0.7f, "Assets/ShootingSound/cannon_01.wav", "Assets/ShootingSound/cannon_02.wav"),
+                Set(Sfx.Kind.Cannon, 1f, 0.9f, 1.05f, "Assets/ThirdParty/ShootingSound/cannon_01.wav", "Assets/ThirdParty/ShootingSound/cannon_02.wav"),
+                Set(Sfx.Kind.Mortar, 1f, 0.6f, 0.7f, "Assets/ThirdParty/ShootingSound/cannon_01.wav", "Assets/ThirdParty/ShootingSound/cannon_02.wav"),
                 Set(Sfx.Kind.Swivel, 0.6f, 0.9f, 1.1f, FreePack + "Hand Gun 1.wav", FreePack + "Hand Gun 2.wav", FreePack + "Hand Gun_6.wav"),
                 Set(Sfx.Kind.Explosion, 0.8f, 0.9f, 1.1f, FreePack + "Explosion 1.wav", FreePack + "Explosion 2.wav", FreePack + "Cannon impact 9.wav"),
                 Set(Sfx.Kind.Wood, 0.7f, 0.85f, 1.1f, FreePack + "Heavy Object Impact 4.wav", FreePack + "Bullet Impact 21.wav"),
@@ -55,12 +55,12 @@ namespace Naval.EditorTools
                 Set(Sfx.Kind.SoftSplash, 0.35f, 0.9f, 1.15f, Kit + "Magic/Mgc_Water_Hit_Short_01.wav", Kit + "Magic/Mgc_Water_Throw_01.wav", Kit + "Magic/Mgc_Water_Throw_02.wav"),
                 Set(Sfx.Kind.Thunder, 0.9f, 0.9f, 1.05f, Nature + "Lighting/Lighting (1).wav", Nature + "Lighting/Lighting (2).wav", Nature + "Lighting/Lighting (4).wav",
                     Nature + "Lighting/Lighting (6).wav", Nature + "Lighting/Lighting (7).wav"),
-                Set(Sfx.Kind.Gust, 0.5f, 0.95f, 1.05f, "Assets/Vefects/Wind VFX URP/SFX/SFX_Vefects_Wind_VFX_Wind_On_OneShot.wav"),
-                Set(Sfx.Kind.LevelUp, 0.8f, 1f, 1f, "Assets/ShootingSound/heal.wav"),
-                Set(Sfx.Kind.CardPick, 0.8f, 0.95f, 1.05f, "Assets/ShootingSound/card.wav"),
+                Set(Sfx.Kind.Gust, 0.5f, 0.95f, 1.05f, "Assets/ThirdParty/Vefects/Wind VFX URP/SFX/SFX_Vefects_Wind_VFX_Wind_On_OneShot.wav"),
+                Set(Sfx.Kind.LevelUp, 0.8f, 1f, 1f, "Assets/ThirdParty/ShootingSound/heal.wav"),
+                Set(Sfx.Kind.CardPick, 0.8f, 0.95f, 1.05f, "Assets/ThirdParty/ShootingSound/card.wav"),
                 Set(Sfx.Kind.CardFly, 0.6f, 1f, 1.15f, FreePack + "Magic Spell_Simple Swoosh_6.wav"),
                 Set(Sfx.Kind.Loot, 0.7f, 0.9f, 1.1f, Kit + "Doors/Drs_Chest_Open_01.wav", Kit + "Doors/Drs_Open_Box_01.wav"),
-                Set(Sfx.Kind.Sparkle, 0.45f, 1f, 1.25f, "Assets/ShootingSound/magic_01.wav", "Assets/ShootingSound/magic_03.wav"),
+                Set(Sfx.Kind.Sparkle, 0.45f, 1f, 1.25f, "Assets/ThirdParty/ShootingSound/magic_01.wav", "Assets/ThirdParty/ShootingSound/magic_03.wav"),
                 Set(Sfx.Kind.Sink, 0.9f, 0.85f, 1f, FreePack + "Heavy Object Impact 10.wav", Kit + "Magic/Mgc_Water_Cast_01.wav"),
                 Set(Sfx.Kind.WaveRoar, 0.9f, 0.85f, 0.95f, Nature + "Beach/Beach (8) Loop.wav"),
                 Set(Sfx.Kind.SailFill, 0.6f, 0.85f, 1.1f, Kit + "Clothes/Shirt_RUN_01.wav", Kit + "Clothes/Shirt_RUN_02.wav", Kit + "Clothes/Pants_RUN_01.wav"),

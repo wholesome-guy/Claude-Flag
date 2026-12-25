@@ -75,7 +75,7 @@ namespace Naval
         void Start()
         {
             sun = RenderSettings.sun;
-            if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
+            if (sun == null) foreach (var l in FindObjectsByType<Light>()) if (l.type == LightType.Directional) { sun = l; break; }
             if (sun) { sunBase = sun.intensity; sunColorBase = sun.color; }
 
             moon = MakeLight("Moon", new Color(0.55f, 0.65f, 1f), Quaternion.Euler(45f, 30f, 0f));

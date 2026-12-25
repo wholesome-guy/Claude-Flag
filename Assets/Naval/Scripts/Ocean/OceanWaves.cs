@@ -86,12 +86,28 @@ namespace Naval
 
         int ActiveWaveCount => activeCount;
 
+        // Per-wave constants for the CPU maths, worked out once a frame instead of on every height query
+        // (buoyancy, foam and floating wreckage ask thousands of times a frame).
+        readonly float[] waveKx = new float[MaxWaves], waveKz = new float[MaxWaves], waveKc = new float[MaxWaves];
+        readonly float[] waveAx = new float[MaxWaves], waveAz = new float[MaxWaves], waveA = new float[MaxWaves];
+
         void BuildActive()
         {
             activeCount = 0;
             if (!wavesEnabled) return;
             if (swells != null) foreach (var w in swells) if (activeCount < MaxWaves) active[activeCount++] = w;
             if (waves != null) foreach (var w in waves) if (activeCount < MaxWaves) active[activeCount++] = w;
+            for (int i = 0; i < activeCount; i++)
+            {
+                Wave w = active[i];
+                float k = 2f * Mathf.PI / Mathf.Max(0.5f, w.wavelength);
+                float c = Mathf.Sqrt(Gravity / k);
+                float r = w.directionDeg * Mathf.Deg2Rad;
+                float dx = Mathf.Cos(r), dz = Mathf.Sin(r);
+                float a = w.steepness * waveScale / k;
+                waveKx[i] = k * dx; waveKz[i] = k * dz; waveKc[i] = k * c;
+                waveAx[i] = dx * a; waveAz[i] = dz * a; waveA[i] = a;
+            }
         }
 
         /// <summary>Clients add this so their waves match the host's (multiplayer).</summary>
@@ -207,24 +223,17 @@ namespace Naval
         /// <summary>Horizontal + vertical displacement of the undisplaced point (x, z).</summary>
         public Vector3 Displacement(float x, float z, float t)
         {
-            Vector3 d = Vector3.zero;
+            float sx = 0f, sy = 0f, sz = 0f;
             int count = ActiveWaveCount;
             for (int i = 0; i < count; i++)
             {
-                Wave w = active[i];
-                float len = Mathf.Max(0.5f, w.wavelength);
-                float k = 2f * Mathf.PI / len;
-                float c = Mathf.Sqrt(Gravity / k);
-                float r = w.directionDeg * Mathf.Deg2Rad;
-                float dx = Mathf.Cos(r), dz = Mathf.Sin(r);
-                float f = k * (dx * x + dz * z - c * t);
-                float a = w.steepness * waveScale / k;
+                float f = waveKx[i] * x + waveKz[i] * z - waveKc[i] * t;
                 float cos = Mathf.Cos(f);
-                d.x += dx * a * cos;
-                d.z += dz * a * cos;
-                d.y += a * Mathf.Sin(f);
+                sx += waveAx[i] * cos;
+                sz += waveAz[i] * cos;
+                sy += waveA[i] * Mathf.Sin(f);
             }
-            return d;
+            return new Vector3(sx, sy, sz);
         }
 
         /// <summary>Water surface height at a world position (inverts the horizontal Gerstner shift).</summary>
@@ -233,7 +242,8 @@ namespace Naval
             float t = CurrentTime;
             float px = worldPos.x, pz = worldPos.z;
             Vector3 d = Vector3.zero;
-            for (int i = 0; i < 4; i++)
+            // Three passes find the undisplaced point to well under a centimetre at these steepnesses.
+            for (int i = 0; i < 3; i++)
             {
                 d = Displacement(px, pz, t);
                 px = worldPos.x - d.x;

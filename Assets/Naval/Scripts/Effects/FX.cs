@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -232,10 +233,27 @@ namespace Naval
             public bool flat;          // lies on the sea
             public float endScale;     // size-over-life ends at this (0 means 1)
             public float spin;         // degrees per second, random sign
+            public bool cosmetic;      // skipped when the screen is already busy
+        }
+
+        // How many one-shot effects are alive, so big fights don't pile up hundreds of particle systems.
+        const int Budget = 140;
+        static readonly List<float> live = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetBudget() => live.Clear();
+
+        static bool Busy()
+        {
+            float now = Time.time;
+            live.RemoveAll(t => t <= now);
+            return live.Count >= Budget;
         }
 
         static GameObject Emit(string name, Vector3 pos, Quaternion rot, Material mat, Burst b)
         {
+            if (b.cosmetic && Busy()) return null;
+            live.Add(Time.time + b.life.y);
             var go = new GameObject(name);
             go.transform.SetPositionAndRotation(pos, rot);
             var ps = go.AddComponent<ParticleSystem>();
@@ -395,7 +413,7 @@ namespace Naval
             {
                 count = Mathf.RoundToInt(6 * k), life = new Vector2(1.6f, 2.8f), speed = new Vector2(1f, 3.5f) * k,
                 size = new Vector2(2.4f, 4.4f) * k, c0 = new Color(1f, 1f, 1f, 0.32f), c1 = new Color(0.9f, 0.95f, 1f, 0.22f),
-                gravity = -0.02f, coneAngle = 60f, radius = 0.5f * k, drag = 1.5f, startScale = 0.4f, endScale = 1.2f
+                gravity = -0.02f, coneAngle = 60f, radius = 0.5f * k, drag = 1.5f, startScale = 0.4f, endScale = 1.2f, cosmetic = true
             });
             FoamPatch(pos, 2.4f * k, Mathf.Clamp(Mathf.RoundToInt(2 + k), 2, 5), new Vector2(3f, 5f));
         }
@@ -408,9 +426,9 @@ namespace Naval
             {
                 count = count, life = life, speed = new Vector2(0.2f, 0.9f), size = new Vector2(size * 0.8f, size * 1.2f),
                 c0 = new Color(1f, 1f, 1f, 0.9f), c1 = new Color(0.88f, 0.95f, 0.98f, 0.75f),
-                sphere = true, radius = size * 0.2f, startScale = 0.3f, endScale = 1.5f, spin = 15f, flat = true, drag = 0.5f
+                sphere = true, radius = size * 0.2f, startScale = 0.3f, endScale = 1.5f, spin = 15f, flat = true, drag = 0.5f, cosmetic = true
             });
-            go.AddComponent<SurfaceParticles>();
+            if (go) go.AddComponent<SurfaceParticles>();
         }
 
         /// <summary>Gold glints rising around a ship that just levelled up, and a warm flash on the water.</summary>

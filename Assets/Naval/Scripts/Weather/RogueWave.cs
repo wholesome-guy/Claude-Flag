@@ -186,14 +186,18 @@ namespace Naval
                 var rot = Quaternion.LookRotation(direction);
                 float e2 = Envelope * Envelope;
                 // Each layer rides the crest, so its spray inherits the wave's speed.
-                foreach (var (ps, rate, dy) in new[] { (lip, 420f, 0f), (veil, 90f, 0.6f), (faceFoam, 160f, -height * 0.25f) })
-                {
-                    if (!ps) continue;
-                    ps.transform.SetPositionAndRotation(crest + Vector3.up * dy * Envelope, rot);
-                    var em = ps.emission;
-                    em.rateOverTime = e2 * rate;
-                }
+                Layer(lip, crest, rot, e2 * 420f, 0f);
+                Layer(veil, crest, rot, e2 * 90f, 0.6f);
+                Layer(faceFoam, crest, rot, e2 * 160f, -height * 0.25f);
             }
+        }
+
+        void Layer(ParticleSystem ps, Vector3 crest, Quaternion rot, float rate, float dy)
+        {
+            if (!ps) return;
+            ps.transform.SetPositionAndRotation(crest + Vector3.up * dy * Envelope, rot);
+            var em = ps.emission;
+            em.rateOverTime = rate;
         }
 
         void FixedUpdate()
