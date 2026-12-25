@@ -38,6 +38,8 @@ namespace Naval
                 baseStyle = new GUIStyle(GUI.skin.label) { richText = false, clipping = TextClipping.Overflow };
                 baseStyle.padding = new RectOffset(0, 0, 0, 0);
                 baseStyle.margin = new RectOffset(0, 0, 0, 0);
+                // The skin's label changes colour on hover/focus: every state looks the same here.
+                SetColor(baseStyle, Color.white);
             }
             return new Vector2(Screen.width / Scale, Screen.height / Scale);
         }
@@ -111,11 +113,41 @@ namespace Naval
         public static GUIStyle Style(int size, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
         {
             var s = new GUIStyle(baseStyle) { fontSize = size, fontStyle = bold ? FontStyle.Bold : FontStyle.Normal, alignment = anchor, wordWrap = wrap };
-            s.normal.textColor = Color.white;
+            SetColor(s, Color.white);
             return s;
         }
 
+        /// <summary>The same text colour, and no background, in every state (no hover or focus highlight).</summary>
+        public static void SetColor(GUIStyle st, Color c)
+        {
+            foreach (var state in new[] { st.normal, st.hover, st.active, st.focused, st.onNormal, st.onHover, st.onActive, st.onFocused })
+            {
+                state.textColor = c;
+                state.background = null;
+                state.scaledBackgrounds = null;
+            }
+        }
+
         static GUIStyle scratch;
+
+        /// <summary>
+        /// Draw a label at the real screen resolution. The UI is laid out in a scaled matrix; text drawn
+        /// through it is rasterised at its small size and then stretched, which looks soft and pixelated.
+        /// Here the font size is scaled instead and the matrix scale is undone for the draw.
+        /// </summary>
+        static void CrispLabel(Rect r, string text, GUIStyle st, Color c)
+        {
+            SetColor(st, c);
+            float k = Scale;
+            if (Mathf.Approximately(k, 1f)) { GUI.Label(r, text, st); return; }
+            int size = st.fontSize;
+            st.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
+            var m = GUI.matrix;
+            GUI.matrix = m * Matrix4x4.Scale(new Vector3(1f / k, 1f / k, 1f));
+            GUI.Label(new Rect(r.x * k, r.y * k, r.width * k, r.height * k), text, st);
+            GUI.matrix = m;
+            st.fontSize = size;
+        }
 
         /// <summary>Text with a drop shadow so it reads on sea, sky and sails.</summary>
         public static void Text(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
@@ -126,10 +158,8 @@ namespace Naval
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.alignment = anchor;
             scratch.wordWrap = wrap;
-            scratch.normal.textColor = new Color(0f, 0f, 0f, color.a * 0.75f);
-            GUI.Label(new Rect(r.x + 1, r.y + 1.5f, r.width, r.height), text, scratch);
-            scratch.normal.textColor = color;
-            GUI.Label(r, text, scratch);
+            CrispLabel(new Rect(r.x + 1, r.y + 1.5f, r.width, r.height), text, scratch, new Color(0f, 0f, 0f, color.a * 0.75f));
+            CrispLabel(r, text, scratch, color);
         }
 
         public static float TextWidth(string text, int size, bool bold = false)
@@ -138,7 +168,10 @@ namespace Naval
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.wordWrap = false;
-            return scratch.CalcSize(new GUIContent(text)).x;
+            // Measured at the size it's drawn at (see CrispLabel), back in layout units.
+            float k = Scale;
+            scratch.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
+            return scratch.CalcSize(new GUIContent(text)).x / k;
         }
 
         public static float TextHeight(string text, int size, float width, bool bold = false)
@@ -147,7 +180,9 @@ namespace Naval
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.wordWrap = true;
-            return scratch.CalcHeight(new GUIContent(text), width);
+            float k = Scale;
+            scratch.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
+            return scratch.CalcHeight(new GUIContent(text), width * k) / k;
         }
 
         /// <summary>A rounded pill sized to its text, drawn at (x, y). Returns its rect.</summary>
@@ -197,8 +232,7 @@ namespace Naval
                 // No shadow on the gold face: it reads cleaner.
                 scratch ??= new GUIStyle(baseStyle);
                 scratch.fontSize = size; scratch.fontStyle = FontStyle.Bold; scratch.alignment = TextAnchor.MiddleCenter; scratch.wordWrap = false;
-                scratch.normal.textColor = tc;
-                GUI.Label(r, text, scratch);
+                CrispLabel(r, text, scratch, tc);
             }
             else Text(r, text, size, tc, true, TextAnchor.MiddleCenter);
             return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);

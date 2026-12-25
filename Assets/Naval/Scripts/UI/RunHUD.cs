@@ -126,9 +126,7 @@ namespace Naval
             var ink = new Color(0.2f, 0.12f, 0.03f);
             var badge = new Rect(r.x + 8, r.y + 7, 32, 32);
             UIKit.Box(badge, UIKit.Gold, 16f);
-            var num = UIKit.Style(16, true, TextAnchor.MiddleCenter);
-            num.normal.textColor = ink;
-            GUI.Label(badge, me.Level.ToString(), num);
+            UIKit.Text(badge, me.Level.ToString(), 16, ink, true, TextAnchor.MiddleCenter);
 
             float x = badge.xMax + 10, w = r.xMax - 12 - x;
             UIKit.Bar(new Rect(x, r.y + 12, w, 8), shownXP, UIKit.Gold);
@@ -670,12 +668,20 @@ namespace Naval
             if (fieldStyle == null)
             {
                 fieldStyle = UIKit.Style(14, false, TextAnchor.MiddleLeft);
-                fieldStyle.padding = new RectOffset(10, 10, 0, 0);
-                fieldStyle.normal.textColor = fieldStyle.focused.textColor = fieldStyle.hover.textColor = UIKit.Cream;
+                UIKit.SetColor(fieldStyle, UIKit.Cream);
             }
             UIKit.Box(r, new Color(0f, 0f, 0f, 0.45f), 6f);
             UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f), 1f, 6f);
-            return GUI.TextField(r, value ?? "", max, fieldStyle);
+            // Drawn at screen resolution, like UIKit.Text, so the typing isn't stretched and blurry.
+            float k = UIKit.Scale;
+            int pad = Mathf.RoundToInt(10f * k);
+            fieldStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(14f * k));
+            fieldStyle.padding = new RectOffset(pad, pad, 0, 0);
+            var m = GUI.matrix;
+            GUI.matrix = m * Matrix4x4.Scale(new Vector3(1f / k, 1f / k, 1f));
+            string result = GUI.TextField(new Rect(r.x * k, r.y * k, r.width * k, r.height * k), value ?? "", max, fieldStyle);
+            GUI.matrix = m;
+            return result;
         }
 
         /// <summary>
