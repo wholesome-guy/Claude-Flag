@@ -139,7 +139,7 @@ namespace Naval
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
             {
                 Vector2 d = mouse.delta.ReadValue();
-                float sens = mouseSensitivity * (aiming ? aimSensitivityScale : 1f);
+                float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
                 targetYaw += d.x * sens;
                 targetPitch = Mathf.Clamp(targetPitch - d.y * sens, minPitch, maxPitch);
                 float scroll = mouse.scroll.ReadValue().y;

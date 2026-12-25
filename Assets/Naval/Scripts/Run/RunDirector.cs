@@ -54,6 +54,9 @@ namespace Naval
         [Tooltip("No new packs while this many enemy ships are afloat.")]
         public int maxEnemiesAlive = 18;
 
+        /// <summary>The tutorial always raids a convoy; -1 picks at random.</summary>
+        [HideInInspector] public int forcedEncounter = -1;
+
         public RunPhase Phase { get; private set; } = RunPhase.Haven;
         public Encounter EncounterType { get; private set; }
         public Navy EnemyNavy { get; private set; }
@@ -207,7 +210,7 @@ namespace Naval
         {
             lastTargetFrom = from;
             TargetPoint = from + dir * distance;
-            EncounterType = (Encounter)Random.Range(0, 3);
+            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, 3);
             EnemyNavy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
             encounterShips.Clear();
             encounterCleared = false;

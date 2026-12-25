@@ -106,7 +106,8 @@ namespace Naval
                 active.Play();
             }
             float step = Time.deltaTime / Mathf.Max(0.1f, fadeTime) * musicVolume;
-            float want = Current == Mood.Battle ? battleVolume : musicVolume;
+            float scale = GameSettings.MusicVolume;
+            float want = (Current == Mood.Battle ? battleVolume : musicVolume) * scale;
             active.volume = Mathf.MoveTowards(active.volume, set.Length > 0 ? want : 0f, step);
             other.volume = Mathf.MoveTowards(other.volume, 0f, step);
             if (other.volume <= 0f && other.isPlaying) other.Stop();

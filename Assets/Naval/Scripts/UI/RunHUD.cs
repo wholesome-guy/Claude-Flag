@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Naval
@@ -44,7 +45,13 @@ namespace Naval
             var size = UIKit.Begin();
             float W = size.x, H = size.y;
 
-            if (run.Phase == RunPhase.Haven) { DrawHaven(run, W, H); DrawVoice(W, H, true); return; }
+            if (run.Phase == RunPhase.Haven)
+            {
+                if (!titlePassed && !Net.Online) { DrawTitle(run, W, H); return; }
+                DrawHaven(run, W, H);
+                DrawVoice(W, H);
+                return;
+            }
             if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { DrawResults(run, size); return; }
 
             DrawMarkers(run, W, H);
@@ -373,87 +380,204 @@ namespace Naval
             GUI.matrix = saved;
         }
 
-        // ---------- haven and results ----------
+        // ---------- title, haven and results ----------
 
+        /// <summary>Placeholder name, shown on the title screen.</summary>
+        public const string GameTitle = "SALT & SHOT";
+
+        /// <summary>The title screen shows once per launch; restarts go straight to the haven.</summary>
+        static bool titlePassed;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => titlePassed = false;
+
+        enum HavenTab { Equipment, Crew, Settings }
+        static HavenTab havenTab;
         Vector2 havenScroll;
+        bool titleSettings;
+        Texture2D titleArt;
+        bool titleArtLoaded;
+
+        void DrawTitle(RunDirector run, float W, float H)
+        {
+            if (!titleArtLoaded) { titleArt = Resources.Load<Texture2D>("UI/TitleArt"); titleArtLoaded = true; }
+            if (titleArt != null) GUI.DrawTexture(new Rect(0, 0, W, H), titleArt, ScaleMode.ScaleAndCrop);
+
+            // Darken the left side for the menu; the harbour (or the art) shows on the right.
+            float band = Mathf.Max(460f, W * 0.42f);
+            UIKit.Box(new Rect(0, 0, band, H), new Color(0.01f, 0.02f, 0.04f, 0.72f));
+            for (int i = 0; i < 48; i++)
+                UIKit.Box(new Rect(band + i * 4f, 0, 4f, H), new Color(0.01f, 0.02f, 0.04f, 0.72f * Mathf.SmoothStep(1f, 0f, (i + 1) / 49f)));
+            UIKit.Box(new Rect(0, H - 120, W, 120), new Color(0.01f, 0.02f, 0.04f, 0.35f));
+
+            float x = Mathf.Max(48f, W * 0.07f), y = H * 0.2f;
+            // Title with a drop shadow.
+            UIKit.Text(new Rect(x + 3, y + 4, band, 90), GameTitle, 76, new Color(0f, 0f, 0f, 0.6f), true);
+            UIKit.Text(new Rect(x, y, band, 90), GameTitle, 76, UIKit.Gold, true);
+            UIKit.Line(new Rect(x + 4, y + 96, 220, 2f), UIKit.WithAlpha(UIKit.Gold, 0.7f));
+            UIKit.Text(new Rect(x + 4, y + 106, band, 20), "A  CO-OP  PIRATE  ROGUELIKE", 14, UIKit.Cream, true);
+
+            y += 170;
+            const float bw = 300f, bh = 50f, gap = 14f;
+            if (UIKit.Button(new Rect(x, y, bw, bh + 6), "SET OUT", true, 22)) { titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
+            y += bh + 6 + gap;
+            if (UIKit.Button(new Rect(x, y, bw, bh), "TUTORIAL", false, 17)) { titlePassed = true; titleSettings = false; Tutorial.Begin(run); }
+            y += bh + gap;
+            if (UIKit.Button(new Rect(x, y, bw, bh), "SETTINGS", titleSettings, 17)) titleSettings = !titleSettings;
+            y += bh + gap;
+#if !UNITY_WEBGL
+            if (UIKit.Button(new Rect(x, y, bw, bh), "QUIT", false, 17)) Application.Quit();
+#endif
+            int found = 0;
+            foreach (var t in Trinkets.Catalog) if (Trinkets.Owned.Contains(t.id)) found++;
+            UIKit.Text(new Rect(x, H - 52, band, 18), $"Trinkets found  {found} / {Trinkets.Catalog.Count}    ·    first time? try the tutorial", 12, UIKit.Muted);
+
+            if (titleSettings)
+            {
+                float pw = Mathf.Min(620f, W - band - 80f), ph = 470f;
+                var r = new Rect(Mathf.Max(band + 40f, W - pw - 60f), H * 0.5f - ph * 0.5f, pw, ph);
+                UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
+                UIKit.Text(new Rect(r.x, r.y + 16, r.width, 36), "SETTINGS", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                GameSettings.Draw(new Rect(r.x + 36, r.y + 70, r.width - 72, r.height - 90));
+            }
+        }
 
         void DrawHaven(RunDirector run, float W, float H)
         {
             UIKit.Dim(new Vector2(W, H), 0.35f);
-            float ph = Mathf.Min(720f, H - 32f);
-            var r = new Rect(W * 0.5f - 350, H * 0.5f - ph * 0.5f, 700, ph);
+            float ph = Mathf.Min(760f, H - 32f);
+            var r = new Rect(W * 0.5f - 400, H * 0.5f - ph * 0.5f, 800, ph);
             UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
 
-            UIKit.Text(new Rect(r.x, r.y + 20, r.width, 46), "SAFE HAVEN", 40, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            UIKit.Line(new Rect(r.x + r.width * 0.5f - 60, r.y + 70, 120, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
-            // The ships' look: toon or realistic. Only changes what this player sees.
-            UIKit.Text(new Rect(r.xMax - 152, r.y + 14, 132, 14), "LOOK", 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            if (UIKit.Button(new Rect(r.xMax - 152, r.y + 30, 132, 26), ArtStyle.Name, ArtStyle.Realistic, 11))
-                ArtStyle.Realistic = !ArtStyle.Realistic;
-            UIKit.Text(new Rect(r.x + 50, r.y + 80, r.width - 100, 44),
-                $"Sail from target to target - there's no turning back. Each one beaten finds a trinket. After {run.havenOpensAfter} targets " +
-                "a haven opens: escape into it to keep them all. If every ship sinks, half are lost.",
-                14, UIKit.Cream, false, TextAnchor.MiddleCenter, true);
+            if (!Net.Online && UIKit.Button(new Rect(r.x + 18, r.y + 18, 92, 26), "< TITLE", false, 11)) titlePassed = false;
+            UIKit.Text(new Rect(r.x, r.y + 18, r.width, 46), "SAFE HAVEN", 38, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 64, r.width, 18),
+                $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.", 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
-            float x = r.x + 32, w = r.width - 64, y = r.y + 140;
-            UIKit.Heading(new Rect(x, y, w - 80, 14), "TRINKETS");
-            int worn = 0;
-            foreach (var t in Trinkets.Catalog) if (Trinkets.IsEquipped(t.id)) worn++;
-            UIKit.Text(new Rect(x, y - 3, w, 20), $"wearing {worn} / {Trinkets.MaxEquipped}", 12, UIKit.Muted, false, TextAnchor.MiddleRight);
-            y += 22;
-
-            var owned = Trinkets.Owned;
-            var listRect = new Rect(x, y, w, Mathf.Max(70f, r.yMax - 252 - y));
-            UIKit.Box(listRect, new Color(0f, 0f, 0f, 0.3f), 10f);
-            if (owned.Count == 0)
+            // Tabs.
+            string[] tabs = { "EQUIPMENT", "CREW", "SETTINGS" };
+            float tw = 170f, tx = r.x + r.width * 0.5f - (tabs.Length * tw + (tabs.Length - 1) * 8f) * 0.5f, ty = r.y + 96;
+            for (int i = 0; i < tabs.Length; i++)
             {
-                UIKit.Text(listRect, "None yet - bring cargo home to find some.", 14, UIKit.Muted, false, TextAnchor.MiddleCenter);
+                var tr = new Rect(tx + i * (tw + 8f), ty, tw, 34);
+                bool on = (int)havenTab == i;
+                string label = tabs[i];
+                if (i == 1 && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
+                if (UIKit.Button(tr, label, on, 13)) { havenTab = (HavenTab)i; havenScroll = Vector2.zero; }
             }
-            else
+            UIKit.Line(new Rect(r.x + 32, ty + 44, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
+
+            var content = new Rect(r.x + 32, ty + 60, r.width - 64, r.yMax - 100 - (ty + 60));
+            switch (havenTab)
             {
-                // Group copies of the same trinket.
-                var seen = new List<string>();
-                foreach (var id in owned) if (!seen.Contains(id)) seen.Add(id);
-                const float rowH = 52f;
-                var view = new Rect(0, 0, listRect.width - 18, seen.Count * rowH + 8);
-                havenScroll = GUI.BeginScrollView(listRect, havenScroll, view);
-                for (int i = 0; i < seen.Count; i++)
-                {
-                    var t = Trinkets.Get(seen[i]);
-                    if (t == null) continue;
-                    int copies = 0;
-                    foreach (var id in owned) if (id == t.id) copies++;
-                    bool on = Trinkets.IsEquipped(t.id);
-                    var row = new Rect(8, i * rowH + 8, view.width - 14, rowH - 8);
-                    UIKit.Box(row, on ? new Color(0.42f, 0.31f, 0.1f, 0.75f) : new Color(1f, 1f, 1f, 0.05f), 8f);
-                    if (on) UIKit.Outline(row, UIKit.WithAlpha(UIKit.Gold, 0.7f), 1.5f, 8f);
-                    UIKit.Text(new Rect(row.x + 14, row.y + 4, 360, 20), t.title + (copies > 1 ? $"  ×{copies}" : ""), 15, on ? UIKit.Gold : UIKit.Cream, true);
-                    UIKit.Text(new Rect(row.x + 14, row.y + 23, row.width - 140, 18), t.description, 12, UIKit.Muted);
-                    bool full = !on && worn >= Trinkets.MaxEquipped;
-                    if (UIKit.Button(new Rect(row.xMax - 108, row.y + 8, 96, 28), on ? "WEARING" : "WEAR", on, 12, !full)) Trinkets.ToggleEquip(t.id);
-                }
-                GUI.EndScrollView();
+                case HavenTab.Equipment: DrawEquipment(content); break;
+                case HavenTab.Crew: DrawCrewTab(content); break;
+                default: GameSettings.Draw(new Rect(content.x + 20, content.y + 4, content.width - 40, content.height)); break;
             }
 
-            DrawCrew(new Rect(x, r.yMax - 238, w, 124));
+            // Footer: tutorial on the left, set sail in the middle.
+            UIKit.Line(new Rect(r.x + 32, r.yMax - 88, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
+            var tut = new Rect(r.x + 32, r.yMax - 70, 170, 44);
+            if (UIKit.Button(tut, "TUTORIAL", false, 14, !Net.Online)) Tutorial.Begin(run);
+            UIKit.Text(new Rect(tut.x, tut.yMax + 2, tut.width, 14), Net.Online ? "single-player only" : "learn the controls", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
-            var sail = new Rect(r.x + r.width * 0.5f - 140, r.yMax - 104, 280, 54);
+            var sail = new Rect(r.x + r.width * 0.5f - 150, r.yMax - 74, 300, 54);
             var ns = NetSession.Instance;
             if (Net.IsClient)
                 UIKit.Text(sail, ns != null && ns.IsConnecting ? "Connecting..." : "Waiting for the host to set sail", 16, UIKit.Muted, true, TextAnchor.MiddleCenter);
             else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22)) run.SetSail();
 
-            // Controls strip.
-            float cy = r.yMax - 36, cx = r.x + 34;
-            void K(string key, string what)
+            int worn = Trinkets.Equipped.Count;
+            UIKit.Text(new Rect(r.xMax - 232, r.yMax - 70, 200, 44), $"wearing {worn} / {Trinkets.MaxEquipped}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
+        }
+
+        /// <summary>Equipment tab: the trinkets worn, then the whole collection (unfound ones locked).</summary>
+        void DrawEquipment(Rect c)
+        {
+            UIKit.Heading(new Rect(c.x, c.y, c.width, 14), "WORN  ·  CLICK TO TAKE OFF");
+            float sy = c.y + 22, sw = (c.width - 2 * 12f) / Trinkets.MaxEquipped;
+            var equipped = Trinkets.Equipped;
+            for (int i = 0; i < Trinkets.MaxEquipped; i++)
             {
-                float kw = Mathf.Max(20f, UIKit.TextWidth(key, 10, true) + 10f);
-                UIKit.Key(new Rect(cx, cy, kw, 18), key);
-                cx += kw + 5;
-                UIKit.Text(new Rect(cx, cy, 80, 18), what, 11, UIKit.Muted);
-                cx += UIKit.TextWidth(what, 11) + 14;
+                var sr = new Rect(c.x + i * (sw + 12f), sy, sw, 70);
+                var t = i < equipped.Count ? Trinkets.Get(equipped[i]) : null;
+                if (t == null)
+                {
+                    UIKit.Box(sr, new Color(0f, 0f, 0f, 0.3f), 10f);
+                    UIKit.Outline(sr, new Color(1f, 1f, 1f, 0.1f), 1f, 10f);
+                    UIKit.Text(sr, "empty slot", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+                    continue;
+                }
+                bool hover = sr.Contains(Event.current.mousePosition);
+                UIKit.Box(sr, hover ? new Color(0.5f, 0.37f, 0.12f, 0.85f) : new Color(0.42f, 0.31f, 0.1f, 0.75f), 10f);
+                UIKit.Outline(sr, UIKit.WithAlpha(UIKit.Gold, 0.7f), 1.5f, 10f);
+                TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + 9, 52, 52), t);
+                UIKit.Text(new Rect(sr.x + 72, sr.y + 10, sw - 80, 20), t.title, 14, UIKit.Gold, true);
+                UIKit.Text(new Rect(sr.x + 72, sr.y + 30, sw - 80, 34), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                if (GUI.Button(sr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
             }
-            K("W S", "sails"); K("A D", "steer"); K("RMB", "aim"); K("LMB", "fire"); K("F", "swivel"); K("Q", "mortar"); K("Space", "trim in a gust"); K("H", "help");
+
+            float y = sy + 88;
+            var owned = Trinkets.Owned;
+            int found = 0;
+            foreach (var t in Trinkets.Catalog) if (owned.Contains(t.id)) found++;
+            UIKit.Heading(new Rect(c.x, y, c.width - 160, 14), "COLLECTION");
+            UIKit.Text(new Rect(c.x, y - 3, c.width, 20), $"found {found} / {Trinkets.Catalog.Count}", 12, UIKit.Muted, false, TextAnchor.MiddleRight);
+            y += 22;
+
+            var list = new Rect(c.x, y, c.width, c.yMax - y);
+            UIKit.Box(list, new Color(0f, 0f, 0f, 0.3f), 10f);
+            const int cols = 5;
+            const float gap = 10f, cardH = 168f;
+            float cw = (list.width - 18 - 16 - gap * (cols - 1)) / cols;
+            int rows = Mathf.CeilToInt(Trinkets.Catalog.Count / (float)cols);
+            var view = new Rect(0, 0, list.width - 18, rows * (cardH + gap) + 8);
+            bool full = equipped.Count >= Trinkets.MaxEquipped;
+            havenScroll = GUI.BeginScrollView(list, havenScroll, view);
+            for (int i = 0; i < Trinkets.Catalog.Count; i++)
+            {
+                var t = Trinkets.Catalog[i];
+                var cr = new Rect(8 + (i % cols) * (cw + gap), 8 + (i / cols) * (cardH + gap), cw, cardH);
+                int copies = 0;
+                foreach (var id in owned) if (id == t.id) copies++;
+                bool have = copies > 0, on = Trinkets.IsEquipped(t.id);
+                bool hover = have && cr.Contains(Event.current.mousePosition);
+
+                Color fill = on ? new Color(0.42f, 0.31f, 0.1f, 0.75f) : have ? new Color(1f, 1f, 1f, hover ? 0.1f : 0.05f) : new Color(1f, 1f, 1f, 0.02f);
+                UIKit.Box(cr, fill, 10f);
+                if (on) UIKit.Outline(cr, UIKit.WithAlpha(UIKit.Gold, 0.75f), 1.5f, 10f);
+                else if (hover) UIKit.Outline(cr, UIKit.WithAlpha(UIKit.Edge, 0.6f), 1f, 10f);
+
+                TrinketIcons.Draw(new Rect(cr.x + cw * 0.5f - 30, cr.y + 12, 60, 60), t, !have);
+                if (copies > 1) UIKit.Pill(cr.xMax - 8, cr.y + 8, $"×{copies}", new Color(0f, 0f, 0f, 0.55f), UIKit.Cream, 10, true);
+                UIKit.Text(new Rect(cr.x + 8, cr.y + 78, cw - 16, 34), have ? t.title : "Undiscovered", 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
+                if (have) UIKit.Text(new Rect(cr.x + 8, cr.y + 108, cw - 16, 36), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
+                string state = !have ? "" : on ? "WORN" : full ? "slots full" : hover ? "CLICK TO WEAR" : "";
+                if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 22, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
+                if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
+            }
+            GUI.EndScrollView();
+            if (owned.Count == 0)
+                UIKit.Text(new Rect(list.x, list.yMax - 34, list.width, 24), "None found yet - beat targets and bring cargo home to find some.", 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>Crew tab: host or join a room, plus voice chat.</summary>
+        void DrawCrewTab(Rect c)
+        {
+            UIKit.Text(new Rect(c.x, c.y, c.width, 36),
+                $"Sail with up to {NetSession.MaxPlayers - 1} friends. Host a room and share its code, or host on your local network and share your IP. " +
+                "Everyone keeps their own trinkets.", 13, UIKit.Muted, false, TextAnchor.UpperLeft, true);
+            DrawCrew(new Rect(c.x, c.y + 50, c.width, 140));
+
+            float y = c.y + 220;
+            UIKit.Heading(new Rect(c.x, y, c.width, 14), "VOICE");
+            y += 24;
+            var vc = VoiceChat.Instance;
+            string voice = vc != null ? PirateVoice.Names[(int)VoiceChat.Preset] : "-";
+            UIKit.Key(new Rect(c.x, y, 22, 20), "V");
+            UIKit.Text(new Rect(c.x + 30, y, 300, 20), "hold to talk to nearby crew", 13, UIKit.Cream);
+            y += 28;
+            UIKit.Key(new Rect(c.x, y, 22, 20), "B");
+            UIKit.Text(new Rect(c.x + 30, y, 400, 20), $"change your pirate voice  ·  now: {voice}", 13, UIKit.Cream);
         }
 
         void DrawResults(RunDirector run, Vector2 size)
@@ -465,7 +589,7 @@ namespace Naval
             var r = new Rect(W * 0.5f - 320, H * 0.5f - ph * 0.5f, 640, ph);
             UIKit.Panel(r, won ? UIKit.WithAlpha(UIKit.Gold, 0.8f) : UIKit.WithAlpha(UIKit.Red, 0.7f), 16f, new Color(0.06f, 0.07f, 0.09f, 0.95f));
 
-            UIKit.Text(new Rect(r.x, r.y + 22, r.width, 48), won ? "ESCAPED" : "ALL HANDS LOST", 40, won ? UIKit.Gold : UIKit.Red, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 22, r.width, 48), Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? "ESCAPED" : "ALL HANDS LOST", 40, won ? UIKit.Gold : UIKit.Red, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 70, r.width, 20),
                 won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.",
                 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
@@ -510,7 +634,8 @@ namespace Naval
                 var t = Trinkets.Get(rows[i].id);
                 if (t == null) continue;
                 Color c = rows[i].ok ? UIKit.Gold : UIKit.WithAlpha(UIKit.Red, 0.8f);
-                UIKit.Text(new Rect(x + 8, y, 200, 20), t.title, 14, c, true);
+                TrinketIcons.Draw(new Rect(x + 4, y, 20, 20), t, !rows[i].ok);
+                UIKit.Text(new Rect(x + 30, y, 180, 20), t.title, 14, c, true);
                 UIKit.Text(new Rect(x + 190, y, w - 190, 20), rows[i].ok ? t.description : (won ? "broken in the escape" : "lost with the ship"), 12,
                     rows[i].ok ? UIKit.Cream : c);
                 y += 24;
@@ -525,6 +650,10 @@ namespace Naval
             {
                 UIKit.Text(again, "Waiting for the host to sail again", 14, UIKit.Muted, true, TextAnchor.MiddleCenter);
                 if (UIKit.Button(new Rect(r.xMax - 112, r.yMax - 64, 92, 28), "LEAVE", false, 12)) NetSession.Instance.Leave();
+            }
+            else if (Tutorial.Active)
+            {
+                if (UIKit.Button(again, "BACK TO THE HAVEN", true, 18)) Tutorial.Quit();
             }
             else if (UIKit.Button(again, "SAIL AGAIN", true, 18)) run.Restart();
         }

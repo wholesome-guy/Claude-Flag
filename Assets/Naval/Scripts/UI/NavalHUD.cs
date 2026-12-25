@@ -33,7 +33,7 @@ namespace Naval
                 if (dn == null) dn = gameObject.AddComponent<DamageNumbers>();
                 dn.player = health;
             }
-            // In a run the haven screen lists the controls, so keep the help panel tucked away (H shows it).
+            // In a run the tutorial teaches the controls, so keep the help panel tucked away (H shows it).
             if (FindAnyObjectByType<RunDirector>()) showHelp = false;
         }
 
