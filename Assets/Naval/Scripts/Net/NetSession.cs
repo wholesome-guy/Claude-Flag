@@ -501,6 +501,9 @@ namespace Naval
             return m != null ? new List<string>(m.equipped) : new List<string>();
         }
 
+        /// <summary>The ship a connected player sails (null if none yet).</summary>
+        public static Captain CaptainFor(ulong client) => CaptainOf(client);
+
         static Captain CaptainOf(ulong client)
         {
             var n = NetId.Get(CaptainId(client));

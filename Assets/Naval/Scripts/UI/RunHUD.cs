@@ -44,7 +44,7 @@ namespace Naval
             var size = UIKit.Begin();
             float W = size.x, H = size.y;
 
-            if (run.Phase == RunPhase.Haven) { DrawHaven(run, W, H); return; }
+            if (run.Phase == RunPhase.Haven) { DrawHaven(run, W, H); DrawVoice(W, H, true); return; }
             if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { DrawResults(run, size); return; }
 
             DrawMarkers(run, W, H);
@@ -57,6 +57,7 @@ namespace Naval
                 if (!me.IsSunk) DrawTrim(W, H);
             }
             DrawFeed(W);
+            DrawVoice(W, H);
 
             var up = UpgradeDirector.Instance;
             if (up != null && up.Choosing) DrawCards(up, size);
@@ -604,6 +605,38 @@ namespace Naval
         float copiedAt = -99f;
 
         /// <summary>Names over the other captains' ships.</summary>
+        /// <summary>A pill while you talk, and a short note when you change voice.</summary>
+        void DrawVoice(float W, float H, bool haven = false)
+        {
+            var vc = VoiceChat.Instance;
+            if (vc == null) return;
+            if (haven && !vc.Talking)
+            {
+                string hint = $"Voice: {PirateVoice.Names[(int)VoiceChat.Preset]}   ·   hold V to talk to nearby crew   ·   B changes your voice";
+                UIKit.Text(new Rect(0, 2f, W, 14f), hint, 11, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            }
+            if (vc.Talking)
+            {
+                string t = "SPEAKING  ·  " + PirateVoice.Names[(int)VoiceChat.Preset].ToUpperInvariant() + (Net.Online ? "" : "  (only you hear this)");
+                float w = UIKit.TextWidth(t, 11, true) + 34f;
+                float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 12f);
+                var r = new Rect(W * 0.5f - w * 0.5f, H - 150f, w, 24f);
+                UIKit.Box(r, new Color(0.3f, 0.2f, 0.04f, 0.85f), 12f);
+                UIKit.Box(new Rect(r.x + 10, r.y + 8, 8, 8), UIKit.WithAlpha(UIKit.Gold, pulse), 4f);
+                UIKit.Text(new Rect(r.x + 24, r.y, r.width - 28, r.height), t, 11, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            }
+            float age = Time.unscaledTime - VoiceChat.LastNoteAt;
+            if (age < 2.5f && !string.IsNullOrEmpty(VoiceChat.LastNote))
+            {
+                string t = VoiceChat.LastNote + "   (hold V to talk, B to change)";
+                float w = UIKit.TextWidth(t, 12, true) + 24f;
+                float a = Mathf.Clamp01((2.5f - age) * 2f);
+                var r = new Rect(W * 0.5f - w * 0.5f, H - 182f, w, 24f);
+                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.75f * a), 12f);
+                UIKit.Text(r, t, 12, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+            }
+        }
+
         void DrawCrewTags()
         {
             if (!Net.Online || cam == null) return;
@@ -613,10 +646,18 @@ namespace Naval
                 var sp = UIKit.WorldToUI(cam, c.transform.position + Vector3.up * 36f);
                 if (sp.z < 0f) continue;
                 string text = c.IsSunk ? c.displayName + " (sunk)" : c.displayName;
-                float w = UIKit.TextWidth(text, 12, true) + 16f;
+                bool talking = VoiceChat.IsSpeaking(c);
+                float w = UIKit.TextWidth(text, 12, true) + 16f + (talking ? 16f : 0f);
                 var r = new Rect(sp.x - w * 0.5f, sp.y - 11, w, 22);
-                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.6f), 11f);
-                UIKit.Text(r, text, 12, c.IsSunk ? UIKit.Muted : UIKit.Cream, true, TextAnchor.MiddleCenter);
+                UIKit.Box(r, talking ? new Color(0.35f, 0.25f, 0.05f, 0.8f) : new Color(0.05f, 0.06f, 0.08f, 0.6f), 11f);
+                if (talking)
+                {
+                    // A pulsing dot while they speak.
+                    float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 12f);
+                    UIKit.Box(new Rect(r.x + 9, r.y + 7, 8, 8), UIKit.WithAlpha(UIKit.Gold, pulse), 4f);
+                    r = new Rect(r.x + 14, r.y, r.width - 14, r.height);
+                }
+                UIKit.Text(r, text, 12, c.IsSunk ? UIKit.Muted : talking ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
             }
         }
 }

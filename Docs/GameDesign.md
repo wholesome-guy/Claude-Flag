@@ -146,6 +146,14 @@ Up to 4 captains, joining by room code (Unity Relay) or by IP on a LAN. Netcode 
 (transport and custom messages only, no NetworkObjects) plus the Multiplayer Services package for
 Relay. Code lives in `Assets/Naval/Scripts/Net/`.
 
+- **Proximity voice chat:** hold V to talk, B changes your voice. Crewmates hear you from your ship,
+  fading out by 280 m; the host only passes your voice on to those in range. Voices: Captain (deep,
+  gruff), Old Salt (gravelly, a rum wobble), Parrot (squawk), Plain. The voice is changed on the
+  speaker's machine (pitch shift, growl, soft clipping, warm lows, rolled-off highs, a small wooden
+  room), packed as 4-bit ADPCM at 16 kHz (about 8 KB/s a speaker) on its own unreliable channel.
+  The microphone opens only while V is held. Offline, V plays your pirate voice back to you.
+  Name tags glow gold with a pulsing dot while that crewmate speaks.
+
 - **How to play:** in the haven, type a name and press HOST ROOM. A 6-letter room code shows in the
   crew panel (with a COPY button); friends type it into the Join field and press JOIN. No port
   forwarding needed. HOST LAN hosts on this machine's IP instead (port 7777, UDP); friends type the IP.

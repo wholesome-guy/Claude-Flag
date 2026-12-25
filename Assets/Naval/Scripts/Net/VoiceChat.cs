@@ -1,0 +1,332 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Naval
+{
+    /// <summary>
+    /// Proximity voice chat for the crew, with a pirate voice.
+    /// <para>Hold <b>V</b> to talk, press <b>B</b> to change your voice (Captain, Old Salt, Parrot,
+    /// Plain). The microphone only opens while V is held (and closes a few seconds after).</para>
+    /// <para>The voice is changed on the speaker's machine, squeezed to 4-bit ADPCM at 16 kHz
+    /// (about 8 KB/s), and sent to the host on its own message channel. The host plays it and
+    /// passes it on to crewmates within range. Everyone hears it from the speaker's ship, fading
+    /// with distance. Offline, holding V plays your pirate voice back to you to try it out.</para>
+    /// </summary>
+    public class VoiceChat : MonoBehaviour
+    {
+        public static VoiceChat Instance { get; private set; }
+
+        const string Channel = "naval.voice";
+        const byte Version = 1;
+        const int Rate = PirateVoice.Rate;
+        const int PacketSamples = 960;           // 60 ms
+        const float Tail = 0.2f;                 // keep sending briefly after V is released
+        const float MicIdleClose = 4f;
+
+        /// <summary>Beyond this distance (m) you can't hear a crewmate at all.</summary>
+        public float range = 280f;
+
+        public static PirateVoice.Preset Preset
+        {
+            get => (PirateVoice.Preset)Mathf.Clamp(PlayerPrefs.GetInt("PirateRun.Voice", 0), 0, 3);
+            set { PlayerPrefs.SetInt("PirateRun.Voice", (int)value); if (Instance) Instance.fx.Set(value); }
+        }
+
+        public static float Volume
+        {
+            get => PlayerPrefs.GetFloat("PirateRun.VoiceVolume", 1f);
+            set => PlayerPrefs.SetFloat("PirateRun.VoiceVolume", Mathf.Clamp01(value));
+        }
+
+        /// <summary>True while the local player is sending their voice.</summary>
+        public bool Talking { get; private set; }
+        public bool MicMissing { get; private set; }
+        public static string LastNote = "";
+        public static float LastNoteAt = -99f;
+
+        PirateVoice fx;
+        AudioClip mic;
+        string device;
+        int micPos;
+        float holdUntil, lastUse;
+        readonly List<float> outgoing = new();
+        float[] resampleTail = Array.Empty<float>();
+        float resamplePhase;
+        VoiceCodec.State encoder;
+        ushort seq;
+        NetworkManager hookedOn;
+        readonly Dictionary<ulong, VoicePlayer> players = new();
+        VoicePlayer loopback;
+        float[] decodeBuf = new float[PacketSamples * 2];
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Instance = null; LastNote = ""; LastNoteAt = -99f; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Create()
+        {
+            if (Instance) return;
+            var go = new GameObject("Voice Chat");
+            DontDestroyOnLoad(go);
+            go.AddComponent<VoiceChat>();
+        }
+
+        void Awake()
+        {
+            Instance = this;
+            fx = new PirateVoice(Preset);
+        }
+
+        void OnDestroy()
+        {
+            StopMic();
+            if (Instance == this) Instance = null;
+        }
+
+        /// <summary>Is this captain's player talking right now? (For the name tags.)</summary>
+        public static bool IsSpeaking(Captain c)
+        {
+            if (!Instance || c == null) return false;
+            if (c.IsLocal) return Instance.Talking;
+            return Instance.players.TryGetValue(c.OwnerClientId, out var p) && p && p.Speaking;
+        }
+
+        static void Note(string text) { LastNote = text; LastNoteAt = Time.unscaledTime; }
+
+        void Update()
+        {
+            Hook();
+            var kb = Keyboard.current;
+            // Not while typing a name or address in a text field.
+            bool typing = GUIUtility.keyboardControl != 0;
+            if (kb != null && !typing)
+            {
+                if (kb.bKey.wasPressedThisFrame)
+                {
+                    var next = (PirateVoice.Preset)(((int)Preset + 1) % 4);
+                    Preset = next;
+                    Note("Voice: " + PirateVoice.Names[(int)next]);
+                }
+                if (kb.vKey.isPressed) holdUntil = Time.unscaledTime + Tail;
+            }
+
+            bool want = Time.unscaledTime < holdUntil;
+            if (want && mic == null) StartMic();
+            if (mic != null) { Capture(want); if (want) lastUse = Time.unscaledTime; }
+            Talking = want && mic != null;
+            if (mic != null && !want && Time.unscaledTime - lastUse > MicIdleClose) StopMic();
+        }
+
+        // ---------- microphone ----------
+
+        void StartMic()
+        {
+            if (Microphone.devices.Length == 0)
+            {
+                if (!MicMissing) Note("No microphone found");
+                MicMissing = true;
+                holdUntil = 0f;
+                return;
+            }
+            MicMissing = false;
+            device = Microphone.devices[0];
+            Microphone.GetDeviceCaps(device, out int min, out int max);
+            int freq = min == 0 && max == 0 ? Rate : Mathf.Clamp(Rate, min, max);
+            mic = Microphone.Start(device, true, 1, freq);
+            micPos = 0;
+            outgoing.Clear();
+            resampleTail = Array.Empty<float>();
+            resamplePhase = 0f;
+            encoder = default;
+            lastUse = Time.unscaledTime;
+        }
+
+        void StopMic()
+        {
+            if (mic != null && device != null && Microphone.IsRecording(device)) Microphone.End(device);
+            if (mic) Destroy(mic);
+            mic = null;
+        }
+
+        void Capture(bool send)
+        {
+            int pos = Microphone.GetPosition(device);
+            if (pos < 0 || pos == micPos) return;
+            int len = mic.samples;
+            int count = (pos - micPos + len) % len;
+            var raw = new float[count];
+            if (micPos + count <= len) mic.GetData(raw, micPos);
+            else
+            {
+                var a = new float[len - micPos];
+                var b = new float[count - a.Length];
+                mic.GetData(a, micPos);
+                if (b.Length > 0) mic.GetData(b, 0);
+                Array.Copy(a, raw, a.Length);
+                Array.Copy(b, 0, raw, a.Length, b.Length);
+            }
+            micPos = pos;
+            if (!send) { outgoing.Clear(); return; }
+
+            var at16 = Resample(raw, mic.frequency);
+            fx.Process(at16, 0, at16.Length);
+            outgoing.AddRange(at16);
+            while (outgoing.Count >= PacketSamples)
+            {
+                var frame = outgoing.GetRange(0, PacketSamples).ToArray();
+                outgoing.RemoveRange(0, PacketSamples);
+                SendFrame(frame);
+            }
+        }
+
+        /// <summary>Linear resampling from the mic's rate to 16 kHz (most mics give 44.1 or 48 kHz).</summary>
+        float[] Resample(float[] input, int fromRate)
+        {
+            if (fromRate == Rate) return input;
+            float step = fromRate / (float)Rate;
+            var src = new float[resampleTail.Length + input.Length];
+            Array.Copy(resampleTail, src, resampleTail.Length);
+            Array.Copy(input, 0, src, resampleTail.Length, input.Length);
+            var outList = new List<float>(Mathf.CeilToInt(src.Length / step) + 2);
+            float p = resamplePhase;
+            while (p + 1f < src.Length)
+            {
+                int i = (int)p;
+                float f = p - i;
+                outList.Add(src[i] * (1f - f) + src[i + 1] * f);
+                p += step;
+            }
+            int keep = Mathf.Max(0, (int)p);
+            resampleTail = new float[src.Length - keep];
+            Array.Copy(src, keep, resampleTail, 0, resampleTail.Length);
+            resamplePhase = p - keep;
+            return outList.ToArray();
+        }
+
+        // ---------- network ----------
+
+        void Hook()
+        {
+            var nm = NetworkManager.Singleton;
+            if (!Net.Online || nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { hookedOn = null; return; }
+            if (hookedOn == nm) return;
+            nm.CustomMessagingManager.RegisterNamedMessageHandler(Channel, OnMessage);
+            hookedOn = nm;
+        }
+
+        void SendFrame(float[] frame)
+        {
+            var start = encoder;
+            var bytes = VoiceCodec.Encode(frame, 0, frame.Length, ref encoder);
+            seq++;
+            var nm = NetworkManager.Singleton;
+            bool online = Net.Online && hookedOn != null && nm != null && nm.IsListening;
+            ulong me = online ? nm.LocalClientId : 0;
+            var packet = Pack(me, seq, start, frame.Length, bytes);
+
+            if (!online)
+            {
+                // Practice: hear your own pirate voice from your ship.
+                var cap = Captain.Local;
+                if (cap == null) return;
+                if (!loopback) loopback = VoicePlayer.On(cap.transform, range);
+                Play(loopback, packet);
+                return;
+            }
+            if (nm.IsServer) Relay(me, packet);
+            else Send(nm, NetworkManager.ServerClientId, packet);
+        }
+
+        static byte[] Pack(ulong speaker, ushort seq, VoiceCodec.State state, int samples, byte[] body)
+        {
+            using var ms = new MemoryStream(body.Length + 20);
+            using var w = new BinaryWriter(ms);
+            w.Write(Version);
+            w.Write(speaker);
+            w.Write(seq);
+            w.Write(state.predictor);
+            w.Write(state.index);
+            w.Write((ushort)samples);
+            w.Write(body);
+            w.Flush();
+            return ms.ToArray();
+        }
+
+        static void Send(NetworkManager nm, ulong to, byte[] packet)
+        {
+            var writer = new FastBufferWriter(packet.Length + 8, Allocator.Temp);
+            try
+            {
+                writer.WriteValueSafe(packet.Length);
+                writer.WriteBytesSafe(packet);
+                nm.CustomMessagingManager.SendNamedMessage(Channel, to, writer, NetworkDelivery.UnreliableSequenced);
+            }
+            finally { writer.Dispose(); }
+        }
+
+        void OnMessage(ulong sender, FastBufferReader reader)
+        {
+            try
+            {
+                reader.ReadValueSafe(out int len);
+                if (len <= 0 || len > 4096) return;
+                var buf = new byte[len];
+                reader.ReadBytesSafe(ref buf, len);
+                if (buf[0] != Version || len < 16) return;
+                var nm = NetworkManager.Singleton;
+                if (nm != null && nm.IsServer)
+                {
+                    // Trust the connection, not the packet, for who is speaking.
+                    BitConverter.GetBytes(sender).CopyTo(buf, 1);
+                    Relay(sender, buf);
+                }
+                else Receive(buf);
+            }
+            catch (Exception e) { Debug.LogWarning("[Voice] " + e.Message); }
+        }
+
+        /// <summary>Host: play it here if in range, and pass it to every other client in range.</summary>
+        void Relay(ulong speaker, byte[] packet)
+        {
+            var nm = NetworkManager.Singleton;
+            var from = NetSession.CaptainFor(speaker);
+            if (speaker != nm.LocalClientId && InRange(from, NetSession.CaptainFor(nm.LocalClientId))) Receive(packet);
+            foreach (var id in nm.ConnectedClientsIds)
+            {
+                if (id == nm.LocalClientId || id == speaker) continue;
+                if (InRange(from, NetSession.CaptainFor(id))) Send(nm, id, packet);
+            }
+        }
+
+        bool InRange(Captain a, Captain b)
+        {
+            if (a == null || b == null) return true;   // not afloat yet (in the haven): everyone hears
+            return (a.transform.position - b.transform.position).sqrMagnitude < range * range;
+        }
+
+        void Receive(byte[] packet)
+        {
+            ulong speaker = BitConverter.ToUInt64(packet, 1);
+            var cap = NetSession.CaptainFor(speaker);
+            if (cap == null) return;
+            if (!players.TryGetValue(speaker, out var p) || !p)
+                players[speaker] = p = VoicePlayer.On(cap.transform, range);
+            Play(p, packet);
+        }
+
+        void Play(VoicePlayer p, byte[] packet)
+        {
+            ushort s = BitConverter.ToUInt16(packet, 9);
+            var state = new VoiceCodec.State { predictor = BitConverter.ToInt16(packet, 11), index = packet[13] };
+            int n = BitConverter.ToUInt16(packet, 14);
+            if (n <= 0 || n > decodeBuf.Length || 16 + (n + 1) / 2 > packet.Length) return;
+            VoiceCodec.Decode(packet, 16, n, state, decodeBuf, 0);
+            p.Push(s, decodeBuf, n);
+        }
+    }
+}
