@@ -14,6 +14,7 @@ import os
 import sys
 
 import bpy
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit_common import *  # noqa: E402,F401,F403
@@ -334,49 +335,69 @@ def baluster():
 
 # ---------------------------------------------------------------- captain
 
+CAPTAIN_PIVOTS = {
+    "CaptainBody": (0.0, 0.0, 0.0),        # feet
+    "CaptainHead": (0.0, 1.47, 0.0),       # top of the neck
+    "CaptainArmL": (-0.22, 1.4, 0.0),      # shoulders
+    "CaptainArmR": (0.22, 1.4, 0.0),
+}
+
+
+def repivot(o, pivot):
+    """Moves the mesh so <pivot> (game coordinates) becomes its origin, for a part that turns there."""
+    o.data.transform(Matrix.Translation(-Vector(B(pivot))))
+
+
 def captain():
-    """Feet at the origin, facing +Z, hands on a wheel 0.85 ahead. Real proportions (~1.8 m)."""
-    p = []
+    """Feet at the origin, facing +Z, hands on a wheel 0.85 ahead. Real proportions (~1.8 m).
+    Built as four parts that ShipBuilder rigs and CaptainRig animates: the body (pivot at the
+    feet), the head (pivot at the neck) and the two arms (pivots at the shoulders)."""
+    body, head, arms = [], [], {-1: [], 1: []}
     for s in (-1, 1):
         # Boots with turned-down cuffs, breeches, stockings hidden.
-        p.append(obox((s * 0.11, 0.05, 0.05), (0.12, 0.1, 0.28), "dark", bevel=0.03))
-        p.append(rod((s * 0.11, 0.08, 0), (s * 0.11, 0.5, 0), 0.065, 0.07, "dark", 12))
-        p.append(rod((s * 0.11, 0.46, 0), (s * 0.11, 0.56, 0), 0.085, 0.085, "dark", 12))
-        p.append(rod((s * 0.11, 0.55, 0), (s * 0.1, 0.92, 0), 0.075, 0.09, "shirt", 12))
+        body.append(obox((s * 0.11, 0.05, 0.05), (0.12, 0.1, 0.28), "dark", bevel=0.03))
+        body.append(rod((s * 0.11, 0.08, 0), (s * 0.11, 0.5, 0), 0.065, 0.07, "dark", 12))
+        body.append(rod((s * 0.11, 0.46, 0), (s * 0.11, 0.56, 0), 0.085, 0.085, "dark", 12))
+        body.append(rod((s * 0.11, 0.55, 0), (s * 0.1, 0.92, 0), 0.075, 0.09, "shirt", 12))
     # Long coat: skirts flaring below the waist, open at the front.
-    p.append(rod((0, 0.5, -0.02), (0, 0.95, -0.02), 0.3, 0.21, "coat", 18))
-    p.append(rod((0, 0.95, 0), (0, 1.42, 0), 0.2, 0.23, "coat", 18))
-    p.append(obox((0, 1.15, 0.17), (0.18, 0.5, 0.04), "shirt"))                 # waistcoat
+    body.append(rod((0, 0.5, -0.02), (0, 0.95, -0.02), 0.3, 0.21, "coat", 18))
+    body.append(rod((0, 0.95, 0), (0, 1.42, 0), 0.2, 0.23, "coat", 18))
+    body.append(obox((0, 1.15, 0.17), (0.18, 0.5, 0.04), "shirt"))                 # waistcoat
     for y in (1.0, 1.1, 1.2, 1.3):
-        p.append(ellip((0.07, y, 0.2), (0.012, 0.012, 0.008), "trim", 6, 4))   # buttons
-    p.append(rod((0, 0.96, 0), (0, 1.03, 0), 0.215, 0.215, "dark", 18))        # belt
-    p.append(obox((0, 0.995, 0.215), (0.07, 0.06, 0.012), "trim"))
+        body.append(ellip((0.07, y, 0.2), (0.012, 0.012, 0.008), "trim", 6, 4))   # buttons
+    body.append(rod((0, 0.96, 0), (0, 1.03, 0), 0.215, 0.215, "dark", 18))        # belt
+    body.append(obox((0, 0.995, 0.215), (0.07, 0.06, 0.012), "trim"))
     # Sword hilt at the left hip.
-    p.append(rod((-0.24, 0.98, 0.05), (-0.3, 0.6, -0.25), 0.02, 0.016, "dark", 6))
-    p.append(ring((-0.24, 1.02, 0.07), (0.3, 0.2, 0.9), 0.05, 0.008, "trim", 10, 4))
+    body.append(rod((-0.24, 0.98, 0.05), (-0.3, 0.6, -0.25), 0.02, 0.016, "dark", 6))
+    body.append(ring((-0.24, 1.02, 0.07), (0.3, 0.2, 0.9), 0.05, 0.008, "trim", 10, 4))
+    body.append(rod((0, 1.4, 0), (0, 1.5, 0), 0.055, 0.055, "skin", 10))           # neck
+    body.append(ellip((0, 1.47, 0.07), (0.08, 0.05, 0.05), "shirt", 10, 6))       # cravat
     for s in (-1, 1):
         shoulder, elbow, hand = (s * 0.22, 1.4, 0.0), (s * 0.27, 1.17, 0.28), (s * 0.22, 1.2, 0.62)
-        p.append(ellip((s * 0.2, 1.42, 0), (0.08, 0.05, 0.08), "coat", 10, 5))
-        p.append(rod(shoulder, elbow, 0.06, 0.055, "coat", 10))
-        p.append(rod(elbow, hand, 0.055, 0.07, "coat", 10))                     # turned-back cuff
-        p.append(ellip(hand, (0.045, 0.05, 0.05), "skin", 8, 6))
-    # Neck, head (about 1/7.5 of the height), cravat, hair tied back, tricorn.
-    p.append(rod((0, 1.42, 0), (0, 1.52, 0), 0.055, 0.055, "skin", 10))
-    p.append(ellip((0, 1.47, 0.07), (0.08, 0.05, 0.05), "shirt", 10, 6))
-    p.append(ellip((0, 1.62, 0.01), (0.1, 0.125, 0.11), "skin", 16, 10))
-    p.append(ellip((0, 1.6, 0.1), (0.022, 0.03, 0.025), "skin", 8, 5))        # nose
+        a = arms[s]
+        a.append(ellip((s * 0.2, 1.42, 0), (0.08, 0.05, 0.08), "coat", 10, 5))
+        a.append(rod(shoulder, elbow, 0.06, 0.055, "coat", 10))
+        a.append(rod(elbow, hand, 0.055, 0.07, "coat", 10))                       # turned-back cuff
+        a.append(ellip(hand, (0.045, 0.05, 0.05), "skin", 8, 6))
+    # Head (about 1/7.5 of the height), hair tied back, beard, tricorn.
+    head.append(ellip((0, 1.62, 0.01), (0.1, 0.125, 0.11), "skin", 16, 10))
+    head.append(ellip((0, 1.6, 0.1), (0.022, 0.03, 0.025), "skin", 8, 5))        # nose
     for s in (-1, 1):
-        p.append(ellip((s * 0.035, 1.645, 0.095), (0.012, 0.008, 0.006), "dark", 6, 4))
-        p.append(ellip((s * 0.1, 1.62, 0.0), (0.015, 0.03, 0.02), "skin", 6, 4))  # ears
-    p.append(ellip((0, 1.55, 0.05), (0.085, 0.05, 0.07), "dark", 12, 6))     # beard
-    p.append(rod((0, 1.6, -0.1), (0, 1.45, -0.14), 0.03, 0.02, "dark", 8))   # queue
+        head.append(ellip((s * 0.035, 1.645, 0.095), (0.012, 0.008, 0.006), "dark", 6, 4))
+        head.append(ellip((s * 0.1, 1.62, 0.0), (0.015, 0.03, 0.02), "skin", 6, 4))  # ears
+    head.append(ellip((0, 1.55, 0.05), (0.085, 0.05, 0.07), "dark", 12, 6))     # beard
+    head.append(rod((0, 1.6, -0.1), (0, 1.45, -0.14), 0.03, 0.02, "dark", 8))   # queue
     tri = [(0.0, 0.24), (0.21, -0.14), (-0.21, -0.14)]
-    p.append(prism(tri, 1.72, 1.8, "dark", scale_top=1.06))
-    p.append(rod((0, 1.72, 0), (0, 1.84, 0), 0.105, 0.09, "dark", 14))
-    p.append(ring((0, 1.76, 0), (0, 1, 0), 0.105, 0.01, "trim", 16, 4))
-    o = piece("Captain", p, 35)
-    uv_map(o, (1, 1, 1))
-    return o
+    head.append(prism(tri, 1.72, 1.8, "dark", scale_top=1.06))
+    head.append(rod((0, 1.72, 0), (0, 1.84, 0), 0.105, 0.09, "dark", 14))
+    head.append(ring((0, 1.76, 0), (0, 1, 0), 0.105, 0.01, "trim", 16, 4))
+    out = []
+    for name, parts in (("CaptainBody", body), ("CaptainHead", head), ("CaptainArmL", arms[-1]), ("CaptainArmR", arms[1])):
+        o = piece(name, parts, 35)
+        uv_map(o, (1, 1, 1))
+        repivot(o, CAPTAIN_PIVOTS[name])
+        out.append(o)
+    return out
 
 
 # ---------------------------------------------------------------- shared with the toon kit

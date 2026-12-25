@@ -461,8 +461,12 @@ namespace Naval
             return go;
         }
 
+        /// <summary>Any gun fired somewhere (position, direction): captains react to their own broadsides.</summary>
+        public static event System.Action<Vector3, Vector3> Fired;
+
         public static void MuzzleFlash(Vector3 pos, Vector3 dir, float scale = 1f)
         {
+            Fired?.Invoke(pos, dir);
             Spawn(Lib ? Lib.muzzle : null, pos, Facing(dir), 0.45f * scale);
             Emit("Muzzle Flash", pos, Facing(dir), FireMaterial, new Burst
             {

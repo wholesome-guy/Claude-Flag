@@ -61,7 +61,14 @@ namespace Naval
         bool wasNight;
         Light sun, moon, bolt;
         float sunBase = 1.6f;
+
+        /// <summary>How strongly the sun shines through right now (0 at night or under heavy cloud), for flares and shafts.</summary>
+        public static float SunShine { get; private set; }
+        /// <summary>The colour of the sunlight, warmer as it sinks.</summary>
+        public static Color SunTint { get; private set; } = Color.white;
+        public static Light SunLight => Instance ? Instance.sun : null;
         Color sunColorBase;
+        LightShadows sunShadowsBase = LightShadows.Soft;
         Material sky, oceanMat;
         Color deepBase, scatterBase;
         float reflBase = 1f;
@@ -76,7 +83,7 @@ namespace Naval
         {
             sun = RenderSettings.sun;
             if (sun == null) foreach (var l in FindObjectsByType<Light>()) if (l.type == LightType.Directional) { sun = l; break; }
-            if (sun) { sunBase = sun.intensity; sunColorBase = sun.color; }
+            if (sun) { sunBase = sun.intensity; sunColorBase = sun.color; sunShadowsBase = sun.shadows; }
 
             moon = MakeLight("Moon", new Color(0.55f, 0.65f, 1f), Quaternion.Euler(45f, 30f, 0f));
             bolt = MakeLight("Lightning", new Color(0.85f, 0.9f, 1f), Quaternion.Euler(75f, 120f, 0f));
@@ -236,7 +243,17 @@ namespace Naval
             if (sun)
             {
                 float low = Mathf.InverseLerp(0f, 25f, elev);
-                sun.color = Color.Lerp(new Color(1f, 0.55f, 0.3f), sunColorBase, low);
+                if (ArtStyle.Realistic)
+                {
+                    // Sunlight through more air the lower it is: deep orange at the horizon, gold, then near white.
+                    float e = Mathf.Max(0f, elev);
+                    Color c = e < 6f ? Color.Lerp(new Color(1f, 0.38f, 0.16f), new Color(1f, 0.62f, 0.34f), e / 6f)
+                            : e < 22f ? Color.Lerp(new Color(1f, 0.62f, 0.34f), new Color(1f, 0.88f, 0.74f), (e - 6f) / 16f)
+                            : Color.Lerp(new Color(1f, 0.88f, 0.74f), new Color(1f, 0.97f, 0.92f), Mathf.InverseLerp(22f, 55f, e));
+                    sun.color = c;
+                }
+                else sun.color = Color.Lerp(new Color(1f, 0.55f, 0.3f), sunColorBase, low);
+                SunTint = sun.color;
             }
         }
 
@@ -279,7 +296,16 @@ namespace Naval
             {
                 sun.intensity = sunBase * day * cur.sun;
                 sun.shadowStrength = Mathf.Lerp(0.3f, 1f, cur.sun);
+                if (ArtStyle.Realistic)
+                {
+                    // Brighter, crisper sun with soft-edged shadows that stay dark until cloud diffuses them.
+                    sun.intensity *= 1.2f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = Mathf.Lerp(0.45f, 0.92f, cur.sun) * Mathf.Lerp(1f, 0.6f, cur.gloom);
+                }
+                else sun.shadows = sunShadowsBase;
             }
+            SunShine = sun ? day * cur.sun * (1f - cur.gloom * 0.85f) * Mathf.InverseLerp(-2f, 6f, sunElev) : 0f;
             if (moon) moon.intensity = (1f - day) * Mathf.Lerp(0.3f, 0.75f, cur.sun);
             if (bolt) bolt.intensity = flash * 2.6f;
 
@@ -292,10 +318,6 @@ namespace Naval
             skyAmb = Color.Lerp(skyAmb, grey * Mathf.Lerp(0.25f, 1f, day), g);
             eqAmb = Color.Lerp(eqAmb, grey * Mathf.Lerp(0.2f, 0.8f, day), g);
             Color flashAmb = new Color(0.6f, 0.65f, 0.8f) * flash;
-            RenderSettings.ambientSkyColor = skyAmb + flashAmb;
-            RenderSettings.ambientEquatorColor = eqAmb + flashAmb * 0.7f;
-            RenderSettings.ambientGroundColor = groundAmb;
-
             RenderSettings.fogDensity = cur.fog * Mathf.Lerp(1.4f, 1f, day);
 
             // Sky palette: clear day, sunset, night, then greyed by the weather.
@@ -312,6 +334,18 @@ namespace Naval
             zenith = Color.Lerp(zenith, stormZen, gl * 0.85f);
             horizon = Color.Lerp(horizon, stormHor, gl * 0.85f);
             Color flashCol = new Color(0.55f, 0.6f, 0.75f) * flash;
+
+            if (real)
+            {
+                // Light from the sky itself: blue from above, the hazy horizon from the sides and the
+                // dark sea bounced up from below, so shadows pick up the colour of the sky.
+                skyAmb = Color.Lerp(zenith, horizon, 0.35f) * Mathf.Lerp(0.55f, 0.95f, day);
+                eqAmb = horizon * Mathf.Lerp(0.5f, 0.7f, day);
+                groundAmb = Color.Lerp(new Color(0.02f, 0.05f, 0.07f), new Color(0.1f, 0.16f, 0.19f), day) + horizon * 0.06f;
+            }
+            RenderSettings.ambientSkyColor = skyAmb + flashAmb;
+            RenderSettings.ambientEquatorColor = eqAmb + flashAmb * 0.7f;
+            RenderSettings.ambientGroundColor = groundAmb;
 
             // The fog is the horizon, so the sea melts into the sky.
             RenderSettings.fogColor = horizon + flashCol;

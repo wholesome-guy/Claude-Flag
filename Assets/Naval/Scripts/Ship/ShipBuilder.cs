@@ -339,7 +339,22 @@ namespace Naval
             c.SetParent(root, false);
             c.localPosition = feet;
             Captain = c;
-            if (Kit("Captain", Vector3.zero, Quaternion.identity, Vector3.one, "Captain Model", c)) return;
+            // Realistic: four parts, rigged so CaptainRig can turn the head and move the arms.
+            if (real && ShipKit.TryGet("CaptainBody", out _))
+            {
+                var body = Kit("CaptainBody", Vector3.zero, Quaternion.identity, Vector3.one, "Body", c).transform;
+                var head = Kit("CaptainHead", new Vector3(0f, 1.47f, 0f), Quaternion.identity, Vector3.one, "Head", body);
+                var armL = Kit("CaptainArmL", new Vector3(-0.22f, 1.4f, 0f), Quaternion.identity, Vector3.one, "Arm L", body);
+                var armR = Kit("CaptainArmR", new Vector3(0.22f, 1.4f, 0f), Quaternion.identity, Vector3.one, "Arm R", body);
+                c.gameObject.AddComponent<CaptainRig>().Setup(body, head ? head.transform : null, armL ? armL.transform : null, armR ? armR.transform : null);
+                return;
+            }
+            var model = Kit("Captain", Vector3.zero, Quaternion.identity, Vector3.one, "Captain Model", c);
+            if (model)
+            {
+                c.gameObject.AddComponent<CaptainRig>().Setup(model.transform, null, null, null);
+                return;
+            }
 
             var coat = coatMat;
             var dark = ShipMaterials.Lit(new Color(0.06f, 0.05f, 0.05f), 0.3f);

@@ -34,6 +34,7 @@ Shader "Naval/Outline"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
 
             float4 _OutlineColor;
+            float _NavalRealistic; // global: the realistic look draws no ink
             float _Thickness, _DepthThreshold, _NormalThreshold, _Strength, _FadeStart, _FadeEnd, _WaterLevel;
 
             // Open sea: low and facing up. Wave crests overlapping each other draw no ink.
@@ -56,6 +57,7 @@ Shader "Naval/Outline"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.texcoord;
                 half4 col = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
+                if (_NavalRealistic > 0.5) return col;
 
                 float2 px = _ScreenSize.zw * _Thickness;
                 float2 uvL = uv - float2(px.x, 0), uvR = uv + float2(px.x, 0);
