@@ -662,8 +662,13 @@ namespace Naval
                 UIKit.Box(sr, hover ? new Color(0.5f, 0.37f, 0.12f, 0.85f) : new Color(0.42f, 0.31f, 0.1f, 0.75f), 10f);
                 UIKit.Outline(sr, UIKit.WithAlpha(UIKit.Gold, 0.7f), 1.5f, 10f);
                 TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + 9, 52, 52), t);
-                UIKit.Text(new Rect(sr.x + 72, sr.y + 10, sw - 80, 20), t.title, 14, UIKit.Gold, true);
-                UIKit.Text(new Rect(sr.x + 72, sr.y + 30, sw - 80, 34), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                // Name and effect as one block, centred on the slot's height beside the icon.
+                float tw = sw - 82f;
+                float descH = Mathf.Min(UIKit.TextHeight(t.description, 11, tw), 32f);
+                float blockH = 18f + 2f + descH;
+                float by = sr.y + (sr.height - blockH) * 0.5f;
+                UIKit.Text(new Rect(sr.x + 72, by, tw, 18), t.title, 14, UIKit.Gold, true);
+                UIKit.Text(new Rect(sr.x + 72, by + 20, tw, descH + 2), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
                 if (GUI.Button(sr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
             }
 
@@ -700,8 +705,11 @@ namespace Naval
 
                 TrinketIcons.Draw(new Rect(cr.x + cw * 0.5f - 30, cr.y + 12, 60, 60), t, !have);
                 if (copies > 1) UIKit.Pill(cr.xMax - 8, cr.y + 8, $"×{copies}", new Color(0f, 0f, 0f, 0.55f), UIKit.Cream, 10, true);
-                UIKit.Text(new Rect(cr.x + 8, cr.y + 78, cw - 16, 34), have ? t.title : "Undiscovered", 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
-                if (have) UIKit.Text(new Rect(cr.x + 8, cr.y + 108, cw - 16, 36), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
+                // Name, then the effect right under it (a one-line name leaves no gap).
+                string name = have ? t.title : "Undiscovered";
+                float nameH = Mathf.Min(UIKit.TextHeight(name, 12, cw - 16, true), 34f);
+                UIKit.Text(new Rect(cr.x + 8, cr.y + 80, cw - 16, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
+                if (have) UIKit.Text(new Rect(cr.x + 8, cr.y + 84 + nameH, cw - 16, 40), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
                 string state = !have ? "" : on ? "WORN" : full ? "slots full" : hover ? "CLICK TO WEAR" : "";
                 if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 22, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
                 if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
