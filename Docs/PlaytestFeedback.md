@@ -6,7 +6,7 @@ Every piece of friend-playtest feedback so far, what was done about it, and wher
 
 | # | Feedback | What was done | Status |
 |---|---|---|---|
-| 1 | Sail/speed indicator to the right, ship card stays left | New bottom-right card: sail setting, speed in knots, sail pips and the turning bonus | Done, untested |
+| 1 | Sail/speed indicator to the right, ship card stays left | New bottom-right card with just the sail setting and pips (no speed, no control hints) | Done, untested |
 | 2 | Tornadoes too grey | Funnel now white spray fading to sea-blue | Done, untested |
 | 3 | Mortar spyglass blocked by own sails | Spyglass eye rises above the masthead (mast height + 5 m) and clips rigging within 6 m of the lens | Done, untested |
 | 4 | Barrels look like capsules | Real barrel model: bulging staves, iron hoops, a band in the barrel's type colour (fire red, nails grey, oil black). Used in flight, floating and on deck | Done, untested |
