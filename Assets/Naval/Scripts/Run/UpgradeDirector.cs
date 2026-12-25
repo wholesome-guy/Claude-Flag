@@ -31,6 +31,11 @@ namespace Naval
         public int BlessedIndex { get; private set; } = -1;
         public string Blessing { get; private set; }
         public Captain Chooser { get; private set; }
+        /// <summary>The card just taken, for the HUD's fly-away animation (unscaled time).</summary>
+        public UpgradeCard LastPicked { get; private set; }
+        public int LastPickedIndex { get; private set; }
+        public int LastPickedCount { get; private set; }
+        public float LastPickedAt { get; private set; } = -99f;
 
         float timer;
         float choiceStart;
@@ -139,6 +144,7 @@ namespace Naval
         {
             if (!Choosing || index < 0 || index >= Offer.Count) return;
             var card = Offer[index];
+            LastPicked = card; LastPickedIndex = index; LastPickedCount = Offer.Count; LastPickedAt = Time.unscaledTime;
             UpgradeCards.Apply(Chooser, card);
             if (Net.Online) NetSession.Instance.CardPicked(Chooser, card.id);
             Chooser.PendingLevels--;

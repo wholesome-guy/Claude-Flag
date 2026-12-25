@@ -49,7 +49,7 @@ Two builds from one codebase:
   up picks 1 of 3 random cards. In multiplayer this happens for everyone at the same time.
 - Card examples: ram, more cannons, fire shot, longer mortar range, swivel guns, faster reload,
   sail speed, hull strength. Leveling up also expands which cards can be offered.
-- Sometimes the goddess blesses a pick: one card is chosen for your situation (low hull, chased, outnumbered).
+- Sometimes, unseen, one card is chosen for your situation (low hull, chased, outnumbered). It is never marked.
 - **Hulls:** everyone starts on a tiny ship. "New hull" cards grow it through the run.
   - Tiny: about 10 cannons.
   - Medium: more cannons and swivel guns.
@@ -204,7 +204,9 @@ Known gaps:
 - Goddess's blessing: at each pick there is a chance (20% + luck%) that one card is swapped for one that fits
   the moment: hull under 40% offers Oak Planking / Carpenter / Iron Bands; a ship on your stern (a Rhino
   ram especially) offers Running Wind / Fair Winds; 3+ enemies near offers crews, Fire Shot, Iron Bands;
-  a full hold offers a bigger hold; rocks near offers Copper Sheathing. The card glows gold with the reason.
+  a full hold offers a bigger hold; rocks near offers Copper Sheathing. Nothing marks that card: it should
+  feel like luck, and reading the cards to find what you need is the player's job.
+- A picked card spins and zooms up into the sky (about 1 s, real time).
 - Luck comes from the Lucky Coin card and the Sea Goddess Idol / Mermaid's Scale trinkets.
 - Infamy: every ship sunk makes the navies tougher, up to 60 kills: +2% hull per kill (up to +120%),
   aim error down to 45%, wild volleys rarer, reload 25% faster. Forts scale the same way.

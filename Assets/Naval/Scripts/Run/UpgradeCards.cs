@@ -181,7 +181,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "luckycoin", title = "Lucky Coin", description = "+15 luck: the sea goddess picks a card for your situation more often.", weight = 0.8f,
+                id = "luckycoin", title = "Lucky Coin", description = "+15 luck. Fortune turns your way.", weight = 0.8f,
                 canOffer = L => L.luck < 40f, apply = L => L.luck += 15f,
             },
         };

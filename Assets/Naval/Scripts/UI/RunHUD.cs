@@ -60,6 +60,7 @@ namespace Naval
 
             var up = UpgradeDirector.Instance;
             if (up != null && up.Choosing) DrawCards(up, size);
+            if (up != null) DrawPickedCard(up, size);
         }
 
         // ---------- in-run ----------
@@ -262,67 +263,113 @@ namespace Naval
                 UIKit.Pill(cx - 42, H - 44, $"BOOST  {skill.BoostRemaining:0.0}s", UIKit.Gold, new Color(0.2f, 0.12f, 0.03f), 11);
         }
 
+        static void CardLayout(int n, Vector2 size, out float cw, out float ch, out float gap, out float x0, out float y)
+        {
+            cw = n > 3 ? 220f : 250f; ch = 290f; gap = n > 3 ? 20f : 28f;
+            y = size.y * 0.5f - ch * 0.5f + 30f;
+            x0 = size.x * 0.5f - (n * cw + (n - 1) * gap) * 0.5f;
+        }
+
         void DrawCards(UpgradeDirector up, Vector2 size)
         {
-            float W = size.x, H = size.y;
+            float W = size.x;
             UIKit.Dim(size, 0.6f);
             int left = up.Chooser ? up.Chooser.PendingLevels : 0;
             int n = up.Offer.Count;
-            float cw = n > 3 ? 220f : 250f, ch = 290f, gap = n > 3 ? 20f : 28f;
-            float y = H * 0.5f - ch * 0.5f + 30f;
+            CardLayout(n, size, out float cw, out float ch, out float gap, out float x0, out float y);
             UIKit.Text(new Rect(0, y - 120, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(0, y - 70, W, 24), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
             string keys = n > 3 ? "1 / 2 / 3 / 4" : "1 / 2 / 3";
             string sub = $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
             UIKit.Text(new Rect(0, y - 44, W, 20), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
-            float total = up.Offer.Count * cw + (up.Offer.Count - 1) * gap;
-            float x = W * 0.5f - total * 0.5f;
-            for (int i = 0; i < up.Offer.Count; i++)
+            // Every card looks the same: the roll may lean on the captain's situation,
+            // but that is never shown. Reading the cards is the player's job.
+            for (int i = 0; i < n; i++)
             {
-                var card = up.Offer[i];
-                var hit = new Rect(x + i * (cw + gap), y, cw, ch);
+                var hit = new Rect(x0 + i * (cw + gap), y, cw, ch);
                 bool hover = hit.Contains(Event.current.mousePosition);
                 var r = hover ? new Rect(hit.x, hit.y - 10, hit.width, hit.height) : hit;
-
-                bool blessed = i == up.BlessedIndex;
-                if (blessed)
-                {
-                    // The goddess's pick glows, softly pulsing.
-                    float pulse = 0.22f + 0.12f * Mathf.Sin(Time.unscaledTime * 3f);
-                    UIKit.Box(new Rect(r.x - 10, r.y - 10, r.width + 20, r.height + 20), new Color(1f, 0.85f, 0.35f, pulse), 22f);
-                }
                 if (hover) UIKit.Box(new Rect(r.x - 6, r.y - 6, r.width + 12, r.height + 12), new Color(1f, 0.8f, 0.3f, 0.12f), 18f);
-                UIKit.Panel(r, hover || blessed ? UIKit.Gold : UIKit.Edge, 14f, new Color(0.09f, 0.08f, 0.07f, 0.97f));
-                // Inner border, like a printed card.
-                UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), new Color(UIKit.Edge.r, UIKit.Edge.g, UIKit.Edge.b, 0.25f), 1f, 9f);
-
-                UIKit.Key(new Rect(r.x + r.width * 0.5f - 14, r.y + 20, 28, 28), (i + 1).ToString());
-                if (card.rebuild)
-                {
-                    // Tag cards that change the ship itself.
-                    bool hull = card.id == "hull";
-                    string tag = hull ? "NEW HULL" : "NEW GEAR";
-                    float pw = UIKit.TextWidth(tag, 10, true) + 16f;
-                    UIKit.Pill(r.x + (r.width - pw) * 0.5f, r.y + 58, tag,
-                        hull ? UIKit.WithAlpha(UIKit.Sea, 0.85f) : new Color(0.55f, 0.4f, 0.18f, 0.9f),
-                        hull ? new Color(0.03f, 0.1f, 0.18f) : UIKit.Cream, 10);
-                }
-                float ty = r.y + (card.rebuild ? 86 : 66);
-                UIKit.Text(new Rect(r.x + 18, ty, r.width - 36, 50), card.title, 20, hover ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
-                UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
-                UIKit.Text(new Rect(r.x + 22, ty + 68, r.width - 44, r.yMax - ty - 84), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
-                if (blessed)
-                {
-                    const string tag = "GODDESS'S BLESSING";
-                    float pw = UIKit.TextWidth(tag, 10, true) + 16f;
-                    UIKit.Pill(r.x + (r.width - pw) * 0.5f, r.y - 13, tag, UIKit.Gold, new Color(0.12f, 0.08f, 0.02f), 10);
-                    if (!string.IsNullOrEmpty(up.Blessing))
-                        UIKit.Text(new Rect(r.x + 14, r.yMax - 34, r.width - 28, 20), up.Blessing, 12, UIKit.Gold, false, TextAnchor.MiddleCenter);
-                }
-
+                DrawCardFace(r, up.Offer[i], i, hover);
                 if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) up.Pick(i);
             }
+        }
+
+        static void DrawCardFace(Rect r, UpgradeCard card, int i, bool lit)
+        {
+            UIKit.Panel(r, lit ? UIKit.Gold : UIKit.Edge, 14f, new Color(0.09f, 0.08f, 0.07f, 0.97f));
+            // Inner border, like a printed card.
+            UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), new Color(UIKit.Edge.r, UIKit.Edge.g, UIKit.Edge.b, 0.25f), 1f, 9f);
+
+            UIKit.Key(new Rect(r.x + r.width * 0.5f - 14, r.y + 20, 28, 28), (i + 1).ToString());
+            if (card.rebuild)
+            {
+                // Tag cards that change the ship itself.
+                bool hull = card.id == "hull";
+                string tag = hull ? "NEW HULL" : "NEW GEAR";
+                float pw = UIKit.TextWidth(tag, 10, true) + 16f;
+                UIKit.Pill(r.x + (r.width - pw) * 0.5f, r.y + 58, tag,
+                    hull ? UIKit.WithAlpha(UIKit.Sea, 0.85f) : new Color(0.55f, 0.4f, 0.18f, 0.9f),
+                    hull ? new Color(0.03f, 0.1f, 0.18f) : UIKit.Cream, 10);
+            }
+            float ty = r.y + (card.rebuild ? 86 : 66);
+            UIKit.Text(new Rect(r.x + 18, ty, r.width - 36, 50), card.title, 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
+            UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
+            UIKit.Text(new Rect(r.x + 22, ty + 68, r.width - 44, r.yMax - ty - 84), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
+        }
+
+        static void DrawCardBack(Rect r)
+        {
+            UIKit.Panel(r, UIKit.Gold, 14f, new Color(0.12f, 0.09f, 0.05f, 0.98f));
+            UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), UIKit.WithAlpha(UIKit.Gold, 0.5f), 1.5f, 9f);
+            UIKit.Outline(new Rect(r.x + 16, r.y + 16, r.width - 32, r.height - 32), UIKit.WithAlpha(UIKit.Gold, 0.25f), 1f, 6f);
+            float d = r.width * 0.42f;
+            var c = new Rect(r.center.x - d * 0.5f, r.center.y - d * 0.5f, d, d);
+            UIKit.Box(c, UIKit.WithAlpha(UIKit.Gold, 0.85f), d * 0.5f);
+            UIKit.Box(new Rect(c.x + 6, c.y + 6, d - 12, d - 12), new Color(0.12f, 0.09f, 0.05f, 1f), d * 0.5f - 6f);
+            UIKit.Box(new Rect(c.center.x - d * 0.18f, c.center.y - d * 0.18f, d * 0.36f, d * 0.36f), UIKit.Gold, d * 0.18f);
+        }
+
+        /// <summary>The card just taken spins and zooms up into the sky.</summary>
+        void DrawPickedCard(UpgradeDirector up, Vector2 size)
+        {
+            const float duration = 1.1f;
+            float t = (Time.unscaledTime - up.LastPickedAt) / duration;
+            if (up.LastPicked == null || t < 0f || t >= 1f) return;
+
+            CardLayout(up.LastPickedCount, size, out float cw, out float ch, out float gap, out float x0, out float y);
+            var start = new Vector2(x0 + up.LastPickedIndex * (cw + gap) + cw * 0.5f, y - 10f + ch * 0.5f);
+
+            float pop = Mathf.Clamp01(t / 0.14f);
+            float f = Mathf.Clamp01((t - 0.12f) / 0.88f);
+            float rise = f * f;                                  // slow lift, then it shoots up
+            float ease = 1f - (1f - f) * (1f - f);
+            var centre = new Vector2(Mathf.Lerp(start.x, size.x * 0.5f, ease * 0.6f),
+                                     Mathf.Lerp(start.y, -ch, rise));
+            float scale = (1f + 0.14f * Mathf.Sin(pop * Mathf.PI * 0.5f)) * Mathf.Lerp(1f, 0.3f, rise);
+            float spin = ease * 900f;                            // two and a half turns about its long axis
+            float flip = Mathf.Cos(spin * Mathf.Deg2Rad);
+            float tilt = Mathf.Sin(f * Mathf.PI) * 14f;
+
+            // A gold trail where it has been.
+            for (int k = 1; k <= 4; k++)
+            {
+                float fk = Mathf.Max(0f, f - k * 0.05f), rk = fk * fk, ek = 1f - (1f - fk) * (1f - fk);
+                var pk = new Vector2(Mathf.Lerp(start.x, size.x * 0.5f, ek * 0.6f), Mathf.Lerp(start.y, -ch, rk));
+                float s = 34f * Mathf.Lerp(1f, 0.3f, rk) * (1f - k * 0.18f);
+                UIKit.Box(new Rect(pk.x - s, pk.y - s, s * 2f, s * 2f), new Color(1f, 0.82f, 0.35f, 0.22f * f * (1f - k * 0.2f)), s);
+            }
+
+            var saved = GUI.matrix;
+            float sx = Mathf.Max(Mathf.Abs(flip), 0.03f) * scale;   // never zero: GUI.matrix must stay invertible
+            GUI.matrix = saved * Matrix4x4.Translate(centre) * Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, tilt))
+                         * Matrix4x4.Scale(new Vector3(sx, scale, 1f)) * Matrix4x4.Translate(-centre);
+            var r = new Rect(centre.x - cw * 0.5f, centre.y - ch * 0.5f, cw, ch);
+            UIKit.Box(new Rect(r.x - 12, r.y - 12, r.width + 24, r.height + 24), new Color(1f, 0.82f, 0.35f, 0.25f + 0.2f * (1f - f)), 24f);
+            if (flip >= 0f) DrawCardFace(r, up.LastPicked, up.LastPickedIndex, true);
+            else DrawCardBack(r);
+            GUI.matrix = saved;
         }
 
         // ---------- haven and results ----------
