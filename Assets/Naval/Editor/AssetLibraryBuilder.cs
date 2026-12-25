@@ -17,6 +17,7 @@ namespace Naval.EditorTools
         const string FreePack = "Assets/ThirdParty/Free Pack/";
         const string Kit = "Assets/ThirdParty/Small Sound Kit/";
         const string Cfxr = "Assets/ThirdParty/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/";
+        const string Pirate = "Assets/ThirdParty/Pirate/";
 
         [MenuItem("Naval/Rebuild Asset Library")]
         public static void Build()
@@ -76,6 +77,19 @@ namespace Naval.EditorTools
             lib.hitSmoke = Prefab(Cfxr + "Misc/CFXR3 Hit Misc F Smoke.prefab");
             // Vefects' fire doesn't render with this project's renderer settings; Cartoon FX's does.
             lib.fire = Prefab(Cfxr + "Fire/CFXR Fire.prefab");
+
+            // Captains for the realistic look: "Pirate Customized" (Maksim Bugrimov). Of its four
+            // outfits only Pirate_01 (long coat, tricorn) reads as a captain; 02 to 04 are a deckhand,
+            // a shirtless sailor and the bare body, left for a crew later.
+            // Its materials ship for the Built-in pipeline; convert them to URP Lit first.
+            PirateImport.ConvertMaterials(Pirate + "Materials");
+            var captains = new List<GameObject>();
+            foreach (var n in new[] { "Pirate_01" })
+            {
+                var g = Prefab(Pirate + "Prefabs/" + n + ".prefab");
+                if (g) captains.Add(g);
+            }
+            lib.captains = captains.ToArray();
 
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();

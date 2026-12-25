@@ -43,6 +43,10 @@ namespace Naval
         public GameObject hitSmoke;
         public GameObject fire;
 
+        [Header("Characters (prefabs)")]
+        [Tooltip("Skinned pirates for the captain at the wheel in the realistic look; each ship picks one. Bones named like pelvis, spine_01, upperarm_l, hand_l... (see CaptainRig).")]
+        public GameObject[] captains = Array.Empty<GameObject>();
+
         static AssetLibrary instance;
         static bool looked;
 

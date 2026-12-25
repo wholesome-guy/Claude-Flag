@@ -339,6 +339,9 @@ namespace Naval
             c.SetParent(root, false);
             c.localPosition = feet;
             Captain = c;
+            // Realistic: a skinned pirate from the asset library if there is one, its outfit picked
+            // from the ship's colours so every machine shows the same captain on the same ship.
+            if (real && BuildPirate(c)) return;
             // Realistic: four parts, rigged so CaptainRig can turn the head and move the arms.
             if (real && ShipKit.TryGet("CaptainBody", out _))
             {
@@ -381,6 +384,32 @@ namespace Naval
             // Arms reaching for the wheel.
             P(PrimitiveType.Cube, new Vector3(-0.3f, 1.28f, 0.28f), new Vector3(-60f, 0f, 0f), new Vector3(0.13f, 0.62f, 0.13f), coat, "Arm");
             P(PrimitiveType.Cube, new Vector3(0.3f, 1.28f, 0.28f), new Vector3(-60f, 0f, 0f), new Vector3(0.13f, 0.62f, 0.13f), coat, "Arm");
+        }
+
+        bool BuildPirate(Transform c)
+        {
+            var lib = AssetLibrary.I;
+            if (lib == null || lib.captains == null || lib.captains.Length == 0) return false;
+            int h = 17;
+            foreach (char ch in emblem ?? "") h = h * 31 + ch;
+            h = h * 31 + Mathf.RoundToInt(flagColor.r * 255f) * 7 + Mathf.RoundToInt(flagColor.g * 255f) * 13 + Mathf.RoundToInt(flagColor.b * 255f) * 19;
+            GameObject prefab = null;
+            for (int i = 0; i < lib.captains.Length && prefab == null; i++)
+                prefab = lib.captains[(int)((uint)(h + i) % (uint)lib.captains.Length)];
+            if (prefab == null) return false;
+
+            var go = Instantiate(prefab, c, false);
+            go.name = "Pirate";
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            foreach (var a in go.GetComponentsInChildren<Animator>(true)) DestroyImmediate(a);
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            var rig = c.gameObject.AddComponent<CaptainRig>();
+            if (rig.SetupSkeleton(go.transform, Wheel, WheelBaseRotation)) return true;
+            DestroyImmediate(rig);
+            DestroyImmediate(go);
+            return false;
         }
 
         void AddSwivel(Vector3 railPos, Quaternion facing)
