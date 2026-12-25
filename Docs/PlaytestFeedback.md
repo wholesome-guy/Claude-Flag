@@ -2,6 +2,17 @@
 
 Every piece of friend-playtest feedback so far, what was done about it, and where it stands. Newest patch first. "Untested" means it compiles and was built, but nobody has played it in co-op yet.
 
+## Patch 4 (26 Dec 2026)
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | Sail/speed indicator to the right, ship card stays left | New bottom-right card: sail setting, speed in knots, sail pips and the turning bonus | Done, untested |
+| 2 | Tornadoes too grey | Funnel now white spray fading to sea-blue | Done, untested |
+| 3 | Mortar spyglass blocked by own sails | Spyglass eye rises above the masthead (mast height + 5 m) and clips rigging within 6 m of the lens | Done, untested |
+| 4 | Barrels look like capsules | Real barrel model: bulging staves, iron hoops, a band in the barrel's type colour (fire red, nails grey, oil black). Used in flight, floating and on deck | Done, untested |
+| 5 | Some ships have no sail emblem | Emblems sat a few cm off the cloth, and that gap shrank as sails eased, so they z-fought and vanished at range. Each emblem layer is now kept a fixed distance off the sail | Done, untested |
+| 6 | Debug panel for faster playtests | F3 panel: cheats, weapons, cards, trinkets, world | Done |
+
 ## Patch 3 (25 Dec 2026)
 
 Commits `b74091d` (part 1) and the part 2 commit after it.

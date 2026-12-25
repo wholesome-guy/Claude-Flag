@@ -30,7 +30,7 @@ namespace Naval
 
         float born;
         int slot = -1;
-        static readonly System.Collections.Generic.List<Whirlpool> all = new();
+        public static readonly System.Collections.Generic.List<Whirlpool> all = new();
         void OnEnable() => all.Add(this);
         void OnDisable() => all.Remove(this);
 

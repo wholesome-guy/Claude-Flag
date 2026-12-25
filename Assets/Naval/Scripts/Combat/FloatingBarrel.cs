@@ -28,18 +28,7 @@ namespace Naval
 
         public static void Spawn(Projectile.Kind kind, Vector3 at, float damage, int team, Health owner, bool visualOnly)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = kind + " (floating)";
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.localScale = new Vector3(1.3f, 0.75f, 1.3f);
-            var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = ShipMaterials.Lit(Projectile.BarrelColor(kind), 0.2f);
-            // An iron hoop, so it reads as a barrel and not a buoy.
-            var hoop = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Object.DestroyImmediate(hoop.GetComponent<Collider>());
-            hoop.transform.SetParent(go.transform, false);
-            hoop.transform.localScale = new Vector3(1.06f, 0.08f, 1.06f);
-            hoop.GetComponent<MeshRenderer>().sharedMaterial = ShipMaterials.Lit(new Color(0.1f, 0.1f, 0.1f), 0.5f);
+            var go = BarrelModel.Create(kind, 1.4f, kind + " (floating)");
             go.transform.position = at;
             go.transform.rotation = Quaternion.Euler(90f, Random.value * 360f, 0f);
             var b = go.AddComponent<FloatingBarrel>();

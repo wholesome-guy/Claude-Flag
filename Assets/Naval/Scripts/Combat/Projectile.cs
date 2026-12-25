@@ -41,15 +41,20 @@ namespace Naval
 
         public static Projectile Launch(Vector3 position, Vector3 velocity, float damage, int team, Kind kind, float splashRadius = 0f)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = kind + " Shot";
-            DestroyImmediate(go.GetComponent<Collider>());
             bool barrel = IsBarrel(kind);
             float size = kind switch { Kind.Mortar => 0.75f, Kind.Swivel => 0.16f, Kind.Fragment => 0.22f, _ when barrel => 1.1f, _ => 0.36f };
-            go.transform.localScale = barrel ? new Vector3(size, size * 0.65f, size) : Vector3.one * size;
+            GameObject go;
+            if (barrel) go = BarrelModel.Create(kind, size * 1.15f, kind + " Shot");
+            else
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.name = kind + " Shot";
+                DestroyImmediate(go.GetComponent<Collider>());
+                go.transform.localScale = Vector3.one * size;
+                go.GetComponent<MeshRenderer>().sharedMaterial = ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
+            }
             go.transform.position = position;
             var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = barrel ? ShipMaterials.Lit(BarrelColor(kind), 0.2f) : ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             var trailGo = new GameObject("Trail");

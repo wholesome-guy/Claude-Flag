@@ -1,0 +1,71 @@
+# SALT & SHOT: plan to 31 December 2026
+
+**Deadline: Thursday 31 Dec 2026.** The goal is a complete, stable, production-quality co-op build with minimal bugs.
+
+Tick items as they land: `[x]` means done, compiled and committed. Each item notes what still needs a co-op playtest. Feedback history is in `PlaytestFeedback.md`, and AI-development notes for the final report are in `DevNotes.md`.
+
+## Schedule
+
+| Day | Focus |
+|---|---|
+| Sat 26 | Patch 4 feedback, debug panel, this plan |
+| Sun 27 | Playtest Patch 4 with the debug panel; fix bugs; balance pass |
+| Mon 28 | Content: one or two new target types, music and sound pass, title and menus polish |
+| Tue 29 | Feature freeze at end of day. Bug hunt, performance, co-op edge cases (join, leave, host quit) |
+| Wed 30 | Release candidate build; full co-op playtest; fix only crashes and blockers |
+| Thu 31 | Final build, zip, README, the end-of-project report |
+
+## Patch 4 feedback (26 Dec)
+
+- [x] Sail and speed indicator on the right; ship card stays left
+- [x] Tornadoes whiter and bluish, not grey
+- [x] Mortar spyglass not blocked by sails (camera raised above the rig)
+- [x] Thrown barrels look like barrels, not capsules
+- [x] Every ship has a sail emblem (some had none)
+- [x] Debug panel (F3): god mode, one-shot, repair, levels and XP, upgrade moment now, any card, weapons and hull, any trinket, weather, hazards, enemy spawns, sink nearby, teleport, game speed
+- [ ] Playtest patch 4 visually: emblems at range, barrel model, spyglass height on big ships, sail card position
+
+## Must have before release
+
+- [ ] Co-op playtest of everything in patch 3 that is marked "untested" in `PlaytestFeedback.md`: dead-talk voice, open mic, signal bars, trinket break odds, spawns and dramatic entries, whirlpool and tornado feel, oil barrels, enemy mortar rings
+- [ ] Balance pass after level 20: the late game was too easy in bot runs (ships stop being a threat once infamy maxes out). Keep enemies scaling after 45 kills, or send bigger packs
+- [ ] Late-joiner and host-quit edge cases checked again with 3–4 players
+- [ ] Performance check with 4 players in a storm with tornadoes (frame time, no garbage spikes)
+- [ ] Final name and title screen (SALT & SHOT is a placeholder)
+- [ ] README for testers: controls, how to host or join, known issues
+- [ ] Final build and zip, tested on a clean PC
+
+## Should have
+
+- [ ] One or two new target types (choose from the ideas below). The bounty hunt or mortar fort siege fit the current systems best
+- [ ] Gun and card icons: the Cloudflare Workers AI art pipeline is written but has never been run (needs your `CF_ACCOUNT_ID` / `CF_API_TOKEN`)
+- [ ] Critical hits with big gold numbers (skipped in patch 3 because clients can't see crits without a network message change)
+- [ ] Decide what cargo is for beyond extra trinkets on escape; decide whether cargo is lost when you sink
+- [ ] Music pass: combat versus sailing layers
+- [ ] Watch the Lion and Rhino tactics, and the new animal tactics, in real fights
+
+## Future features (after 31 Dec, or if time allows)
+
+### New targets
+- Treasure galleon in a storm: catch it before it sails out of the storm, so the weather is the timer
+- Bounty hunt: a named rival captain with a trait (fireproof, fast, or rams) who runs and calls for help when hurt
+- Mortar fort siege: only mortars really hurt the fort, which makes the spyglass the main tool
+- Smuggler's cove: ambushes among rocks, where barrels and oil are strongest
+- Escort a prize: one player tows a captured merchant ship while the others guard it
+- Leviathan: a sea creature you can only hit when it surfaces; a rare boss for later runs
+- Ghost ship at night: visible only up close or in lightning
+
+### Flying and diving ships
+A rare relic with one use and a cooldown of at least 60 s:
+- Fly: lift about 20 m for 4 s with no firing, then land with a splash that shoves nearby ships
+- Dive: go under for 3 s where nobody can hit you
+
+### Other
+- Lobby browser to see open rooms (today you share a room code)
+- More crew outfits from the pirate pack (deckhand, shirtless) for crew on deck
+
+## Done
+
+- [x] Patch 1 feedback (10 items): commit `591cb40`
+- [x] Patch 2 feedback (5 items): `0d457b6`, `de20bed`, `52064a5`
+- [x] Patch 3 feedback (28 items): `b74091d`, `5ff589f`

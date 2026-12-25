@@ -1,0 +1,319 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Naval
+{
+    /// <summary>
+    /// Playtest cheats, opened with F3: invincibility, one-shot kills, levels, any card, any weapon, any
+    /// trinket, weather and hazards on demand, enemy spawns, teleports and game speed.
+    /// Rules run on the host, so anything that changes the world is host or solo only.
+    /// </summary>
+    public class DebugPanel : MonoBehaviour
+    {
+        /// <summary>The local captain takes no damage (host or solo).</summary>
+        public static bool God;
+        /// <summary>The crew's shots sink anything they hit (host or solo).</summary>
+        public static bool OneShot;
+
+        static DebugPanel instance;
+        bool open;
+        int tab, page;
+        Navy spawnNavy = Navy.Crocodile;
+        ShipSize spawnSize = ShipSize.Medium;
+        string note = "";
+        float noteUntil;
+
+        static readonly string[] Tabs = { "CHEATS", "WEAPONS", "CARDS", "TRINKETS", "WORLD" };
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { God = false; OneShot = false; instance = null; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (instance) return;
+            var go = new GameObject("Debug Panel");
+            DontDestroyOnLoad(go);
+            instance = go.AddComponent<DebugPanel>();
+        }
+
+        /// <summary>Called by <see cref="Health.TakeDamage"/> on the authority: returns the damage to apply.</summary>
+        public static float Filter(Health target, float amount, Health source)
+        {
+            if (God && target.team == 0)
+            {
+                var me = Captain.Local;
+                if (me && me.Health == target) return 0f;
+            }
+            if (OneShot && source && source.team == 0 && target.team != 0) return target.Current + target.maxHealth;
+            return amount;
+        }
+
+        void Update()
+        {
+            var kb = Keyboard.current;
+            if (kb == null || !kb.f3Key.wasPressedThisFrame) return;
+            open = !open;
+            if (open) GameUI.OpenMenus++;
+            else GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+        }
+
+        void OnDisable()
+        {
+            if (open) GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            open = false;
+        }
+
+        void Say(string s) { note = s; noteUntil = Time.unscaledTime + 3f; Debug.Log("[Debug] " + s); }
+
+        void OnGUI()
+        {
+            GUI.depth = -100;
+            if (!open) return;
+            UIKit.Begin();
+            var r = new Rect(20, 90, 580, 640);
+            UIKit.Panel(r, UIKit.Gold, 12f, new Color(0.05f, 0.05f, 0.06f, 0.95f));
+            UIKit.Text(new Rect(r.x + 16, r.y + 10, 300, 26), "DEBUG PANEL", 18, UIKit.Gold, true);
+            UIKit.Text(new Rect(r.x, r.y + 10, r.width - 16, 26), "F3 to close", 12, UIKit.Muted, false, TextAnchor.MiddleRight);
+
+            float tw = (r.width - 32 - 4 * 6) / Tabs.Length;
+            for (int i = 0; i < Tabs.Length; i++)
+                if (UIKit.Button(new Rect(r.x + 16 + i * (tw + 6), r.y + 42, tw, 30), Tabs[i], tab == i, 13)) { tab = i; page = 0; }
+
+            var body = new Rect(r.x + 16, r.y + 86, r.width - 32, r.height - 130);
+            var me = Captain.Local;
+            if (me == null && tab != 3) UIKit.Text(body, "Start a voyage first: there is no ship yet.", 14, UIKit.Muted, false, TextAnchor.UpperLeft);
+            else
+                switch (tab)
+                {
+                    case 0: DrawCheats(body, me); break;
+                    case 1: DrawWeapons(body, me); break;
+                    case 2: DrawCards(body, me); break;
+                    case 3: DrawTrinkets(body); break;
+                    case 4: DrawWorld(body, me); break;
+                }
+
+            string foot = Net.IsClient ? "You are a client: world cheats only work for the host." : Time.unscaledTime < noteUntil ? note : "";
+            UIKit.Text(new Rect(r.x + 16, r.yMax - 36, r.width - 32, 24), Time.unscaledTime < noteUntil ? note : foot, 12,
+                Net.IsClient && Time.unscaledTime >= noteUntil ? UIKit.Red : UIKit.Green);
+        }
+
+        // ---------- layout helpers ----------
+
+        float y0;
+        Rect body;
+        void Begin(Rect b) { body = b; y0 = b.y; }
+        Rect Row(float h = 32f) { var r = new Rect(body.x, y0, body.width, h); y0 += h + 8f; return r; }
+        static Rect Cell(Rect row, int i, int n) { float w = (row.width - (n - 1) * 8f) / n; return new Rect(row.x + i * (w + 8f), row.y, w, row.height); }
+        void Label(string s) { UIKit.Text(Row(20f), s, 12, UIKit.Muted, true); }
+        static bool Host => Net.IsAuthority;
+
+        // ---------- tabs ----------
+
+        void DrawCheats(Rect b, Captain me)
+        {
+            Begin(b);
+            Label("SURVIVAL AND DAMAGE (host / solo)");
+            var row = Row();
+            if (UIKit.Button(Cell(row, 0, 3), God ? "GOD MODE: ON" : "GOD MODE: OFF", God, 14, Host)) { God = !God; Say("God mode " + (God ? "on" : "off")); }
+            if (UIKit.Button(Cell(row, 1, 3), OneShot ? "ONE-SHOT: ON" : "ONE-SHOT: OFF", OneShot, 14, Host)) { OneShot = !OneShot; Say("One-shot " + (OneShot ? "on" : "off")); }
+            if (UIKit.Button(Cell(row, 2, 3), "FULL REPAIR", false, 14, Host)) { me.Health.Heal(me.Health.maxHealth); Say("Hull repaired"); }
+
+            Label("LEVELS (host / solo)");
+            row = Row();
+            int[] adds = { 1, 5, 10 };
+            for (int i = 0; i < adds.Length; i++)
+                if (UIKit.Button(Cell(row, i, 3), $"+{adds[i]} LEVEL{(adds[i] > 1 ? "S" : "")}", false, 14, Host))
+                {
+                    for (int k = 0; k < adds[i]; k++) me.AddXP(Mathf.Max(1f, me.XPToNext - me.XP + 0.5f), "debug");
+                    Say($"Now level {me.Level}; card picks come at the next upgrade moment");
+                }
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 2), "UPGRADE MOMENT NOW", false, 14, Host && UpgradeDirector.Instance))
+            {
+                var up = UpgradeDirector.Instance;
+                up.firstMomentAfter = 0f;
+                var f = typeof(UpgradeDirector).GetField("timer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (f != null) { f.SetValue(up, up.interval - 0.1f); Say("Upgrade moment in a moment"); }
+                else Say("Couldn't find the upgrade timer");
+            }
+            if (UIKit.Button(Cell(row, 1, 2), "+1000 XP", false, 14, Host)) { me.AddXP(1000f, "debug"); Say("+1000 XP"); }
+
+            Label("GAME SPEED (solo; online it only changes your machine)");
+            row = Row();
+            float[] speeds = { 0.25f, 1f, 2f, 4f };
+            for (int i = 0; i < speeds.Length; i++)
+                if (UIKit.Button(Cell(row, i, 4), $"×{speeds[i]}", Mathf.Approximately(Time.timeScale, speeds[i])))
+                { Time.timeScale = speeds[i]; Say($"Time ×{speeds[i]}"); }
+        }
+
+        void DrawWeapons(Rect b, Captain me)
+        {
+            Begin(b);
+            var L = me.loadout;
+            Label("FIT WEAPONS (rebuilds the ship)");
+            var row = Row();
+            if (UIKit.Button(Cell(row, 0, 4), L.HasSwivels ? "SWIVELS ON" : "SWIVELS", L.HasSwivels, 14)) { L.swivels = !L.swivels; Refit(me); }
+            if (UIKit.Button(Cell(row, 1, 4), L.HasMortar ? "MORTAR ON" : "MORTAR", L.HasMortar, 14)) { L.mortar = !L.mortar; Refit(me); }
+            if (UIKit.Button(Cell(row, 2, 4), L.HasChase ? "CHASE ON" : "CHASE", L.HasChase, 14)) { L.chase = !L.chase; Refit(me); }
+            if (UIKit.Button(Cell(row, 3, 4), L.ram ? "RAM ON" : "RAM", L.ram, 14)) { L.ram = !L.ram; Refit(me); }
+
+            Label("BARRELS");
+            row = Row();
+            string[] names = { "FIRE", "NAILS", "OIL" };
+            for (int i = 0; i < 3; i++)
+            {
+                bool has = (L.barrelKinds & (1 << i)) != 0;
+                if (UIKit.Button(Cell(row, i, 4), names[i] + (has ? " ON" : ""), has, 14)) { L.barrelKinds ^= 1 << i; Refit(me); }
+            }
+            if (UIKit.Button(Cell(row, 3, 4), $"PER DROP {L.barrelsPerDrop}", false, 14)) { L.barrelsPerDrop = L.barrelsPerDrop % 4 + 1; Refit(me); }
+
+            Label("SHOT AND MORTAR");
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 3), L.fireShot ? "FIRE SHOT ON" : "FIRE SHOT", L.fireShot, 14)) { L.fireShot = !L.fireShot; Refit(me); }
+            if (UIKit.Button(Cell(row, 1, 3), L.clusterMortar ? "SHRAPNEL ON" : "SHRAPNEL", L.clusterMortar, 14)) { L.clusterMortar = !L.clusterMortar; Refit(me); }
+            if (UIKit.Button(Cell(row, 2, 3), $"+2 CANNONS ({L.CannonsPerSide})", false, 14)) { L.extraCannons += 2; Refit(me); }
+
+            Label("HULL");
+            row = Row();
+            var tiers = (HullTier[])System.Enum.GetValues(typeof(HullTier));
+            for (int i = 0; i < tiers.Length; i++)
+                if (UIKit.Button(Cell(row, i, tiers.Length), tiers[i].ToString().ToUpper(), L.hull == tiers[i], 14))
+                { L.hull = tiers[i]; me.ApplyLoadout(true, true); Say("Hull: " + tiers[i]); }
+
+            Label("STATS");
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 3), $"DAMAGE ×2 ({L.damageMul:0.##})", false, 14)) { L.damageMul *= 2f; Refit(me); }
+            if (UIKit.Button(Cell(row, 1, 3), $"RELOAD ×0.5 ({L.reloadMul:0.##})", false, 14)) { L.reloadMul *= 0.5f; Refit(me); }
+            if (UIKit.Button(Cell(row, 2, 3), $"SPEED ×1.5 ({L.speedMul:0.##})", false, 14)) { L.speedMul *= 1.5f; Refit(me); }
+        }
+
+        void Refit(Captain me) { me.ApplyLoadout(true, false); Say("Refitted"); }
+
+        void DrawCards(Rect b, Captain me)
+        {
+            Begin(b);
+            var all = UpgradeCards.All;
+            const int per = 10;
+            int pages = Mathf.Max(1, (all.Count + per - 1) / per);
+            page = Mathf.Clamp(page, 0, pages - 1);
+            UIKit.Text(Row(20f), $"Click a card to apply it now ({all.Count} cards). Page {page + 1} / {pages}", 12, UIKit.Muted, true);
+            for (int i = page * per; i < Mathf.Min(all.Count, (page + 1) * per); i++)
+            {
+                var c = all[i];
+                var row = Row(34f);
+                if (UIKit.Button(new Rect(row.x, row.y, 170, row.height), c.title, false, 13))
+                {
+                    UpgradeCards.Apply(me, c);
+                    Say("Applied " + c.title);
+                }
+                UIKit.Text(new Rect(row.x + 180, row.y, row.width - 180, row.height), $"L{c.minLevel}  {c.description}", 11, UIKit.Cream, false, TextAnchor.MiddleLeft, true);
+            }
+            var nav = new Rect(body.x, body.yMax - 34, body.width, 32);
+            if (UIKit.Button(Cell(nav, 0, 2), "< PREV", false, 14, page > 0)) page--;
+            if (UIKit.Button(Cell(nav, 1, 2), "NEXT >", false, 14, page < pages - 1)) page++;
+        }
+
+        void DrawTrinkets(Rect b)
+        {
+            Begin(b);
+            var all = Trinkets.Catalog;
+            const int per = 10;
+            int pages = Mathf.Max(1, (all.Count + per - 1) / per);
+            page = Mathf.Clamp(page, 0, pages - 1);
+            UIKit.Text(Row(20f), $"Add a trinket to your collection (saved). Wear it in the haven. Page {page + 1} / {pages}", 12, UIKit.Muted, true);
+            for (int i = page * per; i < Mathf.Min(all.Count, (page + 1) * per); i++)
+            {
+                var t = all[i];
+                var row = Row(34f);
+                if (UIKit.Button(new Rect(row.x, row.y, 170, row.height), t.title, false, 13))
+                {
+                    Trinkets.Add(t.id);
+                    Say($"Added {t.title} (you own {Count(t.id)})");
+                }
+                UIKit.Text(new Rect(row.x + 180, row.y, 70, row.height), Trinkets.TierName(t.tier), 11, Trinkets.TierColor(t.tier), true);
+                UIKit.Text(new Rect(row.x + 252, row.y, row.width - 252, row.height), t.description, 11, UIKit.Cream, false, TextAnchor.MiddleLeft, true);
+            }
+            var nav = new Rect(body.x, body.yMax - 34, body.width, 32);
+            if (UIKit.Button(Cell(nav, 0, 3), "< PREV", false, 14, page > 0)) page--;
+            if (UIKit.Button(Cell(nav, 1, 3), "ONE OF EACH", false, 14)) { foreach (var t in all) Trinkets.Add(t.id); Say("Added one of every trinket"); }
+            if (UIKit.Button(Cell(nav, 2, 3), "NEXT >", false, 14, page < pages - 1)) page++;
+        }
+
+        static int Count(string id) { int n = 0; foreach (var o in Trinkets.Owned) if (o == id) n++; return n; }
+
+        void DrawWorld(Rect b, Captain me)
+        {
+            Begin(b);
+            var ship = me.transform;
+            Vector3 ahead = ship.position + ship.forward * 160f;
+            ahead.y = 0f;
+
+            Label("WEATHER (host / solo)");
+            var row = Row();
+            var kinds = (Weather[])System.Enum.GetValues(typeof(Weather));
+            var wd = WeatherDirector.Instance;
+            for (int i = 0; i < kinds.Length; i++)
+                if (UIKit.Button(Cell(row, i, kinds.Length), kinds[i].ToString().ToUpper(), wd && wd.Current == kinds[i], 12, Host && wd))
+                { wd.randomWeather = false; wd.SetWeather(kinds[i]); Say($"Weather: {kinds[i]} (random weather off)"); }
+
+            Label("HAZARDS AHEAD (host / solo)");
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 3), "TORNADO", false, 14, Host)) { Tornado.Spawn(ahead, -ship.forward, 60f); Say("Tornado 160 m ahead"); }
+            if (UIKit.Button(Cell(row, 1, 3), "WHIRLPOOL", false, 14, Host)) { Whirlpool.Spawn(ahead, 70f, 12f, 60f); Say("Whirlpool 160 m ahead"); }
+            if (UIKit.Button(Cell(row, 2, 3), "ROGUE WAVE", false, 14, Host))
+            { RogueWave.Spawn(ship.position + ship.forward * 300f, -ship.forward, 9f, 30f); Say("Rogue wave incoming"); }
+
+            Label("ENEMIES (host / solo)");
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 3), spawnNavy.ToString().ToUpper() + "  >", false, 13))
+            {
+                var navies = (Navy[])System.Enum.GetValues(typeof(Navy));
+                spawnNavy = navies[((int)spawnNavy + 1) % navies.Length];
+            }
+            if (UIKit.Button(Cell(row, 1, 3), spawnSize.ToString().ToUpper() + "  >", false, 13))
+                spawnSize = (ShipSize)(((int)spawnSize + 1) % 3);
+            if (UIKit.Button(Cell(row, 2, 3), "SPAWN AHEAD", true, 13, Host))
+            {
+                Vector3 p = ship.position + ship.forward * 220f; p.y = 0f;
+                NetWorld.Enemy(p, Quaternion.LookRotation(-ship.forward), spawnNavy, spawnSize);
+                Say($"Spawned a {spawnSize} {spawnNavy} ship");
+            }
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 2), "SINK ALL WITHIN 600 m", false, 13, Host))
+            {
+                var hits = new List<Health>();
+                foreach (var h in Health.All)
+                    if (h && h.team != 0 && !h.IsDead && (h.transform.position - ship.position).sqrMagnitude < 600f * 600f) hits.Add(h);
+                foreach (var h in hits) h.TakeDamage(h.Current + h.maxHealth, h.transform.position, me.Health);
+                Say($"Sank {hits.Count}");
+            }
+            if (UIKit.Button(Cell(row, 1, 2), "CLEAR ALL HAZARDS", false, 13, Host))
+            {
+                int n = 0;
+                foreach (var t in new List<Tornado>(Tornado.all)) if (t) { Destroy(t.gameObject); n++; }
+                foreach (var w in new List<Whirlpool>(Whirlpool.all)) if (w) { Destroy(w.gameObject); n++; }
+                Say($"Removed {n} hazards (on this machine)");
+            }
+
+            Label("TELEPORT");
+            row = Row();
+            var run = RunDirector.Instance;
+            if (UIKit.Button(Cell(row, 0, 2), "TO TARGET", false, 13, run && run.Phase != RunPhase.Haven))
+                Teleport(me, run.TargetPoint - (run.TargetPoint - ship.position).normalized * 450f, run.TargetPoint);
+            if (UIKit.Button(Cell(row, 1, 2), "TO HAVEN", false, 13, run && run.HavenOpen))
+                Teleport(me, run.HavenPoint - (run.HavenPoint - ship.position).normalized * 150f, run.HavenPoint);
+        }
+
+        void Teleport(Captain me, Vector3 to, Vector3 face)
+        {
+            to.y = 0f;
+            var rb = me.GetComponent<Rigidbody>();
+            var rot = Quaternion.LookRotation(Ballistics.Flat(face - to).normalized);
+            if (rb) { rb.position = to; rb.rotation = rot; rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            me.transform.SetPositionAndRotation(to, rot);
+            Say("Teleported");
+        }
+    }
+}

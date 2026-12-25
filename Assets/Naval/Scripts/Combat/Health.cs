@@ -57,7 +57,8 @@ namespace Naval
             // Clients don't decide damage: report what concerns their own ship to the host.
             if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
             if (source != null && source != this) LastAttacker = source;
-            amount *= damageTakenMul;
+            amount = DebugPanel.Filter(this, amount * damageTakenMul, source);
+            if (amount <= 0f) return;
             Current -= amount;
             lastDamageTime = Time.time;
             Damaged?.Invoke(amount, point);

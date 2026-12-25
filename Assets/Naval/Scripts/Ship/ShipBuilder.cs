@@ -57,6 +57,12 @@ namespace Naval
         public readonly List<Transform> ChaseCannons = new();
         public readonly List<Transform> Swivels = new();
         public readonly List<Transform> Sails = new();
+        /// <summary>
+        /// Emblem layers on the sails, each with its distance off the cloth in metres. The sails are scaled
+        /// on z as they swell, so <see cref="ShipController"/> divides these by the billow to keep the gap
+        /// the same; a gap that shrank with the sail made emblems flicker away at range.
+        /// </summary>
+        public readonly List<(Transform t, float lift)> EmblemLayers = new();
         public Transform Mortar { get; private set; }
         /// <summary>Where barrels go over the stern (null without a barrel rack).</summary>
         public Transform BarrelDrop { get; private set; }
@@ -91,7 +97,7 @@ namespace Naval
             if (BowPoint) Destroy(BowPoint.gameObject);
             var ramCol = transform.Find("Ram Collider");
             if (ramCol) Destroy(ramCol.gameObject);
-            LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear();
+            LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear(); EmblemLayers.Clear();
             Mortar = null; Captain = null; Wheel = null; BarrelDrop = null;
             IsBuilt = false;
             EnsureBuilt();
@@ -435,11 +441,13 @@ namespace Naval
                 float zn = -0.9f;
                 float y = DeckY(zn) + 2.4f;
                 float z = ZOf(zn);
-                var keg = ShipMaterials.Lit(new Color(0.45f, 0.28f, 0.13f), 0.2f);
-                foreach (float x in new[] { -0.8f, 0f, 0.8f })
+                var kinds = new[] { Projectile.Kind.BarrelFire, Projectile.Kind.BarrelFrag, Projectile.Kind.BarrelOil };
+                for (int i = 0; i < 3; i++)
                 {
-                    Part(PrimitiveType.Cylinder, new Vector3(x, y + 0.45f, z), Vector3.zero, new Vector3(0.7f, 0.45f, 0.7f), keg, "Keg");
-                    Part(PrimitiveType.Cylinder, new Vector3(x, y + 0.45f, z), Vector3.zero, new Vector3(0.74f, 0.05f, 0.74f), ironMat, "Keg Hoop");
+                    var keg = BarrelModel.Create(kinds[i], 1f, "Keg").transform;
+                    keg.SetParent(root, false);
+                    keg.localPosition = new Vector3((i - 1) * 0.8f, y + 0.5f, z);
+                    keg.localRotation = Quaternion.Euler(0f, i * 40f, 0f);
                 }
                 BarrelDrop = Mount("Barrel Drop", new Vector3(0f, DeckY(-1f) + 1f, ZOf(-1f) - 1.2f), Quaternion.Euler(0f, 180f, 0f));
             }
@@ -551,46 +559,46 @@ namespace Naval
             var sv = src.vertices;
             float size = Mathf.Min(wBot * 0.55f, h * 0.95f);
             var emblemMat = ShipMaterials.Lit(emblemColor, 0.05f, true);
-            var verts = new List<Vector3>();
-            var subs = new List<List<int>>();
-            var mats = new List<Material>();
             for (int s = 0; s < src.subMeshCount && s < slots.Length; s++)
             {
                 string slot = slots[s];
                 // Each layer stands a little further off the cloth so they never fight for the same pixels.
-                float lift = slot == "sail" ? 0.07f : slot == "emblem2" ? 0.1f : 0.04f;
+                float lift = slot == "sail" ? 0.1f : slot == "emblem2" ? 0.14f : 0.06f;
                 var tris = src.GetTriangles(s);
                 foreach (float side in new[] { 1f, -1f })
                 {
+                    var verts = new List<Vector3>();
                     var map = new Dictionary<int, int>();
                     var list = new List<int>(tris.Length);
-                    foreach (int t in tris)
-                    {
-                        if (!map.TryGetValue(t, out int ni))
+                    for (int i = 0; i < tris.Length; i += 3)
+                        for (int k = 0; k < 3; k++)
                         {
-                            float x = sv[t].x * size, y = -h * 0.5f + sv[t].y * size;
-                            ni = verts.Count;
-                            verts.Add(new Vector3(x, y, SailBulge(x, y, wTop, wBot, h, billow) + side * lift));
-                            map[t] = ni;
+                            // The back face is wound the other way so it faces out of the back of the sail.
+                            int t = tris[i + (side > 0f ? k : 2 - k)];
+                            if (!map.TryGetValue(t, out int ni))
+                            {
+                                float x = sv[t].x * size, y = -h * 0.5f + sv[t].y * size;
+                                ni = verts.Count;
+                                verts.Add(new Vector3(x, y, SailBulge(x, y, wTop, wBot, h, billow)));
+                                map[t] = ni;
+                            }
+                            list.Add(ni);
                         }
-                        list.Add(ni);
-                    }
-                    subs.Add(list);
-                    mats.Add(slot == "sail" ? sailMat : emblemMat);
+                    var mesh = new Mesh { name = "Emblem " + emblem };
+                    mesh.SetVertices(verts);
+                    mesh.SetTriangles(list, 0);
+                    mesh.RecalculateNormals();
+                    mesh.RecalculateBounds();
+                    var go = new GameObject("Emblem");
+                    go.transform.SetParent(sail, false);
+                    go.transform.localPosition = new Vector3(0f, 0f, side * lift);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = slot == "sail" ? sailMat : emblemMat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    EmblemLayers.Add((go.transform, side * lift));
                 }
             }
-            var mesh = new Mesh { name = "Emblem " + emblem };
-            mesh.SetVertices(verts);
-            mesh.subMeshCount = subs.Count;
-            for (int i = 0; i < subs.Count; i++) mesh.SetTriangles(subs[i], i);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            var go = new GameObject("Emblem");
-            go.transform.SetParent(sail, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterials = mats.ToArray();
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         static Mesh SailMesh(float wTop, float wBot, float h, float billow)

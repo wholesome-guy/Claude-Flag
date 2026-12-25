@@ -16,7 +16,7 @@ namespace Naval
         Vector3 start, dir;
         float born, seed;
         ParticleSystem column, spray;
-        static readonly System.Collections.Generic.List<Tornado> all = new();
+        public static readonly System.Collections.Generic.List<Tornado> all = new();
         void OnEnable() => all.Add(this);
         void OnDisable() => all.Remove(this);
 
@@ -63,7 +63,7 @@ namespace Naval
             main.startLifetime = 4.5f;
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(9f, 20f);
-            main.startColor = new Color(0.42f, 0.44f, 0.47f, 0.6f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.9f, 0.95f, 1f, 0.6f), new Color(0.66f, 0.8f, 0.96f, 0.6f));   // white spray to sea-blue
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.maxParticles = 700;
             var em = ps.emission;
@@ -88,7 +88,7 @@ namespace Naval
             var col = ps.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.8f, 0.8f, 0.85f), 1f) },
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.72f, 0.86f, 1f), 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0.8f, 0.7f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var r = go.GetComponent<ParticleSystemRenderer>();

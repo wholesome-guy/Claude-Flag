@@ -114,6 +114,10 @@ namespace Naval
                 float billow = Mathf.Lerp(0.15f, 1f, SailAmount) * (1f + flutter) * (1f + 0.7f * windFillShown * SailAmount);
                 foreach (var s in builder.Sails)
                     s.localScale = new Vector3(1f, Mathf.Lerp(0.1f, 1f, SailAmount), billow);
+                // Keep each emblem the same distance off the cloth however much the sail is swelled.
+                float inv = 1f / Mathf.Max(0.05f, billow);
+                foreach (var (t, lift) in builder.EmblemLayers)
+                    if (t) t.localPosition = new Vector3(0f, 0f, lift * inv);
                 if (builder.Wheel)
                 {
                     // The helm spins for as long as the helmsman steers, at a rate set by the rudder,

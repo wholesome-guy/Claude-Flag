@@ -64,6 +64,7 @@ namespace Naval
             if (weapons) DrawSpyglass(W, H);
             if (weapons && !(weapons.MortarAiming)) DrawCrosshair(W, H);
             DrawShipCard(H);
+            if (!health.IsDead) DrawSailCard(W, H);
 
             if (run == null)
                 UIKit.Pill(W - 16, 16, $"Ships sunk: {EnemyShipAI.Sunk}", UIKit.Ink, UIKit.Cream, 14, true);
@@ -231,7 +232,7 @@ namespace Naval
         {
             EnsureHullTextures();
             const float sw = 92f, sh = 210f;
-            var panel = new Rect(16, H - 16 - sh - 62, sw + 96, sh + 62);
+            var panel = new Rect(16, H - 16 - sh - 40, sw + 96, sh + 40);
             UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
             var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 10, sw, sh);
 
@@ -247,9 +248,20 @@ namespace Naval
             float ty = ship.yMax + 6;
             UIKit.Text(new Rect(panel.x, ty, panel.width, 20), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 14,
                 n > 0.25f ? UIKit.Cream : UIKit.Red, true, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>Bottom-right: sail setting, speed in knots and how much faster the ship turns with less sail.</summary>
+        void DrawSailCard(float W, float H)
+        {
+            var panel = new Rect(W - 16 - 196, H - 16 - 78, 196, 78);
+            UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
-            UIKit.Text(new Rect(panel.x + 12, ty + 22, 80, 16), sail, 11, UIKit.Gold, true);
-            UIKit.Pips(new Rect(panel.x + 92, ty + 26, panel.width - 104, 8), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
+            UIKit.Text(new Rect(panel.x + 14, panel.y + 8, 110, 20), sail, 14, UIKit.Gold, true);
+            float knots = Mathf.Max(0f, player.ForwardSpeed) * 1.94384f;
+            UIKit.Text(new Rect(panel.x, panel.y + 6, panel.width - 14, 24), $"{knots:0} kn", 18, UIKit.Cream, true, TextAnchor.MiddleRight);
+            UIKit.Pips(new Rect(panel.x + 14, panel.y + 36, panel.width - 28, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
+            string turn = player.sailLevel == 0 ? $"TURNING  ×{player.furledTurnBoost:0.##}" : player.sailLevel < player.MaxSailLevel ? $"TURNING  ×{player.halfSailTurnBoost:0.##}" : "W / S  sails";
+            UIKit.Text(new Rect(panel.x + 14, panel.y + 52, panel.width - 28, 16), turn, 11, UIKit.Muted, false);
         }
 
         /// <summary>Draw the lower <paramref name="frac"/> of the hull silhouette (stern first) in <paramref name="c"/>.</summary>
