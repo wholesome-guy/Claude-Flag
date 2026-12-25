@@ -219,6 +219,8 @@ namespace Naval
                 DrawNotice(W);
                 return;
             }
+            // Out of the haven there are no text boxes: drop any keyboard focus they left behind.
+            if (GUIUtility.keyboardControl != 0) GUIUtility.keyboardControl = 0;
             if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { DrawResults(run, size); return; }
 
             DrawMarkers(run, W, H);
@@ -864,6 +866,15 @@ namespace Naval
         // ---------- multiplayer ----------
 
         GUIStyle fieldStyle;
+        const string FieldName = "PirateRun.TextField";
+        static float typingUntil = -1f;
+
+        /// <summary>
+        /// A name or address box is focused and on screen right now. Keys like V (push to talk) are
+        /// ignored only then. (IMGUI keeps focus on the last box clicked even after it's gone, which
+        /// used to mute anyone who had typed a room code.)
+        /// </summary>
+        public static bool Typing => Time.unscaledTime < typingUntil;
 
         string Field(Rect r, string value, int max)
         {
@@ -881,8 +892,10 @@ namespace Naval
             fieldStyle.padding = new RectOffset(pad, pad, 0, 0);
             var m = GUI.matrix;
             GUI.matrix = m * Matrix4x4.Scale(new Vector3(1f / k, 1f / k, 1f));
+            GUI.SetNextControlName(FieldName);
             string result = GUI.TextField(new Rect(r.x * k, r.y * k, r.width * k, r.height * k), value ?? "", max, fieldStyle);
             GUI.matrix = m;
+            if (GUI.GetNameOfFocusedControl() == FieldName) typingUntil = Time.unscaledTime + 0.25f;
             return result;
         }
 

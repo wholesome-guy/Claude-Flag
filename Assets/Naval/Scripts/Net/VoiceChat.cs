@@ -64,6 +64,7 @@ namespace Naval
         VoiceCodec.State encoder;
         ushort seq;
         NetworkManager hookedOn;
+        CustomMessagingManager hookedMessages;
         readonly Dictionary<ulong, VoicePlayer> players = new();
         VoicePlayer loopback;
         float[] decodeBuf = new float[PacketSamples * 2];
@@ -108,7 +109,7 @@ namespace Naval
             Hook();
             var kb = Keyboard.current;
             // Not while typing a name or address in a text field.
-            bool typing = GUIUtility.keyboardControl != 0;
+            bool typing = RunHUD.Typing;
             if (kb != null && !typing)
             {
                 if (kb.bKey.wasPressedThisFrame)
@@ -218,10 +219,12 @@ namespace Naval
         void Hook()
         {
             var nm = NetworkManager.Singleton;
-            if (!Net.Online || nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { hookedOn = null; return; }
-            if (hookedOn == nm) return;
+            if (!Net.Online || nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { hookedOn = null; hookedMessages = null; return; }
+            // A fresh connection gets a fresh messaging manager: register again whenever it changes.
+            if (hookedOn == nm && hookedMessages == nm.CustomMessagingManager) return;
             nm.CustomMessagingManager.RegisterNamedMessageHandler(Channel, OnMessage);
             hookedOn = nm;
+            hookedMessages = nm.CustomMessagingManager;
         }
 
         void SendFrame(float[] frame)
