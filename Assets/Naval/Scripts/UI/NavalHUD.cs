@@ -61,14 +61,30 @@ namespace Naval
             float W = size.x, H = size.y;
 
             if (cam) { DrawEnemyBars(); DrawSwivelLock(); DrawMark(); }
-            if (weapons) DrawCrosshair(W, H);
+            if (weapons) DrawSpyglass(W, H);
+            if (weapons && !(weapons.MortarAiming)) DrawCrosshair(W, H);
             DrawShipCard(H);
-            if (weapons) DrawGunIcon(W, H);
 
             if (run == null)
                 UIKit.Pill(W - 16, 16, $"Ships sunk: {EnemyShipAI.Sunk}", UIKit.Ink, UIKit.Cream, 14, true);
 
             if (showHelp) DrawHelp(H);
+
+            // Caught by the weather: say how to get out.
+            if (!health.IsDead)
+            {
+                float pool = Whirlpool.PullAt(player.transform.position), spout = Tornado.PullAt(player.transform.position);
+                string warn = pool > 0.12f ? "CAUGHT IN A WHIRLPOOL  ·  FULL SAIL, HEAD OUTWARD" : spout > 0.15f ? "WATERSPOUT  ·  STEER CLEAR" : null;
+                if (warn != null)
+                {
+                    float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 8f);
+                    float w = UIKit.TextWidth(warn, 15, true) + 40f;
+                    var r = new Rect(W * 0.5f - w * 0.5f, H * 0.2f, w, 34f);
+                    UIKit.Box(r, new Color(0.3f, 0.08f, 0.05f, 0.8f), 12f);
+                    UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, pulse), 1.5f, 12f);
+                    UIKit.Text(r, warn, 15, UIKit.WithAlpha(UIKit.Cream, pulse + 0.2f), true, TextAnchor.MiddleCenter);
+                }
+            }
 
             if (health.IsDead && ShipCamera.Spectating == null)
             {
@@ -165,112 +181,228 @@ namespace Naval
             if (note.Length > 0) UIKit.Text(new Rect(c.x - 100, c.y + 18, 200, 18), note, 12, UIKit.Muted, true, TextAnchor.MiddleCenter);
         }
 
-        /// <summary>Bottom-left: hull health and which sail is set. Nothing else.</summary>
+        // ---------- the ship card: a top-down hull that fills with red as health, with every gun on it ----------
+
+        static Texture2D hullTex, hullEdgeTex, lensTex;
+
+        /// <summary>Half the hull's width (0..1) at <paramref name="t"/> from stern (0) to bow (1).</summary>
+        static float HullHalf(float t)
+        {
+            if (t > 0.42f) { float u = (t - 0.42f) / 0.58f; return Mathf.Sqrt(Mathf.Max(0f, 1f - u * u * u * 1.0f)) * (1f - 0.15f * u); }
+            return Mathf.Lerp(0.74f, 1f, Mathf.SmoothStep(0f, 1f, t / 0.42f));
+        }
+
+        /// <summary>White silhouette textures of the hull seen from above (fill, and a thin edge), made once.</summary>
+        static void EnsureHullTextures()
+        {
+            if (hullTex != null) return;
+            const int w = 96, h = 224;
+            hullTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            hullEdgeTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var fill = new Color32[w * h];
+            var edge = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float t = (y + 0.5f) / h;   // texture rows run bottom (stern) to top (bow)
+                float half = HullHalf(t) * (w * 0.5f - 2f);
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Abs(x + 0.5f - w * 0.5f);
+                    // Soft edges, and fade the very stern/bow rows in.
+                    float inside = Mathf.Clamp01(half - dx + 0.5f);
+                    if (t < 0.01f || t > 0.995f) inside = 0f;
+                    float ring = Mathf.Clamp01(1f - Mathf.Abs(half - 1.6f - dx) / 1.6f) * (half > 2f ? 1f : 0f);
+                    if (y < 3) ring = Mathf.Max(ring, inside);   // the transom
+                    fill[y * w + x] = new Color32(255, 255, 255, (byte)(inside * 255f));
+                    edge[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Min(inside, ring) * 255f));
+                }
+            }
+            hullTex.SetPixels32(fill); hullTex.Apply();
+            hullEdgeTex.SetPixels32(edge); hullEdgeTex.Apply();
+        }
+
+        /// <summary>
+        /// Bottom-left: the ship from above in see-through black, filled from the stern up with see-through red
+        /// as its hull health. Each gun sits where it is aboard (broadsides at the sides, chase guns at the bow,
+        /// the mortar amidships, swivels at the four corners, barrels at the stern), and fills up as it reloads;
+        /// the one you'd fire now is ringed in gold. Hull numbers and sail setting underneath.
+        /// </summary>
         void DrawShipCard(float H)
         {
-            var r = new Rect(16, H - 78, 250, 62);
-            UIKit.Panel(r, null, 10f, UIKit.InkSoft);
-            float x = r.x + 14, w = r.width - 28;
+            EnsureHullTextures();
+            const float sw = 92f, sh = 210f;
+            var panel = new Rect(16, H - 16 - sh - 62, sw + 96, sh + 62);
+            UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
+            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 10, sw, sh);
 
-            var hull = new Rect(x, r.y + 12, w, 16);
-            UIKit.Box(hull, UIKit.Track, 8f);
-            if (shownHull > health.Normalized) UIKit.Box(new Rect(hull.x, hull.y, Mathf.Max(16f, hull.width * shownHull), hull.height), new Color(0.95f, 0.35f, 0.25f, 0.8f), 8f);
-            Color hc = health.Normalized > 0.5f ? UIKit.Green : health.Normalized > 0.25f ? new Color(1f, 0.75f, 0.3f) : UIKit.Red;
-            UIKit.Bar(hull, health.Normalized, Color.Lerp(hc, Color.white, hurtFlash * 0.6f));
-            UIKit.Text(hull, $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 11, UIKit.Cream, true, TextAnchor.MiddleCenter);
+            // Silhouette, the red trail where damage was just taken, then the health fill from the stern.
+            GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.5f), 0f, 0f);
+            float n = health.Normalized;
+            if (shownHull > n) FillHull(ship, shownHull, new Color(1f, 0.55f, 0.45f, 0.45f));
+            FillHull(ship, n, Color.Lerp(new Color(0.9f, 0.12f, 0.08f, 0.6f), new Color(1f, 0.8f, 0.75f, 0.8f), hurtFlash * 0.6f));
+            GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(1f, 0.92f, 0.8f, 0.55f), 0f, 0f);
 
+            if (weapons) DrawShipGuns(ship);
+
+            float ty = ship.yMax + 6;
+            UIKit.Text(new Rect(panel.x, ty, panel.width, 20), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 14,
+                n > 0.25f ? UIKit.Cream : UIKit.Red, true, TextAnchor.MiddleCenter);
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
-            UIKit.Text(new Rect(x, r.y + 36, 90, 16), sail, 11, UIKit.Gold, true);
-            UIKit.Pips(new Rect(x + 90, r.y + 40, w - 90, 8), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
+            UIKit.Text(new Rect(panel.x + 12, ty + 22, 80, 16), sail, 11, UIKit.Gold, true);
+            UIKit.Pips(new Rect(panel.x + 92, ty + 26, panel.width - 104, 8), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
         }
 
-        /// <summary>Bottom-right: an icon of the gun you'd fire now, filling up as it reloads.</summary>
-        void DrawGunIcon(float W, float H)
+        /// <summary>Draw the lower <paramref name="frac"/> of the hull silhouette (stern first) in <paramref name="c"/>.</summary>
+        static void FillHull(Rect ship, float frac, Color c)
         {
-            Gun gun;
-            float ready;
-            if (weapons.MortarAiming) { gun = Gun.Mortar; ready = weapons.MortarReady01; }
-            else if (weapons.SwivelAiming) { gun = Gun.Swivel; ready = weapons.SwivelReady01; }
-            else switch (weapons.Zone)
-            {
-                case ShipWeapons.AimZone.Left when weapons.HasBattery(ShipWeapons.AimZone.Left):
-                    gun = Gun.Port; ready = weapons.LeftReady01; break;
-                case ShipWeapons.AimZone.Right when weapons.HasBattery(ShipWeapons.AimZone.Right):
-                    gun = Gun.Starboard; ready = weapons.RightReady01; break;
-                case ShipWeapons.AimZone.Front when weapons.HasBattery(ShipWeapons.AimZone.Front):
-                    gun = Gun.Chase; ready = weapons.ChaseReady01; break;
-                default: return;
-            }
+            frac = Mathf.Clamp01(frac);
+            if (frac <= 0f) return;
+            var r = new Rect(ship.x, ship.yMax - ship.height * frac, ship.width, ship.height * frac);
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTextureWithTexCoords(r, hullTex, new Rect(0f, 0f, 1f, frac), true);
+            GUI.color = old;
+        }
 
-            const float s = 64f;
-            var r = new Rect(W - 16 - s, H - 16 - s, s, s);
+        void DrawShipGuns(Rect ship)
+        {
+            var b = player.GetComponent<ShipBuilder>();
+            if (b == null) return;
+            Gun current = CurrentGun(out _);
+            const float s = 24f;
+            float cx = ship.center.x;
+            Rect At(float x01, float t) => new Rect(cx + x01 * ship.width * 0.5f - s * 0.5f, ship.yMax - t * ship.height - s * 0.5f, s, s);
+
+            if (b.LeftCannons.Count > 0) MiniGun(At(-0.98f, 0.45f), Gun.Port, weapons.LeftReady01, current == Gun.Port, b.LeftCannons.Count);
+            if (b.RightCannons.Count > 0) MiniGun(At(0.98f, 0.45f), Gun.Starboard, weapons.RightReady01, current == Gun.Starboard, b.RightCannons.Count);
+            if (b.ChaseCannons.Count > 0) MiniGun(At(0f, 0.9f), Gun.Chase, weapons.ChaseReady01, current == Gun.Chase, 0);
+            if (b.Mortar != null) MiniGun(At(0f, 0.5f), Gun.Mortar, weapons.MortarReady01, current == Gun.Mortar, 0);
+            if (b.Swivels.Count > 0)
+            {
+                bool on = current == Gun.Swivel;
+                foreach (var (x, t) in new[] { (-0.62f, 0.76f), (0.62f, 0.76f), (-0.7f, 0.14f), (0.7f, 0.14f) })
+                    MiniGun(At(x, t), Gun.Swivel, weapons.SwivelReady01, on, 0, 0.8f);
+            }
+            if (weapons.HasBarrelRack)
+            {
+                var r = At(0f, 0.06f);
+                MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0);
+                UIKit.Text(new Rect(r.x - 40, r.yMax + 1, r.width + 80, 12), ShipWeapons.BarrelNames[weapons.BarrelChoice] + (CarriesSeveralBarrels() ? "  ·  R" : ""), 9,
+                    UIKit.WithAlpha(UIKit.Cream, 0.85f), true, TextAnchor.MiddleCenter);
+            }
+        }
+
+        bool CarriesSeveralBarrels()
+        {
+            int k = weapons.barrelKinds;
+            return (k & (k - 1)) != 0;
+        }
+
+        /// <summary>A round gun badge: dark while reloading (filling up from the bottom), bright when ready,
+        /// ringed gold when it's the gun LMB would fire.</summary>
+        static void MiniGun(Rect r, Gun gun, float ready, bool selected, int count, float scale = 1f)
+        {
+            if (scale != 1f) r = new Rect(r.center.x - r.width * scale * 0.5f, r.center.y - r.height * scale * 0.5f, r.width * scale, r.height * scale);
             bool up = ready >= 1f;
-            UIKit.Panel(r, up ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.Edge, 12f, UIKit.InkSoft);
-            // Reload fills from the bottom.
+            float rad = r.width * 0.5f;
+            if (selected) UIKit.Box(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), UIKit.WithAlpha(UIKit.Gold, 0.95f), rad + 3);
+            UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.9f), rad);
             if (!up)
             {
-                float fh = (r.height - 6) * ready;
-                UIKit.Box(new Rect(r.x + 3, r.yMax - 3 - fh, r.width - 6, fh), new Color(1f, 0.8f, 0.3f, 0.18f), 9f);
+                float fh = r.height * ready;
+                UIKit.Box(new Rect(r.x, r.yMax - fh, r.width, fh), new Color(1f, 0.8f, 0.3f, 0.35f), Mathf.Min(rad, fh * 0.5f));
             }
-            DrawGunGlyph(gun, new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), up ? UIKit.Cream : UIKit.WithAlpha(UIKit.Muted, 0.7f));
-        }
-
-        enum Gun { Port, Starboard, Chase, Swivel, Mortar }
-
-        /// <summary>Simple drawn icons: cannon barrels seen from above.</summary>
-        static void DrawGunGlyph(Gun gun, Rect r, Color c)
-        {
-            float cx = r.center.x, cy = r.center.y;
-            var dark = new Color(0f, 0f, 0f, 0.35f);
+            Color c = up ? UIKit.Cream : UIKit.WithAlpha(UIKit.Muted, 0.8f);
+            float cx = r.center.x, cy = r.center.y, k = r.width / 24f;
             switch (gun)
             {
                 case Gun.Port:
                 case Gun.Starboard:
-                    // Three barrels pointing out of the side.
-                    bool left = gun == Gun.Port;
-                    // Ship's side (the hull plank) on the inboard edge.
-                    float side = left ? r.xMax - 6 : r.x + 2;
-                    UIKit.Box(new Rect(side, r.y, 4, r.height), c, 2f);
-                    float dir = left ? -1f : 1f;
-                    for (int i = -1; i <= 1; i++)
-                    {
-                        float y = cy + i * 13f;
-                        float breechX = left ? r.xMax - 16 : r.x + 16;
-                        float len = 16f;
-                        // Round breech, stubby barrel, flared muzzle.
-                        UIKit.Box(new Rect(breechX - 6, y - 6, 12, 12), c, 6f);
-                        var barrel = new Rect(left ? breechX - len : breechX, y - 3.5f, len, 7);
-                        UIKit.Box(barrel, c, 3f);
-                        float mx = breechX + dir * len;
-                        UIKit.Box(new Rect(mx - 2.5f, y - 5, 5, 10), c, 2f);
-                        if (i == 0) UIKit.Box(new Rect(mx + dir * 9 - 3.5f, y - 3.5f, 7, 7), c, 3.5f); // the ball
-                        UIKit.Box(new Rect(breechX - 3, y - 3, 6, 6), dark, 3f);
-                    }
+                    float dir = gun == Gun.Port ? -1f : 1f;
+                    UIKit.Box(new Rect(cx - 4 * k, cy - 4 * k, 8 * k, 8 * k), c, 4 * k);
+                    UIKit.Box(new Rect(dir < 0 ? cx - 9 * k : cx, cy - 2.5f * k, 9 * k, 5 * k), c, 2 * k);
                     break;
                 case Gun.Chase:
-                    // Two barrels pointing ahead.
-                    foreach (float dx in new[] { -8f, 8f })
-                    {
-                        var barrel = new Rect(cx + dx - 3.5f, r.y, 7, r.height * 0.7f);
-                        UIKit.Box(barrel, c, 3.5f);
-                        UIKit.Box(new Rect(barrel.x - 1, r.y, 9, 4), c, 2f);
-                    }
-                    UIKit.Box(new Rect(r.x + 4, r.yMax - 8, r.width - 8, 4), c, 2f);
+                    UIKit.Box(new Rect(cx - 5 * k, cy - 7 * k, 3.5f * k, 13 * k), c, 1.5f * k);
+                    UIKit.Box(new Rect(cx + 1.5f * k, cy - 7 * k, 3.5f * k, 13 * k), c, 1.5f * k);
+                    break;
+                case Gun.Mortar:
+                    UIKit.Box(new Rect(cx - 6 * k, cy - 6 * k, 12 * k, 12 * k), c, 6 * k);
+                    UIKit.Box(new Rect(cx - 3.5f * k, cy - 3.5f * k, 7 * k, 7 * k), new Color(0f, 0f, 0f, 0.6f), 3.5f * k);
                     break;
                 case Gun.Swivel:
-                    // A small gun on a post.
-                    UIKit.Box(new Rect(cx - 2.5f, cy, 5, r.height * 0.5f), c, 2f);
-                    UIKit.Box(new Rect(cx - 11, cy - 10, 22, 8), c, 4f);
-                    UIKit.Box(new Rect(cx - 6, cy - 3, 12, 6), c, 3f);
+                    UIKit.Box(new Rect(cx - 3 * k, cy - 3 * k, 6 * k, 6 * k), c, 3 * k);
+                    UIKit.Box(new Rect(cx - 1 * k, cy - 8 * k, 2 * k, 6 * k), c, 1 * k);
                     break;
-                default:
-                    // A squat mortar pointing up.
-                    UIKit.Box(new Rect(cx - 9, cy - 12, 18, 22), c, 7f);
-                    UIKit.Box(new Rect(cx - 6, cy - 12, 12, 6), dark, 3f);
-                    UIKit.Box(new Rect(cx - 14, cy + 9, 28, 7), c, 3f);
+                case Gun.Barrel:
+                    UIKit.Box(new Rect(cx - 5 * k, cy - 6.5f * k, 10 * k, 13 * k), c, 4 * k);
+                    UIKit.Box(new Rect(cx - 5.5f * k, cy - 3 * k, 11 * k, 1.6f * k), new Color(0f, 0f, 0f, 0.55f));
+                    UIKit.Box(new Rect(cx - 5.5f * k, cy + 1.6f * k, 11 * k, 1.6f * k), new Color(0f, 0f, 0f, 0.55f));
                     break;
             }
+            if (count > 0) UIKit.Text(new Rect(r.xMax - 8, r.yMax - 10, 16, 12), count.ToString(), 9, UIKit.Gold, true, TextAnchor.MiddleCenter);
         }
+
+        /// <summary>The gun LMB would fire right now.</summary>
+        Gun CurrentGun(out float ready)
+        {
+            ready = 0f;
+            if (weapons.MortarAiming) { ready = weapons.MortarReady01; return Gun.Mortar; }
+            if (weapons.SwivelAiming) { ready = weapons.SwivelReady01; return Gun.Swivel; }
+            switch (weapons.Zone)
+            {
+                case ShipWeapons.AimZone.Left when weapons.HasBattery(ShipWeapons.AimZone.Left): ready = weapons.LeftReady01; return Gun.Port;
+                case ShipWeapons.AimZone.Right when weapons.HasBattery(ShipWeapons.AimZone.Right): ready = weapons.RightReady01; return Gun.Starboard;
+                case ShipWeapons.AimZone.Front when weapons.HasBattery(ShipWeapons.AimZone.Front): ready = weapons.ChaseReady01; return Gun.Chase;
+                case ShipWeapons.AimZone.Rear when weapons.HasBattery(ShipWeapons.AimZone.Rear): ready = weapons.BarrelReady01; return Gun.Barrel;
+            }
+            return Gun.None;
+        }
+
+        // ---------- spyglass ----------
+
+        /// <summary>While aiming the mortar: the view through a brass spyglass, with the range to the strike point.</summary>
+        void DrawSpyglass(float W, float H)
+        {
+            var sc = cam ? cam.GetComponent<ShipCamera>() : null;
+            float a = sc ? sc.Spyglass01 : 0f;
+            if (a <= 0.01f || !weapons) return;
+            if (lensTex == null)
+            {
+                const int n = 256;
+                lensTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float d = new Vector2(x + 0.5f - n * 0.5f, y + 0.5f - n * 0.5f).magnitude / (n * 0.5f);
+                        float alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.9f, 0.99f, d));
+                        px[y * n + x] = new Color32(0, 0, 0, (byte)(alpha * 255f));
+                    }
+                lensTex.SetPixels32(px); lensTex.Apply();
+            }
+            float size = H * 0.96f;
+            var lens = new Rect(W * 0.5f - size * 0.5f, H * 0.5f - size * 0.5f, size, size);
+            var col = new Color(1f, 1f, 1f, a * 0.97f);
+            GUI.DrawTexture(lens, lensTex, ScaleMode.StretchToFill, true, 0f, col, 0f, 0f);
+            var black = new Color(0f, 0f, 0f, a * 0.97f);
+            UIKit.Box(new Rect(0, 0, lens.x + 1, H), black);
+            UIKit.Box(new Rect(lens.xMax - 1, 0, W - lens.xMax + 1, H), black);
+            UIKit.Outline(new Rect(lens.x + size * 0.035f, lens.y + size * 0.035f, size * 0.93f, size * 0.93f), new Color(0.75f, 0.58f, 0.25f, 0.8f * a), 3f, size * 0.465f);
+
+            // Fine crosshair and range read-out.
+            var line = new Color(1f, 1f, 1f, 0.35f * a);
+            UIKit.Box(new Rect(W * 0.5f - size * 0.3f, H * 0.5f - 0.5f, size * 0.6f, 1f), line);
+            UIKit.Box(new Rect(W * 0.5f - 0.5f, H * 0.5f - size * 0.3f, 1f, size * 0.6f), line);
+            float d2 = Ballistics.Flat(weapons.MortarPoint - player.transform.position).magnitude;
+            bool ready = weapons.MortarReady01 >= 1f;
+            string info = $"{Mathf.RoundToInt(d2)} m" + (d2 >= weapons.mortarMaxRange - 1f ? "  ·  MAX RANGE" : d2 <= weapons.mortarMinRange + 1f ? "  ·  TOO CLOSE" : "");
+            UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f, W, 22), info, 16, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f + 22, W, 18),
+                ready ? (weapons.clusterMortar ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
+        }
+
+        enum Gun { None, Port, Starboard, Chase, Swivel, Mortar, Barrel }
 
         void DrawHelp(float H)
         {
@@ -283,7 +415,9 @@ namespace Naval
                 { "RMB", "aim (mouse up = further)" },
                 { "LMB", "fire" },
                 { "F", "hold to aim the swivel gun" },
-                { "Q", "hold to aim the mortar" },
+                { "Q", "hold to aim the mortar (spyglass)" },
+                { "Astern", "look back + LMB drops a barrel" },
+                { "R", "switch barrel type" },
                 { "Space", "trim as a gust fills the sails (boost)" },
                 { "1 2 3", "pick an upgrade card" },
                 { "Scroll", "zoom" },
@@ -291,7 +425,7 @@ namespace Naval
                 { "H", "hide this" },
             };
             int n = rows.GetLength(0);
-            var r = new Rect(16, Mathf.Max(16f, H - 190 - n * 21 - 44), 340, n * 21 + 40);
+            var r = new Rect(16, Mathf.Max(16f, H - 300 - n * 21 - 44), 340, n * 21 + 40);
             UIKit.Panel(r);
             UIKit.Heading(new Rect(r.x + 16, r.y + 12, r.width - 32, 14), "CONTROLS");
             for (int i = 0; i < n; i++)

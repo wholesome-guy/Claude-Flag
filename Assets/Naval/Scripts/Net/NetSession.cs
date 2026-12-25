@@ -654,6 +654,11 @@ namespace Naval
             HostSpawned(NetKind.Whirlpool, 0, 0, w => { NetIO.Write(w, pos); w.Write(radius); w.Write(depth); w.Write(lifetime); });
         }
 
+        public void HostSpawnedTornado(Vector3 pos, Vector3 dir, float lifetime)
+        {
+            HostSpawned(NetKind.Tornado, 0, 0, w => { NetIO.Write(w, pos); NetIO.Write(w, dir); w.Write(lifetime); });
+        }
+
         public void HostSpawnedRogueWave(Vector3 origin, Vector3 dir, float height, float lifetime)
         {
             HostSpawned(NetKind.RogueWave, 0, 0, w => { NetIO.Write(w, origin); NetIO.Write(w, dir); w.Write(height); w.Write(lifetime); });

@@ -207,107 +207,9 @@ namespace Naval
             return m;
         }
 
-        public static Material SmokeMaterial => ArtStyle.Realistic ? RealSmoke : smokeMat != null ? smokeMat : smokeMat = MakeMaterial(false);
-        public static Material FireMaterial => ArtStyle.Realistic ? RealFire : fireMat != null ? fireMat : fireMat = MakeMaterial(true);
+        public static Material SmokeMaterial => smokeMat != null ? smokeMat : smokeMat = MakeMaterial(false);
+        public static Material FireMaterial => fireMat != null ? fireMat : fireMat = MakeMaterial(true);
 
-        // ---------- realistic look (ArtStyle) ----------
-
-        static Texture2D billowTex, flameTex;
-        static Material realSmokeMat, realFireMat;
-
-        /// <summary>
-        /// A cauliflower puff of smoke: overlapping lumps broken by noise, lit from above in the
-        /// texture itself (bright crowns, shaded undersides), since particles here are unlit.
-        /// </summary>
-        static Texture2D BillowTexture
-        {
-            get
-            {
-                if (billowTex != null) return billowTex;
-                const int s = 128;
-                billowTex = new Texture2D(s, s, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FX Billow" };
-                var px = new Color[s * s];
-                var rng = new System.Random(11);
-                var lumps = new Vector3[9];
-                for (int i = 0; i < lumps.Length; i++)
-                {
-                    float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = Mathf.Sqrt((float)rng.NextDouble()) * 0.38f;
-                    lumps[i] = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, Mathf.Lerp(0.3f, 0.5f, (float)rng.NextDouble()));
-                }
-                for (int y = 0; y < s; y++)
-                    for (int x = 0; x < s; x++)
-                    {
-                        float u = (x + 0.5f) / s * 2f - 1f, v = (y + 0.5f) / s * 2f - 1f;
-                        float d = 0f, top = 0f;
-                        foreach (var l in lumps)
-                        {
-                            float k = 1f - Mathf.Sqrt((u - l.x) * (u - l.x) + (v - l.y) * (v - l.y)) / l.z;
-                            if (k <= 0f) continue;
-                            d = Mathf.Max(d, k);
-                            // How far up this lump's dome the pixel sits: its crown catches the light.
-                            top = Mathf.Max(top, k * Mathf.Clamp01((v - l.y) / l.z * 0.5f + 0.5f));
-                        }
-                        float n = 0f, amp = 0.5f, f = 4f;
-                        for (int o = 0; o < 4; o++, amp *= 0.5f, f *= 2.2f) n += Mathf.PerlinNoise(x / (float)s * f + 31.7f * o, y / (float)s * f + 9.3f * o) * amp;
-                        float a = Mathf.Clamp01(d * 1.6f) * Mathf.Clamp01(n * 1.8f - 0.25f);
-                        a = a * a * (3f - 2f * a);
-                        float shade = Mathf.Lerp(0.58f, 1f, Mathf.Clamp01(top * 1.6f + (v + 1f) * 0.2f)) * Mathf.Lerp(0.85f, 1.05f, n);
-                        px[y * s + x] = new Color(shade, shade, shade * 0.98f, a);
-                    }
-                billowTex.SetPixels(px);
-                billowTex.Apply(true);
-                return billowTex;
-            }
-        }
-
-        /// <summary>Flame: a hot core that tears into tongues of fire at its edges.</summary>
-        static Texture2D FlameTexture
-        {
-            get
-            {
-                if (flameTex != null) return flameTex;
-                const int s = 64;
-                flameTex = new Texture2D(s, s, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FX Flame" };
-                var px = new Color[s * s];
-                for (int y = 0; y < s; y++)
-                    for (int x = 0; x < s; x++)
-                    {
-                        float u = (x + 0.5f) / s * 2f - 1f, v = (y + 0.5f) / s * 2f - 1f;
-                        float n = Mathf.PerlinNoise(x * 0.11f + 3.3f, y * 0.07f + 1.1f) * 0.65f + Mathf.PerlinNoise(x * 0.27f, y * 0.21f + 7.7f) * 0.35f;
-                        float r = Mathf.Sqrt(u * u + v * v * 0.7f) + (n - 0.5f) * 0.7f;
-                        float a = Mathf.Clamp01(1f - r);
-                        a = a * a;
-                        float hot = Mathf.Clamp01(1f - r * 1.8f);
-                        px[y * s + x] = new Color(1f, Mathf.Lerp(0.75f, 1f, hot), Mathf.Lerp(0.55f, 1f, hot), a);
-                    }
-                flameTex.SetPixels(px);
-                flameTex.Apply(true);
-                return flameTex;
-            }
-        }
-
-        static Material RealSmoke
-        {
-            get
-            {
-                if (realSmokeMat != null) return realSmokeMat;
-                realSmokeMat = Textured(false, BillowTexture, "FX Smoke Realistic");
-                realSmokeMat.EnableKeyword("_SOFTPARTICLES_ON");
-                realSmokeMat.SetFloat("_SoftParticlesEnabled", 1f);
-                realSmokeMat.SetVector("_SoftParticleFadeParams", new Vector4(0f, 1f / 1.5f, 0f, 0f));
-                return realSmokeMat;
-            }
-        }
-
-        static Material RealFire => realFireMat != null ? realFireMat : realFireMat = Textured(true, FlameTexture, "FX Fire Realistic");
-
-        /// <summary>Realistic smoke is unlit, so it takes the light of the hour: dim at night, grey in storms.</summary>
-        static Color Daylit(Color c)
-        {
-            Color f = RenderSettings.fogColor;
-            float k = Mathf.Clamp((f.r * 0.3f + f.g * 0.59f + f.b * 0.11f) / 0.72f, 0.2f, 1.05f);
-            return new Color(c.r * k, c.g * k, c.b * k, c.a);
-        }
         /// <summary>Flat, untextured alpha-blended material for aim lines (colour comes from the LineRenderer).</summary>
         public static Material LineMaterial
         {
@@ -353,7 +255,6 @@ namespace Naval
         {
             if (b.cosmetic && Busy()) return null;
             live.Add(Time.time + b.life.y);
-            if (ArtStyle.Realistic && mat == RealSmoke) { b.c0 = Daylit(b.c0); b.c1 = Daylit(b.c1); }
             var go = new GameObject(name);
             go.transform.SetPositionAndRotation(pos, rot);
             var ps = go.AddComponent<ParticleSystem>();
@@ -473,18 +374,6 @@ namespace Naval
                 count = 8, life = new Vector2(0.06f, 0.14f), speed = new Vector2(2f, 9f) * scale, size = new Vector2(1.4f, 2.6f) * scale,
                 c0 = new Color(1f, 0.75f, 0.35f), c1 = new Color(1f, 0.5f, 0.15f), coneAngle = 10f, radius = 0.1f, startScale = 0.6f
             });
-            if (ArtStyle.Realistic)
-            {
-                // Black powder: a thick white-grey bank that rolls out of the muzzle and hangs in the air.
-                Emit("Muzzle Smoke", pos, Facing(dir), SmokeMaterial, new Burst
-                {
-                    count = Mathf.RoundToInt(30 * Mathf.Max(0.3f, scale)), life = new Vector2(5f, 9f), speed = new Vector2(3f, 18f) * scale,
-                    size = new Vector2(3f, 6.5f) * scale, c0 = new Color(0.92f, 0.91f, 0.88f, 0.75f), c1 = new Color(0.7f, 0.7f, 0.68f, 0.6f),
-                    gravity = -0.015f, coneAngle = 18f, radius = 0.25f, drag = 3f, startScale = 0.25f, endScale = 1.6f, spin = 12f
-                });
-                Sfx.Play(scale < 0.6f ? Sfx.Kind.Swivel : Sfx.Kind.Cannon, pos, Mathf.Clamp01(0.55f + scale * 0.45f));
-                return;
-            }
             Emit("Muzzle Smoke", pos, Facing(dir), SmokeMaterial, new Burst
             {
                 count = Mathf.RoundToInt(22 * Mathf.Max(0.3f, scale)), life = new Vector2(2.5f, 4.5f), speed = new Vector2(4f, 16f) * scale,
@@ -814,7 +703,6 @@ namespace Naval
                     var m = root.main; m.loop = true;
                     root.Play(true);
                 }
-                if (ArtStyle.Realistic) SmokeColumn(root.transform, scale);
                 return root;
             }
             var go = new GameObject("Fire");
@@ -846,62 +734,8 @@ namespace Naval
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = FireMaterial;
             r.shadowCastingMode = ShadowCastingMode.Off;
-            if (ArtStyle.Realistic) SmokeColumn(go.transform, scale);
             ps.Play();
             return ps;
-        }
-
-        /// <summary>
-        /// Realistic look: a burning ship sends up a tall column of dark, oily smoke that leans with
-        /// the wind. A child of the fire, so stopping the fire stops the smoke too.
-        /// </summary>
-        static void SmokeColumn(Transform fire, float scale)
-        {
-            var go = new GameObject("Smoke Column");
-            go.transform.SetParent(fire, false);
-            go.transform.position = fire.position + Vector3.up * 1.5f * scale;
-            go.transform.rotation = Quaternion.LookRotation(Vector3.up);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
-            main.loop = true;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(5f, 9f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(3f * scale, 5.5f * scale);
-            main.startSize = new ParticleSystem.MinMaxCurve(2.5f * scale, 4.5f * scale);
-            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.startColor = new ParticleSystem.MinMaxGradient(Daylit(new Color(0.16f, 0.15f, 0.14f, 0.8f)), Daylit(new Color(0.3f, 0.28f, 0.26f, 0.65f)));
-            main.maxParticles = 90;
-            var em = ps.emission;
-            em.rateOverTime = 10f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 8f;
-            shape.radius = 1.2f * scale;
-            var vel = ps.velocityOverLifetime;
-            vel.enabled = true;
-            vel.space = ParticleSystemSimulationSpace.World;
-            float lean = 1.5f + WeatherDirector.Wind * 4f;
-            vel.x = new ParticleSystem.MinMaxCurve(lean * 0.7f);
-            vel.y = new ParticleSystem.MinMaxCurve(0f);
-            vel.z = new ParticleSystem.MinMaxCurve(lean * 0.7f);
-            var sol = ps.sizeOverLifetime;
-            sol.enabled = true;
-            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.5f, 1f, 3.2f));
-            var rol = ps.rotationOverLifetime;
-            rol.enabled = true;
-            rol.z = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
-            var col = ps.colorOverLifetime;
-            col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1.2f, 1.2f, 1.2f), 1f) },
-                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0.6f, 0.6f), new GradientAlphaKey(0f, 1f) });
-            col.color = g;
-            var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = RealSmoke;
-            r.sortMode = ParticleSystemSortMode.Distance;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            ps.Play();
         }
     }
 }

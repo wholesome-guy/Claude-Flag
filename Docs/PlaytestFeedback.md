@@ -1,0 +1,89 @@
+# Playtest feedback log
+
+Every piece of friend-playtest feedback so far, what was done about it, and where it stands. Newest patch first. "Untested" means it compiles and was built, but nobody has played it in co-op yet.
+
+## Patch 3 (25 Dec 2026)
+
+Commits `b74091d` (part 1) and the part 2 commit after it.
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | A sunk (spectating) teammate should talk to everyone, not by proximity | Captains who are sunk or escaped are heard by everyone at full volume, and hear everyone (`VoiceChat.InRange`, `VoicePlayer`) | Done, untested |
+| 2 | Push to talk and always-on options | Settings → Voice chat: PUSH TO TALK / OPEN MIC. Open mic uses a noise gate (RMS 0.018, 0.5 s hold) | Done, untested |
+| 3 | Teammate names top-left with signal bars instead of highlighting name tags | Crew list under the captain panel: flag colour, name, speaker icon while talking, 3/2/1/0 bars for >50% / >20% / in range / out of range | Done, untested |
+| 4 | Enemies use mortars and swivels | Enemies roll extra weapons and use them: swivels close in, chase volleys, mortars with a red landing ring, barrels astern | Done |
+| 5 | Barrels: look astern + LMB; fire, fragment, oil | Every hull has a barrel rack. Fire is standard; the Nail Kegs and Oil Casks cards add fragment and oil. R cycles. Barrels float as mines; oil slicks make ships skid and spin, and fire lights them | Done |
+| 6 | Whirlpool should drag you in a downward spiral you fight out of | Whirlpools now match the ship's velocity to a spiral (spin grows to the core), pull it down and heel it in. Full sail can escape from the rim, not from the core | Done, needs feel test |
+| 7 | Ships should turn faster with sails furled | Up to 1.9× turn rate with sails furled, 1.35× at half sail | Done |
+| 8 | Tornadoes; more big waves | Waterspouts in windy weather and storms: they wander across your path, pull ships in, spin and lift them, then fling them out. Rogue waves about twice as often, up to 3 at once | Done, needs feel test |
+| 9 | XP multiplier cards | Study the Charts (+20% XP), Bounty Hunter (+35% kill XP), Old Salt (+40% XP, level 6) | Done |
+| 10 | Levels after 10 too slow; hard ships should pay more | XP curve goes linear after level 10. Kill XP scales with hull size, toughness, infamy and extra weapons | Done |
+| 11 | Health bar as a top-down ship, transparent black filled with red | Bottom-left ship card: hull silhouette in black, red fills from the stern, a white damage trail | Done |
+| 12 | Gun icons on the ship card | Cannons port and starboard with counts, chase gun at the bow, mortar in the middle, swivels at the four corners, barrels at the stern with the loaded type | Done |
+| 13 | Card bottom-left; move cooldown onto the icons | Each icon shows its own reload; the current weapon has a gold ring. The old weapon strip is gone | Done |
+| 14 | Numbers feel too small | All shown numbers ×10 (display only), damage numbers count up and merge for 0.6 s, and level scaling adds +4% damage and +2% hull per level | Done |
+| 15 | Upgrade ease-in 5 s → 3 s | 3 s | Done |
+| 16 | Scrap the realistic look | Removed: the setting, the code paths, the textures, the realistic kit, sun shafts and grading | Done |
+| 17 | More ship variety: ten animal nations | Crocodile, Bear, Deer, Tortoise, Cat, Crane, Leopard, Spider, Elephant, Giraffe. Each has colours, a procedural emblem, hull proportions, stats and a tactic (ambush, snipe, circle, trap…) | Done |
+| 18 | Random weapons per enemy; accuracy grows with kills | Weapons rolled per ship (seeded, so every player sees the same ship). Infamy reaches full at 45 kills and also sharpens swivel, mortar and chase reloads | Done |
+| 19 | Trinket breaking by how many died | 0% if everyone escapes; 10% / 25% / 35% per trinket at 1 / 2 / 3 of 4 lost, scaled by crew size; half are lost if all sink | Done, untested |
+| 20 | Spawns broken (5 km away, in the sky, on the sea floor) | The host assigns a line abreast 50 m apart. 15% of runs get a cool entry: everyone drops from 500 m or rises from 500 m deep | Done, untested |
+| 21 | Equipment tab still broken at 2560×1600 | It was resolution related: crisp text was drawn in the wrong place inside a scroll view. The collection now pages by row | Done |
+| 22 | Do duplicate cards/trinkets stack? | Cards: yes, multiplicatively, up to each card's cap. Trinkets: they did not; now up to 3 worn copies stack | Answered / done |
+| 23 | Trinket tiers | Common, Rare, Epic, Legendary, with weighted drops and coloured outlines | Done |
+| 24 | More target types beyond convoy/fleet/fort | Concepts only, see below | Suggested |
+| 25 | Mortar airburst card | Shrapnel Shells (level 4): shells burst over the target into 9 fragments, ring ×1.8 | Done |
+| 26 | Mortar arc too low | 4.2–6.8 s flights, much higher arcs | Done |
+| 27 | Spyglass mortar aiming | Holding aim zooms the camera (FOV 36 → 11 with range) behind a brass lens with the impact ring | Done |
+| 28 | More mortar range | 380 m (was about 180 m) | Done |
+| C1 | Ships that fly briefly and dive to escape | Concept only, see below | Suggested |
+
+### Concepts to discuss
+
+**New targets (item 24):**
+- **Treasure fleet in a storm.** A slow galleon follows a fixed route through a storm cell; you have until it leaves the storm. Weather becomes the timer.
+- **Bounty hunt.** A named rival captain with a trait (fire-proof, fast, rams) who flees and calls help when hurt. They escape if you lose them in fog.
+- **Sea fort siege by mortar.** Forts only take real damage from mortars; cannon ships defend them. This makes the spyglass the main tool.
+- **Smuggler's cove.** Ships hide among rocks and ambush; barrels and oil are strong in narrow water.
+- **Escort a prize.** Tow a captured merchant to a marker while waves attack it. It's co-op friendly: one tows, the others guard.
+- **Leviathan.** A sea creature that dives and surfaces; hit the weak spot only when it breaches. Rare, a boss for later runs.
+- **Ghost ship at night.** Only visible in lightning or close up, so you aim by sound and flashes.
+
+**Flying and diving ships (C1):**
+- One rare relic per run, such as a "Storm Kite" or a "Diving Bell", gives one active use with a long cooldown.
+- **Flight:** the ship lifts about 20 m for 4 s, out of whirlpools and over rams, and lands with a splash that pushes nearby ships. It can't fire while airborne.
+- **Dive:** the ship drops under for 3 s and can't be targeted. It surfaces with a wake that hurts small ships.
+- It is an escape button, not a combat mode. Keep the cooldown at 60 s or more so it saves you once a fight.
+
+## Patch 2 (24–25 Dec 2026)
+
+Commits `0d457b6`, `de20bed`, `52064a5`.
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | A tester picked an upgrade by accident | The last real seconds before an upgrade ease into slow motion with an UPGRADE INCOMING – HOLD FIRE countdown; cards ignore input for 0.7 s | Done (now 3 s, patch 3) |
+| 2 | Show who is still choosing, so others can tease them | Players who are done see the names still choosing | Done |
+| 3 | Spectators shouldn't rotate the view | Spectators see exactly the watched player's camera; mouse locked | Done |
+| 4 | Trinket text not centred in worn slots | Centred | Done |
+| 5 | Only the host could talk | Push to talk was blocked by leftover text-box focus; fixed | Done |
+
+## Patch 1 (24 Dec 2026)
+
+Commit `591cb40`.
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | Proximity voice too quiet | Full volume to 120 m, soft-limited boost, Crew voices slider to 200% | Done |
+| 2 | Proximity range too short | 600 m | Done |
+| 3 | Hard to find teammates | Edge-of-screen markers in each crewmate's flag colour | Done |
+| 4 | Name tags and enemy health bars too high | Name tags at the captain's head; enemy bars sized to each ship | Done |
+| 5 | Tutorial too hard | Two-ship convoy, held back until the guns are taught | Done |
+| 6 | Tutorial doesn't teach swivel or mortar | Harmless practice hulks that the swivel and mortar must hit | Done |
+| 7 | Settings everywhere | Title screen, the haven (button) and the Esc menu at sea | Done |
+| 8 | Golden wind sound cuts out | Continuous gust wind with a rising pitch and wind chimes in the golden window | Done |
+| 9 | Show level-ups like damage numbers, with a sound | XP and level pop-ups over the captain with a level-up arpeggio | Done |
+| 10 | Spectating and quitting mid-game (top priority) | Spectate a crewmate (A/D) after sinking or escaping. The Esc menu has abandon, leave crew, end game for everyone (host) and quit; crewmates are told when the host ends the game | Done |
+
+## Before the friend playtests
+
+Earlier solo feedback and bot playtests are in `PlaytestReport.md`. The changes from them were: no run clock, a gentler tutorial with keyboard prompts, crisp UI text with no hover highlight, and Settings moved out of the haven (later restored).

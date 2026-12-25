@@ -18,21 +18,17 @@ namespace Naval
         }
 
         static Dictionary<string, Piece> pieces;
-        static bool loadedRealistic;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => pieces = null;
 
         // Ship parts (Tools/Blender/ship_kit.py) and world parts (Tools/Blender/world_kit.py).
         static readonly string[] Files = { "ShipKit/ShipKit", "WorldKit/WorldKit" };
-        // The realistic look (Tools/Blender/ship_kit_realistic.py) replaces the parts it has.
-        static readonly string[] RealisticFiles = { "ShipKit/ShipKit", "WorldKit/WorldKit", "ShipKitRealistic/ShipKit" };
 
         static void Load()
         {
             pieces = new Dictionary<string, Piece>();
-            loadedRealistic = ArtStyle.Realistic;
-            foreach (var file in loadedRealistic ? RealisticFiles : Files)
+            foreach (var file in Files)
             {
                 var root = Resources.Load<GameObject>(file);
                 if (root == null) continue;
@@ -49,7 +45,7 @@ namespace Naval
 
         public static bool TryGet(string name, out Piece piece)
         {
-            if (pieces == null || loadedRealistic != ArtStyle.Realistic) Load();
+            if (pieces == null) Load();
             return pieces.TryGetValue(name, out piece);
         }
 

@@ -35,29 +35,29 @@ namespace Naval
 
         struct Look
         {
-            public float waves, wind, rain, fog, sun, lightning, whirlpools, foam, gloom, rogues;
+            public float waves, wind, rain, fog, sun, lightning, whirlpools, foam, gloom, rogues, tornadoes;
             public Color fogColor, sky;
 
             public static Look Lerp(Look a, Look b, float t) => new()
             {
                 waves = Mathf.Lerp(a.waves, b.waves, t), wind = Mathf.Lerp(a.wind, b.wind, t), rain = Mathf.Lerp(a.rain, b.rain, t),
                 fog = Mathf.Lerp(a.fog, b.fog, t), sun = Mathf.Lerp(a.sun, b.sun, t), lightning = Mathf.Lerp(a.lightning, b.lightning, t),
-                whirlpools = Mathf.Lerp(a.whirlpools, b.whirlpools, t), rogues = Mathf.Lerp(a.rogues, b.rogues, t), foam = Mathf.Lerp(a.foam, b.foam, t), gloom = Mathf.Lerp(a.gloom, b.gloom, t),
+                whirlpools = Mathf.Lerp(a.whirlpools, b.whirlpools, t), tornadoes = Mathf.Lerp(a.tornadoes, b.tornadoes, t), rogues = Mathf.Lerp(a.rogues, b.rogues, t), foam = Mathf.Lerp(a.foam, b.foam, t), gloom = Mathf.Lerp(a.gloom, b.gloom, t),
                 fogColor = Color.Lerp(a.fogColor, b.fogColor, t), sky = Color.Lerp(a.sky, b.sky, t),
             };
         }
 
         static Look LookOf(Weather w) => w switch
         {
-            Weather.Windy => new Look { waves = 0.95f, rogues = 0.35f, wind = 1f, fog = 0.0013f, sun = 0.95f, foam = 0.75f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
-            Weather.Rain => new Look { waves = 0.85f, rogues = 0.3f, wind = 0.5f, rain = 0.55f, fog = 0.0035f, sun = 0.45f, foam = 0.7f, gloom = 0.45f, fogColor = new Color(0.5f, 0.55f, 0.6f), sky = new Color(0.42f, 0.44f, 0.47f) },
-            Weather.Storm => new Look { waves = 1.1f, rogues = 0.9f, wind = 1.1f, rain = 1f, fog = 0.0055f, sun = 0.25f, lightning = 1f, whirlpools = 0.6f, foam = 0.95f, gloom = 0.75f, fogColor = new Color(0.3f, 0.34f, 0.38f), sky = new Color(0.35f, 0.36f, 0.38f) },
-            Weather.Hurricane => new Look { waves = 1.25f, rogues = 1.5f, wind = 1.5f, rain = 1f, fog = 0.0075f, sun = 0.15f, lightning = 1.6f, whirlpools = 1.6f, foam = 1.15f, gloom = 0.9f, fogColor = new Color(0.22f, 0.26f, 0.29f), sky = new Color(0.3f, 0.31f, 0.33f) },
-            _ => new Look { waves = 0.65f, rogues = 0.2f, wind = 0f, fog = 0.0011f, sun = 1f, foam = 0.6f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
+            Weather.Windy => new Look { waves = 0.95f, rogues = 0.7f, tornadoes = 0.3f, wind = 1f, fog = 0.0013f, sun = 0.95f, foam = 0.75f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
+            Weather.Rain => new Look { waves = 0.85f, rogues = 0.6f, tornadoes = 0.15f, wind = 0.5f, rain = 0.55f, fog = 0.0035f, sun = 0.45f, foam = 0.7f, gloom = 0.45f, fogColor = new Color(0.5f, 0.55f, 0.6f), sky = new Color(0.42f, 0.44f, 0.47f) },
+            Weather.Storm => new Look { waves = 1.1f, rogues = 1.6f, tornadoes = 0.6f, wind = 1.1f, rain = 1f, fog = 0.0055f, sun = 0.25f, lightning = 1f, whirlpools = 0.6f, foam = 0.95f, gloom = 0.75f, fogColor = new Color(0.3f, 0.34f, 0.38f), sky = new Color(0.35f, 0.36f, 0.38f) },
+            Weather.Hurricane => new Look { waves = 1.25f, rogues = 2.4f, tornadoes = 1.1f, wind = 1.5f, rain = 1f, fog = 0.0075f, sun = 0.15f, lightning = 1.6f, whirlpools = 1.6f, foam = 1.15f, gloom = 0.9f, fogColor = new Color(0.22f, 0.26f, 0.29f), sky = new Color(0.3f, 0.31f, 0.33f) },
+            _ => new Look { waves = 0.65f, rogues = 0.4f, wind = 0f, fog = 0.0011f, sun = 1f, foam = 0.6f, fogColor = new Color(0.62f, 0.71f, 0.78f), sky = new Color(0.5f, 0.5f, 0.5f) },
         };
 
         Look from, to, cur;
-        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool, nextRogue, sunElev;
+        float blendStart, nextChange, clock, dayFactor, flash, nextFlash, nextWhirlpool, nextRogue, nextTornado, sunElev;
         bool wasNight;
         Light sun, moon, bolt;
         float sunBase = 1.6f;
@@ -112,11 +112,11 @@ namespace Naval
             nextChange = Time.time + Random.Range(weatherDuration.x, weatherDuration.y) * 0.6f;
             nextFlash = Time.time + 5f;
             nextWhirlpool = Time.time + 20f;
-            nextRogue = Time.time + 75f;
+            nextRogue = Time.time + 45f;
+            nextTornado = Time.time + 60f;
             camT = Camera.main ? Camera.main.transform : null;
             if (!GetComponent<SeaAtmosphere>()) gameObject.AddComponent<SeaAtmosphere>();
             if (!GetComponent<SeaLife>()) gameObject.AddComponent<SeaLife>();
-            if (!GetComponent<RealisticGrade>()) gameObject.AddComponent<RealisticGrade>();
             if (!FindAnyObjectByType<AudioDirector>()) gameObject.AddComponent<AudioDirector>();
             rain = MakeRain();
         }
@@ -187,6 +187,7 @@ namespace Naval
             UpdateRain();
             UpdateWhirlpools();
             UpdateRogueWaves();
+            UpdateTornadoes();
         }
 
         // ---------- multiplayer ----------
@@ -243,16 +244,7 @@ namespace Naval
             if (sun)
             {
                 float low = Mathf.InverseLerp(0f, 25f, elev);
-                if (ArtStyle.Realistic)
-                {
-                    // Sunlight through more air the lower it is: deep orange at the horizon, gold, then near white.
-                    float e = Mathf.Max(0f, elev);
-                    Color c = e < 6f ? Color.Lerp(new Color(1f, 0.38f, 0.16f), new Color(1f, 0.62f, 0.34f), e / 6f)
-                            : e < 22f ? Color.Lerp(new Color(1f, 0.62f, 0.34f), new Color(1f, 0.88f, 0.74f), (e - 6f) / 16f)
-                            : Color.Lerp(new Color(1f, 0.88f, 0.74f), new Color(1f, 0.97f, 0.92f), Mathf.InverseLerp(22f, 55f, e));
-                    sun.color = c;
-                }
-                else sun.color = Color.Lerp(new Color(1f, 0.55f, 0.3f), sunColorBase, low);
+                sun.color = Color.Lerp(new Color(1f, 0.55f, 0.3f), sunColorBase, low);
                 SunTint = sun.color;
             }
         }
@@ -296,14 +288,7 @@ namespace Naval
             {
                 sun.intensity = sunBase * day * cur.sun;
                 sun.shadowStrength = Mathf.Lerp(0.3f, 1f, cur.sun);
-                if (ArtStyle.Realistic)
-                {
-                    // Brighter, crisper sun with soft-edged shadows that stay dark until cloud diffuses them.
-                    sun.intensity *= 1.2f;
-                    sun.shadows = LightShadows.Soft;
-                    sun.shadowStrength = Mathf.Lerp(0.45f, 0.92f, cur.sun) * Mathf.Lerp(1f, 0.6f, cur.gloom);
-                }
-                else sun.shadows = sunShadowsBase;
+                sun.shadows = sunShadowsBase;
             }
             SunShine = sun ? day * cur.sun * (1f - cur.gloom * 0.85f) * Mathf.InverseLerp(-2f, 6f, sunElev) : 0f;
             if (moon) moon.intensity = (1f - day) * Mathf.Lerp(0.3f, 0.75f, cur.sun);
@@ -322,10 +307,8 @@ namespace Naval
 
             // Sky palette: clear day, sunset, night, then greyed by the weather.
             float sunset = (1f - Mathf.InverseLerp(0f, 22f, Mathf.Abs(sunElev))) * Mathf.Clamp01(day * 1.6f);
-            bool real = ArtStyle.Realistic;
-            // Realistic: a deeper blue overhead fading into a paler, hazier horizon.
-            Color zenith = Color.Lerp(new Color(0.04f, 0.07f, 0.19f) * (real ? 0.7f : 1f), real ? new Color(0.12f, 0.3f, 0.66f) : new Color(0.2f, 0.47f, 0.86f), day);
-            Color horizon = Color.Lerp(new Color(0.13f, 0.19f, 0.33f) * (real ? 0.8f : 1f), real ? new Color(0.68f, 0.78f, 0.86f) : new Color(0.7f, 0.85f, 0.95f), day);
+            Color zenith = Color.Lerp(new Color(0.04f, 0.07f, 0.19f), new Color(0.2f, 0.47f, 0.86f), day);
+            Color horizon = Color.Lerp(new Color(0.13f, 0.19f, 0.33f), new Color(0.7f, 0.85f, 0.95f), day);
             zenith = Color.Lerp(zenith, new Color(0.3f, 0.33f, 0.62f), sunset * 0.6f);
             horizon = Color.Lerp(horizon, new Color(1f, 0.6f, 0.38f), sunset * 0.8f);
             float gl = cur.gloom;
@@ -335,14 +318,6 @@ namespace Naval
             horizon = Color.Lerp(horizon, stormHor, gl * 0.85f);
             Color flashCol = new Color(0.55f, 0.6f, 0.75f) * flash;
 
-            if (real)
-            {
-                // Light from the sky itself: blue from above, the hazy horizon from the sides and the
-                // dark sea bounced up from below, so shadows pick up the colour of the sky.
-                skyAmb = Color.Lerp(zenith, horizon, 0.35f) * Mathf.Lerp(0.55f, 0.95f, day);
-                eqAmb = horizon * Mathf.Lerp(0.5f, 0.7f, day);
-                groundAmb = Color.Lerp(new Color(0.02f, 0.05f, 0.07f), new Color(0.1f, 0.16f, 0.19f), day) + horizon * 0.06f;
-            }
             RenderSettings.ambientSkyColor = skyAmb + flashAmb;
             RenderSettings.ambientEquatorColor = eqAmb + flashAmb * 0.7f;
             RenderSettings.ambientGroundColor = groundAmb;
@@ -376,10 +351,9 @@ namespace Naval
             }
             if (oceanMat)
             {
-                Color stormy = real ? new Color(0.03f, 0.06f, 0.07f) : new Color(0.06f, 0.12f, 0.15f);
-                // Realistic water: near-black navy depths with green-blue light in the crests.
-                Color deep = real ? new Color(0.012f, 0.045f, 0.07f) : deepBase;
-                Color scatter = real ? new Color(0.04f, 0.3f, 0.28f) : scatterBase;
+                Color stormy = new Color(0.06f, 0.12f, 0.15f);
+                Color deep = deepBase;
+                Color scatter = scatterBase;
                 oceanMat.SetColor("_DeepColor", Color.Lerp(deep, stormy, gl * 0.7f));
                 oceanMat.SetColor("_ScatterColor", Color.Lerp(scatter, new Color(0.12f, 0.2f, 0.2f), gl * 0.7f));
                 oceanMat.SetColor("_HorizonColor", horizon);
@@ -459,6 +433,25 @@ namespace Naval
             RunLog.Post("A whirlpool is opening! Steer clear of its pull.", new Color(1f, 0.6f, 0.4f));
         }
 
+        // ---------- tornadoes ----------
+
+        void UpdateTornadoes()
+        {
+            if (cur.tornadoes < 0.1f || Time.time < nextTornado) return;
+            nextTornado = Time.time + Random.Range(0.7f, 1.3f) * 60f / Mathf.Max(0.1f, cur.tornadoes);
+            if (!Net.IsAuthority || RunDirector.Instance == null || (RunDirector.Instance.Phase != RunPhase.Outbound && RunDirector.Instance.Phase != RunPhase.Raid)) return;
+            Transform near = null;
+            foreach (var c in Captain.All) if (!c.IsSunk) { near = c.transform; break; }
+            if (near == null) return;
+            // Starts well off to one side and crosses ahead of the crew, so it can be seen and dodged.
+            Vector3 fwd = Ballistics.Flat(near.forward);
+            Vector3 side = Vector3.Cross(Vector3.up, fwd) * (Random.value < 0.5f ? -1f : 1f);
+            Vector3 p = near.position + fwd * Random.Range(150f, 260f) + side * Random.Range(220f, 300f);
+            Vector3 dir = Quaternion.Euler(0f, Random.Range(-25f, 25f), 0f) * -side;
+            Tornado.Spawn(p, dir, Random.Range(45f, 70f));
+            RunLog.Post("A waterspout is coming! Keep clear or it'll throw you about.", new Color(1f, 0.6f, 0.4f));
+        }
+
         // ---------- rogue waves ----------
 
         void UpdateRogueWaves()
@@ -467,7 +460,7 @@ namespace Naval
             // Roughly 'rogues' per minute, never two on top of each other.
             nextRogue = Time.time + Random.Range(0.7f, 1.3f) * 60f / Mathf.Max(0.05f, cur.rogues);
             if (!Net.IsAuthority || RunDirector.Instance == null || (RunDirector.Instance.Phase != RunPhase.Outbound && RunDirector.Instance.Phase != RunPhase.Raid)) return;
-            if (RogueWave.All.Count >= 2) return;
+            if (RogueWave.All.Count >= 3) return;
 
             var targets = new System.Collections.Generic.List<Captain>();
             foreach (var c in Captain.All) if (!c.IsSunk) targets.Add(c);

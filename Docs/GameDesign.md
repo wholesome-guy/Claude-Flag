@@ -251,23 +251,29 @@ Known gaps:
 
 Not built yet: hard-manoeuvre XP, multiplayer, Blender art.
 
-## Realistic look (`realistic` branch)
+## Realistic look (removed in patch 3)
 
-A second look for the ships, swapped in at runtime and chosen per player (Settings, on the title screen; `-realistic` / `-toon` on the command line; kept in PlayerPrefs `PirateRun.ArtStyle`). Gameplay, sizes and mount points are the same in both.
+A second, realistic look for the ships, sea and sky existed, chosen per player in Settings. Playtesters found the game more fun in the toon look, so patch 3 removed it: the setting, its code paths, the textured kit, sun shafts and colour grading. It is still in git history before patch 3 part 2. The toon captain keeps the skinned rig (`CaptainRig`, low-poly pirate pack) that was built for it.
 
-- Models: `Tools/Blender/ship_kit_realistic.py` builds real-proportioned cannons on truck carriages, planked gunport lids, galleried stern castle, forecastle with belfry and catheads, fighting tops, yards, hooped masts, a ten-spoke wheel, stern lanterns, turned balusters and a captain, in the same frames as the toon kit (`Resources/ShipKitRealistic/ShipKit.fbx`). Figureheads, emblems and the ram are shared.
-- Textures: `Tools/Blender/realistic_textures.py` generates tileable hull and deck planks, painted trim wood, iron, rope and patched canvas (`Resources/Realistic`). All UVs are 1 tile per 2.5 m.
-- Hull: finer bow and run, gentler sheer and tumblehome. Navy colours become stains and paint over the textures.
-- Sea and sky: the ocean and sky shaders have a realistic path (global `_NavalRealistic`): Fresnel sky reflection, a sun glitter path, light through the wave crests, noise-broken ripples and lacy foam; a smooth scattering sky with an HDR sun and soft self-shadowed clouds. `RealisticGrade` adds ACES tonemapping, bloom, light grading and a vignette.
-- Effects: billowing top-lit smoke that dims with the light of the hour, torn flames, thick lingering black-powder smoke, and a dark smoke column over burning ships.
-- Lighting: sunlight colour follows the sun's height (deep orange at the horizon to near white), soft dark shadows, ambient light taken from the sky colours, and a sky-only reflection probe refreshed every 1.5 s. The ink outline is off. `RealisticGrade` also adds split toning, a little chromatic aberration and film grain, and a procedural lens flare on the sun (glow, starburst, halo, hexagonal ghosts) dimmed by a raycast when something solid blocks the sun. `SunShafts` queues a half-resolution light-shaft pass from code (no renderer feature), so masts, sails and clouds throw beams.
-- Captain model: when the asset library has one, the realistic captain is the skinned "Pirate Customized" pirate (Maksim Bugrimov, Asset Store, imported to `Assets/ThirdParty/Pirate`, which isn't in git). Only its coat-and-tricorn outfit (`Pirate_01`) is used; the deckhand, shirtless and bare outfits could crew the ships later. `Naval/Rebuild Asset Library` converts its Built-in materials to URP Lit, and `PirateImport` caps its textures at 2K. `CaptainRig` turns the spine, neck and head bone by bone and puts the hands on the wheel's rim with two-bone IK. The helm spins for as long as the player steers (`ShipController.wheelTurnSpeed`, 200 degrees a second at full rudder; other players' copies spin from their turn rate), and the captain steers hand over hand: each hand holds a spot on the rim and rides it, lets go about 38 degrees from its home (just above nine or three o'clock) while the other hand holds, and reaches back to take a new hold. A hand never rides past 65 degrees, and an arm is never stretched past 93% of its length, so the shoulders stay natural. The toon look uses the low-poly captain from the "Low Poly Pirate Starter Pack" (tt-3D, `Assets/ThirdParty/LowPolyPirate`), whose humanoid avatar maps its bones onto the same rig. Gestures move the hands to new targets, and the fingers curl around the rim. About 175k triangles, so captains more than 90 m from the camera are hidden. Without the pack, the Blender kit captain below is used.
-- Captains: the realistic captain is four parts (body, head, two arms) and `CaptainRig` animates it from the ship's motion and events: breathing, weight shifts, balance against roll and pitch, hands following the wheel, leaning and looking into turns, watching the nearest enemy, pointing to the side that fired, flinching, staggering when hit, cheering when an enemy sinks and slumping when the ship is lost. The one-piece toon captain gets the body motions.
+## Patch 3 systems
+
+Feedback history is in `PlaytestFeedback.md`.
+
+- **Ship card** (bottom left): a top-down hull silhouette filled red by hull health, with gun badges where the guns sit. Each badge shows its own reload, and the current weapon has a gold ring.
+- **Barrels**: look astern and press LMB; R switches type. Fire (standard), fragment (Nail Kegs) and oil (Oil Casks). Barrels float as mines for 25 s. Oil slicks cut a ship's grip and turning and make it spin; fire lights slicks.
+- **Mortar**: 380 m range with high arcs. Aiming zooms into a spyglass view. Shrapnel Shells burst in the air.
+- **Sails and turning**: furled sails turn up to 1.9× faster.
+- **Weather**: whirlpools drag ships in a downward spiral. Waterspouts (tornadoes) wander across the route and pull, lift and fling ships. Rogue waves are about twice as common.
+- **Enemies**: ten animal nations with their own emblems, hull shapes, stats and tactics. Every enemy rolls extra weapons (swivels, mortar, chase guns, barrels) from a seeded roll. Infamy reaches full at 45 kills.
+- **Numbers**: everything shown ×10, purely display (`Num`). Levels add +4% damage and +2% hull. XP is linear after level 10, and kill XP scales with how hard the ship was.
+- **Trinkets**: tiers (common 60, rare 28, epic 10, legendary 2.5 weight). Up to 3 worn copies stack. Break chance scales with the share of the crew lost: none if everyone escapes.
+- **Starts**: line abreast 50 m apart, assigned by the host. 15% of runs drop from 500 m up or rise from 500 m down.
+- **Voice**: push to talk or open mic. Sunk or escaped captains talk to everyone. A crew list shows signal bars.
 
 ## Menus and tutorial
 
 - Title screen (`RunHUD.DrawTitle`): shows once per launch over the live harbour. Set Out, Tutorial, Settings and Quit (no Quit in web builds). The name "SALT & SHOT" is a placeholder (`RunHUD.GameTitle`). If `Resources/UI/TitleArt` exists it is drawn behind the menu.
-- Settings are reachable everywhere: the title screen, a Settings button at the top of the haven, and the Esc menu at sea (`GameSettings.Overlay`). They hold master and music volume, mouse sensitivity, toon or realistic look, quality level and windowed or fullscreen (`GameSettings`, PlayerPrefs `PirateRun.Settings.*`).
+- Settings are reachable everywhere: the title screen, a Settings button at the top of the haven, and the Esc menu at sea (`GameSettings.Overlay`). They hold master and music volume, mouse sensitivity, push to talk or open mic, quality level and windowed or fullscreen (`GameSettings`, PlayerPrefs `PirateRun.Settings.*`).
 - Safe haven: two tabs. **Equipment** has the three worn slots, then the whole trinket collection as cards with picture, name and effect (unfound ones locked, copies counted). **Crew** has room hosting, LAN and voice keys. Tutorial and Set Sail sit at the bottom. The haven no longer lists controls.
 - Chain length (`RunDirector.chainLength`): the most targets in one run. After the last one no new target is marked, the haven opens and the objective points there. 0 means endless (the normal run).
 - Trinket pictures: `Resources/TrinketIcons/<id>` (for example `compass.png`). A trinket without one shows a coloured badge with its initials (`TrinketIcons`).

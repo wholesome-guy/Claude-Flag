@@ -134,6 +134,13 @@ namespace Naval
                         Whirlpool.Spawn(pos, radius, depth, life);
                         break;
                     }
+                    case NetKind.Tornado:
+                    {
+                        Vector3 pos = NetIO.ReadV3(r), dir = NetIO.ReadV3(r);
+                        float life = r.ReadSingle();
+                        Tornado.Spawn(pos, dir, life);
+                        break;
+                    }
                     case NetKind.RogueWave:
                     {
                         Vector3 origin = NetIO.ReadV3(r), dir = NetIO.ReadV3(r);

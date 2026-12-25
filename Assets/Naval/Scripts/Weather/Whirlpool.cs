@@ -3,8 +3,10 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// A whirlpool: the sea sinks into a spinning funnel (see OceanWaves.Whirlpools), and every ship nearby is
-    /// dragged round and inward. Ships caught in the core take damage. Sail hard away to escape.
+    /// A whirlpool: the sea sinks into a deep spinning funnel (see OceanWaves.Whirlpools). Ships caught in it
+    /// are carried round faster and faster on a spiral that tightens towards the middle, heeling into the
+    /// funnel and dragged down the slope; the core grinds the hull. At full sail, heading outward, you can
+    /// claw your way out of the outer rings, but the further in you're drawn the harder it fights you.
     /// It grows, holds, then dies away.
     /// </summary>
     public class Whirlpool : MonoBehaviour
@@ -19,12 +21,31 @@ namespace Naval
         public Vector2 pull = new(1f, 4.5f);
         [Tooltip("Swirl (m/s²) at full strength.")]
         public float swirl = 4f;
+        [Tooltip("Speed (m/s) the water carries a ship round at the core, and inward at the edge / core.")]
+        public float spinSpeed = 15f;
+        public Vector2 inflow = new(2.5f, 9f);
         [Tooltip("Hull damage per second in the core.")]
         public float coreDamage = 12f;
         public float coreFraction = 0.3f;
 
         float born;
         int slot = -1;
+        static readonly System.Collections.Generic.List<Whirlpool> all = new();
+        void OnEnable() => all.Add(this);
+        void OnDisable() => all.Remove(this);
+
+        /// <summary>0..1: how hard any whirlpool is pulling at this spot (for the HUD warning).</summary>
+        public static float PullAt(Vector3 p)
+        {
+            float best = 0f;
+            foreach (var w in all)
+            {
+                if (w == null) continue;
+                float r = Ballistics.Flat(p - w.center).magnitude, outer = w.radius * w.reach;
+                if (r < outer) best = Mathf.Max(best, (1f - r / outer) * w.Strength);
+            }
+            return best;
+        }
         Vector3 center;
 
         /// <summary>Strength 0..1: grows in, holds, fades out.</summary>
@@ -45,7 +66,7 @@ namespace Naval
             go.transform.position = new Vector3(pos.x, 0f, pos.z);
             var w = go.AddComponent<Whirlpool>();
             w.radius = radius;
-            w.depth = depth;
+            w.depth = depth * 1.8f;   // a real funnel to fight out of
             w.lifetime = lifetime;
             return w;
         }
@@ -101,10 +122,18 @@ namespace Naval
                 float f = 1f - r / outer;
                 Vector3 inward = -d / r;
                 Vector3 tangent = Vector3.Cross(Vector3.up, inward); // spins anticlockwise seen from above
-                Vector3 accel = inward * Mathf.Lerp(pull.x, pull.y, f * f) + tangent * swirl * f;
+                // The water moves: round at a speed that climbs towards the core, and inward. The ship is
+                // dragged towards the water's motion, so it spirals in unless its sails beat the inflow.
+                Vector3 v = rb.linearVelocity; v.y = 0f;
+                float wantRound = spinSpeed * Mathf.Pow(f, 0.7f);
+                float wantIn = Mathf.Lerp(inflow.x, inflow.y, f * f);
+                float round = Vector3.Dot(v, tangent), inSpeed = Vector3.Dot(v, inward);
+                Vector3 accel = tangent * (wantRound - round) * 0.9f + inward * Mathf.Max(0f, wantIn - inSpeed) * 0.9f;
+                accel += inward * Mathf.Lerp(pull.x, pull.y, f * f) * 0.5f;
+                // Sucked down the funnel's slope, heeling in towards the middle.
+                accel += Vector3.down * 5f * f * f;
                 rb.AddForce(accel * s, ForceMode.Acceleration);
-                // Spin the ship round with the water a little.
-                rb.AddTorque(Vector3.up * 0.25f * f * s, ForceMode.Acceleration);
+                rb.AddTorque(Vector3.up * 0.35f * f * s + Vector3.Cross(Vector3.up, inward) * 0.8f * f * s, ForceMode.Acceleration);
 
                 if (r < radius * coreFraction && Net.IsAuthority)
                     h.TakeDamage(coreDamage * s * Time.fixedDeltaTime, rb.position, null);

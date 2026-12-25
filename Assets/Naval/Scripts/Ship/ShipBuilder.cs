@@ -70,7 +70,6 @@ namespace Naval
         public event System.Action Rebuilt;
 
         Transform root;
-        bool real;   // built in the realistic look (ArtStyle)
         const float UV = 1f / 2.5f;   // texture UVs: one tile per 2.5 m, the same as the realistic kit
         Material hullMat, trimMat, deckMat, ironMat, sailMat, ropeMat, darkMat, woodMat, glowMat;
         Material coatMat, skinMat, shirtMat;
@@ -103,19 +102,15 @@ namespace Naval
 
         public float HalfWidth(float zn)
         {
-            // Toon: a full, round bow for a chunky cartoon hull. Realistic: a finer entry and run.
-            float w = real
-                ? (zn >= 0f ? 1f - Mathf.Pow(zn, 2.2f) : 1f - 0.3f * Mathf.Pow(-zn, 3f))
-                : (zn >= 0f ? 1f - Mathf.Pow(zn, 2.9f) : 1f - 0.35f * Mathf.Pow(-zn, 4f));
+            // A full, round bow for a chunky cartoon hull.
+            float w = zn >= 0f ? 1f - Mathf.Pow(zn, 2.9f) : 1f - 0.35f * Mathf.Pow(-zn, 4f);
             return Mathf.Max(0.03f, w) * beam * 0.5f;
         }
 
-        public float Sheer(float zn) => real
-            ? freeboard + 0.5f * zn * zn + (zn > 0f ? 0.35f * zn * zn * zn : 0f)
-            : freeboard + 0.8f * zn * zn + (zn > 0f ? 0.5f * zn * zn * zn : 0f);
+        public float Sheer(float zn) => freeboard + 0.8f * zn * zn + (zn > 0f ? 0.5f * zn * zn * zn : 0f);
 
-        /// <summary>Realistic hulls lean in above the waterline (tumblehome); toon hulls flare out to the rail.</summary>
-        float Tumble(float sinTh) => real ? 1f - 0.1f * Mathf.Pow(1f - sinTh, 4f) : 1f;
+        /// <summary>Toon hulls flare out to the rail (no tumblehome).</summary>
+        float Tumble(float sinTh) => 1f;
 
         float Keel(float zn)
         {
@@ -148,32 +143,9 @@ namespace Naval
 
         // ---------- build ----------
 
-        /// <summary>A navy colour as a stain over a texture: its hue at full brightness, mixed into white by <paramref name="amount"/>.</summary>
-        static Color Stain(Color c, float amount, float brightness = 1f)
-        {
-            float max = Mathf.Max(0.001f, Mathf.Max(c.r, Mathf.Max(c.g, c.b)));
-            var hue = new Color(c.r / max, c.g / max, c.b / max, 1f);
-            var t = Color.Lerp(Color.white, hue, amount) * brightness;
-            t.a = 1f;
-            return t;
-        }
 
         void Build()
         {
-            real = ArtStyle.Realistic;
-            if (real)
-            {
-                // Weathered timber, painted upper works, tarred rope and patched canvas. The navy colours
-                // become stains and paint so the factions still read at a distance.
-                hullMat = ShipMaterials.Textured("hull_planks", Stain(hullColor, 0.3f), 0.18f, true);
-                trimMat = ShipMaterials.Textured("trim_wood", Stain(trimColor, 0.8f, 1.15f), 0.25f, true, 0.6f);
-                deckMat = ShipMaterials.Textured("deck_planks", Stain(deckColor, 0.15f), 0.12f, true);
-                woodMat = ShipMaterials.Textured("trim_wood", Stain(hullColor, 0.25f, 0.8f), 0.15f);
-                ironMat = ShipMaterials.Textured("iron", Color.white, 0.4f);
-                sailMat = ShipMaterials.Textured("sail_canvas", Stain(sailColor, 0.45f), 0.04f, true, 0.5f);
-                ropeMat = ShipMaterials.Textured("rope", Color.white, 0.08f);
-            }
-            else
             {
                 hullMat = ShipMaterials.Lit(hullColor, 0.25f, true);
                 trimMat = ShipMaterials.Lit(trimColor, 0.3f, true);
@@ -241,7 +213,7 @@ namespace Naval
             bool kitCastle = Kit("SternCastle", new Vector3(0f, baseY + h * 0.5f, cz), Quaternion.identity, new Vector3(w, h, len), "Stern Castle") != null;
             if (!kitCastle)
                 Part(PrimitiveType.Cube, new Vector3(0f, baseY + h * 0.5f, cz), Vector3.zero, new Vector3(w, h, len), hullMat, "Stern Castle");
-            Tile(Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.03f, cz), Vector3.zero, new Vector3(w * 0.9f, 0.08f, len * 0.97f), deckMat, "Quarterdeck"), w * 0.9f, len * 0.97f);
+            Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.03f, cz), Vector3.zero, new Vector3(w * 0.9f, 0.08f, len * 0.97f), deckMat, "Quarterdeck");
             float rw = kitCastle ? w * 0.92f : w; // the modelled castle leans in toward the top
             Rail(new Vector3(-rw * 0.5f, topY, zA), new Vector3(-rw * 0.5f, topY, zB));
             Rail(new Vector3(rw * 0.5f, topY, zA), new Vector3(rw * 0.5f, topY, zB));
@@ -285,7 +257,7 @@ namespace Naval
             var fCenter = new Vector3(0f, fBase + fh * 0.5f, (fA + fB) * 0.5f);
             if (!Kit("Forecastle", fCenter, Quaternion.identity, new Vector3(fw, fh, fB - fA), "Forecastle"))
                 Part(PrimitiveType.Cube, fCenter, Vector3.zero, new Vector3(fw, fh, fB - fA), hullMat, "Forecastle");
-            Tile(Part(PrimitiveType.Cube, new Vector3(0f, fTop + 0.03f, (fA + fB) * 0.5f), Vector3.zero, new Vector3(fw * 0.92f, 0.08f, (fB - fA) * 0.97f), deckMat, "Foredeck"), fw * 0.92f, (fB - fA) * 0.97f);
+            Part(PrimitiveType.Cube, new Vector3(0f, fTop + 0.03f, (fA + fB) * 0.5f), Vector3.zero, new Vector3(fw * 0.92f, 0.08f, (fB - fA) * 0.97f), deckMat, "Foredeck");
             Rail(new Vector3(-fw * 0.47f, fTop, fA), new Vector3(fw * 0.47f, fTop, fA));
 
             if (chaseCannons)
@@ -343,21 +315,9 @@ namespace Naval
             c.SetParent(root, false);
             c.localPosition = feet;
             Captain = c;
-            // Realistic: a skinned pirate from the asset library if there is one, its outfit picked
-            // from the ship's colours so every machine shows the same captain on the same ship.
-            if (real && BuildPirate(c, AssetLibrary.I ? AssetLibrary.I.captains : null)) return;
-            // Toon: the low-poly pirate, the same rig.
-            if (!real && BuildPirate(c, AssetLibrary.I ? AssetLibrary.I.toonCaptains : null)) return;
-            // Realistic: four parts, rigged so CaptainRig can turn the head and move the arms.
-            if (real && ShipKit.TryGet("CaptainBody", out _))
-            {
-                var body = Kit("CaptainBody", Vector3.zero, Quaternion.identity, Vector3.one, "Body", c).transform;
-                var head = Kit("CaptainHead", new Vector3(0f, 1.47f, 0f), Quaternion.identity, Vector3.one, "Head", body);
-                var armL = Kit("CaptainArmL", new Vector3(-0.22f, 1.4f, 0f), Quaternion.identity, Vector3.one, "Arm L", body);
-                var armR = Kit("CaptainArmR", new Vector3(0.22f, 1.4f, 0f), Quaternion.identity, Vector3.one, "Arm R", body);
-                c.gameObject.AddComponent<CaptainRig>().Setup(body, head ? head.transform : null, armL ? armL.transform : null, armR ? armR.transform : null);
-                return;
-            }
+            // The low-poly pirate, its outfit picked from the ship's colours so every machine shows
+            // the same captain on the same ship.
+            if (BuildPirate(c, AssetLibrary.I ? AssetLibrary.I.toonCaptains : null)) return;
             var model = Kit("Captain", Vector3.zero, Quaternion.identity, Vector3.one, "Captain Model", c);
             if (model)
             {
@@ -834,24 +794,9 @@ namespace Naval
             lr.positionCount = 2;
             lr.SetPosition(0, a);
             lr.SetPosition(1, b);
-            lr.startWidth = lr.endWidth = real ? 0.05f : 0.06f;
+            lr.startWidth = lr.endWidth = 0.06f;
             lr.sharedMaterial = ropeMat;
-            if (real)
-            {
-                // Laid rope: the strands repeat along the line instead of stretching.
-                lr.textureMode = LineTextureMode.Tile;
-                lr.textureScale = new Vector2(4f, 1f);
-            }
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-
-        /// <summary>Realistic look only: tiles a primitive's texture to its size (a 0-1 cube face would stretch the planks).</summary>
-        void Tile(GameObject go, float across, float along)
-        {
-            if (!real || go == null) return;
-            var mpb = new MaterialPropertyBlock();
-            mpb.SetVector("_BaseMap_ST", new Vector4(along * UV, across * UV, 0f, 0f));
-            go.GetComponent<MeshRenderer>().SetPropertyBlock(mpb);
         }
 
         Transform Mount(string name, Vector3 localPos, Quaternion localRot)
