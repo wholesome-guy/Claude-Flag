@@ -124,7 +124,6 @@ namespace Naval
             {
                 state.textColor = c;
                 state.background = null;
-                state.scaledBackgrounds = null;
             }
         }
 
