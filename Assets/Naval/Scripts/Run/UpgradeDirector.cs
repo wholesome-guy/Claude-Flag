@@ -145,6 +145,9 @@ namespace Naval
             if (!Choosing || index < 0 || index >= Offer.Count) return;
             var card = Offer[index];
             LastPicked = card; LastPickedIndex = index; LastPickedCount = Offer.Count; LastPickedAt = Time.unscaledTime;
+            var at = Chooser ? Chooser.transform.position : Vector3.zero;
+            Sfx.Play(Sfx.Kind.CardPick, at, 0.9f);
+            Sfx.Play(Sfx.Kind.CardFly, at, 0.7f);
             UpgradeCards.Apply(Chooser, card);
             if (Net.Online) NetSession.Instance.CardPicked(Chooser, card.id);
             Chooser.PendingLevels--;

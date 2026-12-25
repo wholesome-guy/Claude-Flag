@@ -15,7 +15,8 @@ namespace Naval
     {
         public enum Mood { Haven, Calm, Battle, Storm }
 
-        [Range(0f, 1f)] public float musicVolume = 0.4f;
+        [Range(0f, 1f)] public float musicVolume = 0.8f;
+        [Tooltip("Battle tracks play a little louder still.")] [Range(0f, 1f)] public float battleVolume = 0.95f;
         [Range(0f, 1f)] public float ambienceVolume = 0.7f;
         public float fadeTime = 3f;
         public float battleRange = 260f;
@@ -105,7 +106,8 @@ namespace Naval
                 active.Play();
             }
             float step = Time.deltaTime / Mathf.Max(0.1f, fadeTime) * musicVolume;
-            active.volume = Mathf.MoveTowards(active.volume, set.Length > 0 ? musicVolume : 0f, step);
+            float want = Current == Mood.Battle ? battleVolume : musicVolume;
+            active.volume = Mathf.MoveTowards(active.volume, set.Length > 0 ? want : 0f, step);
             other.volume = Mathf.MoveTowards(other.volume, 0f, step);
             if (other.volume <= 0f && other.isPlaying) other.Stop();
         }

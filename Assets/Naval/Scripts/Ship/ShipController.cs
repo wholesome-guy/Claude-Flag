@@ -51,7 +51,6 @@ namespace Naval
         Rigidbody rb;
         ShipBuilder builder;
         Health health;
-        ParticleSystem bowSpray;
         float targetSpeed;
         float lastRamHit;
         float recentSpeed; // decaying peak, so the ram uses the speed from just before contact
@@ -70,13 +69,12 @@ namespace Naval
             health = GetComponent<Health>();
             if (builder) builder.EnsureBuilt();
             rb.centerOfMass = new Vector3(0f, -1.3f, 0f);
-            if (builder && builder.BowPoint) bowSpray = FX.CreateBowSpray(transform, builder.BowPoint.localPosition);
+            if (!GetComponent<ShipWake>()) gameObject.AddComponent<ShipWake>();
             if (builder) builder.Rebuilt += OnRebuilt;
         }
 
         void OnRebuilt()
         {
-            if (bowSpray && builder.BowPoint) bowSpray.transform.localPosition = builder.BowPoint.localPosition;
         }
 
         /// <summary>0..1, set by the sailing skill: how hard the wind is filling the sails right now.</summary>
@@ -108,11 +106,6 @@ namespace Naval
                     builder.Wheel.localRotation = builder.WheelBaseRotation * Quaternion.Euler(0f, Rudder * 160f, 0f);
             }
 
-            if (bowSpray)
-            {
-                var em = bowSpray.emission;
-                em.rateOverTime = Mathf.Max(0f, ForwardSpeed - 2.5f) * 9f;
-            }
         }
 
         void FixedUpdate()

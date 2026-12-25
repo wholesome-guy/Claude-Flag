@@ -7,7 +7,22 @@ namespace Naval
     /// synthesises them (filtered noise), so the game needs no audio files.</summary>
     public static class Sfx
     {
-        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar, Thunder, SoftSplash, Gust }
+        // Append new kinds at the end: the asset library stores them by number.
+        public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar, Thunder, SoftSplash, Gust,
+            LevelUp, CardPick, CardFly, Loot, Sparkle, Sink, WaveRoar, SailFill, Creak }
+
+        /// <summary>Looping sounds that things hold on to (fire on a burning ship, water along the hull).</summary>
+        public enum Loop { Fire, Wash }
+
+        public static AudioClip LoopClip(Loop loop)
+        {
+            var lib = AssetLibrary.I;
+            if (lib == null) return null;
+            return loop == Loop.Fire ? lib.fireLoop : lib.washLoop;
+        }
+
+        /// <summary>Kinds heard the same wherever the camera is (interface and big events).</summary>
+        static bool Flat(Kind k) => k is Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill;
 
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;
@@ -33,8 +48,10 @@ namespace Naval
             src.volume = Mathf.Clamp01(volume * (lib != null ? lib.volume : SynthVolume(kind)));
             src.pitch = lib != null ? Random.Range(lib.pitch.x, lib.pitch.y)
                 : kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
-            bool flat = kind == Kind.Thunder || kind == Kind.Gust;
+            bool flat = Flat(kind);
             src.spatialBlend = flat ? 0f : 1f;
+            // Interface sounds keep playing through the level-up slow motion at normal pitch.
+            if (kind is Kind.LevelUp or Kind.CardPick or Kind.CardFly) src.ignoreListenerPause = true;
             src.rolloffMode = AudioRolloffMode.Linear;
             src.minDistance = kind == Kind.SoftSplash ? 6f : 15f;
             src.maxDistance = kind == Kind.SoftSplash ? 140f : kind == Kind.Splash || kind == Kind.Wood ? 220f : 600f;
@@ -44,7 +61,11 @@ namespace Naval
         }
 
         /// <summary>The synthesised fallbacks are harsh, so the gentle kinds play quieter.</summary>
-        static float SynthVolume(Kind kind) => kind switch { Kind.SoftSplash => 0.25f, Kind.Gust => 0.3f, Kind.Splash => 0.6f, _ => 1f };
+        static float SynthVolume(Kind kind) => kind switch
+        {
+            Kind.SoftSplash => 0.25f, Kind.Gust => 0.3f, Kind.Splash => 0.6f, Kind.SailFill => 0.35f,
+            Kind.CardPick or Kind.CardFly or Kind.Sparkle or Kind.LevelUp => 0.4f, _ => 1f
+        };
 
         static AudioClip[] Get(Kind kind)
         {
@@ -67,6 +88,12 @@ namespace Naval
                     Kind.Gust => Make("gust", 1.2f, 2f, 500f, 900f, 0f, 0f, seed),
                     Kind.Explosion => Make("explosion", 2.6f, 2.2f, 350f, 1200f, 38f, 0.8f, seed),
                     Kind.Thunder => Make("thunder", 5f, 0.8f, 110f, 700f, 24f, 0.5f, seed),
+                    Kind.WaveRoar => Make("roar", 5f, 0.6f, 300f, 900f, 0f, 0f, seed),
+                    Kind.Sink => Make("sink", 3f, 1.2f, 200f, 700f, 30f, 0.6f, seed),
+                    Kind.SailFill => Make("sail", 0.5f, 8f, 700f, 1600f, 0f, 0f, seed),
+                    Kind.CardFly => Make("whoosh", 0.8f, 4f, 2500f, 600f, 0f, 0f, seed),
+                    Kind.LevelUp or Kind.CardPick or Kind.Sparkle => Make("chime", 0.6f, 6f, 5000f, 7000f, 880f, 0.6f, seed),
+                    Kind.Loot or Kind.Creak => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),
                     _ => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),
                 };
             }

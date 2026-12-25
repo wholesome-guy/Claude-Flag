@@ -169,7 +169,18 @@ namespace Naval
                 PendingLevels++;
                 RunLog.PostFor(this, $"LEVEL {Level}!  Upgrade ready", new Color(0.5f, 1f, 0.6f));
                 LeveledUp?.Invoke(this);
+                LevelUpFx();
             }
+        }
+
+        float lastLevelFx = -99f;
+
+        void LevelUpFx()
+        {
+            if (IsSunk || Time.time - lastLevelFx < 0.5f) return;   // several levels at once: one burst
+            lastLevelFx = Time.time;
+            var b = GetComponent<ShipBuilder>();
+            FX.LevelUp(transform, b ? b.beam * 0.7f : 5f, IsLocal);
         }
 
         public void NetWrite(System.IO.BinaryWriter w)
@@ -184,7 +195,7 @@ namespace Naval
             PendingLevels = r.ReadInt16();
             Cargo = r.ReadInt16();
             bool escaped = r.ReadBoolean();
-            if (level > Level) { Level = level; LeveledUp?.Invoke(this); }
+            if (level > Level) { Level = level; LeveledUp?.Invoke(this); LevelUpFx(); }
             Level = level;
             if (escaped && !Escaped && IsLocal) Ship.controlsEnabled = false;
             Escaped = escaped;

@@ -29,6 +29,8 @@ namespace Naval
         public AudioClip seaLoop;
         public AudioClip windLoop;
         public AudioClip rainLoop;
+        [Tooltip("Crackle of a burning ship.")] public AudioClip fireLoop;
+        [Tooltip("Water rushing along your own hull; louder with speed.")] public AudioClip washLoop;
 
         [Header("Sound effects")]
         public SfxSet[] sfx = Array.Empty<SfxSet>();

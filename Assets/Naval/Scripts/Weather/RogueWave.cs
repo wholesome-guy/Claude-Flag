@@ -61,44 +61,87 @@ namespace Naval
             OceanWaves.RogueB.Add(Vector4.zero);
             All.Add(this);
             RunLog.Post("ROGUE WAVE! Turn your bow into it!", new Color(1f, 0.5f, 0.35f));
-            Sfx.Play(Sfx.Kind.Thunder, Camera.main ? Camera.main.transform.position : origin, 0.5f);
+            Sfx.Play(Sfx.Kind.WaveRoar, Camera.main ? Camera.main.transform.position : origin, 0.8f);
             spray = MakeSpray();
         }
 
-        /// <summary>White spray torn off the lip of the crest along its whole length.</summary>
+        ParticleSystem lip, veil, faceFoam;
+
+        /// <summary>
+        /// The breaking crest, in three layers along its whole length: droplets thrown off the lip
+        /// (stretched, falling down the face), a thin veil of spindrift blown back over the top, and
+        /// foam streaming down the steep front.
+        /// </summary>
         ParticleSystem MakeSpray()
         {
-            var go = new GameObject("Crest Spray");
+            float len = halfLength * 1.5f;
+            lip = Layer("Crest Lip", 1400, FX.SmokeMaterial, new Vector3(len, 0.4f, 1.5f), new Vector3(-35f, 0f, 0f));
+            var m = lip.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.7f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(5f, 11f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.95f), new Color(0.84f, 0.93f, 0.97f, 0.85f));
+            m.gravityModifier = 1.2f;
+            var lr = lip.GetComponent<ParticleSystemRenderer>();
+            lr.renderMode = ParticleSystemRenderMode.Stretch;
+            lr.velocityScale = 0.08f;
+            lr.lengthScale = 1.5f;
+
+            veil = Layer("Crest Veil", 500, FX.SprayMaterial, new Vector3(len, 0.6f, 2f), new Vector3(-150f, 0f, 0f));
+            m = veil.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 3f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(3f, 7f);
+            m.startSize = new ParticleSystem.MinMaxCurve(2f, 4.5f);
+            m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.5f), new Color(0.88f, 0.94f, 0.98f, 0.35f));
+            m.gravityModifier = 0.12f;
+            var sol = veil.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.5f, 1f, 1.6f));
+            var rol = veil.rotationOverLifetime;
+            rol.enabled = true;
+            rol.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+
+            faceFoam = Layer("Crest Foam", 700, FX.FoamMaterial, new Vector3(len, 0.3f, 1f), new Vector3(60f, 0f, 0f));
+            m = faceFoam.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.6f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(4f, 8f);
+            m.startSize = new ParticleSystem.MinMaxCurve(2.5f, 5f);
+            m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.85f), new Color(0.9f, 0.96f, 1f, 0.7f));
+            m.gravityModifier = 0.6f;
+            sol = faceFoam.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.7f, 1f, 1.4f));
+            return lip;
+        }
+
+        ParticleSystem Layer(string name, int max, Material mat, Vector3 box, Vector3 tilt)
+        {
+            var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = true;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.4f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 9f);
-            main.startSize = new ParticleSystem.MinMaxCurve(2.5f, 6f);
-            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.8f), new Color(0.85f, 0.93f, 0.96f, 0.6f));
-            main.gravityModifier = 0.5f;
-            main.maxParticles = 1500;
+            main.maxParticles = max;
             var em = ps.emission;
             em.rateOverTime = 0f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(halfLength * 1.5f, 0.5f, 2f);
-            shape.rotation = new Vector3(-50f, 0f, 0f);   // spray goes up and forward, with the wave
+            shape.scale = box;
+            shape.rotation = tilt;
+            // Spray rides on with the wave for a moment before it falls behind.
+            var inherit = ps.inheritVelocity;
+            inherit.enabled = true;
+            inherit.mode = ParticleSystemInheritVelocityMode.Initial;
+            inherit.curve = 0.8f;
             var col = ps.colorOverLifetime;
             col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(0f, 1f) });
-            col.color = g;
-            var sol = ps.sizeOverLifetime;
-            sol.enabled = true;
-            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.6f));
+            col.color = FX.WindGradient(Color.white);
             var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = FX.SmokeMaterial;
+            r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ps.Play();
             return ps;
@@ -140,9 +183,16 @@ namespace Naval
             {
                 Vector3 crest = origin + direction * (speed * Age);
                 crest.y = OceanWaves.SeaLevel + height * Envelope * 0.95f;
-                spray.transform.SetPositionAndRotation(crest, Quaternion.LookRotation(direction));
-                var em = spray.emission;
-                em.rateOverTime = Envelope * Envelope * 260f;
+                var rot = Quaternion.LookRotation(direction);
+                float e2 = Envelope * Envelope;
+                // Each layer rides the crest, so its spray inherits the wave's speed.
+                foreach (var (ps, rate, dy) in new[] { (lip, 420f, 0f), (veil, 90f, 0.6f), (faceFoam, 160f, -height * 0.25f) })
+                {
+                    if (!ps) continue;
+                    ps.transform.SetPositionAndRotation(crest + Vector3.up * dy * Envelope, rot);
+                    var em = ps.emission;
+                    em.rateOverTime = e2 * rate;
+                }
             }
         }
 

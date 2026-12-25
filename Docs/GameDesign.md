@@ -229,6 +229,15 @@ Known gaps:
   captain sinks, half (rounded up) are lost. Worn trinkets are never lost.
 - Upgrade cards include auto-fire crews and a Spotter (aim at a ship to mark it for the crews).
 - Floating damage numbers for damage dealt and taken.
+- Water effects: every hull throws spray off both sides of the bow, a sheet of water when the bow
+  plunges into a wave, a mist at speed, and a lacy foam wake that spreads in a V and rides the waves.
+  Splashes are a crown of droplets, a broken spray column, mist and a ring of foam. Rogue waves break
+  along the crest: droplets off the lip, spindrift blown back, foam down the face.
+- Other effects: gold glints and a flash on level-up, a glint burst on loot, a foam boil and floating
+  planks where a ship goes down.
+- Sound: music at 0.8 (battle 0.95). Level-up chime, card pick and whoosh, loot chest, sparkle, sinking
+  thud and gurgle, a roar for rogue waves, sails snapping full on a good trim (and a hull creak), fire
+  crackle on burning ships, and water rushing along your own hull with speed.
 - No run clock: a voyage lasts as long as the captain takes. The haven opens after 3 targets.
   Pressure comes from roaming packs (every 40 s, growing every 3 minutes) and avengers after each target.
 

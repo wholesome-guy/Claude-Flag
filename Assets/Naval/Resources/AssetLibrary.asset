@@ -30,6 +30,8 @@ MonoBehaviour:
   seaLoop: {fileID: 8300000, guid: 7b005ace122a5a04ab13c39fe56a26cc, type: 3}
   windLoop: {fileID: 8300000, guid: 1c27f3017b620224588fc52e67eaecbf, type: 3}
   rainLoop: {fileID: 8300000, guid: 7ee33cd3d7437484d9c386fb0760a378, type: 3}
+  fireLoop: {fileID: 8300000, guid: 43c9f1fcd965b324fadf0fcfad4b9286, type: 3}
+  washLoop: {fileID: 8300000, guid: be6670dbc31eac44082041f24f0b6394, type: 3}
   sfx:
   - kind: 0
     clips:
@@ -91,6 +93,57 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 20d66f5fcde8ac64db3dee6d48d9b34a, type: 3}
     volume: 0.5
     pitch: {x: 0.95, y: 1.05}
+  - kind: 9
+    clips:
+    - {fileID: 8300000, guid: c48a972d3d024c2408a3331750786a29, type: 3}
+    volume: 0.8
+    pitch: {x: 1, y: 1}
+  - kind: 10
+    clips:
+    - {fileID: 8300000, guid: a58e438b7cfa445498120af0e6169082, type: 3}
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+  - kind: 11
+    clips:
+    - {fileID: 8300000, guid: cc6699269b4c1d44ea1e860518b9bb73, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1.15}
+  - kind: 12
+    clips:
+    - {fileID: 8300000, guid: ea7f532451b80734b9d836de0add5404, type: 3}
+    - {fileID: 8300000, guid: 7658e8334a5acb7438540c0453a569f9, type: 3}
+    volume: 0.7
+    pitch: {x: 0.9, y: 1.1}
+  - kind: 13
+    clips:
+    - {fileID: 8300000, guid: b1b9c1f0ea1fcae439ed1a4d44ff05fd, type: 3}
+    - {fileID: 8300000, guid: 5e1a9f876d3dafd47bc6b3dde25135fa, type: 3}
+    volume: 0.45
+    pitch: {x: 1, y: 1.25}
+  - kind: 14
+    clips:
+    - {fileID: 8300000, guid: 7b69beceabbd8f24e8bc62d77ac7ca1c, type: 3}
+    - {fileID: 8300000, guid: 760dd31218f2bea40a5bd58babfe8190, type: 3}
+    volume: 0.9
+    pitch: {x: 0.85, y: 1}
+  - kind: 15
+    clips:
+    - {fileID: 8300000, guid: 4d0857ae9c9b26947bda7acaa6d3b790, type: 3}
+    volume: 0.9
+    pitch: {x: 0.85, y: 0.95}
+  - kind: 16
+    clips:
+    - {fileID: 8300000, guid: 04bc594f197b91a4093dae52b4b6a944, type: 3}
+    - {fileID: 8300000, guid: 301cf7d3139f3494eab5b23bd0d15cfd, type: 3}
+    - {fileID: 8300000, guid: 2e0f57e16a71f8744911e75551a814f9, type: 3}
+    volume: 0.6
+    pitch: {x: 0.85, y: 1.1}
+  - kind: 17
+    clips:
+    - {fileID: 8300000, guid: f30a6390022a82b4eb8fe7a6bc48ce19, type: 3}
+    - {fileID: 8300000, guid: cb44288144aa4a740b63edcf023524cb, type: 3}
+    volume: 0.5
+    pitch: {x: 0.6, y: 0.8}
   splash: {fileID: 8205706795460263314, guid: 326e86d5729c54e479798cacab220bb2, type: 3}
   splashBig: {fileID: 0}
   explosion: {fileID: 2433282508537954060, guid: 3ef3ae421f71c5c4e97fe12dc2fc6312, type: 3}

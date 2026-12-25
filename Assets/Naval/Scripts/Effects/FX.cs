@@ -31,6 +31,110 @@ namespace Naval
             }
         }
 
+        static Texture2D dropTex, foamTex, glintTex;
+        static Material sprayMat, foamMat, glintMat;
+
+        /// <summary>A loose cluster of droplets: a few hard-ish dots of different sizes in a soft haze.</summary>
+        static Texture2D DropTexture
+        {
+            get
+            {
+                if (dropTex != null) return dropTex;
+                const int s = 64;
+                dropTex = new Texture2D(s, s, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FX Droplets" };
+                var px = new Color[s * s];
+                var rng = new System.Random(7);
+                var dots = new Vector3[14];
+                for (int i = 0; i < dots.Length; i++)
+                {
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = Mathf.Sqrt((float)rng.NextDouble()) * 0.62f;
+                    dots[i] = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, Mathf.Lerp(0.05f, 0.17f, (float)rng.NextDouble()) * (1f - r * 0.6f));
+                }
+                for (int y = 0; y < s; y++)
+                    for (int x = 0; x < s; x++)
+                    {
+                        float u = (x + 0.5f) / s * 2f - 1f, v = (y + 0.5f) / s * 2f - 1f;
+                        float haze = Mathf.Clamp01(1f - Mathf.Sqrt(u * u + v * v)) * 0.28f;
+                        float a = haze;
+                        foreach (var d in dots)
+                        {
+                            float k = Mathf.Sqrt((u - d.x) * (u - d.x) + (v - d.y) * (v - d.y)) / d.z;
+                            a = Mathf.Max(a, Mathf.Clamp01((1f - k) * 2.2f));
+                        }
+                        px[y * s + x] = new Color(1f, 1f, 1f, a);
+                    }
+                dropTex.SetPixels(px);
+                dropTex.Apply(true);
+                return dropTex;
+            }
+        }
+
+        /// <summary>Lacy sea foam: a ragged blob of bubbles with holes, like the white water behind a hull.</summary>
+        static Texture2D FoamTexture
+        {
+            get
+            {
+                if (foamTex != null) return foamTex;
+                const int s = 128;
+                foamTex = new Texture2D(s, s, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FX Foam" };
+                var px = new Color[s * s];
+                for (int y = 0; y < s; y++)
+                    for (int x = 0; x < s; x++)
+                    {
+                        float u = (x + 0.5f) / s, v = (y + 0.5f) / s;
+                        float dx = u * 2f - 1f, dy = v * 2f - 1f;
+                        float r = Mathf.Sqrt(dx * dx + dy * dy);
+                        // Ridged noise makes the lace; a second octave breaks it into bubbles.
+                        float n1 = 1f - Mathf.Abs(Mathf.PerlinNoise(u * 6f + 3.1f, v * 6f + 1.7f) * 2f - 1f);
+                        float n2 = Mathf.PerlinNoise(u * 19f + 8.3f, v * 19f + 4.4f);
+                        float lace = Mathf.Clamp01((n1 * n1 * 1.25f + n2 * 0.45f) - 0.55f) * 2.2f;
+                        float edge = Mathf.Clamp01((1f - r) * 2.2f) * Mathf.Clamp01(1.05f - r + Mathf.PerlinNoise(u * 4f, v * 4f) * 0.4f);
+                        float a = Mathf.Clamp01(lace * edge + Mathf.Clamp01(0.35f - r) * 0.8f * n2);
+                        px[y * s + x] = new Color(1f, 1f, 1f, a);
+                    }
+                foamTex.SetPixels(px);
+                foamTex.Apply(true);
+                return foamTex;
+            }
+        }
+
+        /// <summary>A four-point star glint, for gold and sparkles.</summary>
+        static Texture2D GlintTexture
+        {
+            get
+            {
+                if (glintTex != null) return glintTex;
+                const int s = 64;
+                glintTex = new Texture2D(s, s, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FX Glint" };
+                var px = new Color[s * s];
+                for (int y = 0; y < s; y++)
+                    for (int x = 0; x < s; x++)
+                    {
+                        float dx = Mathf.Abs((x + 0.5f) / s * 2f - 1f), dy = Mathf.Abs((y + 0.5f) / s * 2f - 1f);
+                        float core = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) * 2.6f);
+                        float rays = Mathf.Clamp01(1f - dx * 12f) * Mathf.Clamp01(1f - dy) + Mathf.Clamp01(1f - dy * 12f) * Mathf.Clamp01(1f - dx);
+                        float a = Mathf.Clamp01(core * core + rays * 0.9f);
+                        px[y * s + x] = new Color(1f, 1f, 1f, a);
+                    }
+                glintTex.SetPixels(px);
+                glintTex.Apply(true);
+                return glintTex;
+            }
+        }
+
+        static Material Textured(bool additive, Texture2D tex, string name)
+        {
+            var m = MakeMaterial(additive);
+            m.name = name;
+            m.SetTexture("_BaseMap", tex);
+            m.mainTexture = tex;
+            return m;
+        }
+
+        public static Material SprayMaterial => sprayMat != null ? sprayMat : sprayMat = Textured(false, DropTexture, "FX Spray");
+        public static Material FoamMaterial => foamMat != null ? foamMat : foamMat = Textured(false, FoamTexture, "FX Foam");
+        public static Material GlintMaterial => glintMat != null ? glintMat : glintMat = Textured(true, GlintTexture, "FX Glint");
+
         static Texture2D fogTex;
         static Material fogMat;
 
@@ -124,9 +228,13 @@ namespace Naval
             public float gravity, coneAngle, radius, drag;
             public float startScale;   // size-over-life starts at this fraction
             public bool sphere;
+            public float stretch;      // > 0: stretched along velocity (droplets)
+            public bool flat;          // lies on the sea
+            public float endScale;     // size-over-life ends at this (0 means 1)
+            public float spin;         // degrees per second, random sign
         }
 
-        static void Emit(string name, Vector3 pos, Quaternion rot, Material mat, Burst b)
+        static GameObject Emit(string name, Vector3 pos, Quaternion rot, Material mat, Burst b)
         {
             var go = new GameObject(name);
             go.transform.SetPositionAndRotation(pos, rot);
@@ -173,7 +281,13 @@ namespace Naval
 
             var sol = ps.sizeOverLifetime;
             sol.enabled = true;
-            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, b.startScale, 1f, 1f));
+            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, b.startScale, 1f, b.endScale > 0f ? b.endScale : 1f));
+            if (b.spin > 0f)
+            {
+                var rol = ps.rotationOverLifetime;
+                rol.enabled = true;
+                rol.z = new ParticleSystem.MinMaxCurve(-b.spin * Mathf.Deg2Rad, b.spin * Mathf.Deg2Rad);
+            }
 
             if (b.drag > 0f)
             {
@@ -186,11 +300,14 @@ namespace Naval
 
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = mat;
-            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.renderMode = b.stretch > 0f ? ParticleSystemRenderMode.Stretch
+                : b.flat ? ParticleSystemRenderMode.HorizontalBillboard : ParticleSystemRenderMode.Billboard;
+            if (b.stretch > 0f) { r.velocityScale = b.stretch; r.lengthScale = 1.4f; }
             r.shadowCastingMode = ShadowCastingMode.Off;
 
             ps.Play();
             Object.Destroy(go, b.life.y + 0.5f);
+            return go;
         }
 
         static Quaternion Facing(Vector3 dir) => Quaternion.LookRotation(dir.sqrMagnitude > 1e-6f ? dir : Vector3.up);
@@ -244,37 +361,150 @@ namespace Naval
         }
 
         /// <summary>A splash with no sound at all.</summary>
-        public static void SplashSilent(Vector3 pos, float scale = 1f)
-        {
-            if (Lib && Lib.splash) { Spawn(Lib.splash, pos, Quaternion.identity, Mathf.Max(0.5f, scale * 2.5f)); return; }
-            Emit("Splash", pos, Facing(Vector3.up), SmokeMaterial, new Burst
-            {
-                count = Mathf.RoundToInt(30 * Mathf.Max(0.3f, scale)), life = new Vector2(0.8f, 1.5f), speed = new Vector2(5f, 11f) * Mathf.Sqrt(scale),
-                size = new Vector2(0.5f, 1.3f) * scale, c0 = new Color(1f, 1f, 1f, 0.9f), c1 = new Color(0.85f, 0.93f, 0.95f, 0.8f),
-                gravity = 1.4f, coneAngle = 12f, radius = 0.4f * scale, startScale = 0.6f
-            });
-        }
+        public static void SplashSilent(Vector3 pos, float scale = 1f) => SplashFx(pos, scale);
 
         /// <param name="quiet">Gentle splashes (dolphins, crates): a soft sound, and no big plume.</param>
         public static void Splash(Vector3 pos, float scale = 1f, bool quiet = false)
         {
-            var lib = Lib;
-            var prefab = lib ? (scale >= 1.8f && lib.splashBig ? lib.splashBig : lib.splash) : null;
-            Spawn(prefab, pos, Quaternion.identity, Mathf.Max(0.5f, scale * 2.5f));
-            Emit("Splash", pos, Facing(Vector3.up), SmokeMaterial, new Burst
-            {
-                count = Mathf.RoundToInt(36 * Mathf.Max(0.3f, scale)), life = new Vector2(0.9f, 1.7f), speed = new Vector2(6f, 13f) * Mathf.Sqrt(scale),
-                size = new Vector2(0.6f, 1.5f) * scale, c0 = new Color(1f, 1f, 1f, 0.95f), c1 = new Color(0.85f, 0.93f, 0.95f, 0.85f),
-                gravity = 1.4f, coneAngle = 12f, radius = 0.4f * scale, startScale = 0.6f
-            });
-            Emit("Splash Ring", pos, Facing(Vector3.up), SmokeMaterial, new Burst
-            {
-                count = Mathf.RoundToInt(16 * Mathf.Max(0.3f, scale)), life = new Vector2(1.5f, 2.5f), speed = new Vector2(1.5f, 4f) * scale,
-                size = new Vector2(1.5f, 3f) * scale, c0 = new Color(1f, 1f, 1f, 0.6f), c1 = new Color(0.9f, 0.95f, 1f, 0.5f),
-                coneAngle = 85f, radius = 0.5f * scale, drag = 1.5f, startScale = 0.4f
-            });
+            SplashFx(pos, quiet ? scale * 0.7f : scale);
             if (quiet) Sfx.Play(Sfx.Kind.SoftSplash, pos, Mathf.Clamp01(0.25f + scale * 0.2f));
             else Sfx.Play(Sfx.Kind.Splash, pos, Mathf.Clamp01(0.4f + scale * 0.3f));
+        }
+
+        /// <summary>
+        /// Water thrown up by something hitting the sea: a crown of droplets, a broken column of spray,
+        /// a drifting mist, and a ring of foam left on the surface.
+        /// </summary>
+        static void SplashFx(Vector3 pos, float scale)
+        {
+            float k = Mathf.Max(0.3f, scale), root = Mathf.Sqrt(k);
+            var up = Facing(Vector3.up);
+            Emit("Splash Crown", pos, up, SmokeMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(30 * k), life = new Vector2(0.6f, 1.25f), speed = new Vector2(5f, 12f) * root,
+                size = new Vector2(0.14f, 0.34f) * k, c0 = new Color(1f, 1f, 1f, 1f), c1 = new Color(0.84f, 0.93f, 0.97f, 0.9f),
+                gravity = 1.7f, coneAngle = 30f, radius = 0.35f * k, startScale = 1f, stretch = 0.08f
+            });
+            Emit("Splash Column", pos, up, SprayMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(14 * k), life = new Vector2(0.8f, 1.5f), speed = new Vector2(6f, 13f) * root,
+                size = new Vector2(0.9f, 2f) * k, c0 = new Color(1f, 1f, 1f, 0.95f), c1 = new Color(0.86f, 0.94f, 0.98f, 0.85f),
+                gravity = 1.3f, coneAngle = 9f, radius = 0.3f * k, startScale = 0.5f, endScale = 1.3f, spin = 90f
+            });
+            Emit("Splash Mist", pos + Vector3.up * 0.5f, up, SmokeMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(6 * k), life = new Vector2(1.6f, 2.8f), speed = new Vector2(1f, 3.5f) * k,
+                size = new Vector2(2.4f, 4.4f) * k, c0 = new Color(1f, 1f, 1f, 0.32f), c1 = new Color(0.9f, 0.95f, 1f, 0.22f),
+                gravity = -0.02f, coneAngle = 60f, radius = 0.5f * k, drag = 1.5f, startScale = 0.4f, endScale = 1.2f
+            });
+            FoamPatch(pos, 2.4f * k, Mathf.Clamp(Mathf.RoundToInt(2 + k), 2, 5), new Vector2(3f, 5f));
+        }
+
+        /// <summary>White water left on the surface, riding the waves while it fades.</summary>
+        public static void FoamPatch(Vector3 pos, float size, int count, Vector2 life)
+        {
+            pos.y = OceanWaves.HeightAt(pos) + 0.12f;
+            var go = Emit("Foam", pos, Quaternion.identity, FoamMaterial, new Burst
+            {
+                count = count, life = life, speed = new Vector2(0.2f, 0.9f), size = new Vector2(size * 0.8f, size * 1.2f),
+                c0 = new Color(1f, 1f, 1f, 0.9f), c1 = new Color(0.88f, 0.95f, 0.98f, 0.75f),
+                sphere = true, radius = size * 0.2f, startScale = 0.3f, endScale = 1.5f, spin = 15f, flat = true, drag = 0.5f
+            });
+            go.AddComponent<SurfaceParticles>();
+        }
+
+        /// <summary>Gold glints rising around a ship that just levelled up, and a warm flash on the water.</summary>
+        public static void LevelUp(Transform ship, float radius, bool sound = true)
+        {
+            var p = ship.position + Vector3.up * 2f;
+            var glints = Emit("Level Up Glints", p, Facing(Vector3.up), GlintMaterial, new Burst
+            {
+                count = 46, life = new Vector2(1.1f, 2.2f), speed = new Vector2(1.5f, 5.5f), size = new Vector2(0.5f, 1.3f),
+                c0 = new Color(1f, 0.85f, 0.4f, 1f), c1 = new Color(1f, 0.65f, 0.25f, 0.9f),
+                gravity = -0.25f, coneAngle = 25f, radius = radius, startScale = 1f, endScale = 0.2f, spin = 180f
+            });
+            glints.transform.SetParent(ship, true);
+            SetLocal(glints);
+            var flash = Emit("Level Up Flash", new Vector3(p.x, OceanWaves.HeightAt(p) + 0.3f, p.z), Quaternion.identity, FireMaterial, new Burst
+            {
+                count = 2, life = new Vector2(0.7f, 0.9f), speed = Vector2.zero, size = new Vector2(radius * 3.2f, radius * 3.6f),
+                c0 = new Color(1f, 0.78f, 0.35f, 0.55f), c1 = new Color(1f, 0.7f, 0.3f, 0.45f),
+                sphere = true, radius = 0.1f, startScale = 0.2f, endScale = 1.2f, flat = true
+            });
+            flash.transform.SetParent(ship, true);
+            SetLocal(flash);
+            if (sound) Sfx.Play(Sfx.Kind.LevelUp, p, 0.9f);
+        }
+
+        static void SetLocal(GameObject go)
+        {
+            var ps = go.GetComponent<ParticleSystem>();
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        }
+
+        /// <summary>A small burst of gold glints (loot pulled aboard).</summary>
+        public static void Sparkle(Vector3 pos, float scale = 1f)
+        {
+            Emit("Sparkle", pos, Facing(Vector3.up), GlintMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(14 * scale), life = new Vector2(0.5f, 1f), speed = new Vector2(2f, 6f) * scale,
+                size = new Vector2(0.4f, 0.9f) * scale, c0 = new Color(1f, 0.88f, 0.45f), c1 = new Color(1f, 0.7f, 0.3f),
+                gravity = 0.6f, coneAngle = 45f, radius = 0.3f, startScale = 1f, endScale = 0.1f, spin = 240f
+            });
+        }
+
+        /// <summary>A ship going down: a boil of foam over the wreck and planks floating free.</summary>
+        public static void ShipSinks(Vector3 pos, float length, float beam)
+        {
+            float k = Mathf.Clamp(length / 30f, 0.5f, 1.6f);
+            SplashFx(pos, 1.8f * k);
+            FoamPatch(pos, beam * 1.1f, Mathf.RoundToInt(6 * k), new Vector2(6f, 9f));
+
+            pos.y = OceanWaves.HeightAt(pos) + 0.2f;
+            var go = new GameObject("Wreckage");
+            go.transform.position = pos;
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.duration = 0.2f;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 18f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2.5f);
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(1.8f, 4f);
+            main.startSizeZ = 1f;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.28f, 0.16f), new Color(0.3f, 0.2f, 0.12f));
+            main.maxParticles = 40;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.RoundToInt(18 * k)) });
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = length * 0.3f;
+            var rol = ps.rotationOverLifetime;
+            rol.enabled = true;
+            rol.z = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
+            var lv = ps.limitVelocityOverLifetime;
+            lv.enabled = true;
+            lv.drag = 0.4f;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.8f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            r.sharedMaterial = TrailMaterial;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            go.AddComponent<SurfaceParticles>().offset = 0.25f;
+            ps.Play();
+            Object.Destroy(go, 19f);
+            Sfx.Play(Sfx.Kind.Sink, pos, 1f);
         }
 
         /// <summary>A whale's blow: a tall, misty column that drifts away.</summary>
@@ -329,43 +559,6 @@ namespace Naval
                 gravity = 1.2f, coneAngle = 50f, radius = 0.2f, startScale = 1f
             });
             Sfx.Play(Sfx.Kind.Wood, pos, 0.6f * Mathf.Clamp01(scale + 0.3f));
-        }
-
-        /// <summary>Looping spray at the bow; caller drives emission from ship speed.</summary>
-        public static ParticleSystem CreateBowSpray(Transform parent, Vector3 localPos)
-        {
-            var go = new GameObject("Bow Spray");
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = Quaternion.Euler(-55f, 0f, 0f);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
-            main.loop = true;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 7f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.8f), new Color(0.85f, 0.93f, 0.95f, 0.6f));
-            main.gravityModifier = 1f;
-            main.maxParticles = 400;
-            var em = ps.emission;
-            em.rateOverTime = 0f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 40f;
-            shape.radius = 1.6f;
-            var col = ps.colorOverLifetime;
-            col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                      new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
-            col.color = g;
-            var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = SmokeMaterial;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            ps.Play();
-            return ps;
         }
 
         /// <summary>Thin streaks of wind blowing forward past the sails. Caller drives emission and fits the box shape.</summary>

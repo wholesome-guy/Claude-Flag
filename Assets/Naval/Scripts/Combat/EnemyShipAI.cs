@@ -75,6 +75,8 @@ namespace Naval
             ship.controlsEnabled = false;
             if (buoyancy) buoyancy.Sink();
             FX.Explosion(transform.position + Vector3.up * 3f, 2.2f);
+            var b = GetComponent<ShipBuilder>();
+            FX.ShipSinks(transform.position, b ? b.length : 30f, b ? b.beam : 8f);
         }
 
         void PickWander()

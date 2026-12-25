@@ -89,8 +89,10 @@ namespace Naval
                 RunLog.PostFor(best, $"+{taken} cargo  ({best.Cargo}/{best.Capacity})", new Color(0.6f, 0.9f, 1f));
                 best.AddXP((best.loadout.salvager ? 9f : 3f) * taken, "Loot");
                 if (best.loadout.salvager) best.Health.Heal(best.Health.maxHealth * 0.03f * taken);
-                Sfx.Play(Sfx.Kind.Wood, p, 0.6f);
+                Sfx.Play(Sfx.Kind.Loot, p, 0.7f);
+                if (best.IsLocal) Sfx.Play(Sfx.Kind.Sparkle, p, 0.5f);
                 FX.Splash(p, 0.5f, true);
+                FX.Sparkle(p + Vector3.up * 1.5f, 1f);
                 amount -= taken;
                 if (amount <= 0) { Destroy(gameObject); return; }
                 return;

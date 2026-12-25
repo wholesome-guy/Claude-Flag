@@ -41,6 +41,8 @@ namespace Naval.EditorTools
             lib.seaLoop = Clip(Nature + "Beach/Beach (9) Loop.wav");
             lib.windLoop = Clip("Assets/Vefects/Wind VFX URP/SFX/SFX_Vefects_Wind_VFX_Wind_Environmental_Loop_01.wav");
             lib.rainLoop = Clip(Nature + "Rain/Rain (1) Loop.wav");
+            lib.fireLoop = Clip(Nature + "Fire/Fire (2) Loop.wav");
+            lib.washLoop = Clip(Nature + "Water/Water (3) Loop.wav");
 
             lib.sfx = new[]
             {
@@ -54,6 +56,15 @@ namespace Naval.EditorTools
                 Set(Sfx.Kind.Thunder, 0.9f, 0.9f, 1.05f, Nature + "Lighting/Lighting (1).wav", Nature + "Lighting/Lighting (2).wav", Nature + "Lighting/Lighting (4).wav",
                     Nature + "Lighting/Lighting (6).wav", Nature + "Lighting/Lighting (7).wav"),
                 Set(Sfx.Kind.Gust, 0.5f, 0.95f, 1.05f, "Assets/Vefects/Wind VFX URP/SFX/SFX_Vefects_Wind_VFX_Wind_On_OneShot.wav"),
+                Set(Sfx.Kind.LevelUp, 0.8f, 1f, 1f, "Assets/ShootingSound/heal.wav"),
+                Set(Sfx.Kind.CardPick, 0.8f, 0.95f, 1.05f, "Assets/ShootingSound/card.wav"),
+                Set(Sfx.Kind.CardFly, 0.6f, 1f, 1.15f, FreePack + "Magic Spell_Simple Swoosh_6.wav"),
+                Set(Sfx.Kind.Loot, 0.7f, 0.9f, 1.1f, Kit + "Doors/Drs_Chest_Open_01.wav", Kit + "Doors/Drs_Open_Box_01.wav"),
+                Set(Sfx.Kind.Sparkle, 0.45f, 1f, 1.25f, "Assets/ShootingSound/magic_01.wav", "Assets/ShootingSound/magic_03.wav"),
+                Set(Sfx.Kind.Sink, 0.9f, 0.85f, 1f, FreePack + "Heavy Object Impact 10.wav", Kit + "Magic/Mgc_Water_Cast_01.wav"),
+                Set(Sfx.Kind.WaveRoar, 0.9f, 0.85f, 0.95f, Nature + "Beach/Beach (8) Loop.wav"),
+                Set(Sfx.Kind.SailFill, 0.6f, 0.85f, 1.1f, Kit + "Clothes/Shirt_RUN_01.wav", Kit + "Clothes/Shirt_RUN_02.wav", Kit + "Clothes/Pants_RUN_01.wav"),
+                Set(Sfx.Kind.Creak, 0.5f, 0.6f, 0.8f, Kit + "Doors/Drs_Wood_Door_Open_01.wav", Kit + "Doors/Drs_Wood_DoubleDoor_Open_01.wav"),
             };
 
             // The Namu water effects read as magic (blue orbs and swirls), so splashes use Cartoon FX's

@@ -176,6 +176,11 @@ namespace Naval
             {
                 Boost(1f + (perfectBoost - 1f) * boostMul, perfectDuration);
                 captain.AddXP(perfectXP, "Perfect trim!", true);
+                if (captain.IsLocal)
+                {
+                    Sfx.Play(Sfx.Kind.SailFill, transform.position, 0.8f);
+                    if (Random.value < 0.4f) Sfx.Play(Sfx.Kind.Creak, transform.position, 0.5f);
+                }
                 LastTrimResult = "PERFECT";
                 GoodTrims++;
             }
@@ -183,6 +188,7 @@ namespace Naval
             {
                 Boost(1f + (goodBoost - 1f) * boostMul, goodDuration);
                 captain.AddXP(goodXP, "Good trim", true);
+                if (captain.IsLocal) Sfx.Play(Sfx.Kind.SailFill, transform.position, 0.5f);
                 LastTrimResult = "GOOD";
                 GoodTrims++;
             }
