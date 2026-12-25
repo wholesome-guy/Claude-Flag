@@ -6,7 +6,8 @@ namespace Naval
 {
     /// <summary>
     /// A single short guided run, started from the title screen or the haven. It sets sail straight away
-    /// on a shortened voyage (one convoy, then the haven opens, no roaming packs).
+    /// on a shortened, gentle voyage: one small convoy (the chain ends there), one hunter that locks the
+    /// haven until it's sunk, then the haven. No roaming packs.
     /// Each step pauses the game and shows the controls as keyboard and mouse pictures with a two-word
     /// title; pressing the key (or clicking) resumes, and the player does it for real while a small
     /// reminder stays on screen. Very little reading. Single-player only.
@@ -27,9 +28,11 @@ namespace Naval
             run.havenOpensAfter = 1;
             run.havenDistance = 450f;
             run.waveInterval = 1e6f;      // no roaming packs
-            run.maxPursuers = 2;
-            run.pursuitDelay = 25f;
+            run.chainLength = 1;          // one target, then only the haven
+            run.maxPursuers = 1;
+            run.pursuitDelay = 6f;        // the hunter turns up soon after the convoy sinks
             run.forcedEncounter = (int)Encounter.Convoy;
+            run.gentle = true;
             // The tutorial teaches every gun, so the starting sloop gets a swivel and a mortar fitted
             // (SetSail rebuilds the ship from the loadout).
             foreach (var c in Captain.All)
@@ -46,7 +49,7 @@ namespace Naval
             RunDirector.Instance?.LocalRestart();
         }
 
-        enum Icon { Keys, Mouse, Space, Target, Haven }
+        enum Icon { Keys, Mouse, Space, Target, Hunter, Haven }
 
         class Step
         {
@@ -61,6 +64,8 @@ namespace Naval
             public float hold;
             public Func<bool> doing;
             public Func<bool> skip;
+            /// <summary>The card waits until this is true (something has to happen first).</summary>
+            public Func<bool> ready;
         }
 
         Step[] steps;
@@ -76,7 +81,7 @@ namespace Naval
         string tip;
         string[] tipKeys = new string[0];
         float tipUntil;
-        bool tipCards, tipCargo, tipHaven, tipPursuit;
+        bool tipCards, tipCargo;
 
         bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
         bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
@@ -115,6 +120,8 @@ namespace Naval
                     go = new[] { Key.Space }, doing = () => skill != null && skill.LastTrimTime > stepStart },
                 new Step { title = "SINK THE CONVOY", hint = "follow the gold marker", icon = Icon.Target,
                     doing = () => run.MissionsCompleted >= 1 },
+                new Step { title = "HUNTERS!", hint = "they lock the haven - sink them", icon = Icon.Hunter,
+                    ready = () => run.PursuersLeft > 0, doing = () => run.PursuersLeft == 0 },
                 new Step { title = "ESCAPE", hint = "sail into the green haven", icon = Icon.Haven,
                     doing = () => run.Phase == RunPhase.Won },
             };
@@ -169,7 +176,8 @@ namespace Naval
             // Each step opens with a paused card showing its controls.
             if (!started)
             {
-                if (!choosing && !me.IsSunk) Pause();
+                bool ready = steps[index].ready == null || steps[index].ready();
+                if (ready && !choosing && !me.IsSunk) Pause();
                 return;
             }
 
@@ -194,8 +202,6 @@ namespace Naval
 
             if (!tipCards && choosing) { tipCards = true; Tip("PICK AN UPGRADE", "1", "2", "3"); }
             if (!tipCargo && me.Cargo > 0) { tipCargo = true; Tip("CARGO!  BRING IT HOME FOR TRINKETS"); }
-            if (!tipPursuit && run.PursuersLeft > 0) { tipPursuit = true; Tip("HUNTERS!  SINK THEM TO OPEN THE HAVEN"); }
-            if (!tipHaven && run.HavenOpen) { tipHaven = true; Tip("HAVEN OPEN  -  GREEN MARKER"); }
         }
 
         static bool GoPressed(Step s)
@@ -264,7 +270,8 @@ namespace Naval
             string label = done ? "NICE!" : s.title;
             float textW = UIKit.TextWidth(label, 16, true);
             float w = iconW + textW + 52f;
-            var r = new Rect(W * 0.5f - w * 0.5f, 74f, w, 46f);
+            // Under whatever the HUD stacks at the top centre (upgrade timer, hunters pill, objective).
+            var r = new Rect(W * 0.5f - w * 0.5f, Mathf.Max(74f, RunHUD.TopCentreBottom + 8f), w, 46f);
             UIKit.Box(r, done ? new Color(0.1f, 0.3f, 0.14f, 0.85f) : new Color(0.05f, 0.06f, 0.08f, 0.8f), 12f);
             UIKit.Outline(r, UIKit.WithAlpha(done ? UIKit.Green : UIKit.Gold, 0.6f), 1.5f, 12f);
             DrawIcon(s, new Rect(r.x + 16, r.y + 7, iconW, 32), false);
@@ -324,10 +331,10 @@ namespace Naval
                 }
                 default:
                 {
-                    // A pulsing marker ring like the HUD's: gold for the target, green for the haven.
+                    // A pulsing marker ring like the HUD's: gold for the target, red for hunters, green for the haven.
                     float d = big ? 120f : 28f;
                     var rr = new Rect(big ? c.x - d * 0.5f : area.x, c.y - d * 0.5f, d, d);
-                    Color col = s.icon == Icon.Haven ? UIKit.Green : UIKit.Gold;
+                    Color col = s.icon == Icon.Haven ? UIKit.Green : s.icon == Icon.Hunter ? UIKit.Red : UIKit.Gold;
                     float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f);
                     UIKit.Outline(rr, UIKit.WithAlpha(col, pulse), big ? 5f : 2.5f, d * 0.5f);
                     float inner = d * 0.42f;

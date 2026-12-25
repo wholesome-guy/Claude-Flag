@@ -26,6 +26,8 @@ namespace Naval
         public float nextMissionDistance = 1100f;
         [Tooltip("Seconds between beating a target and the next one being marked.")]
         public float nextMissionDelay = 5f;
+        [Tooltip("Most targets in one run: after the last one no new target is marked and the haven opens. 0 = endless.")]
+        public int chainLength = 0;
         [Tooltip("How far (deg) either side of straight ahead the target can be.")]
         public float bearingSpread = 60f;
         public float havenRadius = 90f;
@@ -56,6 +58,11 @@ namespace Naval
 
         /// <summary>The tutorial always raids a convoy; -1 picks at random.</summary>
         [HideInInspector] public int forcedEncounter = -1;
+        /// <summary>Tutorial: a smaller target, a single hunter, softer hulls and worse gunners.</summary>
+        [HideInInspector] public bool gentle;
+
+        /// <summary>The last target of the chain is beaten: no more targets, only the haven.</summary>
+        public bool ChainDone => chainLength > 0 && MissionsCompleted >= chainLength;
 
         public RunPhase Phase { get; private set; } = RunPhase.Haven;
         public Encounter EncounterType { get; private set; }
@@ -238,7 +245,7 @@ namespace Naval
             }
 
             // The next mission, a few seconds after the last target fell.
-            if (nextMissionAt > 0f && Time.time >= nextMissionAt)
+            if (nextMissionAt > 0f && Time.time >= nextMissionAt && !ChainDone)
             {
                 nextMissionAt = -1f;
                 Mission++;
@@ -284,6 +291,11 @@ namespace Naval
 
         void UpdateObjective(Captain lead)
         {
+            if (ChainDone && encounterCleared)
+            {
+                SetObjective(HavenLocked ? $"Sink the {PursuerName} - the haven is locked" : "Sail into the haven to escape", HavenPoint, true);
+                return;
+            }
             if (BetweenMissions)
             {
                 SetObjective("Target beaten! Grab the loot - next target coming up", TargetPoint, true);
@@ -446,6 +458,11 @@ namespace Naval
             ShipSize escort = Mission >= 3 ? ShipSize.Large : Mission == 2 ? ShipSize.Medium : ShipSize.Small;
             switch (EncounterType)
             {
+                case Encounter.Convoy when gentle:
+                    SpawnShip(Navy.Merchant, ShipSize.Medium, t, t, 140f, 3, true);
+                    SpawnShip(Navy.Merchant, ShipSize.Small, t + new Vector3(50f, 0f, 30f), t, 140f, 2, true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -90f), t, 160f, 1, true);
+                    break;
                 case Encounter.Convoy:
                     SpawnShip(Navy.Merchant, ShipSize.Large, t, t, 140f, 4, true);
                     SpawnShip(Navy.Merchant, ShipSize.Medium, t + new Vector3(50f, 0f, 30f), t, 140f, 3, true);
@@ -528,7 +545,9 @@ namespace Naval
             ai.hasGuardPoint = true;
             ApplyInfamy(ai);
             var h = go.GetComponent<Health>();
-            h.SetMaxHealth(h.maxHealth * Toughness * InfamyHealth, true);
+            float hp = Toughness * InfamyHealth;
+            if (gentle) { hp *= 0.6f; ai.inaccuracyDeg *= 1.8f; ai.broadsideReload *= 1.5f; }
+            h.SetMaxHealth(h.maxHealth * hp, true);
             if (encounter) encounterShips.Add(h);
             float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 80f, _ => 120f };
             if (navy == Navy.Merchant) xp *= 0.7f;
@@ -583,7 +602,8 @@ namespace Naval
             foreach (var h in pursuers) if (h != null && !h.IsDead) alive++;
             var sizes = new List<ShipSize>();
             int m = MissionsCompleted;
-            if (m <= 1) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Small); }
+            if (gentle) sizes.Add(ShipSize.Small);
+            else if (m <= 1) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Small); }
             else if (m == 2) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Medium); }
             else { sizes.Add(ShipSize.Medium); sizes.Add(ShipSize.Medium); if (m >= 4) sizes.Add(ShipSize.Large); }
             int room = Mathf.Max(0, maxPursuers - alive);
@@ -631,7 +651,7 @@ namespace Naval
             foreach (var h in encounterShips) if (h != null && !h.IsDead) return;
             encounterCleared = true;
             MissionsCompleted++;
-            nextMissionAt = Time.time + nextMissionDelay;
+            nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
             pursuitAt = Time.time + pursuitDelay;
             RunLog.Post($"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
 
@@ -640,11 +660,12 @@ namespace Naval
             if (onward.sqrMagnitude < 0.5f) onward = Vector3.forward;
             nextDir = Quaternion.Euler(0f, Random.Range(-75f, 75f), 0f) * onward;
 
-            if (MissionsCompleted >= havenOpensAfter)
+            if (MissionsCompleted >= havenOpensAfter || ChainDone)
             {
                 bool first = !HavenOpen;
                 OpenHaven();
-                RunLog.Post(first ? "A haven has opened! Sail in to escape with your trinkets - or keep raiding." : "The haven has moved closer.",
+                RunLog.Post(ChainDone ? "That was the last target - make for the haven!"
+                    : first ? "A haven has opened! Sail in to escape with your trinkets - or keep raiding." : "The haven has moved closer.",
                     new Color(0.5f, 1f, 0.6f));
             }
             else

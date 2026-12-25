@@ -112,7 +112,11 @@ namespace Naval
                 float a = Mathf.Clamp01(5f - age) * Mathf.Clamp01(age * 4f);
                 UIKit.Text(new Rect(0, y + 4, W, 26), run.Objective, 18, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             }
+            TopCentreBottom = y + 32f;   // room for the objective line even when it's faded out
         }
+
+        /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
+        public static float TopCentreBottom { get; private set; } = 74f;
 
         /// <summary>Top left: level, XP bar and XP needed.</summary>
         void DrawCaptain(float W)
@@ -390,7 +394,7 @@ namespace Naval
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => titlePassed = false;
 
-        enum HavenTab { Equipment, Crew, Settings }
+        enum HavenTab { Equipment, Crew }   // settings live on the title screen
         static HavenTab havenTab;
         Vector2 havenScroll;
         bool titleSettings;
@@ -454,7 +458,7 @@ namespace Naval
                 $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.", 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             // Tabs.
-            string[] tabs = { "EQUIPMENT", "CREW", "SETTINGS" };
+            string[] tabs = { "EQUIPMENT", "CREW" };
             float tw = 170f, tx = r.x + r.width * 0.5f - (tabs.Length * tw + (tabs.Length - 1) * 8f) * 0.5f, ty = r.y + 96;
             for (int i = 0; i < tabs.Length; i++)
             {
@@ -470,8 +474,7 @@ namespace Naval
             switch (havenTab)
             {
                 case HavenTab.Equipment: DrawEquipment(content); break;
-                case HavenTab.Crew: DrawCrewTab(content); break;
-                default: GameSettings.Draw(new Rect(content.x + 20, content.y + 4, content.width - 40, content.height)); break;
+                default: DrawCrewTab(content); break;
             }
 
             // Footer: tutorial on the left, set sail in the middle.
