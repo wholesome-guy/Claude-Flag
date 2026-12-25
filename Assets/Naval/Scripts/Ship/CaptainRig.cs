@@ -158,7 +158,7 @@ namespace Naval
                 if (near != skel.shown) skel.Show(near);
                 if (!near || (seen && !seen.isVisible)) { Decay(dt); return; }
                 AimHead(dt, t, turn, dead, skel.head, false);
-                PoseSkeleton(t, turn, dead);
+                PoseSkeleton(dt, t, turn, dead);
                 Decay(dt);
                 return;
             }
@@ -282,6 +282,13 @@ namespace Naval
             public Vector3 curlAxis;           // in the hand's space: turning about it curls the fingers into the palm
             public float side;                 // -1 left, +1 right
             public float reach;                // upper + lower arm length
+            // Hand over hand on the wheel: holding a spot on the rim (in the wheel's own space), or
+            // moving between holds along an arc lifted off the rim.
+            public bool holding = true;
+            public Vector3 gripLocal;
+            public float holdTime, moveFrom, moveTo, moveT;
+            public bool gripped;               // gripLocal has been set
+            public float Home => side * 80f;   // just above nine and three o'clock, out of the way of the head
         }
 
         class Skeleton
@@ -294,6 +301,7 @@ namespace Naval
             public Transform wheel;
             public Quaternion wheelBase;
             public float wheelRadius;
+            public float lastSpinRaw, spinRate, stillTime;
             public Renderer[] renderers;
             public bool shown = true;
             public float hideDistance = 90f;
@@ -316,16 +324,21 @@ namespace Naval
         /// upperarm_l, lowerarm_l, hand_l, index_01_l...) standing in its bind pose. Moves it up to
         /// the wheel so the hands can reach the rim. Returns false if the bones aren't there.
         /// </summary>
-        public bool SetupSkeleton(Transform model, Transform wheel, Quaternion wheelBase)
+        public bool SetupSkeleton(Transform model, Transform wheel, Quaternion wheelBase, Animator humanoid = null)
         {
+            System.Func<string, Transform> find = name => Bone(model, name);
+            if (humanoid && humanoid.avatar && humanoid.avatar.isHuman)
+                find = name => HumanBone(humanoid, name) ?? Bone(model, name);
             var k = new Skeleton { model = model, wheel = wheel, wheelBase = wheelBase };
-            k.pelvis = Bone(model, "pelvis");
-            k.neck = Bone(model, "neck_01");
-            k.head = Bone(model, "head");
-            k.spine = new[] { Bone(model, "spine_01"), Bone(model, "spine_02"), Bone(model, "spine_03") };
-            k.left = MakeArm(model, "l", -1f);
-            k.right = MakeArm(model, "r", 1f);
-            if (k.pelvis == null || k.head == null || k.neck == null || k.left == null || k.right == null || System.Array.IndexOf(k.spine, null) >= 0) return false;
+            k.pelvis = find("pelvis");
+            k.neck = find("neck_01");
+            k.head = find("head");
+            var spine = new System.Collections.Generic.List<Transform>();
+            foreach (var n in new[] { "spine_01", "spine_02", "spine_03" }) { var b = find(n); if (b && !spine.Contains(b)) spine.Add(b); }
+            k.spine = spine.ToArray();
+            k.left = MakeArm(model, "l", -1f, find);
+            k.right = MakeArm(model, "r", 1f, find);
+            if (k.pelvis == null || k.head == null || k.neck == null || k.left == null || k.right == null || k.spine.Length == 0) return false;
             k.pelvisRest = k.pelvis.localRotation; k.neckRest = k.neck.localRotation; k.headRest = k.head.localRotation;
             k.spineRest = System.Array.ConvertAll(k.spine, b => b.localRotation);
             k.renderers = model.GetComponentsInChildren<Renderer>(true);
@@ -346,7 +359,7 @@ namespace Naval
                 Vector3 shoulders = me.InverseTransformPoint((k.left.upper.position + k.right.upper.position) * 0.5f);
                 Vector3 hub = me.InverseTransformPoint(wheel.position);
                 float reach = (k.left.reach + k.right.reach) * 0.5f;
-                float want = reach * 0.78f;
+                float want = reach * 0.68f;
                 model.localPosition += new Vector3(0f, 0f, (hub.z - want) - shoulders.z);
             }
 
@@ -361,14 +374,47 @@ namespace Naval
             return true;
         }
 
-        static Arm MakeArm(Transform model, string s, float side)
+        /// <summary>The bones named as in the Pirate Customized rig, found through a humanoid avatar instead.</summary>
+        static Transform HumanBone(Animator an, string name)
+        {
+            bool left = name.EndsWith("_l");
+            string n = name.Length > 2 && (name.EndsWith("_l") || name.EndsWith("_r")) ? name.Substring(0, name.Length - 2) : name;
+            HumanBodyBones? b = n switch
+            {
+                "pelvis" => HumanBodyBones.Hips,
+                "spine_01" => HumanBodyBones.Spine,
+                "spine_02" => HumanBodyBones.Chest,
+                "spine_03" => HumanBodyBones.UpperChest,
+                "neck_01" => HumanBodyBones.Neck,
+                "head" => HumanBodyBones.Head,
+                "clavicle" => left ? HumanBodyBones.LeftShoulder : HumanBodyBones.RightShoulder,
+                "upperarm" => left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm,
+                "lowerarm" => left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm,
+                "hand" => left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand,
+                _ => null,
+            };
+            if (b == null)
+            {
+                // Fingers: index_01_l -> LeftIndexProximal, _02 Intermediate, _03 Distal.
+                string[] parts = n.Split('_');
+                if (parts.Length == 2)
+                {
+                    string finger = char.ToUpper(parts[0][0]) + parts[0].Substring(1);
+                    string joint = parts[1] == "01" ? "Proximal" : parts[1] == "02" ? "Intermediate" : "Distal";
+                    if (System.Enum.TryParse((left ? "Left" : "Right") + finger + joint, out HumanBodyBones fb)) b = fb;
+                }
+            }
+            return b.HasValue ? an.GetBoneTransform(b.Value) : null;
+        }
+
+        static Arm MakeArm(Transform model, string s, float side, System.Func<string, Transform> find)
         {
             var a = new Arm
             {
-                clavicle = Bone(model, "clavicle_" + s),
-                upper = Bone(model, "upperarm_" + s),
-                lower = Bone(model, "lowerarm_" + s),
-                hand = Bone(model, "hand_" + s),
+                clavicle = find("clavicle_" + s),
+                upper = find("upperarm_" + s),
+                lower = find("lowerarm_" + s),
+                hand = find("hand_" + s),
                 side = side,
             };
             if (a.upper == null || a.lower == null || a.hand == null) return null;
@@ -380,14 +426,14 @@ namespace Naval
             var chains = new System.Collections.Generic.List<Transform[]>();
             foreach (var n in names)
             {
-                var j = new[] { Bone(a.hand, n + "_01_" + s), Bone(a.hand, n + "_02_" + s), Bone(a.hand, n + "_03_" + s) };
+                var j = new[] { find(n + "_01_" + s), find(n + "_02_" + s), find(n + "_03_" + s) };
                 if (j[0] != null && j[1] != null && j[2] != null) chains.Add(j);
             }
             a.fingers = chains.ToArray();
             a.fingerRest = System.Array.ConvertAll(a.fingers, c => System.Array.ConvertAll(c, b => b.localRotation));
 
             // Bind pose: arms out, palms down. Curling turns the fingers toward the palm (down).
-            var index = Bone(a.hand, "middle_01_" + s) ?? (a.fingers.Length > 0 ? a.fingers[0][0] : null);
+            var index = find("middle_01_" + s) ?? (a.fingers.Length > 0 ? a.fingers[0][0] : null);
             Vector3 fingerDir = index ? (index.position - a.hand.position).normalized : (a.hand.position - a.lower.position).normalized;
             Vector3 palm = model.TransformDirection(Vector3.down);
             Vector3 axis = Vector3.Cross(fingerDir, palm).normalized;
@@ -397,7 +443,7 @@ namespace Naval
             return a;
         }
 
-        void PoseSkeleton(float t, float turn, bool dead)
+        void PoseSkeleton(float dt, float t, float turn, bool dead)
         {
             var k = skel;
             Transform me = transform;
@@ -434,31 +480,98 @@ namespace Naval
             Turn(k.head, right, (-look.y + nod) * 0.6f + flinch * 8f);
 
             // Hands: on the wheel, or off it for a gesture.
-            float spin = 0f;
             if (k.wheel)
             {
-                Quaternion d = Quaternion.Inverse(k.wheelBase) * k.wheel.localRotation;
-                spin = Mathf.DeltaAngle(0f, d.eulerAngles.y);
+                float raw = (Quaternion.Inverse(k.wheelBase) * k.wheel.localRotation).eulerAngles.y;
+                float d = Mathf.DeltaAngle(k.lastSpinRaw, raw);
+                k.lastSpinRaw = raw;
+                k.spinRate = Mathf.Lerp(k.spinRate, d / Mathf.Max(dt, 1e-4f), 1f - Mathf.Exp(-dt * 10f));
+                k.stillTime = Mathf.Abs(k.spinRate) < 5f ? k.stillTime + dt : 0f;
             }
-            // Hands ride the rim up to 55 degrees each way, then hold as if re-gripping.
-            float follow = Mathf.Clamp(spin, -55f, 55f);
-            PoseArm(k, k.left, Grip(k, -1f, follow), t);
-            PoseArm(k, k.right, Grip(k, 1f, follow), t);
+            Vector3 gl = WheelHand(k, k.left, k.right, dt, out float curlL);
+            Vector3 gr = WheelHand(k, k.right, k.left, dt, out float curlR);
+            PoseArm(k, k.left, gl, curlL);
+            PoseArm(k, k.right, gr, curlR);
         }
 
-        /// <summary>A hand hold on the rim at ten or two o'clock, turned with the wheel by <paramref name="follow"/> degrees.</summary>
-        Vector3 Grip(Skeleton k, float side, float follow)
+        const float RegripAt = 38f;    // a hand lets go this far from home, if the other is holding
+        const float MaxReach = 65f;    // and never rides further: past this it slides along the rim
+        const float RegripTime = 0.3f;
+
+        /// <summary>
+        /// Hand over hand: a hand holds its spot on the rim and turns with the wheel; once it has been
+        /// carried <see cref="RegripAt"/> degrees from home (and the other hand holds), it lets go and
+        /// reaches back past home to take a new hold, so the wheel can spin on as long as it likes
+        /// while the arms stay in comfortable reach. With the wheel still, hands drift back home.
+        /// </summary>
+        Vector3 WheelHand(Skeleton k, Arm a, Arm other, float dt, out float curl)
         {
-            if (k.wheel == null) return transform.TransformPoint(new Vector3(side * 0.25f, 1.2f, 0.5f));
-            // In the wheel's unturned frame the rim lies in local XZ; local -Z is up.
-            Vector3 local = new Vector3(side * 0.82f, 0f, -0.57f) * k.wheelRadius;
-            local = Quaternion.Euler(0f, follow, 0f) * local;
+            curl = 1f;
+            if (k.wheel == null) return transform.TransformPoint(new Vector3(a.side * 0.25f, 1.2f, 0.5f));
+            if (!a.gripped) { a.gripLocal = k.wheel.InverseTransformPoint(RimPoint(k, a.Home)); a.gripped = true; a.holding = true; }
+
+            if (a.holding)
+            {
+                a.holdTime += dt;
+                float ang = RimAngle(k, k.wheel.TransformPoint(a.gripLocal));
+                float off = Mathf.DeltaAngle(a.Home, ang);
+                bool otherSteady = other.holding && other.holdTime > 0.08f;
+                bool settle = k.stillTime > 0.8f && Mathf.Abs(off) > 12f;
+                if (otherSteady && (Mathf.Abs(off) > RegripAt || settle))
+                {
+                    // Let go; reach back past home, against the turn, to ride it again.
+                    a.holding = false;
+                    a.moveFrom = ang;
+                    a.moveTo = settle ? a.Home : a.Home - Mathf.Sign(off) * 25f;
+                    a.moveT = 0f;
+                }
+                else if (Mathf.Abs(off) > MaxReach)
+                {
+                    ang = a.Home + Mathf.Sign(off) * MaxReach;
+                    a.gripLocal = k.wheel.InverseTransformPoint(RimPoint(k, ang));
+                }
+                if (a.holding) return k.wheel.TransformPoint(a.gripLocal);
+            }
+
+            a.moveT += dt / RegripTime;
+            float s = Smooth(a.moveT);
+            float at = a.moveFrom + Mathf.DeltaAngle(a.moveFrom, a.moveTo) * s;
+            Vector3 p = RimPoint(k, at);
+            // Lift the hand off the rim, toward the body, on the way.
+            float lift = Mathf.Sin(Mathf.Clamp01(a.moveT) * Mathf.PI);
+            Vector3 toShoulder = (a.upper.position - p).normalized;
+            p += toShoulder * lift * 0.12f + transform.up * lift * 0.04f;
+            curl = Mathf.Lerp(1f, 0.25f, lift);
+            if (a.moveT >= 1f)
+            {
+                a.holding = true;
+                a.holdTime = 0f;
+                a.gripLocal = k.wheel.InverseTransformPoint(RimPoint(k, a.moveTo));
+            }
+            return p;
+        }
+
+        /// <summary>A point on the rim, <paramref name="deg"/> degrees from the top toward the captain's right, in the wheel's unturned frame.</summary>
+        static Vector3 RimPoint(Skeleton k, float deg)
+        {
+            float r = deg * Mathf.Deg2Rad;
+            // The wheel spins about its local Y; local +X is the captain's right and -Z is up.
+            Vector3 local = new Vector3(Mathf.Sin(r), 0f, -Mathf.Cos(r)) * k.wheelRadius;
             var parent = k.wheel.parent;
             Vector3 p = k.wheel.localPosition + k.wheelBase * local;
             return parent ? parent.TransformPoint(p) : p;
         }
 
-        void PoseArm(Skeleton k, Arm a, Vector3 grip, float t)
+        /// <summary>Where a world point sits around the rim, as <see cref="RimPoint"/> measures it.</summary>
+        static float RimAngle(Skeleton k, Vector3 world)
+        {
+            var parent = k.wheel.parent;
+            Vector3 p = parent ? parent.InverseTransformPoint(world) : world;
+            Vector3 local = Quaternion.Inverse(k.wheelBase) * (p - k.wheel.localPosition);
+            return Mathf.Atan2(local.x, -local.z) * Mathf.Rad2Deg;
+        }
+
+        void PoseArm(Skeleton k, Arm a, Vector3 grip, float gripCurl)
         {
             Transform me = transform;
             Vector3 right = me.right, up = me.up, fwd = me.forward;
@@ -471,7 +584,7 @@ namespace Naval
             // The wrist sits a hand's width short of the hold.
             Vector3 target = grip - (grip - shoulder).normalized * 0.08f;
             Vector3 pole = shoulder - up * 0.45f + right * a.side * 0.4f - fwd * 0.2f;
-            float curl = 1f;
+            float curl = gripCurl;
 
             Vector3 pointAt = shoulder + right * a.side * a.reach * 0.85f + up * a.reach * 0.35f + fwd * a.reach * 0.3f;
             target = Vector3.Lerp(target, pointAt, pointW);
@@ -488,6 +601,11 @@ namespace Naval
             // Shrug the clavicle a little toward a raised hand.
             if (a.clavicle) Turn(a.clavicle, fwd, -a.side * 12f * Mathf.Max(cheerW, pointW * 0.5f));
 
+            // Never lock the arm straight: past 93% of its length the hand falls a little short
+            // instead, keeping a bend in the elbow (a straight arm reads as a dislocated shoulder).
+            Vector3 reachVec = target - shoulder;
+            if (reachVec.magnitude > a.reach * 0.93f) target = shoulder + reachVec.normalized * a.reach * 0.93f;
+
             AimBone(a.upper, a.lower, target);
             SolveTwoBone(a.upper, a.lower, a.hand, target, pole);
             // The hand carries on the line of the forearm; the fingers close on the rim.
@@ -495,7 +613,7 @@ namespace Naval
             Vector3 axis = handFrame * a.curlAxis;
             for (int f = 0; f < a.fingers.Length; f++)
             {
-                bool thumb = f == a.fingers.Length - 1 && a.fingers[f][0].name.StartsWith("thumb");
+                bool thumb = f == a.fingers.Length - 1 && a.fingers[f][0].name.ToLowerInvariant().Contains("thumb");
                 float c = curl * (thumb ? 25f : 55f);
                 foreach (var j in a.fingers[f]) j.rotation = Quaternion.AngleAxis(c, axis) * j.rotation;
             }

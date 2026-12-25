@@ -18,6 +18,7 @@ namespace Naval.EditorTools
         const string Kit = "Assets/ThirdParty/Small Sound Kit/";
         const string Cfxr = "Assets/ThirdParty/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/";
         const string Pirate = "Assets/ThirdParty/Pirate/";
+        const string LowPoly = "Assets/ThirdParty/LowPolyPirate/Character/";
 
         [MenuItem("Naval/Rebuild Asset Library")]
         public static void Build()
@@ -90,6 +91,11 @@ namespace Naval.EditorTools
                 if (g) captains.Add(g);
             }
             lib.captains = captains.ToArray();
+
+            // Captain for the toon look: "Low Poly Pirate Starter Pack" (tt-3D), humanoid rig.
+            PirateImport.ConvertMaterials(LowPoly + "Materials");
+            var toon = Prefab(LowPoly + "Prefabs/Captain_Male.prefab");
+            lib.toonCaptains = toon ? new[] { toon } : new GameObject[0];
 
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();

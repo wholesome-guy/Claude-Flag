@@ -4,9 +4,11 @@ using UnityEngine;
 namespace Naval.EditorTools
 {
     /// <summary>
-    /// Import rules for the "Pirate Customized" captain (Assets/ThirdParty/Pirate, not in git):
+    /// Import rules for the captains' Asset Store packs (Assets/ThirdParty, not in git). For
+    /// "Pirate Customized" (Assets/ThirdParty/Pirate):
     /// its 4K textures come in at 2K, and its Built-in "Standard" materials can be converted to
-    /// URP Lit (called from AssetLibraryBuilder), keeping their maps, smoothness and cutout hair.
+    /// URP Lit (called from AssetLibraryBuilder), keeping their maps, smoothness and cutout hair;
+    /// the low-poly toon captain's materials go the same way.
     /// </summary>
     public class PirateImport : AssetPostprocessor
     {
@@ -36,7 +38,10 @@ namespace Naval.EditorTools
                 var metal = m.HasProperty("_MetallicGlossMap") ? m.GetTexture("_MetallicGlossMap") : null;
                 var normal = m.HasProperty("_BumpMap") ? m.GetTexture("_BumpMap") : null;
                 var ao = m.HasProperty("_OcclusionMap") ? m.GetTexture("_OcclusionMap") : null;
-                float gloss = m.HasProperty("_GlossMapScale") ? m.GetFloat("_GlossMapScale") : 0.5f;
+                float gloss = metal != null
+                    ? (m.HasProperty("_GlossMapScale") ? m.GetFloat("_GlossMapScale") : 0.5f)
+                    : (m.HasProperty("_Glossiness") ? m.GetFloat("_Glossiness") : 0.3f);
+                float metallic = m.HasProperty("_Metallic") ? m.GetFloat("_Metallic") : 0f;
                 float cutoff = m.HasProperty("_Cutoff") ? m.GetFloat("_Cutoff") : 0.5f;
                 bool clip = m.IsKeywordEnabled("_ALPHATEST_ON");
 
@@ -44,7 +49,7 @@ namespace Naval.EditorTools
                 m.SetTexture("_BaseMap", albedo);
                 m.SetColor("_BaseColor", color);
                 m.SetTexture("_MetallicGlossMap", metal);
-                m.SetFloat("_Metallic", 1f);
+                m.SetFloat("_Metallic", metal != null ? 1f : metallic);
                 m.SetFloat("_Smoothness", gloss);
                 m.SetFloat("_SmoothnessTextureChannel", 0f);
                 m.SetTexture("_BumpMap", normal);

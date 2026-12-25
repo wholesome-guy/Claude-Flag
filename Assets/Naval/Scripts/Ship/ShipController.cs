@@ -33,6 +33,11 @@ namespace Naval
 
         [Header("Input (written by controllers)")]
         public float steerInput;
+        [Tooltip("Degrees per second the helm spins at full rudder.")]
+        public float wheelTurnSpeed = 200f;
+        /// <summary>The helm's turn, 0-360 degrees; it spins on while steering.</summary>
+        public float WheelAngle { get; private set; }
+        float wheelSpinRate, lastYaw;
         public bool controlsEnabled = true;
         /// <summary>Driven by another machine (multiplayer): no physics or rams here, only the looks.</summary>
         [HideInInspector] public bool remote;
@@ -103,7 +108,18 @@ namespace Naval
                 foreach (var s in builder.Sails)
                     s.localScale = new Vector3(1f, Mathf.Lerp(0.1f, 1f, SailAmount), billow);
                 if (builder.Wheel)
-                    builder.Wheel.localRotation = builder.WheelBaseRotation * Quaternion.Euler(0f, Rudder * 160f, 0f);
+                {
+                    // The helm spins for as long as the helmsman steers, at a rate set by the rudder,
+                    // and coasts to a stop when the input ends. Other players' copies don't run the
+                    // rudder here, so theirs spins from how fast the ship is turning.
+                    float yaw = transform.eulerAngles.y;
+                    float yawRate = Mathf.DeltaAngle(lastYaw, yaw) / Mathf.Max(dt, 1e-4f);
+                    lastYaw = yaw;
+                    float helm = remote ? Mathf.Clamp(yawRate / Mathf.Max(1f, turnRate * turnMultiplier), -1f, 1f) : Rudder;
+                    wheelSpinRate = Mathf.Lerp(wheelSpinRate, helm * wheelTurnSpeed, 1f - Mathf.Exp(-dt * 8f));
+                    WheelAngle = Mathf.Repeat(WheelAngle + wheelSpinRate * dt, 360f);
+                    builder.Wheel.localRotation = builder.WheelBaseRotation * Quaternion.Euler(0f, WheelAngle, 0f);
+                }
             }
 
         }

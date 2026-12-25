@@ -152,3 +152,5 @@ MonoBehaviour:
   fire: {fileID: 6294508013172393196, guid: 043176b6a68be2b43b073aaaa4782c7d, type: 3}
   captains:
   - {fileID: 6847493923143034935, guid: ffe3ad23be052d84c83952a08a0f52c7, type: 3}
+  toonCaptains:
+  - {fileID: 4242895547879546205, guid: 9aedc6f9a77afdc478dbdd5a48746df1, type: 3}
