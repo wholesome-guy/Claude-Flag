@@ -31,6 +31,12 @@ namespace Naval
             new Trinket { id = "feather", title = "Storm Feather", description = "+6% top speed.", apply = L => L.speedMul *= 1.06f },
             new Trinket { id = "hook", title = "Old Hook", description = "Start every run with a ram fitted.", apply = L => L.ram = true },
             new Trinket { id = "medal", title = "Tarnished Medal", description = "Start every run with a level ready." },
+            new Trinket { id = "idol", title = "Sea Goddess Idol", description = "+20 luck: the goddess picks a card for your situation more often.", apply = L => L.luck += 20f },
+            new Trinket { id = "scale", title = "Mermaid's Scale", description = "+10 luck and +5% top speed.", apply = L => { L.luck += 10f; L.speedMul *= 1.05f; } },
+            new Trinket { id = "logbook", title = "Captain's Logbook", description = "Choose from 4 cards instead of 3.", apply = L => L.extraOffers += 1 },
+            new Trinket { id = "bell", title = "Barnacled Bell", description = "Rocks deal half damage.", apply = L => L.rockDamageMul *= 0.5f },
+            new Trinket { id = "tooth", title = "Kraken Tooth", description = "Every ship you sink repairs 3% of your hull.", apply = L => L.healOnKill += 0.03f },
+            new Trinket { id = "rivets", title = "Iron Rivets", description = "Take 8% less damage.", apply = L => L.damageTakenMul *= 0.92f },
         };
 
         public static Trinket Get(string id) => Catalog.Find(t => t.id == id);

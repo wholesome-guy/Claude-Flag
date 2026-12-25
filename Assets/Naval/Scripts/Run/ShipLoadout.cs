@@ -63,6 +63,23 @@ namespace Naval
         public float trimWindow = 1f;
         public float boostMul = 1f;
 
+        /// <summary>Incoming damage is multiplied by this (Iron Bands, Iron Rivets).</summary>
+        public float damageTakenMul = 1f;
+        /// <summary>Share of max hull repaired for each ship you sink (Plunderer, Kraken Tooth).</summary>
+        public float healOnKill;
+        /// <summary>Rock damage multiplier (Copper Sheathing, Barnacled Bell) and close-shave XP multiplier.</summary>
+        public float rockDamageMul = 1f, shaveXpMul = 1f;
+        /// <summary>Running Wind: extra top speed while an enemy is behind you.</summary>
+        public float chasedSpeed;
+        /// <summary>Last Stand: below 35% hull, reload faster and take less damage.</summary>
+        public bool lastStand;
+        /// <summary>Salvager: loot gives triple XP and repairs the hull.</summary>
+        public bool salvager;
+        /// <summary>Luck: each point adds 1% to the goddess's blessing on card offers.</summary>
+        public float luck;
+        /// <summary>Extra cards in every offer (Captain's Logbook).</summary>
+        public int extraOffers;
+
         public HullSpec Spec => HullSpec.Of(hull);
         public int CannonsPerSide => Spec.cannonsPerSide + Mathf.Min(extraCannons, Spec.maxExtraCannons);
         public bool HasChase => chase || Spec.chase;

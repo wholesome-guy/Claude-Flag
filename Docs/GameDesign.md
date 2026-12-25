@@ -49,6 +49,7 @@ Two builds from one codebase:
   up picks 1 of 3 random cards. In multiplayer this happens for everyone at the same time.
 - Card examples: ram, more cannons, fire shot, longer mortar range, swivel guns, faster reload,
   sail speed, hull strength. Leveling up also expands which cards can be offered.
+- Sometimes the goddess blesses a pick: one card is chosen for your situation (low hull, chased, outnumbered).
 - **Hulls:** everyone starts on a tiny ship. "New hull" cards grow it through the run.
   - Tiny: about 10 cannons.
   - Medium: more cannons and swivel guns.
@@ -199,7 +200,17 @@ Known gaps:
 - Touching a rock eases the hull off it (drive cut to 3 m/s, a push away, full turn rate), so ships slide off instead of getting stuck.
 - Encounters: merchant convoy with escorts, navy fleet, fort on an island.
 - XP: kills (killer full, rest of crew 30%), loot pickups, close shaves past rocks, sail trim (Space as a gust fills the sails).
-- Upgrade moment every 60 s (first at 45 s): slow motion, pick 1 of 3 cards (17 cards), auto-pick after 25 s.
+- Upgrade moment every 60 s (first at 30 s): slow motion, pick 1 of 3 cards (31 cards), auto-pick after 25 s.
+- Goddess's blessing: at each pick there is a chance (20% + luck%) that one card is swapped for one that fits
+  the moment: hull under 40% offers Oak Planking / Carpenter / Iron Bands; a ship on your stern (a Rhino
+  ram especially) offers Running Wind / Fair Winds; 3+ enemies near offers crews, Fire Shot, Iron Bands;
+  a full hold offers a bigger hold; rocks near offers Copper Sheathing. The card glows gold with the reason.
+- Luck comes from the Lucky Coin card and the Sea Goddess Idol / Mermaid's Scale trinkets.
+- Infamy: every ship sunk makes the navies tougher, up to 60 kills: +2% hull per kill (up to +120%),
+  aim error down to 45%, wild volleys rarer, reload 25% faster. Forts scale the same way.
+- Newer cards: Iron Bands (less damage taken), Plunderer (heal on kill), Copper Sheathing (rocks hurt
+  less, more close-shave XP), Running Wind (faster when chased), Last Stand (under 35% hull: faster
+  reload, less damage), Salvager (cargo gives XP and repairs), Lucky Coin (+luck).
 - Hulls: Sloop (5 guns a side), Brig (7, swivels), Frigate (9, swivels, chase guns, mortar).
 - Navies: Eagle flanks to the stern, Lion charges then duels close, Rhino rams and circles back,
   merchants flee.
@@ -210,7 +221,8 @@ Known gaps:
 - Roaming packs of enemy ships turn up every 40 s, one more ship every 3 minutes, at most 4 a pack (capped at 18 afloat).
 - XP curve: 40, 63, 96, 139, 192... per level.
 - Friendly fire between pirates is on; enemy navies don't hit each other.
-- Trinkets: 10 kinds, up to 3 worn, saved in PlayerPrefs. 1 per target beaten; escaping adds 1, plus
+- Trinkets: 16 kinds (new: Sea Goddess Idol, Mermaid's Scale, Captain's Logbook for a 4th card, Barnacled Bell,
+  Kraken Tooth, Iron Rivets), up to 3 worn, saved in PlayerPrefs. 1 per target beaten; escaping adds 1, plus
   1 per 40 cargo brought in. On escape each breaks with chance 1 - escaped/total captains. If every
   captain sinks, half (rounded up) are lost. Worn trinkets are never lost.
 - Upgrade cards include auto-fire crews and a Spotter (aim at a ship to mark it for the crews).

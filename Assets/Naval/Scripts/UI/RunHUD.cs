@@ -267,11 +267,13 @@ namespace Naval
             float W = size.x, H = size.y;
             UIKit.Dim(size, 0.6f);
             int left = up.Chooser ? up.Chooser.PendingLevels : 0;
-            float cw = 250f, ch = 290f, gap = 28f;
+            int n = up.Offer.Count;
+            float cw = n > 3 ? 220f : 250f, ch = 290f, gap = n > 3 ? 20f : 28f;
             float y = H * 0.5f - ch * 0.5f + 30f;
             UIKit.Text(new Rect(0, y - 120, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(0, y - 70, W, 24), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
-            string sub = $"{left} to pick   ·   click or press 1 / 2 / 3   ·   auto-pick in {up.AutoPickRemaining:0}s";
+            string keys = n > 3 ? "1 / 2 / 3 / 4" : "1 / 2 / 3";
+            string sub = $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
             UIKit.Text(new Rect(0, y - 44, W, 20), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             float total = up.Offer.Count * cw + (up.Offer.Count - 1) * gap;
@@ -283,8 +285,15 @@ namespace Naval
                 bool hover = hit.Contains(Event.current.mousePosition);
                 var r = hover ? new Rect(hit.x, hit.y - 10, hit.width, hit.height) : hit;
 
+                bool blessed = i == up.BlessedIndex;
+                if (blessed)
+                {
+                    // The goddess's pick glows, softly pulsing.
+                    float pulse = 0.22f + 0.12f * Mathf.Sin(Time.unscaledTime * 3f);
+                    UIKit.Box(new Rect(r.x - 10, r.y - 10, r.width + 20, r.height + 20), new Color(1f, 0.85f, 0.35f, pulse), 22f);
+                }
                 if (hover) UIKit.Box(new Rect(r.x - 6, r.y - 6, r.width + 12, r.height + 12), new Color(1f, 0.8f, 0.3f, 0.12f), 18f);
-                UIKit.Panel(r, hover ? UIKit.Gold : UIKit.Edge, 14f, new Color(0.09f, 0.08f, 0.07f, 0.97f));
+                UIKit.Panel(r, hover || blessed ? UIKit.Gold : UIKit.Edge, 14f, new Color(0.09f, 0.08f, 0.07f, 0.97f));
                 // Inner border, like a printed card.
                 UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), new Color(UIKit.Edge.r, UIKit.Edge.g, UIKit.Edge.b, 0.25f), 1f, 9f);
 
@@ -303,6 +312,14 @@ namespace Naval
                 UIKit.Text(new Rect(r.x + 18, ty, r.width - 36, 50), card.title, 20, hover ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
                 UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
                 UIKit.Text(new Rect(r.x + 22, ty + 68, r.width - 44, r.yMax - ty - 84), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
+                if (blessed)
+                {
+                    const string tag = "GODDESS'S BLESSING";
+                    float pw = UIKit.TextWidth(tag, 10, true) + 16f;
+                    UIKit.Pill(r.x + (r.width - pw) * 0.5f, r.y - 13, tag, UIKit.Gold, new Color(0.12f, 0.08f, 0.02f), 10);
+                    if (!string.IsNullOrEmpty(up.Blessing))
+                        UIKit.Text(new Rect(r.x + 14, r.yMax - 34, r.width - 28, 20), up.Blessing, 12, UIKit.Gold, false, TextAnchor.MiddleCenter);
+                }
 
                 if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) up.Pick(i);
             }

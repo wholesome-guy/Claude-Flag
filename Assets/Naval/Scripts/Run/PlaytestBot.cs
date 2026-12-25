@@ -20,6 +20,7 @@ namespace Naval
         {
             public float t; public int level; public string offer; public string pick; public string why;
             public float hp; public bool deadOffer; public float thinkReal;
+            public bool blessed; public string blessing; public bool tookBlessing;
         }
         [Serializable] public class XpLine { public string reason; public float xp; public int count; }
         [Serializable] public class Sample { public float t; public float hp; public int enemiesNear; public int level; public int cargo; public string weather; }
@@ -204,7 +205,7 @@ namespace Naval
             {
                 nextHeartbeat = Time.realtimeSinceStartup + 30f;
                 Log(cap != null && run != null && cur != null
-                    ? $"run {runIndex} {run.Phase} t={Now:F0}s hp={cap.Health.Normalized:P0} lvl={cap.Level} missions={run.MissionsCompleted} enemies<300m={EnemiesWithin(300f)}"
+                    ? $"run {runIndex} {run.Phase} t={Now:F0}s hp={cap.Health.Normalized:P0} lvl={cap.Level} missions={run.MissionsCompleted} enemies<300m={EnemiesWithin(300f)} sunk={run.ShipsSunk} infamy={run.Infamy01:P0}"
                     : "waiting for the scene");
             }
             try { Tick(); }
@@ -263,8 +264,20 @@ namespace Naval
             Drive();
         }
 
+        /// <summary>(Re)hook the game's events. Unity can reset static events while entering Play mode,
+        /// so this runs at the start of every voyage, not just once.</summary>
+        void Hook()
+        {
+            Instance = this;
+            Health.AnyDamaged -= OnDamaged; Health.AnyDamaged += OnDamaged;
+            Captain.AnyXP -= OnXP; Captain.AnyXP += OnXP;
+            SceneManager.sceneLoaded -= onLoaded; SceneManager.sceneLoaded += onLoaded;
+            Application.logMessageReceived -= OnUnityLog; Application.logMessageReceived += OnUnityLog;
+        }
+
         void StartRun()
         {
+            Hook();
             runIndex++;
             cur = new RunStats { run = runIndex, policy = Policy };
             sunk.Clear(); xpLines.Clear(); pendingSince.Clear();
@@ -403,6 +416,7 @@ namespace Naval
             {
                 var c = up.Offer[i];
                 float s = Score(c, hp, out string w);
+                if (i == up.BlessedIndex) { s += 1.5f; w += " (blessed)"; }   // the glow draws the eye
                 names.Add($"{c.title} ({s:F0})");
                 if (s > bestScore) { bestScore = s; best = i; why = w; }
             }
@@ -412,7 +426,9 @@ namespace Naval
             {
                 t = Now, level = cap.Level, offer = string.Join(" | ", names), pick = up.Offer[best].title, why = why,
                 hp = hp, deadOffer = bestScore <= 3f, thinkReal = think,
+                blessed = up.BlessedIndex >= 0, blessing = up.Blessing, tookBlessing = best == up.BlessedIndex,
             });
+            if (up.BlessedIndex >= 0) Log($"blessing: {up.Offer[up.BlessedIndex].title} ({up.Blessing}), took it: {best == up.BlessedIndex}");
             up.Pick(best);
             thinkUntil = Time.unscaledTime + UnityEngine.Random.Range(1.5f, 3f);   // next card if more levels are banked
             choiceSeenReal = Time.unscaledTime;
@@ -451,6 +467,13 @@ namespace Naval
                 case "chase": why = "manual chasers (needs aim)"; return 3f;
                 case "mortar": why = "manual mortar (needs Q + aim)"; return 3f;
                 case "mortarrange": why = "mortar range"; return 2.5f;
+                case "ironbands": why = hp < 0.5f ? "hull is low: armour" : "armour"; return hp < 0.5f ? 7.5f : 5.5f;
+                case "plunderer": why = "sustain from kills"; return 6f;
+                case "copper": why = "rocks and close shaves"; return 3.5f;
+                case "runningwind": why = cap.Chased ? "being chased" : "outrun pursuers"; return cap.Chased ? 7f : 4f;
+                case "laststand": why = "comeback when low"; return 5f;
+                case "salvager": why = "loot heals"; return 4.5f;
+                case "luckycoin": why = "more blessings"; return 3.5f;
             }
             return 3f;
         }

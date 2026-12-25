@@ -149,6 +149,41 @@ namespace Naval
                 id = "sailmaster", title = "Sail Master", description = "Gusts hold their peak longer, and trim boosts are stronger.",
                 apply = L => { L.trimWindow *= 1.35f; L.boostMul *= 1.15f; },
             },
+            new UpgradeCard
+            {
+                id = "ironbands", title = "Iron Bands", description = "Take 12% less damage from everything.", weight = 1.1f,
+                canOffer = L => L.damageTakenMul > 0.7f, apply = L => L.damageTakenMul *= 0.88f,
+            },
+            new UpgradeCard
+            {
+                id = "plunderer", title = "Plunderer", description = "Every ship you sink repairs 6% of your hull.",
+                canOffer = L => L.healOnKill < 0.1f, apply = L => L.healOnKill += 0.06f,
+            },
+            new UpgradeCard
+            {
+                id = "copper", title = "Copper Sheathing", description = "Rocks hurt 75% less, and close shaves give +50% XP.",
+                canOffer = L => L.rockDamageMul > 0.3f, apply = L => { L.rockDamageMul *= 0.25f; L.shaveXpMul *= 1.5f; },
+            },
+            new UpgradeCard
+            {
+                id = "runningwind", title = "Running Wind", description = "+20% top speed while an enemy ship is behind you.",
+                canOffer = L => L.chasedSpeed <= 0f, apply = L => L.chasedSpeed += 0.2f,
+            },
+            new UpgradeCard
+            {
+                id = "laststand", title = "Last Stand", description = "Below 35% hull: reload 35% faster and take 15% less damage.", minLevel = 3,
+                canOffer = L => !L.lastStand, apply = L => L.lastStand = true,
+            },
+            new UpgradeCard
+            {
+                id = "salvager", title = "Salvager", description = "Loot gives triple XP, and every crate repairs 3% hull.",
+                canOffer = L => !L.salvager, apply = L => L.salvager = true,
+            },
+            new UpgradeCard
+            {
+                id = "luckycoin", title = "Lucky Coin", description = "+15 luck: the sea goddess picks a card for your situation more often.", weight = 0.8f,
+                canOffer = L => L.luck < 40f, apply = L => L.luck += 15f,
+            },
         };
 
         /// <summary>Up to <paramref name="count"/> different cards this captain can take, picked by weight.</summary>
@@ -175,6 +210,69 @@ namespace Naval
                 pool.RemoveAt(i);
             }
             return picks;
+        }
+
+        // ---------- the sea goddess's blessing ----------
+
+        /// <summary>Chance that one card in an offer is the one this captain's situation calls for.</summary>
+        public const float BaseBlessing = 0.2f;
+        public static float BlessingChance(Captain c) => Mathf.Clamp01(BaseBlessing + c.loadout.luck / 100f);
+
+        /// <summary>
+        /// Roll an offer; sometimes (more often with luck) the goddess swaps one card for what the
+        /// captain needs right now. <paramref name="blessed"/> is that card's index (-1 if none).
+        /// </summary>
+        public static List<UpgradeCard> Roll(Captain c, int count, out int blessed, out string blessing)
+        {
+            var picks = Roll(c, count);
+            blessed = -1; blessing = null;
+            if (picks.Count == 0 || UnityEngine.Random.value >= BlessingChance(c)) return picks;
+            foreach (var (id, why) in Needs(c))
+            {
+                var card = Get(id);
+                if (card == null || c.Level < card.minLevel || !card.canOffer(c.loadout)) continue;
+                int at = picks.IndexOf(card);
+                if (at < 0) { at = UnityEngine.Random.Range(0, picks.Count); picks[at] = card; }
+                blessed = at; blessing = why;
+                return picks;
+            }
+            return picks;
+        }
+
+        /// <summary>What this captain needs right now, most urgent first, with the reason shown on the card.</summary>
+        static IEnumerable<(string id, string why)> Needs(Captain c)
+        {
+            var L = c.loadout;
+            float hp = c.Health ? c.Health.Normalized : 1f;
+            Vector3 p = c.transform.position;
+            int near = 0;
+            foreach (var h in Health.All)
+                if (h != null && !h.IsDead && h.team != c.Health.team && !h.GetComponent<Captain>() && Ballistics.Flat(h.transform.position - p).magnitude < 300f) near++;
+
+            if (hp < 0.4f)
+            {
+                yield return ("planks", "Your hull is breaking");
+                yield return ("carpenter", "Your hull is breaking");
+                yield return ("ironbands", "Your hull is breaking");
+            }
+            if (c.Chased)
+            {
+                var ai = c.Chaser ? c.Chaser.GetComponent<EnemyShipAI>() : null;
+                string why = ai && ai.navy == Navy.Rhino ? "A ram is on your stern" : "Enemies on your stern";
+                yield return ("runningwind", why);
+                yield return ("winds", why);
+            }
+            if (near >= 3)
+            {
+                yield return ("autobroadside", "You are outnumbered");
+                yield return ("automortar", "You are outnumbered");
+                yield return ("fire", "You are outnumbered");
+                yield return ("ironbands", "You are outnumbered");
+            }
+            if (c.Capacity > 0 && c.Cargo >= c.Capacity * 0.8f) yield return ("hold", "Your hold is nearly full");
+            foreach (var o in Obstacle.All)
+                if (o != null && Ballistics.Flat(o.Center - p).magnitude - o.radius < 60f) { yield return ("copper", "Rocks all around"); break; }
+            if (!L.autoBroadside) yield return ("autobroadside", "Too many guns to aim alone");
         }
 
         public static void Apply(Captain c, UpgradeCard card)

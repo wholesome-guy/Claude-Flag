@@ -41,12 +41,23 @@ namespace Naval
             Current = Mathf.Min(maxHealth, Current + regenPerSecond * Time.deltaTime);
         }
 
+        /// <summary>Incoming damage is multiplied by this (armour cards and trinkets).</summary>
+        public float damageTakenMul = 1f;
+
+        /// <summary>Host: repair some hull (Plunderer, Salvager).</summary>
+        public void Heal(float amount)
+        {
+            if (IsDead || amount <= 0f || Net.IsClient) return;
+            Current = Mathf.Min(maxHealth, Current + amount);
+        }
+
         public void TakeDamage(float amount, Vector3 point, Health source = null)
         {
             if (IsDead || amount <= 0f) return;
             // Clients don't decide damage: report what concerns their own ship to the host.
             if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
             if (source != null && source != this) LastAttacker = source;
+            amount *= damageTakenMul;
             Current -= amount;
             lastDamageTime = Time.time;
             Damaged?.Invoke(amount, point);

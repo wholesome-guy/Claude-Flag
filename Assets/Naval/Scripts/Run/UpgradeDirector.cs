@@ -27,6 +27,9 @@ namespace Naval
         public float TimeToNext => Mathf.Max(0f, interval - timer);
         public float AutoPickRemaining => Mathf.Max(0f, autoPickAfter - (Time.unscaledTime - choiceStart));
         public List<UpgradeCard> Offer { get; } = new();
+        /// <summary>The card the sea goddess picked for this captain's situation (-1 if none), and why.</summary>
+        public int BlessedIndex { get; private set; } = -1;
+        public string Blessing { get; private set; }
         public Captain Chooser { get; private set; }
 
         float timer;
@@ -62,6 +65,7 @@ namespace Naval
                     if (kb.digit1Key.wasPressedThisFrame) Pick(0);
                     else if (kb.digit2Key.wasPressedThisFrame) Pick(1);
                     else if (kb.digit3Key.wasPressedThisFrame) Pick(2);
+                    else if (kb.digit4Key.wasPressedThisFrame) Pick(3);
                 }
                 if (Choosing && AutoPickRemaining <= 0f) Pick(Random.Range(0, Offer.Count));
             }
@@ -119,7 +123,9 @@ namespace Naval
         {
             Chooser = c;
             Offer.Clear();
-            Offer.AddRange(UpgradeCards.Roll(c, 3));
+            Offer.AddRange(UpgradeCards.Roll(c, 3 + Mathf.Max(0, c.loadout.extraOffers), out int blessed, out string blessing));
+            BlessedIndex = blessed;
+            Blessing = blessing;
             if (Offer.Count == 0) { c.PendingLevels = 0; EndChoosing(); return; }
             if (!Choosing)
             {

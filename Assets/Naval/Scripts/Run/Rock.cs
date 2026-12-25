@@ -24,7 +24,9 @@ namespace Naval
             if (speed < 2f) return;
             lastHit[h] = Time.time;
             Vector3 p = c.contactCount > 0 ? c.GetContact(0).point : transform.position;
-            h.TakeDamage(speed * damagePerMps, p);
+            var cap = h.GetComponent<Captain>();
+            float mul = cap ? cap.loadout.rockDamageMul : 1f;
+            h.TakeDamage(speed * damagePerMps * mul, p);
             FX.Splinters(p, -c.relativeVelocity.normalized, 1.2f);
             Sfx.Play(Sfx.Kind.Wood, p, 1f);
             var skill = h.GetComponent<SailingSkill>();

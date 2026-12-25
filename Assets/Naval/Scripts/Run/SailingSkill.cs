@@ -49,7 +49,7 @@ namespace Naval
         Collider hull;
         float boostEnd, boostValue = 1f, gustStart = -99f, nextGustAt, luffEnd;
         bool gustUsed;
-        ParticleSystem streaks, deckStreaks;
+        ParticleSystem streaks;
         bool streaksGolden;
         static readonly Color Gold = new(1f, 0.76f, 0.22f);
 
@@ -65,10 +65,10 @@ namespace Naval
             captain = GetComponent<Captain>();
             ship = GetComponent<ShipController>();
             nextGustAt = Time.time + 2f;
-            streaks = FX.CreateWindStreaks(transform);
-            // A second, lower stream past the helm, so the captain can read the wind without looking up.
-            deckStreaks = FX.CreateWindStreaks(transform, 0.32f); // bolder ribbons: it's the cue
-            deckStreaks.name = "Helm Wind";
+            // One stream of wind that wraps the whole ship, captain and sails together.
+            streaks = FX.CreateWindStreaks(transform, 0.24f);
+            var main = streaks.main;
+            main.maxParticles = 120;
             PlaceStreaks();
             if (captain.Builder) captain.Builder.Rebuilt += PlaceStreaks;
         }
@@ -84,18 +84,14 @@ namespace Naval
                 float y = transform.InverseTransformPoint(sail.position).y;
                 lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
             }
-            streaks.transform.localPosition = new Vector3(0f, (lo + hi) * 0.5f - 2f, -b.length * 0.3f);
+            // From the captain's chest up past the top sail, starting just behind the helm. The ribbons
+            // blow forward, so one area covers the helm, the deck and every sail in a single stream.
+            Vector3 helm = b.Captain ? transform.InverseTransformPoint(b.Captain.position) : new Vector3(0f, lo - 4f, -b.length * 0.4f);
+            float yMin = helm.y + 1f, yMax = hi + 2f;
+            float zMin = helm.z - 4f, zMax = b.length * 0.1f;
+            streaks.transform.localPosition = new Vector3(0f, (yMin + yMax) * 0.5f, (zMin + zMax) * 0.5f);
             var shape = streaks.shape;
-            shape.scale = new Vector3(b.beam * 2.2f, Mathf.Max(6f, hi - lo + 6f), b.length * 0.6f);
-
-            if (deckStreaks && b.Captain)
-            {
-                // Around and just ahead of the captain, at head height, where the chase camera looks.
-                Vector3 helm = transform.InverseTransformPoint(b.Captain.position);
-                deckStreaks.transform.localPosition = helm + new Vector3(0f, 2.2f, 3f);
-                var ds = deckStreaks.shape;
-                ds.scale = new Vector3(b.beam * 1.3f, 3f, 8f);
-            }
+            shape.scale = new Vector3(b.beam * 1.8f, Mathf.Max(4f, yMax - yMin), Mathf.Max(6f, zMax - zMin));
         }
 
         /// <summary>Gold while the gust peaks (trim now!), white otherwise. Colour over lifetime
@@ -105,15 +101,12 @@ namespace Naval
             if (golden == streaksGolden) return;
             streaksGolden = golden;
             Color c = golden ? Gold : Color.white;
-            foreach (var ps in new[] { streaks, deckStreaks })
-            {
-                if (!ps) continue;
-                var col = ps.colorOverLifetime;
-                col.color = FX.WindGradient(c);
-                // The ribbons already in the air change colour too.
-                var tr = ps.trails;
-                tr.colorOverTrail = FX.TrailGradient(c);
-            }
+            if (!streaks) return;
+            var col = streaks.colorOverLifetime;
+            col.color = FX.WindGradient(c);
+            // The ribbons already in the air change colour too.
+            var tr = streaks.trails;
+            tr.colorOverTrail = FX.TrailGradient(c);
         }
 
         void Update()
@@ -132,14 +125,10 @@ namespace Naval
             ship.sailLuff = Time.time < luffEnd ? 1f : 0f;
             if (streaks)
             {
+                // A few ribbons in steady wind; a gust thickens the stream, the golden peak most of all.
                 var em = streaks.emission;
-                em.rateOverTime = CanTrim ? (Gust * 70f + boosting * 30f + WeatherDirector.Wind * 18f) * ship.SailAmount : 0f;
-            }
-            if (deckStreaks)
-            {
-                // Only gusts blow past the helm, so a stream there always means "a gust is coming".
-                var em = deckStreaks.emission;
-                em.rateOverTime = CanTrim && !gustUsed ? Gust * (GustPeak ? 110f : 40f) : 0f;
+                float gust = gustUsed ? 0f : Gust * (GustPeak ? 45f : 22f);
+                em.rateOverTime = CanTrim ? (gust + boosting * 12f + WeatherDirector.Wind * 6f) * Mathf.Max(0.5f, ship.SailAmount) : 0f;
             }
             TintStreaks(GustPeak && CanTrim);
             // A soft whoosh as the golden window opens, so you can trim by ear too.
@@ -253,7 +242,7 @@ namespace Naval
                 var p = kv.Value;
                 if (!p.touched && p.minGap < closeGap && p.speed >= minSpeed)
                 {
-                    float xp = Mathf.Lerp(maxShaveXP, minShaveXP, Mathf.Clamp01(p.minGap / closeGap));
+                    float xp = Mathf.Lerp(maxShaveXP, minShaveXP, Mathf.Clamp01(p.minGap / closeGap)) * captain.loadout.shaveXpMul;
                     captain.AddXP(xp, p.minGap < closeGap * 0.35f ? "Razor-close shave!" : "Close shave!", true);
                 }
                 done.Add(r);

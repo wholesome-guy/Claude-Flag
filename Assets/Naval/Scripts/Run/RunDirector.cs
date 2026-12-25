@@ -461,11 +461,13 @@ namespace Naval
                 default:
                     var fort = NetWorld.Fort(t, world);
                     var fh = fort.GetComponent<Health>();
-                    fh.SetMaxHealth(fh.maxHealth * Toughness, true);
+                    fh.SetMaxHealth(fh.maxHealth * Toughness * InfamyHealth, true);
+                    var fg = fort.GetComponent<Fort>();
+                    if (fg) { fg.inaccuracyDeg *= Mathf.Lerp(1f, 0.45f, Infamy01); fg.wildShotChance = Mathf.Lerp(fg.wildShotChance, 0.08f, Infamy01); }
                     encounterShips.Add(fh);
                     fh.Died += _ =>
                     {
-                        ShipsSunk++;
+                        OnShipSunk();
                         AwardKill(fh, 200f * Toughness, "the fort");
                         CheckCleared();
                     };
@@ -478,6 +480,40 @@ namespace Naval
         /// <summary>Enemy health and XP multiplier for the current mission.</summary>
         float Toughness => 1f + 0.2f * (Mission - 1);
 
+        [Header("Infamy")]
+        [Tooltip("Every ship sunk makes the navies send tougher ships: this much extra health per kill.")]
+        public float healthPerKill = 0.02f;
+        [Tooltip("Kills at which infamy is full: the most health, the best gunners.")]
+        public int killsForFullInfamy = 60;
+
+        /// <summary>0..1: how hard the navies are trying, from the ships sunk this run.</summary>
+        public float Infamy01 => Mathf.Clamp01(ShipsSunk / (float)Mathf.Max(1, killsForFullInfamy));
+
+        /// <summary>Extra health for ships that spawn now (up to +120% at full infamy).</summary>
+        float InfamyHealth => 1f + Mathf.Min(ShipsSunk, killsForFullInfamy) * healthPerKill;
+
+        /// <summary>Sharper gunners as infamy grows: tighter spread, fewer wild volleys, quicker reloads.</summary>
+        void ApplyInfamy(EnemyShipAI ai)
+        {
+            float f = Infamy01;
+            ai.inaccuracyDeg *= Mathf.Lerp(1f, 0.45f, f);
+            ai.wildVolleyChance = Mathf.Lerp(ai.wildVolleyChance, 0.08f, f);
+            ai.broadsideReload *= Mathf.Lerp(1f, 0.75f, f);
+        }
+
+        void OnShipSunk()
+        {
+            ShipsSunk++;
+            int tier = killsForFullInfamy / 4;
+            if (tier > 0 && ShipsSunk % tier == 0 && ShipsSunk <= killsForFullInfamy)
+            {
+                string msg = ShipsSunk >= killsForFullInfamy
+                    ? "Your infamy is legend: the navies send their finest crews."
+                    : "Your infamy grows: the navies send tougher ships and sharper gunners.";
+                RunLog.Post(msg, new Color(1f, 0.55f, 0.3f));
+            }
+        }
+
         GameObject SpawnShip(Navy navy, ShipSize size, Vector3 pos, Vector3 guard, float guardRadius, int loot, bool encounter)
         {
             var rot = Quaternion.Euler(0f, Random.value * 360f, 0f);
@@ -487,8 +523,9 @@ namespace Naval
             ai.guardPoint = guard;
             ai.guardRadius = guardRadius;
             ai.hasGuardPoint = true;
+            ApplyInfamy(ai);
             var h = go.GetComponent<Health>();
-            h.SetMaxHealth(h.maxHealth * Toughness, true);
+            h.SetMaxHealth(h.maxHealth * Toughness * InfamyHealth, true);
             if (encounter) encounterShips.Add(h);
             float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 80f, _ => 120f };
             if (navy == Navy.Merchant) xp *= 0.7f;
@@ -496,7 +533,7 @@ namespace Naval
             string what = $"a {size.ToString().ToLower()} {Navies.Style(navy).name} ship";
             h.Died += _ =>
             {
-                ShipsSunk++;
+                OnShipSunk();
                 AwardKill(h, xp, what);
                 if (loot > 0) LootCrate.Scatter(h.transform.position, loot, 10f);
                 if (encounter) CheckCleared();
@@ -708,7 +745,11 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c.IsSunk) continue;
-                if (c == killer) c.AddXP(xp, $"Sank {what}");
+                if (c == killer)
+                {
+                    c.AddXP(xp, $"Sank {what}");
+                    if (c.loadout.healOnKill > 0f) c.Health.Heal(c.Health.maxHealth * c.loadout.healOnKill);
+                }
                 else c.AddXP(xp * (killer ? 0.3f : 0.5f), killer ? "Crew share" : $"{what} sunk");
             }
         }

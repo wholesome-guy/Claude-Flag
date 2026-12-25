@@ -222,3 +222,30 @@ Sources: Vampire Survivors, Brotato, Dome Keeper, Left 4 Dead, Risk of Rain 2, S
 2. Back up trinkets: PlayerPrefs `PirateRun.Trinkets`. Runs add trinkets, so restore it afterwards.
 3. Enter Play mode and call `Naval.PlaytestBot.Begin(4, 2.5f)`. It plays 4 runs at 2.5× speed, alternating cautious and greedy, and writes `Logs/Playtest/run_N.json`. Each file has timers, XP by source, every card offer with its scores and the pick, mission times, and health samples every 5 s.
 4. To rerun the model: `python Tools/Playtest/runsim.py 1500 now` (or `tuned`). The calibration guesses can be overridden with the environment variables `ACC`, `HIT`, `ARC`, `SH` and `CL`.
+
+# Part 3: live run with infamy, blessings and the new cards (2026-12-25)
+
+3 voyages at 2.5× speed; the 20-minute hard limit stopped the 3rd. Logs: `Logs/Playtest/run_1..3.json`, `bot.log`.
+
+| Run | Policy | Result | Game time | Targets | Level | Sunk (HUD) | Hull <40% |
+|---|---|---|---|---|---|---|---|
+| 1 | greedy | gave up (too long) | 1500 s | 1 | 20 | 102 | 29 s |
+| 2 | cautious | **sunk** | 769 s | 2 | 15 | 66 | 41 s |
+| 3 | greedy | stopped by time limit | 365 s | 1 | 11 | 33 | 0 s |
+
+- **Infamy works as a clock without a clock.** Run 2 was comfortable up to about 40 kills (infamy 65%), then
+  hull swung 100% → 55% → 0 and the ship sank at 66 kills with infamy maxed. That is the curve we want.
+  Run 1 still survived at 100 kills, because a level-20 greedy ship outscales it; a second slope after
+  60 kills (or bigger packs) would close that gap.
+- **Targets are still slow for the bot:** 1 target in 1500 s in run 1. It spends the time fighting packs
+  instead of finishing the target. That is mostly the bot, but worth watching with a real player.
+- **Blessings:** 11 across ~32 upgrade moments (about 34%, as expected with 20% base and a lucky trinket
+  or two). 10 of 11 were "enemies on your stern": the chase check counted any enemy behind within 220 m,
+  forts and passed ships included. **Fixed:** a chaser must now be an enemy ship within 150 m, astern,
+  heading our way and not falling behind. Low-hull and outnumbered blessings now get their turn.
+- **New cards picked:** Plunderer 3, Iron Bands 3, Running Wind 2, Salvager 1, Last Stand 1.
+  Copper Sheathing and Lucky Coin were never picked (offered rarely and scored low by the bot).
+- **Rocks:** 4–16 unstick events a run, 5–19 s aground in total. Better than before, not zero.
+- **Known bot bug:** in run 1 its own sunk/damage counters stopped at 21 while the HUD reached 102,
+  so run 1's damage numbers are unreliable. Runs 2 and 3 agree with the HUD.
+- The golden wind change was not checked by eye; the bot can't judge looks. Please look at it at the helm.

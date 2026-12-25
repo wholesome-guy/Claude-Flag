@@ -80,12 +80,68 @@ namespace Naval
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
+        /// <summary>An enemy is close behind (checked a few times a second).</summary>
+        public bool Chased { get; private set; }
+        /// <summary>The nearest enemy behind, if any.</summary>
+        public Health Chaser { get; private set; }
+        /// <summary>Last Stand is active: hull below 35%.</summary>
+        public bool Desperate { get; private set; }
+        float nextChaseCheck;
+
         void Update()
         {
+            if (Time.time >= nextChaseCheck) { nextChaseCheck = Time.time + 0.4f; CheckChased(); }
+
             // Cargo never slows the ship: only the loadout and trim boosts set its speed.
-            // Wind (weather) adds up to ~12% speed.
-            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * (1f + 0.08f * WeatherDirector.Wind);
+            // Wind (weather) adds up to ~12% speed; Running Wind adds speed while chased.
+            float chase = Chased ? 1f + loadout.chasedSpeed : 1f;
+            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * chase * (1f + 0.08f * WeatherDirector.Wind);
             Ship.turnMultiplier = loadout.turnMul;
+
+            bool desperate = loadout.lastStand && !IsSunk && Health.Normalized < 0.35f;
+            if (desperate != Desperate)
+            {
+                Desperate = desperate;
+                ApplyWeaponTimings();
+                if (desperate && IsLocal) RunLog.PostLocal("Last Stand! Guns reload faster", new Color(1f, 0.5f, 0.3f));
+            }
+            Health.damageTakenMul = loadout.damageTakenMul * (Desperate ? 0.85f : 1f);
+        }
+
+        void CheckChased()
+        {
+            Chaser = null; Chased = false;
+            if (Health == null || IsSunk) return;
+            Vector3 p = transform.position, fwd = Ballistics.Flat(transform.forward).normalized;
+            // A chaser is a ship astern, fairly close, that is actually closing in (or keeping pace)
+            // on us: not a fort, nor a ship we just sailed past.
+            var myRb = GetComponent<Rigidbody>();
+            Vector3 myV = myRb ? Ballistics.Flat(myRb.linearVelocity) : Vector3.zero;
+            float best = 150f;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h.team == Health.team || h.GetComponent<Captain>()) continue;
+                if (!h.GetComponent<EnemyShipAI>()) continue;
+                Vector3 to = Ballistics.Flat(h.transform.position - p);
+                float d = to.magnitude;
+                if (d >= best || d < 1f || Vector3.Dot(to / d, fwd) > -0.5f) continue;
+                var rb = h.GetComponent<Rigidbody>();
+                Vector3 hv = rb ? Ballistics.Flat(rb.linearVelocity) : Vector3.zero;
+                if (Vector3.Dot(hv - myV, -to / d) < -0.5f) continue;   // falling behind: not chasing
+                if (Vector3.Dot(hv, fwd) < 2f) continue;                // not even heading our way
+                best = d; Chaser = h;
+            }
+            Chased = Chaser != null;
+        }
+
+        void ApplyWeaponTimings()
+        {
+            if (!Weapons) return;
+            float m = loadout.reloadMul * (Desperate ? 0.65f : 1f);
+            Weapons.broadsideReload = baseBroadsideReload * m;
+            Weapons.chaseReload = baseChaseReload * m;
+            Weapons.swivelReload = baseSwivelReload * m;
+            Weapons.mortarReload = baseMortarReload * m;
         }
 
         // ---------- XP ----------
@@ -185,13 +241,11 @@ namespace Naval
 
             Health.SetMaxHealth(spec.health * L.healthMul, fillHealth);
             Health.regenPerSecond = baseRegen + L.regen;
+            Health.damageTakenMul = L.damageTakenMul;
 
             if (Weapons)
             {
-                Weapons.broadsideReload = baseBroadsideReload * L.reloadMul;
-                Weapons.chaseReload = baseChaseReload * L.reloadMul;
-                Weapons.swivelReload = baseSwivelReload * L.reloadMul;
-                Weapons.mortarReload = baseMortarReload * L.reloadMul;
+                ApplyWeaponTimings();
                 Weapons.broadsideDamage = baseBroadsideDamage * L.damageMul;
                 Weapons.chaseDamage = baseChaseDamage * L.damageMul;
                 Weapons.swivelDamage = baseSwivelDamage * L.damageMul;

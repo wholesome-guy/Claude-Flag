@@ -87,7 +87,8 @@ namespace Naval
             {
                 int taken = best.AddCargo(amount);
                 RunLog.PostFor(best, $"+{taken} cargo  ({best.Cargo}/{best.Capacity})", new Color(0.6f, 0.9f, 1f));
-                best.AddXP(3f * taken, "Loot");
+                best.AddXP((best.loadout.salvager ? 9f : 3f) * taken, "Loot");
+                if (best.loadout.salvager) best.Health.Heal(best.Health.maxHealth * 0.03f * taken);
                 Sfx.Play(Sfx.Kind.Wood, p, 0.6f);
                 FX.Splash(p, 0.5f, true);
                 amount -= taken;
