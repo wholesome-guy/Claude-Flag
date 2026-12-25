@@ -21,6 +21,24 @@ namespace Naval
         /// <summary>Reached the haven and left the run (multiplayer clients hear this from the host).</summary>
         public bool Escaped { get; set; }
 
+        // What this captain's player sees: their camera's offset from the ship (world axes), its yaw,
+        // pitch and field of view. The local camera writes ours; the network fills in everyone else's,
+        // so a sunk crewmate can watch exactly what this player is looking at.
+        [System.NonSerialized] public Vector3 ViewOffset;
+        [System.NonSerialized] public float ViewYaw, ViewPitch, ViewFov = 60f;
+        [System.NonSerialized] public bool HasView;
+
+        public void WriteView(System.IO.BinaryWriter w)
+        {
+            NetIO.Write(w, ViewOffset); w.Write(ViewYaw); w.Write(ViewPitch); w.Write(ViewFov);
+        }
+
+        public void ReadView(System.IO.BinaryReader r)
+        {
+            ViewOffset = NetIO.ReadV3(r); ViewYaw = r.ReadSingle(); ViewPitch = r.ReadSingle(); ViewFov = r.ReadSingle();
+            HasView = true;
+        }
+
         public static Captain Local
         {
             get

@@ -7,7 +7,8 @@ namespace Naval
     /// Smooth third-person orbit camera that follows the captain at the helm (or the ship if it has
     /// no captain). Mouse orbits, scroll zooms, and aiming pulls in tighter over the shoulder.
     /// The camera never dips below the waves. Once you've sunk (or escaped) it can follow a crewmate
-    /// instead (<see cref="spectating"/>), still orbiting with the mouse.
+    /// instead (<see cref="spectating"/>): then it shows exactly what that player's camera shows (their
+    /// view arrives over the network, see Captain.ViewOffset) and the mouse does nothing.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class ShipCamera : MonoBehaviour
@@ -145,10 +146,27 @@ namespace Naval
                 ? (spectating.Builder && spectating.Builder.Captain ? spectating.Builder.Captain : spectating.transform)
                 : FollowTarget;
             bool watching = spectating != null;
+
+            // Watching someone with a known view: copy their camera, smoothed against network jitter.
+            if (watching && spectating.HasView)
+            {
+                Vector3 wantPos = spectating.transform.position + spectating.ViewOffset;
+                Quaternion wantRot = Quaternion.Euler(spectating.ViewPitch, spectating.ViewYaw, 0f);
+                float s = 1f - Mathf.Exp(-12f * Time.deltaTime);
+                Vector3 p = Vector3.Lerp(transform.position, wantPos, s);
+                Quaternion q = Quaternion.Slerp(transform.rotation, wantRot, s);
+                transform.SetPositionAndRotation(p, q);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, spectating.ViewFov, s);
+                // Pick up from here smoothly when spectating ends.
+                yaw = targetYaw = q.eulerAngles.y;
+                pitch = targetPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, q.eulerAngles.x), minPitch, maxPitch);
+                focus = p + q * Vector3.forward * currentDistance;
+                return;
+            }
             float dt = Time.deltaTime;
             var mouse = Mouse.current;
 
-            if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
+            if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView))
             {
                 Vector2 d = mouse.delta.ReadValue();
                 float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
@@ -195,6 +213,20 @@ namespace Naval
 
             transform.SetPositionAndRotation(pos, rot);
             cam.fieldOfView = Mathf.Lerp(normalFov, aimFov, blend);
+
+            // Publish what we see, for crewmates spectating us.
+            if (!watching && builder)
+            {
+                var me = builder.GetComponent<Captain>();
+                if (me)
+                {
+                    me.ViewOffset = pos - target.position;
+                    me.ViewYaw = rot.eulerAngles.y;
+                    me.ViewPitch = rot.eulerAngles.x;
+                    me.ViewFov = cam.fieldOfView;
+                    me.HasView = true;
+                }
+            }
         }
     }
 }

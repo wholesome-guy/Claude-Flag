@@ -8,6 +8,9 @@ namespace Naval
     /// Every minute the sea slows down, and a captain with a level ready picks
     /// 1 of 3 upgrade cards. In multiplayer every captain picks at the same moment: the host calls the
     /// moment, each player picks on their own machine, and the sea stays slow until everyone is done.
+    /// The last few seconds before a moment the sea eases into slow motion as a warning, so nobody is
+    /// mid-broadside (clicking) when the cards appear; cards also ignore input for a moment after they
+    /// show. Players who've picked see who the crew is still waiting for (<see cref="WaitingFor"/>).
     /// </summary>
     public class UpgradeDirector : MonoBehaviour
     {
@@ -21,11 +24,21 @@ namespace Naval
         public float slowTimeScale = 0.15f;
         [Tooltip("Real seconds before a card is picked for you.")]
         public float autoPickAfter = 25f;
+        [Tooltip("Real seconds before a moment that the sea starts slowing down, as a warning.")]
+        public float warnTime = 5f;
+        [Tooltip("Cards ignore clicks and keys for this long after they appear (stray clicks from firing).")]
+        public float pickGuard = 0.7f;
 
         public bool Running { get; set; }
         public bool Choosing { get; private set; }
         public float TimeToNext => Mathf.Max(0f, interval - timer);
         public float AutoPickRemaining => Mathf.Max(0f, autoPickAfter - (Time.unscaledTime - choiceStart));
+        /// <summary>The cards have been up long enough to take a deliberate pick.</summary>
+        public bool CanPick => Time.unscaledTime - choiceStart >= pickGuard;
+        /// <summary>The countdown is in its last seconds and someone will choose: the sea is slowing.</summary>
+        public bool Warning { get; private set; }
+        /// <summary>Names of the captains still choosing (everyone sees it; the HUD shows it to those done).</summary>
+        public List<string> WaitingFor { get; } = new();
         public List<UpgradeCard> Offer { get; } = new();
         /// <summary>The card the sea goddess picked for this captain's situation (-1 if none), and why.</summary>
         public int BlessedIndex { get; private set; } = -1;
@@ -84,14 +97,44 @@ namespace Naval
                 foreach (var kv in remoteChoosers) if (Time.unscaledTime - kv.Value > autoPickAfter + 8f) stale.Add(kv.Key);
                 foreach (var id in stale) remoteChoosers.Remove(id);
             }
-            SetSlow(Choosing || remoteChoosers.Count > 0);
+            UpdateWaitingFor();
+            // Something else has the game frozen (the Esc menu, a tutorial card): leave time alone.
+            if (Time.timeScale <= 0f) return;
+            bool choosingNow = Choosing || remoteChoosers.Count > 0;
+            // The warning: in the last seconds, if anyone has a level to spend, ease into slow motion.
+            Warning = Running && !choosingNow && TimeToNext <= warnTime && AnyoneReady();
+            if (choosingNow) SetScale(slowTimeScale);
+            else if (Warning) SetScale(Mathf.Lerp(1f, slowTimeScale, Mathf.SmoothStep(0f, 1f, 1f - TimeToNext / Mathf.Max(0.01f, warnTime))));
+            else SetScale(1f);
 
-            if (!Running || Choosing || remoteChoosers.Count > 0) return;
-            timer += Time.deltaTime;
+            if (!Running || choosingNow) return;
+            // The warning counts down in real seconds, even as the sea slows.
+            timer += Warning ? Time.unscaledDeltaTime : Time.deltaTime;
             if (timer < interval) return;
             timer = 0f;
+            Warning = false;
             StartMoment();
         }
+
+        static bool AnyoneReady()
+        {
+            foreach (var c in Captain.All) if (c && !c.IsSunk && !c.Escaped && c.PendingLevels > 0) return true;
+            return false;
+        }
+
+        /// <summary>Host: who is still choosing, by name.</summary>
+        void UpdateWaitingFor()
+        {
+            WaitingFor.Clear();
+            if (Choosing && Chooser) WaitingFor.Add(NameOf(Chooser));
+            foreach (var kv in remoteChoosers)
+            {
+                var c = NetSession.CaptainFor(kv.Key);
+                WaitingFor.Add(c ? NameOf(c) : "a crewmate");
+            }
+        }
+
+        static string NameOf(Captain c) => string.IsNullOrEmpty(c.displayName) ? "Captain" : c.displayName;
 
         /// <summary>Host: every captain with a level ready picks now.</summary>
         void StartMoment()
@@ -143,6 +186,7 @@ namespace Naval
         public void Pick(int index)
         {
             if (!Choosing || index < 0 || index >= Offer.Count) return;
+            if (!CanPick && AutoPickRemaining > 0f) return;   // a stray click from firing, not a choice
             var card = Offer[index];
             LastPicked = card; LastPickedIndex = index; LastPickedCount = Offer.Count; LastPickedAt = Time.unscaledTime;
             var at = Chooser ? Chooser.transform.position : Vector3.zero;
@@ -165,11 +209,16 @@ namespace Naval
         }
 
         /// <summary>The host decides when the sea is slow; clients copy the host's time scale.</summary>
-        void SetSlow(bool slow)
+        void SetSlow(bool slow) => SetScale(slow ? slowTimeScale : 1f);
+
+        float appliedScale = 1f;
+
+        void SetScale(float scale)
         {
-            if (slow == slowed) return;
-            slowed = slow;
-            ApplyTimeScale(slow ? slowTimeScale : 1f);
+            slowed = scale < 0.999f;
+            if (Mathf.Abs(scale - appliedScale) < 0.005f) return;
+            appliedScale = scale;
+            ApplyTimeScale(scale);
         }
 
         public static void ApplyTimeScale(float scale)
@@ -183,6 +232,9 @@ namespace Naval
             w.Write(Running);
             w.Write(timer);
             w.Write(Time.timeScale);
+            w.Write(Warning);
+            w.Write((byte)Mathf.Min(WaitingFor.Count, 8));
+            for (int i = 0; i < WaitingFor.Count && i < 8; i++) w.Write(WaitingFor[i]);
         }
 
         /// <summary>Client: the host's countdown and time scale.</summary>
@@ -192,6 +244,10 @@ namespace Naval
             timer = r.ReadSingle();
             float scale = r.ReadSingle();
             if (!Mathf.Approximately(scale, Time.timeScale)) ApplyTimeScale(scale);
+            Warning = r.ReadBoolean();
+            WaitingFor.Clear();
+            int n = r.ReadByte();
+            for (int i = 0; i < n; i++) WaitingFor.Add(r.ReadString());
         }
     }
 }

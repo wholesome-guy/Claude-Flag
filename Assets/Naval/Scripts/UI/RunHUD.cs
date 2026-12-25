@@ -154,6 +154,40 @@ namespace Naval
             UIKit.Text(new Rect(r.x, r.y + 52, w, 14), count > 1 ? "A / D to switch  ·  Esc for the menu" : "Esc for the menu", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
         }
 
+        static readonly string[] Taunts =
+        {
+            "is reading every card twice",
+            "is still counting on their fingers",
+            "has gone to fetch a map",
+            "is asking the parrot for advice",
+            "fell asleep at the helm",
+            "is taking their sweet time",
+        };
+
+        /// <summary>
+        /// For players who've picked (or had nothing to pick) while the sea is slow: who the crew is still
+        /// waiting for, with a jab at them. Something to shout about on voice.
+        /// </summary>
+        void DrawWaitingFor(UpgradeDirector up, float W, float H)
+        {
+            if (!Net.Online || up.WaitingFor.Count == 0) return;
+            string mine = me != null ? me.displayName : null;
+            var names = new List<string>();
+            foreach (var n in up.WaitingFor) if (n != mine) names.Add(n);
+            if (names.Count == 0) return;
+
+            string who = names.Count == 1 ? names[0] : string.Join(", ", names.GetRange(0, names.Count - 1)) + " and " + names[names.Count - 1];
+            int pick = Mathf.Abs(who.GetHashCode() + Mathf.FloorToInt(Time.unscaledTime / 4f)) % Taunts.Length;
+            string jab = names.Count == 1 ? $"{names[0]} {Taunts[pick]}" : "the crew is waiting on them";
+
+            float w = Mathf.Max(UIKit.TextWidth(who.ToUpperInvariant(), 20, true), UIKit.TextWidth(jab, 13)) + 60f;
+            var r = new Rect(W * 0.5f - w * 0.5f, H * 0.24f, w, 84f);
+            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, new Color(0.05f, 0.06f, 0.08f, 0.88f));
+            UIKit.Text(new Rect(r.x, r.y + 10, w, 14), "SLOW SEAS  ·  STILL CHOOSING", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 26, w, 28), who.ToUpperInvariant(), 20, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 56, w, 18), jab, 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
+        }
+
         /// <summary>A note carried back to the harbour (the host ended the game).</summary>
         static void DrawNotice(float W)
         {
@@ -204,6 +238,7 @@ namespace Naval
             var up = UpgradeDirector.Instance;
             if (up != null && up.Choosing) DrawCards(up, size);
             if (up != null) DrawPickedCard(up, size);
+            if (up != null && !up.Choosing) DrawWaitingFor(up, W, H);
         }
 
         // ---------- in-run ----------
@@ -221,13 +256,16 @@ namespace Naval
             var up = UpgradeDirector.Instance;
             if (up != null && up.Running)
             {
-                string t = UIKit.Clock(up.TimeToNext);
-                float w = 150f;
+                bool warn = up.Warning && !up.Choosing;
+                // The warning: the last seconds count down big and gold while the sea slows.
+                string t = warn ? Mathf.CeilToInt(up.TimeToNext).ToString() : UIKit.Clock(up.TimeToNext);
+                float w = warn ? 210f : 150f;
                 var r = new Rect(W * 0.5f - w * 0.5f, y, w, 46);
-                UIKit.Panel(r, null, 10f, UIKit.InkSoft);
-                UIKit.Text(new Rect(r.x, r.y + 5, r.width, 12), "NEXT UPGRADE", 10, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
+                UIKit.Panel(r, warn ? UIKit.WithAlpha(UIKit.Gold, pulse) : null, 10f, warn ? new Color(0.25f, 0.18f, 0.04f, 0.9f) : UIKit.InkSoft);
+                UIKit.Text(new Rect(r.x, r.y + 5, r.width, 12), warn ? "UPGRADE INCOMING - HOLD FIRE" : "NEXT UPGRADE", 10, UIKit.Gold, true, TextAnchor.MiddleCenter);
                 bool soon = up.TimeToNext < 5f;
-                UIKit.Text(new Rect(r.x, r.y + 18, r.width, 24), t, 20, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(r.x, r.y + 18, r.width, 24), t, warn ? 22 : 20, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
                 y = r.yMax + 6;
             }
 
@@ -705,11 +743,17 @@ namespace Naval
 
                 TrinketIcons.Draw(new Rect(cr.x + cw * 0.5f - 30, cr.y + 12, 60, 60), t, !have);
                 if (copies > 1) UIKit.Pill(cr.xMax - 8, cr.y + 8, $"×{copies}", new Color(0f, 0f, 0f, 0.55f), UIKit.Cream, 10, true);
-                // Name, then the effect right under it (a one-line name leaves no gap).
+                // Name and effect as one block, centred in the space between the icon and the
+                // bottom label (WORN / slots full), whatever their line counts.
                 string name = have ? t.title : "Undiscovered";
-                float nameH = Mathf.Min(UIKit.TextHeight(name, 12, cw - 16, true), 34f);
-                UIKit.Text(new Rect(cr.x + 8, cr.y + 80, cw - 16, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
-                if (have) UIKit.Text(new Rect(cr.x + 8, cr.y + 84 + nameH, cw - 16, 40), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
+                float tw = cw - 16f;
+                float nameH = Mathf.Min(UIKit.TextHeight(name, 12, tw, true), 34f);
+                float descH = have ? Mathf.Min(UIKit.TextHeight(t.description, 10, tw), 40f) : 0f;
+                float block = nameH + (have ? 3f + descH : 0f);
+                float top = cr.y + 76f, bottom = cr.yMax - 24f;
+                float ty = top + Mathf.Max(0f, (bottom - top - block) * 0.5f);
+                UIKit.Text(new Rect(cr.x + 8, ty, tw, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
+                if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
                 string state = !have ? "" : on ? "WORN" : full ? "slots full" : hover ? "CLICK TO WEAR" : "";
                 if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 22, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
                 if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);

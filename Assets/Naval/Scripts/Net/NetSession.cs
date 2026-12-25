@@ -31,6 +31,8 @@ namespace Naval
         {
             Hello = 1, Roster, Equip, Sail, Spawn, Despawn, Snapshot, OwnState, Shot, Damage, Xp,
             Captains, Card, RunState, Results, Log, Moment, ChoosingDone, Restart, Refused,
+            /// <summary>Host to clients: every captain's camera view, for spectators.</summary>
+            Views,
         }
 
         public static NetSession Instance { get; private set; }
@@ -866,6 +868,18 @@ namespace Naval
                 case Msg.Shot:
                     ReadShot(r);
                     break;
+                case Msg.Views:
+                {
+                    int n = r.ReadByte();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var id = NetId.Get(r.ReadInt32());
+                        var c = id ? id.GetComponent<Captain>() : null;
+                        if (c && !c.IsLocal) c.ReadView(r);
+                        else { NetIO.ReadV3(r); r.ReadSingle(); r.ReadSingle(); r.ReadSingle(); }
+                    }
+                    break;
+                }
                 case Msg.Captains:
                 {
                     int n = r.ReadByte();
@@ -939,7 +953,7 @@ namespace Naval
             float now = Time.unscaledTime;
             if (Net.IsHost)
             {
-                if (now >= nextSnapshot) { nextSnapshot = now + 1f / 15f; SendSnapshot(); }
+                if (now >= nextSnapshot) { nextSnapshot = now + 1f / 15f; SendSnapshot(); SendViews(); }
                 if (now >= nextState) { nextState = now + 0.25f; SendState(); }
                 var run = RunDirector.Instance;
                 if (autoSail > 0 && Roster.Count >= autoSail && run && run.Phase == RunPhase.Haven)
@@ -985,6 +999,25 @@ namespace Naval
                     w.Write(bytes);
                 }
             }));
+        }
+
+        /// <summary>Host: everyone's camera view, so a sunk player can watch through a crewmate's eyes.</summary>
+        void SendViews()
+        {
+            var run = RunDirector.Instance;
+            if (run == null || run.Phase == RunPhase.Haven) return;
+            SendToClients(Pack(Msg.Views, w =>
+            {
+                int n = 0;
+                foreach (var c in Captain.All) if (c && c.HasView) n++;
+                w.Write((byte)n);
+                foreach (var c in Captain.All)
+                {
+                    if (!c || !c.HasView) continue;
+                    w.Write(NetId.IdOf(c));
+                    c.WriteView(w);
+                }
+            }), false);
         }
 
         readonly List<NetId> batch = new();
@@ -1099,6 +1132,7 @@ namespace Naval
                 w.Write(ship.controlsEnabled);
                 w.Write(ship.windFill);
                 w.Write(ship.sailLuff);
+                c.WriteView(w);
             }), false);
         }
 
@@ -1110,6 +1144,7 @@ namespace Naval
             bool controls = r.ReadBoolean();
             float wind = r.ReadSingle(), luff = r.ReadSingle();
             if (c == null) return;
+            c.ReadView(r);
             var pup = c.GetComponent<NetPuppet>();
             if (pup) pup.Push(t, pos, rot);
             c.Ship.sailLevel = sail;
