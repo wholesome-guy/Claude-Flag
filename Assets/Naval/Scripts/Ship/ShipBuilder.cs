@@ -28,6 +28,8 @@ namespace Naval
         public bool chaseCannons = true;
         public bool swivelGuns = true;
         public bool mortar = true;
+        [Tooltip("A rack of barrels on the stern, dropped over the transom (look astern + LMB).")]
+        public bool barrels = false;
         [Tooltip("Heavy iron-capped log at the bow waterline. Damages ships you hit bow-first.")]
         public bool ram = false;
 
@@ -56,6 +58,8 @@ namespace Naval
         public readonly List<Transform> Swivels = new();
         public readonly List<Transform> Sails = new();
         public Transform Mortar { get; private set; }
+        /// <summary>Where barrels go over the stern (null without a barrel rack).</summary>
+        public Transform BarrelDrop { get; private set; }
         public Transform BowPoint { get; private set; }
         public Transform Captain { get; private set; }
         public Transform Wheel { get; private set; }
@@ -89,7 +93,7 @@ namespace Naval
             var ramCol = transform.Find("Ram Collider");
             if (ramCol) Destroy(ramCol.gameObject);
             LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear();
-            Mortar = null; Captain = null; Wheel = null;
+            Mortar = null; Captain = null; Wheel = null; BarrelDrop = null;
             IsBuilt = false;
             EnsureBuilt();
             Rebuilt?.Invoke();
@@ -464,6 +468,21 @@ namespace Naval
                 Part(PrimitiveType.Cylinder, basePos + new Vector3(0f, 1.05f, -0.2f), new Vector3(-20f, 0f, 0f), new Vector3(1.1f, 0.55f, 1.1f), ironMat, "Mortar");
                 Mortar = Mount("Mortar Muzzle", basePos + new Vector3(0f, 1.7f, 0f), Quaternion.Euler(-70f, 0f, 0f));
             }
+
+            if (barrels)
+            {
+                // A little stack of kegs lashed on the quarterdeck, over the transom.
+                float zn = -0.9f;
+                float y = DeckY(zn) + 2.4f;
+                float z = ZOf(zn);
+                var keg = ShipMaterials.Lit(new Color(0.45f, 0.28f, 0.13f), 0.2f);
+                foreach (float x in new[] { -0.8f, 0f, 0.8f })
+                {
+                    Part(PrimitiveType.Cylinder, new Vector3(x, y + 0.45f, z), Vector3.zero, new Vector3(0.7f, 0.45f, 0.7f), keg, "Keg");
+                    Part(PrimitiveType.Cylinder, new Vector3(x, y + 0.45f, z), Vector3.zero, new Vector3(0.74f, 0.05f, 0.74f), ironMat, "Keg Hoop");
+                }
+                BarrelDrop = Mount("Barrel Drop", new Vector3(0f, DeckY(-1f) + 1f, ZOf(-1f) - 1.2f), Quaternion.Euler(0f, 180f, 0f));
+            }
         }
 
         void BuildRig()
@@ -564,17 +583,20 @@ namespace Naval
         /// </summary>
         void AddEmblem(Transform sail, float wTop, float wBot, float h, float billow)
         {
-            if (string.IsNullOrEmpty(emblem) || !ShipKit.TryGet("Emblem" + emblem, out var p) || !p.Mesh.isReadable) return;
-            var src = p.Mesh;
+            if (string.IsNullOrEmpty(emblem)) return;
+            Mesh src;
+            string[] slots;
+            if (ShipKit.TryGet("Emblem" + emblem, out var p) && p.Mesh.isReadable) { src = p.Mesh; slots = p.Slots; }
+            else if (!ProcEmblems.TryGet(emblem, out src, out slots)) return;
             var sv = src.vertices;
             float size = Mathf.Min(wBot * 0.55f, h * 0.95f);
             var emblemMat = ShipMaterials.Lit(emblemColor, 0.05f, true);
             var verts = new List<Vector3>();
             var subs = new List<List<int>>();
             var mats = new List<Material>();
-            for (int s = 0; s < src.subMeshCount && s < p.Slots.Length; s++)
+            for (int s = 0; s < src.subMeshCount && s < slots.Length; s++)
             {
-                string slot = p.Slots[s];
+                string slot = slots[s];
                 // Each layer stands a little further off the cloth so they never fight for the same pixels.
                 float lift = slot == "sail" ? 0.07f : slot == "emblem2" ? 0.1f : 0.04f;
                 var tris = src.GetTriangles(s);

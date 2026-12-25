@@ -86,7 +86,7 @@ namespace Naval
                 float t = age / life;
                 float a = t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f;
                 float pop = 1f + 0.6f * Mathf.Clamp01(1f - age * 5f);
-                string text = p.big ? p.text : $"+{Mathf.RoundToInt(p.value)} XP";
+                string text = p.big ? p.text : $"+{Num.Show(p.value)} XP";
                 int size = Mathf.RoundToInt((p.big ? 34f : 17f) * pop);
                 float rise = (p.big ? 30f : 50f) * t + (p.big ? 40f : 10f);
                 var r = new Rect(sp.x - 160 + p.drift * t, sp.y - rise - size, 320, size + 8);
@@ -229,6 +229,7 @@ namespace Naval
             if (me != null)
             {
                 DrawCaptain(W);
+                DrawCrewList(68f);
                 DrawCargo(run, W);
                 if (!me.IsSunk) DrawTrim(W, H);
             }
@@ -305,7 +306,7 @@ namespace Naval
 
             float x = badge.xMax + 10, w = r.xMax - 12 - x;
             UIKit.Bar(new Rect(x, r.y + 12, w, 8), shownXP, UIKit.Gold);
-            UIKit.Text(new Rect(x, r.y + 24, w, 14), $"{Mathf.FloorToInt(me.XP)} / {Mathf.RoundToInt(me.XPToNext)} XP", 11, UIKit.Muted);
+            UIKit.Text(new Rect(x, r.y + 24, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 11, UIKit.Muted);
             if (me.PendingLevels > 0)
                 UIKit.Text(new Rect(x, r.y + 24, w, 14), $"+{me.PendingLevels} ready", 11, UIKit.Gold, true, TextAnchor.MiddleRight);
         }
@@ -583,7 +584,7 @@ namespace Naval
         enum HavenTab { Equipment, Crew }   // settings live on the title screen
         static HavenTab havenTab;
         bool havenSettings;
-        Vector2 havenScroll;
+        int havenRow;
         bool titleSettings;
         Texture2D titleArt;
         bool titleArtLoaded;
@@ -654,7 +655,7 @@ namespace Naval
                 bool on = (int)havenTab == i;
                 string label = tabs[i];
                 if (i == 1 && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
-                if (UIKit.Button(tr, label, on, 13)) { havenTab = (HavenTab)i; havenScroll = Vector2.zero; }
+                if (UIKit.Button(tr, label, on, 13)) { havenTab = (HavenTab)i; havenRow = 0; }
             }
             UIKit.Line(new Rect(r.x + 32, ty + 44, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
 
@@ -722,45 +723,74 @@ namespace Naval
 
             var list = new Rect(c.x, y, c.width, c.yMax - y);
             UIKit.Box(list, new Color(0f, 0f, 0f, 0.3f), 10f);
+            // Whole rows page by (wheel or the bar on the right) instead of a GUI scroll view: the crisp
+            // text is drawn outside the GUI matrix, and inside a scroll view's clip it landed in the
+            // wrong place on big screens (2560x1600 showed it up).
             const int cols = 5;
-            const float gap = 10f, cardH = 168f;
-            float cw = (list.width - 18 - 16 - gap * (cols - 1)) / cols;
+            const float gap = 10f;
             int rows = Mathf.CeilToInt(Trinkets.Catalog.Count / (float)cols);
-            var view = new Rect(0, 0, list.width - 18, rows * (cardH + gap) + 8);
+            int vis = Mathf.Clamp(Mathf.FloorToInt((list.height - 16f + gap) / (150f + gap)), 1, Mathf.Max(1, rows));
+            float cardH = (list.height - 16f - gap * (vis - 1)) / vis;
+            float cw = (list.width - 18 - 16 - gap * (cols - 1)) / cols;
+            int maxFirst = Mathf.Max(0, rows - vis);
+            var ev = Event.current;
+            if (ev.type == EventType.ScrollWheel && list.Contains(ev.mousePosition))
+            {
+                havenRow += ev.delta.y > 0f ? 1 : -1;
+                ev.Use();
+            }
+            if (maxFirst > 0)
+            {
+                // The bar: click above or below the thumb to page.
+                var track = new Rect(list.xMax - 12, list.y + 8, 6, list.height - 16);
+                UIKit.Box(track, new Color(1f, 1f, 1f, 0.06f), 3f);
+                float th = track.height * vis / rows;
+                float ty0 = track.y + (track.height - th) * (havenRow / (float)maxFirst);
+                UIKit.Box(new Rect(track.x, ty0, track.width, th), new Color(1f, 1f, 1f, 0.35f), 3f);
+                var hit = new Rect(track.x - 8, track.y, track.width + 16, track.height);
+                if (ev.type == EventType.MouseDown && hit.Contains(ev.mousePosition))
+                {
+                    havenRow += ev.mousePosition.y < ty0 ? -vis : ev.mousePosition.y > ty0 + th ? vis : 0;
+                    ev.Use();
+                }
+            }
+            havenRow = Mathf.Clamp(havenRow, 0, maxFirst);
             bool full = equipped.Count >= Trinkets.MaxEquipped;
-            havenScroll = GUI.BeginScrollView(list, havenScroll, view);
-            for (int i = 0; i < Trinkets.Catalog.Count; i++)
+            for (int i = havenRow * cols; i < Trinkets.Catalog.Count && i < (havenRow + vis) * cols; i++)
             {
                 var t = Trinkets.Catalog[i];
-                var cr = new Rect(8 + (i % cols) * (cw + gap), 8 + (i / cols) * (cardH + gap), cw, cardH);
+                int row = i / cols - havenRow;
+                var cr = new Rect(list.x + 8 + (i % cols) * (cw + gap), list.y + 8 + row * (cardH + gap), cw, cardH);
                 int copies = 0;
                 foreach (var id in owned) if (id == t.id) copies++;
                 bool have = copies > 0, on = Trinkets.IsEquipped(t.id);
                 bool hover = have && cr.Contains(Event.current.mousePosition);
+                Color tier = Trinkets.TierColor(t.tier);
 
                 Color fill = on ? new Color(0.42f, 0.31f, 0.1f, 0.75f) : have ? new Color(1f, 1f, 1f, hover ? 0.1f : 0.05f) : new Color(1f, 1f, 1f, 0.02f);
                 UIKit.Box(cr, fill, 10f);
                 if (on) UIKit.Outline(cr, UIKit.WithAlpha(UIKit.Gold, 0.75f), 1.5f, 10f);
-                else if (hover) UIKit.Outline(cr, UIKit.WithAlpha(UIKit.Edge, 0.6f), 1f, 10f);
+                else if (have) UIKit.Outline(cr, UIKit.WithAlpha(tier, hover ? 0.9f : 0.5f), 1.5f, 10f);
 
-                TrinketIcons.Draw(new Rect(cr.x + cw * 0.5f - 30, cr.y + 12, 60, 60), t, !have);
+                float icon = Mathf.Min(60f, cardH * 0.36f);
+                TrinketIcons.Draw(new Rect(cr.x + cw * 0.5f - icon * 0.5f, cr.y + 10, icon, icon), t, !have);
                 if (copies > 1) UIKit.Pill(cr.xMax - 8, cr.y + 8, $"×{copies}", new Color(0f, 0f, 0f, 0.55f), UIKit.Cream, 10, true);
-                // Name and effect as one block, centred in the space between the icon and the
-                // bottom label (WORN / slots full), whatever their line counts.
+                // Tier, name and effect as one block, centred between the icon and the bottom label.
                 string name = have ? t.title : "Undiscovered";
                 float tw = cw - 16f;
                 float nameH = Mathf.Min(UIKit.TextHeight(name, 12, tw, true), 34f);
                 float descH = have ? Mathf.Min(UIKit.TextHeight(t.description, 10, tw), 40f) : 0f;
-                float block = nameH + (have ? 3f + descH : 0f);
-                float top = cr.y + 76f, bottom = cr.yMax - 24f;
+                float block = 14f + nameH + (have ? 3f + descH : 0f);
+                float top = cr.y + icon + 14f, bottom = cr.yMax - 22f;
                 float ty = top + Mathf.Max(0f, (bottom - top - block) * 0.5f);
+                UIKit.Text(new Rect(cr.x + 8, ty, tw, 12), Trinkets.TierName(t.tier), 9, have ? tier : UIKit.WithAlpha(tier, 0.5f), true, TextAnchor.MiddleCenter);
+                ty += 14f;
                 UIKit.Text(new Rect(cr.x + 8, ty, tw, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
                 if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
-                string state = !have ? "" : on ? "WORN" : full ? "slots full" : hover ? "CLICK TO WEAR" : "";
-                if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 22, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
+                string state = !have ? "" : on ? (copies > 1 ? $"WORN ×{Mathf.Min(copies, Trinkets.MaxStack)}" : "WORN") : full ? "slots full" : hover ? "CLICK TO WEAR" : "";
+                if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 20, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
                 if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
             }
-            GUI.EndScrollView();
             if (owned.Count == 0)
                 UIKit.Text(new Rect(list.x, list.yMax - 34, list.width, 24), "None found yet - beat targets and bring cargo home to find some.", 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
         }
@@ -969,7 +999,8 @@ namespace Naval
             if (vc == null) return;
             if (haven && !vc.Talking)
             {
-                string hint = $"Voice: {PirateVoice.Names[(int)VoiceChat.Preset]}   ·   hold V to talk to nearby crew   ·   B changes your voice";
+                string how = VoiceChat.OpenMic ? "open mic: just talk to nearby crew" : "hold V to talk to nearby crew";
+                string hint = $"Voice: {PirateVoice.Names[(int)VoiceChat.Preset]}   ·   {how}   ·   B changes your voice   ·   push to talk / open mic in Settings";
                 UIKit.Text(new Rect(0, 2f, W, 14f), hint, 11, UIKit.Muted, false, TextAnchor.MiddleCenter);
             }
             if (vc.Talking)
@@ -985,7 +1016,7 @@ namespace Naval
             float age = Time.unscaledTime - VoiceChat.LastNoteAt;
             if (age < 2.5f && !string.IsNullOrEmpty(VoiceChat.LastNote))
             {
-                string t = VoiceChat.LastNote + "   (hold V to talk, B to change)";
+                string t = VoiceChat.LastNote + (VoiceChat.OpenMic ? "   (open mic, B to change)" : "   (hold V to talk, B to change)");
                 float w = UIKit.TextWidth(t, 12, true) + 24f;
                 float a = Mathf.Clamp01((2.5f - age) * 2f);
                 var r = new Rect(W * 0.5f - w * 0.5f, H - 182f, w, 24f);
@@ -1004,19 +1035,57 @@ namespace Naval
                 Vector3 head = c.Builder && c.Builder.Captain ? c.Builder.Captain.position + Vector3.up * 3.2f : c.transform.position + Vector3.up * 10f;
                 var sp = UIKit.WorldToUI(cam, head);
                 if (sp.z < 0f) continue;
+                // Who's talking shows in the crew list (top left), not here.
                 string text = c.IsSunk ? c.displayName + " (sunk)" : c.displayName;
-                bool talking = VoiceChat.IsSpeaking(c);
-                float w = UIKit.TextWidth(text, 12, true) + 16f + (talking ? 16f : 0f);
+                float w = UIKit.TextWidth(text, 12, true) + 16f;
                 var r = new Rect(sp.x - w * 0.5f, sp.y - 11, w, 22);
-                UIKit.Box(r, talking ? new Color(0.35f, 0.25f, 0.05f, 0.8f) : new Color(0.05f, 0.06f, 0.08f, 0.6f), 11f);
+                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.6f), 11f);
+                UIKit.Text(r, text, 12, c.IsSunk ? UIKit.Muted : UIKit.Cream, true, TextAnchor.MiddleCenter);
+            }
+        }
+
+        /// <summary>
+        /// Top left, under the level card: every crewmate with signal bars for how well you can hear
+        /// them on voice (three bars well in range, none out of earshot) and a speaker icon while they talk.
+        /// </summary>
+        void DrawCrewList(float y)
+        {
+            if (!Net.Online || me == null) return;
+            foreach (var c in Captain.All)
+            {
+                if (c == null || c == me) continue;
+                string name = string.IsNullOrEmpty(c.displayName) ? "Crewmate" : c.displayName;
+                if (c.IsSunk) name += "  (sunk)"; else if (c.Escaped) name += "  (home)";
+                bool talking = VoiceChat.IsSpeaking(c);
+                int bars = VoiceChat.Signal(c);
+                var r = new Rect(16, y, 240, 26);
+                UIKit.Box(r, talking ? new Color(0.3f, 0.22f, 0.05f, 0.85f) : new Color(0.05f, 0.06f, 0.08f, 0.7f), 8f);
+                Color flag = c.Builder ? c.Builder.flagColor : UIKit.Sea;
+                flag.a = 1f;
+                UIKit.Box(new Rect(r.x + 8, r.y + 8, 10, 10), flag, 3f);
+                // Speaker icon while they talk: a cone with sound waves.
+                float sx = r.x + 24;
                 if (talking)
                 {
-                    // A pulsing dot while they speak.
                     float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 12f);
-                    UIKit.Box(new Rect(r.x + 9, r.y + 7, 8, 8), UIKit.WithAlpha(UIKit.Gold, pulse), 4f);
-                    r = new Rect(r.x + 14, r.y, r.width - 14, r.height);
+                    var col = UIKit.WithAlpha(UIKit.Gold, pulse);
+                    UIKit.Box(new Rect(sx, r.y + 10, 4, 6), col, 1f);
+                    UIKit.Box(new Rect(sx + 3, r.y + 7, 4, 12), col, 1f);
+                    UIKit.Box(new Rect(sx + 9, r.y + 10, 2, 6), col, 1f);
+                    UIKit.Box(new Rect(sx + 13, r.y + 8, 2, 10), col, 1f);
+                    sx += 20;
                 }
-                UIKit.Text(r, text, 12, c.IsSunk ? UIKit.Muted : talking ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(sx, r.y, r.xMax - 44 - sx, r.height), name, 12, c.IsSunk ? UIKit.Muted : talking ? UIKit.Gold : UIKit.Cream, true);
+                // Signal bars: three rising sticks, lit up to the strength.
+                Color on = bars >= 3 ? UIKit.Green : bars == 2 ? new Color(1f, 0.8f, 0.3f) : UIKit.Red;
+                for (int i = 0; i < 3; i++)
+                {
+                    float h = 6f + i * 4f;
+                    var b = new Rect(r.xMax - 34 + i * 8, r.yMax - 6 - h, 5, h);
+                    UIKit.Box(b, i < bars ? on : new Color(1f, 1f, 1f, 0.15f), 1.5f);
+                }
+                if (bars == 0) UIKit.Text(new Rect(r.xMax - 40, r.y, 32, r.height), "×", 14, UIKit.Red, true, TextAnchor.MiddleCenter);
+                y += 30;
             }
         }
 }

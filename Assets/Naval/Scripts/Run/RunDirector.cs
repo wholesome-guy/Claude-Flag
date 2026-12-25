@@ -130,6 +130,7 @@ namespace Naval
         void Awake()
         {
             Instance = this;
+            killsForFullInfamy = Mathf.Min(killsForFullInfamy, 45);   // patch 3: gunners sharpen faster as you sink ships
             Time.timeScale = 1f;
             Time.fixedDeltaTime = 0.02f;
             GameUI.OpenMenus = 0;
@@ -170,6 +171,16 @@ namespace Naval
             if (Trinkets.IsEquipped("compass")) distance *= 0.85f;
             Vector3 dir = Quaternion.Euler(0f, Random.Range(-bearingSpread, bearingSpread), 0f) * Vector3.forward;
 
+            // Everyone starts together in a line abreast, whatever odd place the haven left them. Now and
+            // then the crew makes an entrance instead: dropped from the sky or rising from the deep.
+            Entry = gentle ? StartEntry.Normal : Random.value < 0.15f ? (Random.value < 0.5f ? StartEntry.Sky : StartEntry.Deep) : StartEntry.Normal;
+            int slot = 0;
+            Vector3 across = Vector3.Cross(Vector3.up, dir);
+            foreach (var c in Captain.All)
+            {
+                StartPositions[c] = (slot - (Captain.All.Count - 1) * 0.5f) * 50f * across;
+                slot++;
+            }
             foreach (var c in Captain.All)
             {
                 // Each captain wears their own player's trinkets.
@@ -179,9 +190,7 @@ namespace Naval
                 if (worn.Contains("medal")) c.PendingLevels++;
                 c.Ship.controlsEnabled = true;
                 // Point the ship roughly at the target to start.
-                var rb = c.GetComponent<Rigidbody>();
-                if (rb) rb.rotation = Quaternion.LookRotation(dir);
-                c.transform.rotation = Quaternion.LookRotation(dir);
+                if (c.IsLocal) PlaceAtStart(c, StartPositions[c], dir, Entry);
                 // A sunk captain's cargo floats free for the rest of the crew to pick up.
                 var cap = c;
                 c.Health.Died += _ =>
@@ -200,19 +209,35 @@ namespace Naval
         }
 
         /// <summary>Client: the host set sail. Trinkets are already on the ships.</summary>
-        public void ClientSailed(Vector3 dir)
+        public void ClientSailed(Vector3 dir, Vector3 start, StartEntry entry)
         {
             if (Phase != RunPhase.Haven) return;
             GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             Phase = RunPhase.Outbound;
+            Entry = entry;
             var me = Captain.Local;
             if (me != null)
             {
                 me.Ship.controlsEnabled = true;
-                var rb = me.GetComponent<Rigidbody>();
-                if (rb) rb.rotation = Quaternion.LookRotation(dir);
-                me.transform.rotation = Quaternion.LookRotation(dir);
+                PlaceAtStart(me, start, dir, entry);
             }
+        }
+
+        public enum StartEntry : byte { Normal, Sky, Deep }
+        /// <summary>How this run's crew arrived (sky and deep are rare, for show).</summary>
+        public StartEntry Entry { get; private set; }
+        /// <summary>Host: where each captain starts this run.</summary>
+        public readonly Dictionary<Captain, Vector3> StartPositions = new();
+
+        /// <summary>Put our own ship at its start, facing the first target (each machine moves its own ship).</summary>
+        static void PlaceAtStart(Captain c, Vector3 start, Vector3 dir, StartEntry entry)
+        {
+            var rot = Quaternion.LookRotation(dir);
+            var rb = c.GetComponent<Rigidbody>();
+            Vector3 p = new Vector3(start.x, c.transform.position.y, start.z);
+            if (rb) { rb.position = p; rb.rotation = rot; rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            c.transform.SetPositionAndRotation(p, rot);
+            if (entry != StartEntry.Normal) DramaticEntry.Begin(c, entry == StartEntry.Sky);
         }
 
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
@@ -343,8 +368,10 @@ namespace Naval
 
             if (escaped)
             {
-                // The fewer captains made it out, the likelier each trinket comes back broken.
-                float breakChance = 1f - CaptainsReturned / (float)Mathf.Max(1, CaptainsTotal);
+                // Everyone home: every trinket survives. Each crewmate lost adds to the chance each one
+                // breaks, on a curve set by the share of the crew lost (in a crew of four: one lost 10%,
+                // two 25%, three 35%), so a crew of two that loses one has the same odds as four losing two.
+                float breakChance = BreakChance(CaptainsTotal - CaptainsReturned, CaptainsTotal);
                 foreach (var id in ids)
                 {
                     if (Random.value < breakChance) TrinketsBroken.Add(id);
@@ -364,6 +391,19 @@ namespace Naval
             GameUI.OpenMenus++;
             SetObjective(escaped ? "Escaped!" : "All hands lost", HavenPoint, false);
             if (Net.IsServing) NetSession.Instance.HostResults();
+        }
+
+        /// <summary>Chance each trinket found breaks when <paramref name="lost"/> of <paramref name="crew"/> captains sank
+        /// but the rest escaped: 0 with nobody lost, then 10% / 25% / 35% at a quarter / half / three
+        /// quarters of the crew lost (straight lines between).</summary>
+        public static float BreakChance(int lost, int crew)
+        {
+            if (lost <= 0 || crew <= 0) return 0f;
+            float f = Mathf.Clamp01(lost / (float)crew);
+            if (f <= 0.25f) return Mathf.Lerp(0f, 0.10f, f / 0.25f);
+            if (f <= 0.5f) return Mathf.Lerp(0.10f, 0.25f, (f - 0.25f) / 0.25f);
+            if (f <= 0.75f) return Mathf.Lerp(0.25f, 0.35f, (f - 0.5f) / 0.25f);
+            return Mathf.Lerp(0.35f, 0.45f, (f - 0.75f) / 0.25f);
         }
 
         public void Restart()
@@ -541,7 +581,7 @@ namespace Naval
         [Tooltip("Every ship sunk makes the navies send tougher ships: this much extra health per kill.")]
         public float healthPerKill = 0.02f;
         [Tooltip("Kills at which infamy is full: the most health, the best gunners.")]
-        public int killsForFullInfamy = 60;
+        public int killsForFullInfamy = 45;
 
         /// <summary>0..1: how hard the navies are trying, from the ships sunk this run.</summary>
         public float Infamy01 => Mathf.Clamp01(ShipsSunk / (float)Mathf.Max(1, killsForFullInfamy));
@@ -556,6 +596,9 @@ namespace Naval
             ai.inaccuracyDeg *= Mathf.Lerp(1f, 0.45f, f);
             ai.wildVolleyChance = Mathf.Lerp(ai.wildVolleyChance, 0.08f, f);
             ai.broadsideReload *= Mathf.Lerp(1f, 0.75f, f);
+            ai.swivelReload *= Mathf.Lerp(1f, 0.75f, f);
+            ai.mortarReload *= Mathf.Lerp(1f, 0.7f, f);
+            ai.chaseReload *= Mathf.Lerp(1f, 0.75f, f);
         }
 
         void OnShipSunk()
@@ -586,9 +629,12 @@ namespace Naval
             if (gentle) { hp *= 0.6f; ai.inaccuracyDeg *= 1.8f; ai.broadsideReload *= 1.5f; }
             h.SetMaxHealth(h.maxHealth * hp, true);
             if (encounter) encounterShips.Add(h);
-            float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 80f, _ => 120f };
+            // Tougher ships are worth more: XP follows the hull they spawn with (mission and infamy) and
+            // how many guns they carry, so late-game kills keep levels coming.
+            float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 95f, _ => 170f };
             if (navy == Navy.Merchant) xp *= 0.7f;
-            xp *= Toughness;
+            xp *= hp / (gentle ? 0.6f : 1f);
+            xp *= 1f + 0.12f * ai.ExtraWeapons;
             string what = $"a {size.ToString().ToLower()} {Navies.Style(navy).name} ship";
             h.Died += _ =>
             {
@@ -808,10 +854,10 @@ namespace Naval
                 if (c.IsSunk) continue;
                 if (c == killer)
                 {
-                    c.AddXP(xp, $"Sank {what}");
+                    c.AddXP(xp * c.loadout.killXpMul, $"Sank {what}");
                     if (c.loadout.healOnKill > 0f) c.Health.Heal(c.Health.maxHealth * c.loadout.healOnKill);
                 }
-                else c.AddXP(xp * (killer ? 0.3f : 0.5f), killer ? "Crew share" : $"{what} sunk");
+                else c.AddXP(xp * (killer ? 0.3f : 0.5f) * c.loadout.killXpMul, killer ? "Crew share" : $"{what} sunk");
             }
         }
 

@@ -35,6 +35,13 @@ namespace Naval
         public float aimSensitivityScale = 0.6f;
 
         [HideInInspector] public bool aiming;
+        /// <summary>Mortar aiming: the view rises to a lookout's height and zooms in like a spyglass to
+        /// <see cref="spyglassFov"/>, with the mouse slowed to match.</summary>
+        [HideInInspector] public bool spyglass;
+        [HideInInspector] public float spyglassFov = 20f;
+        float spyBlend;
+        /// <summary>0..1: how far into the spyglass view (for the HUD's lens overlay).</summary>
+        public float Spyglass01 => Mathf.SmoothStep(0f, 1f, spyBlend);
         /// <summary>A crewmate to watch instead of our own ship (set by RunHUD once we've sunk).</summary>
         [HideInInspector] public Captain spectating;
         public static Captain Spectating { get; private set; }
@@ -170,6 +177,7 @@ namespace Naval
             {
                 Vector2 d = mouse.delta.ReadValue();
                 float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
+                sens *= Mathf.Lerp(1f, Mathf.Clamp01(cam.fieldOfView / normalFov) * 1.2f, Spyglass01);
                 targetYaw += d.x * sens;
                 targetPitch = Mathf.Clamp(targetPitch - d.y * sens, minPitch, maxPitch);
                 float scroll = mouse.scroll.ReadValue().y;
@@ -194,9 +202,11 @@ namespace Naval
             viewBlend = Mathf.MoveTowards(viewBlend, hasAimView && !watching ? 1f : 0f, dt * 2.5f);
             float vb = Mathf.SmoothStep(0f, 1f, viewBlend);
 
-            float wantDist = Mathf.Lerp(Mathf.Lerp(zoom, aimDistance, blend), aimViewDistance, vb);
+            spyBlend = Mathf.MoveTowards(spyBlend, spyglass && !watching ? 1f : 0f, dt * 4f);
+            float sb = Spyglass01;
+            float wantDist = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(zoom, aimDistance, blend), aimViewDistance, vb), 3f, sb);
             currentDistance = Mathf.Lerp(currentDistance, wantDist, 1f - Mathf.Exp(-6f * dt));
-            float h = Mathf.Lerp(height, aimHeight, blend);
+            float h = Mathf.Lerp(Mathf.Lerp(height, aimHeight, blend), 14f, sb);   // up in the rigging with the glass
 
             // Follow the captain's position but not the deck's rocking, so the view stays steady.
             Vector3 captainFocus = focusOn.position + Vector3.up * h;
@@ -206,13 +216,13 @@ namespace Naval
 
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 pos = focus - rot * Vector3.forward * currentDistance;
-            pos += rot * Vector3.right * (blend * (1f - vb) * 1.5f); // over-the-shoulder offset while aiming
+            pos += rot * Vector3.right * (blend * (1f - vb) * (1f - sb) * 1.5f); // over-the-shoulder offset while aiming
 
             float water = OceanWaves.HeightAt(pos) + 1.5f;
             if (pos.y < water) pos.y = water;
 
             transform.SetPositionAndRotation(pos, rot);
-            cam.fieldOfView = Mathf.Lerp(normalFov, aimFov, blend);
+            cam.fieldOfView = Mathf.Lerp(Mathf.Lerp(normalFov, aimFov, blend), spyglassFov, sb);
 
             // Publish what we see, for crewmates spectating us.
             if (!watching && builder)

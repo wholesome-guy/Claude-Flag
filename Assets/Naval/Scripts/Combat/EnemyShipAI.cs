@@ -11,6 +11,12 @@ namespace Naval
     /// - Lion: sails straight at you, then slugs it out broadside to broadside at close range.
     /// - Rhino: charges to ram, breaks away, and comes round to ram again.
     /// - Merchant: runs.
+    /// - Ambush (Crocodile): drifts with sails furled until you come close, then lunges.
+    /// - Snipe (Tortoise, Crane, Giraffe): holds off at long range with mortars and chase guns.
+    /// - Circle (Cat): circles you at middling range, swivels blazing.
+    /// - Trap (Spider): runs ahead of you dropping barrels in your path.
+    /// Every ship also uses whatever extra guns it rolled (swivels, mortar, chase guns, barrels), and
+    /// its gunners get sharper as the pirates' infamy grows (RunDirector.ApplyInfamy).
     /// Sinks when destroyed.
     /// </summary>
     [RequireComponent(typeof(ShipController), typeof(ShipBuilder), typeof(Health))]
@@ -18,6 +24,24 @@ namespace Naval
     {
         public Navy navy = Navy.Lion;
         public ShipSize size = ShipSize.Medium;
+        public Tactic tactic = Tactic.Duel;
+
+        [Header("Extra weapons (whatever the builder fitted)")]
+        public float swivelReload = 2.6f, swivelDamage = 5f, swivelRange = 110f;
+        public float mortarReload = 11f, mortarDamage = 12f, mortarRadius = 9f, mortarRangeMin = 60f, mortarRangeMax = 300f;
+        public float chaseReload = 5f, chaseDamage = 6f, chaseRange = 230f;
+        public float barrelReload = 9f, barrelDamage = 16f, barrelRange = 110f;
+
+        /// <summary>How many extra weapon types this ship carries (worth more XP).</summary>
+        public int ExtraWeapons
+        {
+            get
+            {
+                var b = builder ? builder : GetComponent<ShipBuilder>();
+                if (b == null) return 0;
+                return (b.swivelGuns ? 1 : 0) + (b.mortar ? 1 : 0) + (b.chaseCannons ? 1 : 0) + (b.barrels ? 1 : 0);
+            }
+        }
 
         [Header("Engagement")]
         public float engageRange = 280f;
@@ -51,7 +75,8 @@ namespace Naval
         ShipBuoyancy buoyancy;
         Captain target;
         Vector3 wanderTarget;
-        float nextLeft, nextRight, deathTime, nextRetarget;
+        float nextLeft, nextRight, deathTime, nextRetarget, nextSwivel, nextMortar, nextChase, nextBarrel;
+        bool sprung;   // Ambush: has lunged
         // Rhino state
         float breakAwayUntil, lastRamCheck;
 
@@ -67,6 +92,10 @@ namespace Naval
             health.Damaged += (_, _) => { if (navy == Navy.Merchant) engageRange = Mathf.Max(engageRange, 400f); };
             nextLeft = Time.time + Random.Range(2f, 5f);
             nextRight = Time.time + Random.Range(2f, 5f);
+            nextSwivel = Time.time + Random.Range(1f, 3f);
+            nextMortar = Time.time + Random.Range(4f, 8f);
+            nextChase = Time.time + Random.Range(2f, 5f);
+            nextBarrel = Time.time + Random.Range(3f, 6f);
             PickWander();
         }
 
@@ -130,14 +159,19 @@ namespace Naval
                 toP.y = 0f;
                 float dist = Mathf.Max(toP.magnitude, 0.01f);
                 Vector3 dirP = toP / dist;
-                switch (navy)
+                switch (tactic)
                 {
-                    case Navy.Eagle: Eagle(pos, dirP, dist, right, out desired, out sail); break;
-                    case Navy.Rhino: Rhino(pos, dirP, dist, out desired, out sail); break;
-                    case Navy.Merchant: desired = Ballistics.Flat(-dirP + right * 0.3f); sail = 2; break;
+                    case Tactic.Stern: Eagle(pos, dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Ram: Rhino(pos, dirP, dist, out desired, out sail); break;
+                    case Tactic.Flee: desired = Ballistics.Flat(-dirP + right * 0.3f); sail = 2; break;
+                    case Tactic.Ambush: Ambush(dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Snipe: Snipe(dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Circle: desired = Circle(dirP, dist, right, preferredRange); sail = dist > preferredRange * 2f ? 2 : 1; break;
+                    case Tactic.Trap: Trap(pos, dirP, dist, out desired, out sail); break;
                     default: Lion(dirP, dist, right, out desired, out sail); break;
                 }
                 TryFire(dist, dirP, right);
+                TryExtraWeapons(dist, dirP, fwd);
             }
             else
             {
@@ -167,6 +201,32 @@ namespace Naval
             // Straight at you until close, then a close-range broadside duel.
             if (dist > preferredRange + 25f) { desired = dirP; sail = 2; }
             else { desired = Circle(dirP, dist, right, preferredRange); sail = 1; }
+        }
+
+        void Ambush(Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Lie still, broadside on, until the prey is close; then charge and brawl.
+            if (!sprung && dist > 130f) { desired = Ballistics.Flat(Vector3.Cross(Vector3.up, dirP)); sail = 0; return; }
+            sprung = true;
+            Lion(dirP, dist, right, out desired, out sail);
+        }
+
+        void Snipe(Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Hold off at long range: back away if you close in, come on if you open the gap.
+            if (dist < preferredRange * 0.7f) { desired = Ballistics.Flat(-dirP + right * 0.4f); sail = 2; }
+            else if (dist > preferredRange * 1.4f) { desired = dirP; sail = 2; }
+            else { desired = Circle(dirP, dist, right, preferredRange); sail = 1; }
+        }
+
+        void Trap(Vector3 pos, Vector3 dirP, float dist, out Vector3 desired, out int sail)
+        {
+            // Get ahead of the target and cross its bows, dropping barrels in its path.
+            Vector3 tFwd = Ballistics.Flat(target.transform.forward);
+            Vector3 ahead = target.transform.position + tFwd * 120f;
+            desired = Ballistics.Flat(ahead - pos);
+            if (desired.magnitude < 30f) desired = Ballistics.Flat(Vector3.Cross(Vector3.up, tFwd));
+            sail = 2;
         }
 
         void Eagle(Vector3 pos, Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
@@ -220,7 +280,7 @@ namespace Naval
             foreach (var h in Health.All)
             {
                 if (h == null || h == health || h.IsDead) continue;
-                if (navy == Navy.Rhino && target && h == target.Health) continue; // that's the point
+                if (tactic == Tactic.Ram && target && h == target.Health) continue; // that's the point
                 Vector3 away = pos - h.transform.position;
                 away.y = 0f;
                 float d = away.magnitude;
@@ -258,6 +318,75 @@ namespace Naval
             {
                 nextLeft = Time.time + broadsideReload * Random.Range(0.9f, 1.2f);
                 StartCoroutine(Volley(builder.LeftCannons));
+            }
+        }
+
+        /// <summary>Swivels at close range, chase guns at anything ahead, the mortar at long range and
+        /// barrels at anyone following.</summary>
+        void TryExtraWeapons(float dist, Vector3 dirP, Vector3 fwd)
+        {
+            if (builder == null || target == null || target.IsSunk) return;
+            float spread = inaccuracyDeg;
+            Vector3 tPos = target.transform.position;
+            var trb = target.GetComponent<Rigidbody>();
+            Vector3 tVel = trb ? trb.linearVelocity : Vector3.zero;
+
+            if (builder.Swivels.Count > 0 && Time.time >= nextSwivel && dist < swivelRange)
+            {
+                nextSwivel = Time.time + swivelReload * Random.Range(0.85f, 1.2f);
+                Transform best = builder.Swivels[0];
+                foreach (var sw in builder.Swivels) if ((sw.position - tPos).sqrMagnitude < (best.position - tPos).sqrMagnitude) best = sw;
+                Vector3 aim = tPos + Vector3.up * 2.5f + tVel * (dist / 160f);
+                Vector3 v = Ballistics.LaunchVelocity(best.position, aim, 160f);
+                v = Quaternion.Euler(Random.Range(-spread, spread) * 0.4f, Random.Range(-spread, spread) * 0.6f, 0f) * v;
+                FX.MuzzleFlash(best.position, v.normalized, 0.4f);
+                Projectile.Launch(best.position, v, swivelDamage, health.team, Projectile.Kind.Swivel).Owner = health;
+            }
+
+            if (builder.ChaseCannons.Count > 0 && Time.time >= nextChase && dist < chaseRange && Vector3.Angle(fwd, dirP) < 25f)
+            {
+                nextChase = Time.time + chaseReload * Random.Range(0.9f, 1.2f);
+                StartCoroutine(ChaseVolley());
+            }
+
+            if (builder.Mortar != null && Time.time >= nextMortar && dist > mortarRangeMin && dist < mortarRangeMax)
+            {
+                nextMortar = Time.time + mortarReload * Random.Range(0.9f, 1.25f);
+                float flight = Mathf.Lerp(4f, 6f, dist / mortarRangeMax);
+                // Lead the target, badly: the red ring on the water gives time to dodge.
+                Vector3 p = tPos + Ballistics.Flat(tVel) * flight * Random.Range(0.5f, 1.1f);
+                p += Random.insideUnitSphere * spread * 3f;
+                p.y = OceanWaves.SeaLevel;
+                Vector3 from = builder.Mortar.position;
+                Vector3 v = Ballistics.VelocityForTime(from, p, flight);
+                FX.MuzzleFlash(from, v.normalized, 1.3f);
+                Sfx.Play(Sfx.Kind.Mortar, from, 1f);
+                Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius).Owner = health;
+            }
+
+            if (builder.BarrelDrop != null && Time.time >= nextBarrel && dist < barrelRange && Vector3.Angle(-fwd, dirP) < 50f)
+            {
+                nextBarrel = Time.time + barrelReload * Random.Range(0.9f, 1.3f);
+                var kind = (Projectile.Kind)((int)Projectile.Kind.BarrelFire + Random.Range(0, 3));
+                Vector3 from = builder.BarrelDrop.position;
+                Vector3 v = Ballistics.Flat(-transform.forward) * 4f + Vector3.up * 3f + (GetComponent<Rigidbody>() ? GetComponent<Rigidbody>().linearVelocity * 0.5f : Vector3.zero);
+                Projectile.Launch(from, v, barrelDamage, health.team, kind).Owner = health;
+            }
+        }
+
+        IEnumerator ChaseVolley()
+        {
+            foreach (var m in builder.ChaseCannons)
+            {
+                if (health.IsDead || target == null || target.IsSunk) yield break;
+                Vector3 aim = target.transform.position + Vector3.up * 1.5f;
+                var prb = target.GetComponent<Rigidbody>();
+                if (prb) aim += prb.linearVelocity * (Vector3.Distance(m.position, aim) / 90f) * Random.Range(0.6f, 1.1f);
+                Vector3 v = Ballistics.LaunchVelocity(m.position, aim, 95f);
+                v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
+                FX.MuzzleFlash(m.position, v.normalized, 1f);
+                Projectile.Launch(m.position, v, chaseDamage, health.team, Projectile.Kind.Cannonball).Owner = health;
+                yield return new WaitForSeconds(0.15f);
             }
         }
 

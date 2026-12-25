@@ -11,14 +11,14 @@ namespace Naval
     {
         public Health player;
         [Tooltip("Hits on one target within this many seconds merge into one number.")]
-        public float mergeWindow = 0.35f;
+        public float mergeWindow = 0.6f;
         public float lifetime = 1.2f;
 
         class Pop
         {
             public Health target;
             public Vector3 point;
-            public float amount, born, lastHit;
+            public float amount, shown, born, lastHit;
             public bool mine; // dealt by the player (else: taken by the player)
             public Vector2 drift;
         }
@@ -79,10 +79,12 @@ namespace Naval
                 // Pop: big for a moment after each hit, then settle.
                 float sinceHit = now - p.lastHit;
                 float pop = 1f + 0.5f * Mathf.Clamp01(1f - sinceHit * 6f);
-                int size = Mathf.RoundToInt(Mathf.Clamp(14f + Mathf.Sqrt(p.amount) * 1.6f, 15f, 34f) * pop);
+                int size = Mathf.RoundToInt(Mathf.Clamp(15f + Mathf.Sqrt(p.amount) * 1.9f, 16f, 42f) * pop);
                 float a = t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f;
                 Color c = p.mine ? (p.amount >= 60f ? new Color(1f, 0.55f, 0.2f) : UIKit.Gold) : UIKit.Red;
-                string text = p.mine ? Mathf.RoundToInt(p.amount).ToString() : "-" + Mathf.RoundToInt(p.amount);
+                // Shown ten times larger (see Num), counting up quickly to the total as a volley lands.
+                p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max(p.amount, 1f) * Time.deltaTime * 6f);
+                string text = p.mine ? Num.Show(p.shown) : "-" + Num.Show(p.shown);
                 var r = new Rect(sp.x - 100 + p.drift.x * t, sp.y - rise - size, 200, size + 8);
                 UIKit.Text(r, text, size, UIKit.WithAlpha(c, a), true, TextAnchor.MiddleCenter);
             }

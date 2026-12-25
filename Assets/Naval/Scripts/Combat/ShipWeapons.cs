@@ -9,7 +9,8 @@ namespace Naval
     /// Player weapons. The camera direction picks the battery:
     ///   look left/right -> broadside on that side, look forward -> chase cannons.
     /// Hold RMB to aim (shows white trajectory arcs); the battery locks until RMB is released. LMB always fires.
-    /// Hold Q to aim the mortar or hold F to aim the swivel gun; LMB fires them while held.
+    /// Hold Q to aim the mortar through a spyglass or hold F to aim the swivel gun; LMB fires them while held.
+    /// Look astern and LMB drops a barrel over the transom; R picks the kind of barrel.
     /// The ram is a passive bow attachment (see ShipController).
     /// </summary>
     [RequireComponent(typeof(ShipBuilder), typeof(ShipController), typeof(Health))]
@@ -68,9 +69,28 @@ namespace Naval
         public float mortarReload = 7f;
         public float mortarDamage = 35f;
         public float mortarRadius = 10f;
-        public float mortarMinRange = 35f, mortarMaxRange = 190f;
+        public float mortarMinRange = 50f, mortarMaxRange = 380f;
         public float mortarFlightTime = 3.2f;
         public int mortarShells = 3;
+        [Tooltip("Shrapnel Shells card: shells burst over the target into a rain of fragments.")]
+        public bool clusterMortar;
+
+        /// <summary>A mortar shell's time in the air: long and high, and longer the further it goes.</summary>
+        public float MortarFlight(float distance) => Mathf.Lerp(4.2f, 6.8f, Mathf.Clamp01(distance / Mathf.Max(1f, mortarMaxRange)));
+
+        [Header("Barrels")]
+        public bool hasBarrels = true;
+        /// <summary>Bitmask of barrel kinds carried: 1 fire, 2 fragment, 4 oil.</summary>
+        public int barrelKinds = 1;
+        public float barrelReload = 6f;
+        public float barrelDamage = 18f;
+        public float barrelDamageMul = 1f;
+        public int barrelsPerDrop = 1;
+        /// <summary>Which barrel goes over next: 0 fire, 1 fragment, 2 oil.</summary>
+        public int BarrelChoice { get; private set; }
+        public float BarrelReady01 => Ready01(nextBarrel, barrelReload);
+        public bool HasBarrelRack => hasBarrels && builder != null && builder.BarrelDrop != null;
+        public static readonly string[] BarrelNames = { "FIRE", "FRAGMENT", "OIL" };
 
         public AimZone Zone { get; private set; }
         public bool Aiming { get; private set; }
@@ -91,7 +111,7 @@ namespace Naval
         ShipBuilder builder;
         ShipController ship;
         Health health;
-        float nextLeft, nextRight, nextChase, nextSwivel, nextMortar;
+        float nextLeft, nextRight, nextChase, nextSwivel, nextMortar, nextBarrel;
         bool wasLocked;
         [Header("Aim preview")]
         public float arcWidth = 0.28f;
@@ -163,7 +183,7 @@ namespace Naval
                 Aiming = MortarAiming = SwivelAiming = false;
                 SwivelTarget = null;
                 SwivelInRange = false;
-                if (cam) { cam.aiming = false; cam.ClearAimView(); cam.ClearYawLimit(); }
+                if (cam) { cam.aiming = false; cam.spyglass = false; cam.ClearAimView(); cam.ClearYawLimit(); }
                 HidePreviews();
                 return;
             }
@@ -187,6 +207,14 @@ namespace Naval
             SwivelInRange = SwivelTarget != null && SwivelDistance(SwivelTarget) <= swivelRange;
 
             cam.aiming = Aiming || MortarAiming || SwivelAiming;
+            cam.spyglass = MortarAiming;
+            if (MortarAiming)
+            {
+                // Zoom so the strike circle stays a useful size however far away it is.
+                float d = Ballistics.Flat(MortarPoint - transform.position).magnitude;
+                cam.spyglassFov = Mathf.Lerp(36f, 11f, Mathf.InverseLerp(mortarMinRange, mortarMaxRange, d));
+            }
+            if (kb.rKey.wasPressedThisFrame) CycleBarrel();
             UpdateAimView();
             bool fire = canFire && mouse.leftButton.wasPressedThisFrame;
 
@@ -215,6 +243,9 @@ namespace Naval
                     case AimZone.Front:
                         if (Time.time >= nextChase && builder.ChaseCannons.Count > 0) { nextChase = Time.time + chaseReload; StartCoroutine(FireChase()); }
                         break;
+                    case AimZone.Rear:
+                        if (Time.time >= nextBarrel && HasBarrelRack) { nextBarrel = Time.time + barrelReload; StartCoroutine(DropBarrels()); }
+                        break;
                 }
             }
 
@@ -228,8 +259,40 @@ namespace Naval
             AimZone.Left => builder.LeftCannons.Count > 0,
             AimZone.Right => builder.RightCannons.Count > 0,
             AimZone.Front => builder.ChaseCannons.Count > 0,
-            _ => false,
+            _ => HasBarrelRack,
         };
+
+        // ---------- barrels ----------
+
+        bool Carries(int choice) => (barrelKinds & (1 << choice)) != 0;
+
+        /// <summary>R: the next kind of barrel you carry.</summary>
+        void CycleBarrel()
+        {
+            for (int i = 1; i <= 3; i++)
+            {
+                int c = (BarrelChoice + i) % 3;
+                if (Carries(c)) { BarrelChoice = c; return; }
+            }
+        }
+
+        IEnumerator DropBarrels()
+        {
+            if (!Carries(BarrelChoice)) CycleBarrel();
+            var kind = (Projectile.Kind)((int)Projectile.Kind.BarrelFire + BarrelChoice);
+            for (int i = 0; i < Mathf.Max(1, barrelsPerDrop); i++)
+            {
+                if (health.IsDead || builder.BarrelDrop == null) yield break;
+                Vector3 from = builder.BarrelDrop.position;
+                // Tossed over the stern, a little to either side when several go at once.
+                Vector3 side = transform.right * (barrelsPerDrop > 1 ? (i - (barrelsPerDrop - 1) * 0.5f) * 2.5f : 0f);
+                Vector3 v = Ballistics.Flat(-transform.forward) * 5f + Vector3.up * 3.5f + side + ShipFlatVelocity() * 0.4f;
+                var p = Projectile.Launch(from, v, barrelDamage * barrelDamageMul, health.team, kind);
+                p.Owner = health;
+                Sfx.Play(Sfx.Kind.Mortar, from, 0.35f);
+                yield return new WaitForSeconds(0.25f);
+            }
+        }
 
         /// <summary>
         /// Which battery the view points at. Uses where the mouse is taking the camera (not the smoothed camera),
@@ -380,7 +443,7 @@ namespace Naval
         Vector3 ComputeMortarPoint()
         {
             Ray r = new Ray(cam.transform.position, cam.transform.forward);
-            Vector3 p = WaterPoint(r, 0f, mortarMaxRange + 200f);
+            Vector3 p = WaterPoint(r, 0f, mortarMaxRange + 400f);
             Vector3 origin = transform.position;
             Vector3 off = p - origin;
             off.y = 0f;
@@ -401,10 +464,14 @@ namespace Naval
                 Vector3 p = target + new Vector3(rnd.x, 0f, rnd.y);
                 p.y = OceanWaves.SeaLevel;
                 Vector3 from = builder.Mortar.position;
-                Vector3 v = Ballistics.VelocityForTime(from, p, mortarFlightTime * Random.Range(0.95f, 1.05f));
+                float flight = MortarFlight(Ballistics.Flat(p - from).magnitude);
+                Vector3 v = Ballistics.VelocityForTime(from, p, flight * Random.Range(0.97f, 1.03f));
                 FX.MuzzleFlash(from, v.normalized, 1.3f);
                 Sfx.Play(Sfx.Kind.Mortar, from, 1f);
-                Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius).Owner = health;
+                var shell = Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius);
+                shell.Owner = health;
+                shell.Cluster = clusterMortar;
+                shell.Incendiary = fireShot;
                 if (ship.Body) ship.Body.AddForceAtPosition(Vector3.down * ship.Body.mass * 0.6f, from, ForceMode.Impulse);
                 yield return new WaitForSeconds(0.3f);
             }
@@ -458,7 +525,7 @@ namespace Naval
                 {
                     Vector3 p = t.transform.position;
                     var trb = t.GetComponent<Rigidbody>();
-                    if (trb) p += Ballistics.Flat(trb.linearVelocity) * trb.linearVelocity.magnitude * mortarFlightTime * 0.9f;
+                    if (trb) p += Ballistics.Flat(trb.linearVelocity) * MortarFlight(Ballistics.Flat(p - transform.position).magnitude) * 0.9f;
                     p.y = OceanWaves.HeightAt(p);
                     StartCoroutine(FireMortar(p));
                 }
@@ -632,8 +699,11 @@ namespace Naval
             if (MortarAiming)
             {
                 if (Time.time < nextMortar) return;
-                DrawCircle(ring, MortarPoint, mortarRadius);
-                DrawArc(arcs[0], builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, mortarFlightTime));
+                // Through the glass the circle is far away: draw it thick enough to read.
+                float d = Ballistics.Flat(MortarPoint - transform.position).magnitude;
+                ring.widthMultiplier = Mathf.Lerp(0.7f, 2.2f, d / Mathf.Max(1f, mortarMaxRange));
+                DrawCircle(ring, MortarPoint, clusterMortar ? mortarRadius * 1.8f : mortarRadius);
+                DrawArc(arcs[0], builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)));
                 return;
             }
 
@@ -703,7 +773,7 @@ namespace Naval
             arcPoints.Clear();
             Vector3 p = from;
             const float step = 0.08f;
-            for (int i = 0; i < 120; i++)
+            for (int i = 0; i < 160; i++)
             {
                 arcPoints.Add(p);
                 v += Ballistics.G * step * Vector3.down;

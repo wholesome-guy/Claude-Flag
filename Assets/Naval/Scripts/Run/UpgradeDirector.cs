@@ -25,7 +25,7 @@ namespace Naval
         [Tooltip("Real seconds before a card is picked for you.")]
         public float autoPickAfter = 25f;
         [Tooltip("Real seconds before a moment that the sea starts slowing down, as a warning.")]
-        public float warnTime = 5f;
+        public float warnTime = 3f;
         [Tooltip("Cards ignore clicks and keys for this long after they appear (stray clicks from firing).")]
         public float pickGuard = 0.7f;
 
@@ -60,6 +60,7 @@ namespace Naval
         void Awake()
         {
             Instance = this;
+            warnTime = Mathf.Min(warnTime, 3f);   // playtest: 5 s of slow-down before the cards was too long
             timer = interval - firstMomentAfter; // the first moment comes sooner
         }
 

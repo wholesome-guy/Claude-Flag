@@ -47,6 +47,12 @@ namespace Naval
         public HullTier hull = HullTier.Sloop;
         public int extraCannons;
         public bool ram, chase, swivels, mortar, fireShot;
+        /// <summary>Barrel kinds carried (1 fire, 2 fragment, 4 oil). Every hull has a rack of fire barrels.</summary>
+        public int barrelKinds = 1;
+        public float barrelReloadMul = 1f;
+        public int barrelsPerDrop = 1;
+        /// <summary>Shrapnel Shells: mortar shells burst into fragments over the target.</summary>
+        public bool clusterMortar;
         /// <summary>Auto-fire crews: these guns fire by themselves.</summary>
         public bool autoBroadside, autoChase, autoSwivel, autoMortar;
         /// <summary>Multiplies how far floating loot is pulled in from.</summary>
@@ -59,6 +65,10 @@ namespace Naval
         public float regen;
         public int cargoBonus;
         public float skillXpMul = 1f;
+        /// <summary>All XP (Cursed Doubloon, Pirate King's Crown, XP cards) and XP from kills only (Gold-Beaked Parrot, Bounty cards).</summary>
+        public float xpMul = 1f, killXpMul = 1f;
+        /// <summary>Barrel damage (Powder Keg, cards).</summary>
+        public float barrelMul = 1f;
         [Tooltip("How long a gust holds at its peak: the perfect-trim window.")]
         public float trimWindow = 1f;
         public float boostMul = 1f;
@@ -85,6 +95,7 @@ namespace Naval
         public bool HasChase => chase || Spec.chase;
         public bool HasSwivels => swivels || Spec.swivels;
         public bool HasMortar => mortar || Spec.mortar;
+        public bool HasBarrels => barrelKinds != 0;
         public int CargoCapacity => Spec.cargoCapacity + cargoBonus;
     }
 }

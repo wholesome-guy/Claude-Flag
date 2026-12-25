@@ -54,8 +54,15 @@ namespace Naval
         public int PendingLevels { get; set; }
         public int Cargo { get; private set; }
         public int Capacity => loadout.CargoCapacity;
-        /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming.</summary>
-        public float XPToNext => 40f + 18f * (Level - 1) + 5f * (Level - 1) * (Level - 1);
+        /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming. Past level 10 it grows
+        /// by a flat 60 a level instead of quadratically: playtesters found levels 10+ crawled.</summary>
+        public float XPToNext => Level <= 10
+            ? 40f + 18f * (Level - 1) + 5f * (Level - 1) * (Level - 1)
+            : 607f + 60f * (Level - 10);
+
+        /// <summary>Each level makes the guns hit harder and the hull a little stronger, so the numbers keep climbing.</summary>
+        public float LevelDamageMul => 1f + 0.04f * (Level - 1);
+        public float LevelHealthMul => 1f + 0.02f * (Level - 1);
         public bool IsSunk => Health.IsDead;
         /// <summary>Speed multiplier from sail trimming, written by SailingSkill.</summary>
         public float BoostMultiplier { get; set; } = 1f;
@@ -72,7 +79,7 @@ namespace Naval
         // Weapon numbers before any upgrades, so multipliers never stack on themselves.
         float baseBroadsideReload, baseChaseReload, baseSwivelReload, baseMortarReload;
         float baseBroadsideDamage, baseChaseDamage, baseSwivelDamage, baseMortarDamage, baseMortarRange;
-        float baseRamDamage, baseRegen;
+        float baseRamDamage, baseRegen, baseBarrelReload = 6f;
 
         void Awake()
         {
@@ -87,7 +94,10 @@ namespace Naval
                 baseSwivelReload = Weapons.swivelReload; baseMortarReload = Weapons.mortarReload;
                 baseBroadsideDamage = Weapons.broadsideDamage; baseChaseDamage = Weapons.chaseDamage;
                 baseSwivelDamage = Weapons.swivelDamage; baseMortarDamage = Weapons.mortarDamage;
-                baseMortarRange = Weapons.mortarMaxRange;
+                // Patch 3 made the mortar a long-range weapon (older scenes saved the short 190 m).
+                baseMortarRange = Mathf.Max(Weapons.mortarMaxRange, 380f);
+                Weapons.mortarMinRange = Mathf.Max(Weapons.mortarMinRange, 50f);
+                baseBarrelReload = Weapons.barrelReload;
             }
             baseRamDamage = Ship.ramDamagePerMps;
             baseRegen = Health.regenPerSecond;
@@ -160,6 +170,7 @@ namespace Naval
             Weapons.chaseReload = baseChaseReload * m;
             Weapons.swivelReload = baseSwivelReload * m;
             Weapons.mortarReload = baseMortarReload * m;
+            Weapons.barrelReload = baseBarrelReload * m * loadout.barrelReloadMul;
         }
 
         // ---------- XP ----------
@@ -177,15 +188,17 @@ namespace Naval
             // Clients earn skill XP by sailing; the host keeps the books.
             if (Net.IsClient) { if (IsLocal) NetSession.ClientXP(amount, reason, skill); return; }
             if (skill) amount *= loadout.skillXpMul;
+            amount *= loadout.xpMul;
             XP += amount;
             AnyXP?.Invoke(this, amount, reason, skill);
-            RunLog.PostFor(this, $"+{Mathf.RoundToInt(amount)} XP  {reason}", new Color(1f, 0.85f, 0.35f));
+            RunLog.PostFor(this, $"+{Num.Show(amount)} XP  {reason}", new Color(1f, 0.85f, 0.35f));
             while (XP >= XPToNext)
             {
                 XP -= XPToNext;
                 Level++;
                 PendingLevels++;
                 RunLog.PostFor(this, $"LEVEL {Level}!  Upgrade ready", new Color(0.5f, 1f, 0.6f));
+                ApplyLoadout(false, false);
                 LeveledUp?.Invoke(this);
                 LevelUpFx();
             }
@@ -213,7 +226,7 @@ namespace Naval
             PendingLevels = r.ReadInt16();
             Cargo = r.ReadInt16();
             bool escaped = r.ReadBoolean();
-            if (level > Level) { Level = level; LeveledUp?.Invoke(this); LevelUpFx(); }
+            if (level > Level) { Level = level; ApplyLoadout(false, false); LeveledUp?.Invoke(this); LevelUpFx(); }
             Level = level;
             if (escaped && !Escaped && IsLocal) Ship.controlsEnabled = false;
             Escaped = escaped;
@@ -254,6 +267,7 @@ namespace Naval
             Builder.swivelGuns = L.HasSwivels;
             Builder.mortar = L.HasMortar;
             Builder.ram = L.ram;
+            Builder.barrels = L.HasBarrels;
             if (rebuild && Builder.IsBuilt)
             {
                 Builder.Rebuild();
@@ -268,17 +282,23 @@ namespace Naval
             Ship.turnRate = spec.turnRate;
             Ship.ramDamagePerMps = baseRamDamage * L.ramMul;
 
-            Health.SetMaxHealth(spec.health * L.healthMul, fillHealth);
+            Health.SetMaxHealth(spec.health * L.healthMul * LevelHealthMul, fillHealth);
             Health.regenPerSecond = baseRegen + L.regen;
             Health.damageTakenMul = L.damageTakenMul;
 
             if (Weapons)
             {
                 ApplyWeaponTimings();
-                Weapons.broadsideDamage = baseBroadsideDamage * L.damageMul;
-                Weapons.chaseDamage = baseChaseDamage * L.damageMul;
-                Weapons.swivelDamage = baseSwivelDamage * L.damageMul;
-                Weapons.mortarDamage = baseMortarDamage * L.damageMul;
+                float dmg = L.damageMul * LevelDamageMul;
+                Weapons.broadsideDamage = baseBroadsideDamage * dmg;
+                Weapons.chaseDamage = baseChaseDamage * dmg;
+                Weapons.swivelDamage = baseSwivelDamage * dmg;
+                Weapons.mortarDamage = baseMortarDamage * dmg;
+                Weapons.barrelDamageMul = dmg * L.barrelMul;
+                Weapons.hasBarrels = L.HasBarrels;
+                Weapons.barrelKinds = L.barrelKinds;
+                Weapons.clusterMortar = L.clusterMortar;
+                Weapons.barrelsPerDrop = L.barrelsPerDrop;
                 Weapons.mortarMaxRange = baseMortarRange * L.mortarRangeMul;
                 Weapons.fireShot = L.fireShot;
                 Weapons.autoBroadside = L.autoBroadside;

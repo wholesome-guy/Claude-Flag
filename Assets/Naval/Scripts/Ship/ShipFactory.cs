@@ -88,30 +88,39 @@ namespace Naval
             return go;
         }
 
-        /// <summary>An enemy ship of a given navy and size. Navies differ in colours, toughness,
-        /// gunnery and (for the Rhino) a ram; their behaviour lives in EnemyShipAI.</summary>
+        /// <summary>An enemy ship of a given navy and size. Navies differ in colours, hull shape, toughness,
+        /// gunnery and tactics (EnemyShipAI). Every ship also rolls a random set of extra weapons (swivels,
+        /// a mortar, chase guns, a barrel rack), weighted by its navy's taste. This runs under the spawn's
+        /// random seed, so every machine builds the same ship.</summary>
         public static GameObject CreateEnemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size)
         {
             var style = Navies.Style(navy);
             var spec = HullSpec.Of((HullTier)(int)size);
             bool merchant = navy == Navy.Merchant;
+            bool rams = style.tactic == Tactic.Ram;
             const float scale = 1.15f; // a bit bigger than the same player hull, so easier to hit
 
             var go = new GameObject($"{style.name} {spec.name}");
             go.transform.SetPositionAndRotation(pos, rot);
             var b = go.AddComponent<ShipBuilder>();
-            b.length = spec.length * scale; b.beam = spec.beam * scale;
+            b.length = spec.length * scale * style.lengthMul; b.beam = spec.beam * scale * style.beamMul;
             b.freeboard = spec.freeboard * 1.1f; b.draft = spec.draft * 1.1f;
-            b.mastCount = spec.masts; b.mastHeight = spec.mastHeight * 1.1f;
+            b.mastCount = spec.masts; b.mastHeight = spec.mastHeight * 1.1f * style.mastMul;
             b.cannonsPerSide = merchant ? Mathf.Max(2, spec.cannonsPerSide / 2 - 1) : spec.cannonsPerSide - 1;
-            b.chaseCannons = false; b.mortar = false; b.swivelGuns = false;
-            b.ram = navy == Navy.Rhino;
+            // Extra weapons: small ships carry fewer, big ones more.
+            float sizeBoost = size switch { ShipSize.Small => 0.7f, ShipSize.Medium => 1f, _ => 1.3f };
+            b.swivelGuns = Random.value < style.swivelChance * sizeBoost;
+            b.mortar = size != ShipSize.Small && Random.value < style.mortarChance * sizeBoost;
+            b.chaseCannons = Random.value < style.chaseChance * sizeBoost;
+            b.barrels = Random.value < style.barrelChance * sizeBoost;
+            b.ram = rams;
             b.hullColor = style.hull; b.trimColor = style.trim; b.deckColor = style.deck;
             b.sailColor = style.sail; b.flagColor = style.flag;
-            b.figurehead = style.figurehead; b.emblem = style.emblem; b.emblemColor = style.emblemColor;
+            b.figurehead = rams ? "" : style.figurehead; b.emblem = style.emblem; b.emblemColor = style.emblemColor;
             SetupCommon(go, spec.mass * 1.3f);
 
             float hp = size switch { ShipSize.Small => 120f, ShipSize.Medium => 190f, _ => 300f };
+            hp *= style.hp;
             if (navy == Navy.Lion) hp *= 1.3f;
             if (navy == Navy.Rhino) hp *= 1.15f;
             if (merchant) hp *= 0.75f;
@@ -120,21 +129,27 @@ namespace Naval
             h.ResetHealth();
 
             var c = go.AddComponent<ShipController>();
-            float speed = merchant ? 0.75f : navy == Navy.Rhino ? 0.95f : 0.88f;
+            float speed = (merchant ? 0.75f : rams ? 0.95f : 0.88f) * style.speed;
             c.sailSpeeds = new[] { 0f, spec.halfSail * speed, spec.fullSail * speed };
-            c.turnRate = spec.turnRate * (navy == Navy.Rhino ? 0.85f : 0.7f);
-            c.ramDamagePerMps = 11f;
+            c.turnRate = spec.turnRate * (rams ? 0.85f : 0.7f) * style.turn;
+            c.ramDamagePerMps = navy == Navy.Elephant ? 15f : 11f;
 
             var ai = go.AddComponent<EnemyShipAI>();
             ai.navy = navy;
             ai.size = size;
-            switch (navy)
+            ai.tactic = style.tactic;
+            switch (style.tactic)
             {
-                case Navy.Eagle: ai.preferredRange = 85f; ai.inaccuracyDeg = 2.2f; ai.damagePerBall = 5.5f; break;
-                case Navy.Lion: ai.preferredRange = 50f; ai.damagePerBall = 6f; ai.broadsideReload = 6f; break;
-                case Navy.Rhino: ai.preferredRange = 60f; ai.damagePerBall = 4f; break;
-                case Navy.Merchant: ai.damagePerBall = 3f; ai.broadsideReload = 9f; ai.fireRangeMax = 140f; ai.engageRange = 320f; break;
+                case Tactic.Stern: ai.preferredRange = 85f; ai.inaccuracyDeg = 2.2f; ai.damagePerBall = 5.5f; break;
+                case Tactic.Duel: ai.preferredRange = 50f; ai.damagePerBall = 6f; ai.broadsideReload = 6f; break;
+                case Tactic.Ram: ai.preferredRange = 60f; ai.damagePerBall = 4f; break;
+                case Tactic.Flee: ai.damagePerBall = 3f; ai.broadsideReload = 9f; ai.fireRangeMax = 140f; ai.engageRange = 320f; break;
+                case Tactic.Ambush: ai.preferredRange = 55f; ai.damagePerBall = 6f; ai.engageRange = 160f; break;
+                case Tactic.Snipe: ai.preferredRange = 170f; ai.damagePerBall = 5f; ai.fireRangeMax = 240f; ai.engageRange = 360f; break;
+                case Tactic.Circle: ai.preferredRange = 70f; ai.damagePerBall = 4.5f; ai.broadsideReload = 5.5f; break;
+                case Tactic.Trap: ai.preferredRange = 90f; ai.damagePerBall = 4f; break;
             }
+            if (navy == Navy.Bear) ai.damagePerBall *= 1.35f;
             return go;
         }
     }

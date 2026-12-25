@@ -177,7 +177,7 @@ namespace Naval
             if (shownHull > health.Normalized) UIKit.Box(new Rect(hull.x, hull.y, Mathf.Max(16f, hull.width * shownHull), hull.height), new Color(0.95f, 0.35f, 0.25f, 0.8f), 8f);
             Color hc = health.Normalized > 0.5f ? UIKit.Green : health.Normalized > 0.25f ? new Color(1f, 0.75f, 0.3f) : UIKit.Red;
             UIKit.Bar(hull, health.Normalized, Color.Lerp(hc, Color.white, hurtFlash * 0.6f));
-            UIKit.Text(hull, $"{Mathf.CeilToInt(health.Current)} / {Mathf.RoundToInt(health.maxHealth)}", 11, UIKit.Cream, true, TextAnchor.MiddleCenter);
+            UIKit.Text(hull, $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 11, UIKit.Cream, true, TextAnchor.MiddleCenter);
 
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
             UIKit.Text(new Rect(x, r.y + 36, 90, 16), sail, 11, UIKit.Gold, true);

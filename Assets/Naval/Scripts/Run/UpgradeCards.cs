@@ -136,7 +136,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "carpenter", title = "Ship's Carpenter", description = "+3 hull repaired per second out of combat.",
+                id = "carpenter", title = "Ship's Carpenter", description = "+30 hull repaired per second out of combat.",
                 apply = L => L.regen += 3f,
             },
             new UpgradeCard
@@ -178,6 +178,52 @@ namespace Naval
             {
                 id = "salvager", title = "Salvager", description = "Loot gives triple XP, and every crate repairs 3% hull.",
                 canOffer = L => !L.salvager, apply = L => L.salvager = true,
+            },
+            // XP multipliers.
+            new UpgradeCard
+            {
+                id = "study", title = "Quick Study", description = "+20% XP from everything.", weight = 1.1f,
+                canOffer = L => L.xpMul < 1.7f, apply = L => L.xpMul *= 1.2f,
+            },
+            new UpgradeCard
+            {
+                id = "bounty", title = "Bounty Hunter", description = "+35% XP for every ship sunk.", minLevel = 2,
+                canOffer = L => L.killXpMul < 2f, apply = L => L.killXpMul *= 1.35f,
+            },
+            new UpgradeCard
+            {
+                id = "oldsalt", title = "Wise Old Salt", description = "+40% XP from everything.", minLevel = 6, weight = 0.7f,
+                canOffer = L => L.xpMul < 2.2f, apply = L => L.xpMul *= 1.4f,
+            },
+            // Mortar.
+            new UpgradeCard
+            {
+                id = "shrapnel", title = "Shrapnel Shells", description = "Mortar shells burst high over the target and rain fragments over a wide circle.",
+                minLevel = 4, weight = 1.2f,
+                canOffer = L => L.HasMortar && !L.clusterMortar, apply = L => L.clusterMortar = true,
+            },
+            // Barrels.
+            new UpgradeCard
+            {
+                id = "fragkegs", title = "Nail Kegs", description = "Carry fragment barrels too: a huge blast of nails. Look astern, LMB to drop, R to switch.",
+                weight = 1.1f,
+                canOffer = L => (L.barrelKinds & 2) == 0, apply = L => L.barrelKinds |= 2,
+            },
+            new UpgradeCard
+            {
+                id = "oilcasks", title = "Oil Casks", description = "Carry oil barrels too: ships in the slick slide and lose their steering. Fire lights it.",
+                minLevel = 2, weight = 1.1f,
+                canOffer = L => (L.barrelKinds & 4) == 0, apply = L => L.barrelKinds |= 4,
+            },
+            new UpgradeCard
+            {
+                id = "powdermonkeys", title = "Powder Monkeys", description = "Barrels reload 30% faster and go over two at a time.", minLevel = 3,
+                canOffer = L => L.barrelsPerDrop < 2, apply = L => { L.barrelsPerDrop = 2; L.barrelReloadMul *= 0.7f; },
+            },
+            new UpgradeCard
+            {
+                id = "blackpowder", title = "Black Powder", description = "+40% barrel damage.",
+                canOffer = L => L.barrelMul < 2f, apply = L => L.barrelMul *= 1.4f,
             },
             new UpgradeCard
             {
@@ -258,7 +304,7 @@ namespace Naval
             if (c.Chased)
             {
                 var ai = c.Chaser ? c.Chaser.GetComponent<EnemyShipAI>() : null;
-                string why = ai && ai.navy == Navy.Rhino ? "A ram is on your stern" : "Enemies on your stern";
+                string why = ai && ai.tactic == Tactic.Ram ? "A ram is on your stern" : "Enemies on your stern";
                 yield return ("runningwind", why);
                 yield return ("winds", why);
             }

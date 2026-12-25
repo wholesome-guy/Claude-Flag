@@ -6,7 +6,9 @@ namespace Naval
     /// <summary>Ballistic shot integrated by hand with ray sweeps, so fast balls never tunnel.</summary>
     public class Projectile : MonoBehaviour
     {
-        public enum Kind { Cannonball, Swivel, Mortar }
+        public enum Kind { Cannonball, Swivel, Mortar, Fragment, BarrelFire, BarrelFrag, BarrelOil }
+
+        public static bool IsBarrel(Kind k) => k == Kind.BarrelFire || k == Kind.BarrelFrag || k == Kind.BarrelOil;
 
         Vector3 velocity;
         float damage;
@@ -20,6 +22,8 @@ namespace Naval
         public Health Owner;
         /// <summary>Sets what it hits on fire.</summary>
         public bool Incendiary;
+        /// <summary>Mortar shell (Shrapnel Shells card): bursts high over the target into a rain of fragments.</summary>
+        public bool Cluster;
         /// <summary>Only for show: a client's copy of a shot. The host's copy does the damage.</summary>
         public bool VisualOnly;
         /// <summary>Set while creating a copy of a shot that came over the network, so it isn't sent on again.</summary>
@@ -40,18 +44,19 @@ namespace Naval
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = kind + " Shot";
             DestroyImmediate(go.GetComponent<Collider>());
-            float size = kind switch { Kind.Mortar => 0.75f, Kind.Swivel => 0.16f, _ => 0.36f };
-            go.transform.localScale = Vector3.one * size;
+            bool barrel = IsBarrel(kind);
+            float size = kind switch { Kind.Mortar => 0.75f, Kind.Swivel => 0.16f, Kind.Fragment => 0.22f, _ when barrel => 1.1f, _ => 0.36f };
+            go.transform.localScale = barrel ? new Vector3(size, size * 0.65f, size) : Vector3.one * size;
             go.transform.position = position;
             var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
+            mr.sharedMaterial = barrel ? ShipMaterials.Lit(BarrelColor(kind), 0.2f) : ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             var trailGo = new GameObject("Trail");
             trailGo.transform.SetParent(go.transform, false);
             var tr = trailGo.AddComponent<TrailRenderer>();
             tr.sharedMaterial = FX.SmokeMaterial;
-            tr.time = kind == Kind.Mortar ? 1.4f : 0.7f;
+            tr.time = kind == Kind.Mortar ? 2.4f : barrel ? 0.25f : kind == Kind.Fragment ? 0.35f : 0.7f;
             tr.minVertexDistance = 0.5f;
             tr.widthCurve = new AnimationCurve(new Keyframe(0f, size * 1.4f), new Keyframe(1f, size * 4f));
             var grad = new Gradient();
@@ -75,10 +80,41 @@ namespace Naval
             return p;
         }
 
+        public static Color BarrelColor(Kind k) => k switch
+        {
+            Kind.BarrelFire => new Color(0.7f, 0.18f, 0.08f),
+            Kind.BarrelOil => new Color(0.12f, 0.1f, 0.08f),
+            _ => new Color(0.5f, 0.32f, 0.14f),
+        };
+
         // By Start the shooter has set Owner and Incendiary, so the shot can be sent on whole.
         void Start()
         {
             if (sendOnStart) NetSession.ShotFired(this);
+            // Enemy mortar shells show where they'll land, so there's time to steer out of the way.
+            if (kind == Kind.Mortar && team != 0) ImpactMarker.Show(PredictLanding(LaunchPosition, LaunchVelocity), Mathf.Max(6f, splashRadius), FlightTime(LaunchPosition, LaunchVelocity));
+        }
+
+        /// <summary>Where a shot meets the sea (flat sea), and how long it takes to get there.</summary>
+        public static Vector3 PredictLanding(Vector3 p, Vector3 v)
+        {
+            const float step = 0.05f;
+            for (int i = 0; i < 600; i++)
+            {
+                v += Ballistics.G * step * Vector3.down;
+                p += v * step;
+                if (p.y < OceanWaves.SeaLevel && v.y < 0f) break;
+            }
+            p.y = OceanWaves.SeaLevel;
+            return p;
+        }
+
+        static float FlightTime(Vector3 p, Vector3 v)
+        {
+            // Solve p.y + v.y t - g t^2 / 2 = sea for the later root.
+            float g = Ballistics.G, h = p.y - OceanWaves.SeaLevel;
+            float disc = v.y * v.y + 2f * g * h;
+            return disc < 0f ? 3f : (v.y + Mathf.Sqrt(disc)) / g;
         }
 
         void Update()
@@ -88,6 +124,9 @@ namespace Naval
             if (age > 15f) { Finish(); return; }
 
             Vector3 pos = transform.position;
+            // Shrapnel shells burst on the way down, high over the target.
+            if (Cluster && velocity.y < 0f && pos.y - OceanWaves.SeaLevel < 45f) { Burst(pos); return; }
+            if (IsBarrel(kind)) transform.Rotate(220f * dt, 90f * dt, 0f, Space.Self);
             Vector3 next = pos + velocity * dt + 0.5f * Ballistics.G * dt * dt * Vector3.down;
             velocity += Ballistics.G * dt * Vector3.down;
 
@@ -124,9 +163,14 @@ namespace Naval
                 if (Incendiary) Burning.Ignite(target, Owner);
             }
 
-            if (kind == Kind.Mortar)
+            if (IsBarrel(kind))
             {
-                FX.Explosion(point, 1.6f);
+                // Dropped onto a ship: it goes off right there.
+                FloatingBarrel.Detonate(kind, point, damage, team, Owner, VisualOnly);
+            }
+            else if (kind == Kind.Mortar || kind == Kind.Fragment)
+            {
+                FX.Explosion(point, kind == Kind.Mortar ? 1.6f : 0.7f);
                 AreaDamage(point, target);
             }
             else
@@ -139,10 +183,16 @@ namespace Naval
 
         void HitWater(Vector3 point)
         {
-            if (kind == Kind.Mortar)
+            if (IsBarrel(kind))
             {
-                FX.Splash(point, 2.2f);
-                FX.Explosion(point + Vector3.up * 0.5f, 1f);
+                // Barrels float: a mine that goes off when an enemy ship comes close.
+                FX.Splash(point, 0.8f, true);
+                FloatingBarrel.Spawn(kind, point, damage, team, Owner, VisualOnly);
+            }
+            else if (kind == Kind.Mortar || kind == Kind.Fragment)
+            {
+                FX.Splash(point, kind == Kind.Mortar ? 2.2f : 0.8f, kind == Kind.Fragment);
+                FX.Explosion(point + Vector3.up * 0.5f, kind == Kind.Mortar ? 1f : 0.5f);
                 AreaDamage(point, null);
             }
             else
@@ -166,6 +216,33 @@ namespace Naval
                 h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner);
                 if (Incendiary) Burning.Ignite(h, Owner);
             }
+        }
+
+        /// <summary>Shrapnel shell: an airburst that rains fragments over a wide circle. Every machine bursts its
+        /// own copy (the fragments aren't sent); only the host's fragments do damage.</summary>
+        void Burst(Vector3 pos)
+        {
+            FX.Explosion(pos, 1.4f);
+            Sfx.Play(Sfx.Kind.Mortar, pos, 0.8f);
+            const int n = 9;
+            Vector3 drift = new Vector3(velocity.x, 0f, velocity.z) * 0.35f;
+            bool was = FromNetwork;
+            FromNetwork = true;   // not sent on: everyone makes their own
+            try
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    float a = (i + Random.value * 0.6f) / n * Mathf.PI * 2f;
+                    float spread = Random.Range(5f, 11f);
+                    Vector3 v = drift + new Vector3(Mathf.Cos(a) * spread, Random.Range(-14f, -6f), Mathf.Sin(a) * spread);
+                    var f = Launch(pos, v, damage * 0.4f, team, Kind.Fragment, Mathf.Max(4f, splashRadius * 0.5f));
+                    f.Owner = Owner;
+                    f.Incendiary = Incendiary;
+                    f.VisualOnly = VisualOnly;
+                }
+            }
+            finally { FromNetwork = was; }
+            Finish();
         }
 
         void Finish()

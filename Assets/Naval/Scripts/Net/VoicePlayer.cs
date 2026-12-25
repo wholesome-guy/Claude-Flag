@@ -22,6 +22,7 @@ namespace Naval
         ushort lastSeq;
         bool anySeq;
         float lastPacket = -99f;
+        Captain speaker;
 
         /// <summary>True while this crewmate is talking (for the HUD).</summary>
         public bool Speaking => Time.unscaledTime - lastPacket < 0.35f;
@@ -76,8 +77,12 @@ namespace Naval
         {
             gain = Gain;
             if (!source) return;
+            // Spectating (sunk or escaped) on either end turns proximity chat into plain crew chat:
+            // the dead hear everyone, and everyone hears the dead, at full volume.
             var me = Captain.Local;
-            source.spatialBlend = me != null && (me.IsSunk || me.Escaped) ? 0f : 0.8f;
+            speaker ??= GetComponentInParent<Captain>();
+            bool flat = (me != null && (me.IsSunk || me.Escaped)) || (speaker != null && (speaker.IsSunk || speaker.Escaped));
+            source.spatialBlend = flat ? 0f : 0.8f;
         }
 
         /// <summary>Called by the audio system for more samples.</summary>

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// Player settings: volume, mouse, graphics and the ships' look. Kept in PlayerPrefs and applied as
+    /// Player settings: volume, voice, mouse and graphics. Kept in PlayerPrefs and applied as
     /// soon as they change. Reachable everywhere: the title screen, the haven's Settings button and the
     /// Esc menu at sea (<see cref="Overlay"/>).
     /// </summary>
@@ -71,6 +71,10 @@ namespace Naval
             Row("Crew voices", null);
             float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), VoiceChat.Volume / VoiceChat.MaxVolume, $"{VoiceChat.Volume * 100f:0}%");
             VoiceChat.Volume = v01 * VoiceChat.MaxVolume;
+            y += 36;
+            Row("Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
+            if (UIKit.Button(new Rect(ctlX, y, 150, 28), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
+            if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
             y += 46;
 
             UIKit.Heading(new Rect(x, y, w, 14), "CONTROLS");
@@ -83,10 +87,6 @@ namespace Naval
 
             UIKit.Heading(new Rect(x, y, w, 14), "GRAPHICS");
             y += 26;
-            Row("Ship look", "only changes what you see");
-            if (UIKit.Button(new Rect(ctlX, y, 150, 28), "TOON", !ArtStyle.Realistic, 12)) ArtStyle.Realistic = false;
-            if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "REALISTIC", ArtStyle.Realistic, 12)) ArtStyle.Realistic = true;
-            y += 44;
 
             var names = QualitySettings.names;
             if (names.Length > 1)

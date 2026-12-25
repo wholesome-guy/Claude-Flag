@@ -10,8 +10,9 @@ namespace Naval
 {
     /// <summary>
     /// Proximity voice chat for the crew, with a pirate voice.
-    /// <para>Hold <b>V</b> to talk, press <b>B</b> to change your voice (Captain, Old Salt, Parrot,
-    /// Plain). The microphone only opens while V is held (and closes a few seconds after).</para>
+    /// <para>Push to talk (hold <b>V</b>) or open mic (Settings): open mic sends whenever you speak
+    /// above a noise gate. Press <b>B</b> to change your voice (Captain, Old Salt, Parrot, Plain).
+    /// A sunk or escaped captain is heard by the whole crew wherever they are, and hears everyone.</para>
     /// <para>The voice is changed on the speaker's machine, squeezed to 4-bit ADPCM at 16 kHz
     /// (about 8 KB/s), and sent to the host on its own message channel. The host plays it and
     /// passes it on to crewmates within range. Everyone hears it from the speaker's ship, fading
@@ -41,6 +42,31 @@ namespace Naval
             set { PlayerPrefs.SetInt("PirateRun.Voice", (int)value); if (Instance) Instance.fx.Set(value); }
         }
 
+        /// <summary>Open mic instead of push to talk (Settings). Offline it stays push to talk, so
+        /// practice doesn't echo your own voice back at you all the time.</summary>
+        public static bool OpenMic
+        {
+            get => PlayerPrefs.GetInt("PirateRun.VoiceOpenMic", 0) != 0;
+            set { PlayerPrefs.SetInt("PirateRun.VoiceOpenMic", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>Open mic sends only above this loudness (RMS), and for a moment after.</summary>
+        const float OpenGate = 0.018f, GateHold = 0.5f;
+
+        /// <summary>
+        /// How well you hear this crewmate, as signal bars: 3 = well inside range (over half the range
+        /// left), 2 = 20-50% left, 1 = the last 20%, 0 = out of range. Spectators hear everyone (3).
+        /// </summary>
+        public static int Signal(Captain c)
+        {
+            var me = Captain.Local;
+            if (c == null || me == null || c == me) return 3;
+            if (me.IsSunk || me.Escaped || c.IsSunk || c.Escaped) return 3;
+            float range = Instance ? Instance.range : DefaultRange;
+            float left = 1f - Vector3.Distance(c.transform.position, me.transform.position) / range;
+            return left > 0.5f ? 3 : left > 0.2f ? 2 : left > 0f ? 1 : 0;
+        }
+
         public static float Volume
         {
             get => PlayerPrefs.GetFloat("PirateRun.VoiceVolume", 1f);
@@ -57,7 +83,7 @@ namespace Naval
         AudioClip mic;
         string device;
         int micPos;
-        float holdUntil, lastUse;
+        float holdUntil, lastUse, gateUntil, lastMicTry = -99f;
         readonly List<float> outgoing = new();
         float[] resampleTail = Array.Empty<float>();
         float resamplePhase;
@@ -121,10 +147,19 @@ namespace Naval
                 if (kb.vKey.isPressed) holdUntil = Time.unscaledTime + Tail;
             }
 
-            bool want = Time.unscaledTime < holdUntil;
-            if (want && mic == null) StartMic();
-            if (mic != null) { Capture(want); if (want) lastUse = Time.unscaledTime; }
-            Talking = want && mic != null;
+            bool open = OpenMic && Net.Online;
+            bool held = Time.unscaledTime < holdUntil;
+            bool want = open || held;
+            if (want && mic == null && Time.unscaledTime - lastMicTry > 2f) { lastMicTry = Time.unscaledTime; StartMic(); }
+            bool sending = false;
+            if (mic != null)
+            {
+                // Open mic: the gate decides (V still forces it open). Push to talk: V decides.
+                Capture(open, held);
+                sending = held || (open && Time.unscaledTime < gateUntil);
+                if (want) lastUse = Time.unscaledTime;
+            }
+            Talking = sending;
             if (mic != null && !want && Time.unscaledTime - lastUse > MicIdleClose) StopMic();
         }
 
@@ -159,7 +194,7 @@ namespace Naval
             mic = null;
         }
 
-        void Capture(bool send)
+        void Capture(bool open, bool held)
         {
             int pos = Microphone.GetPosition(device);
             if (pos < 0 || pos == micPos) return;
@@ -177,6 +212,13 @@ namespace Naval
                 Array.Copy(b, 0, raw, a.Length, b.Length);
             }
             micPos = pos;
+            if (open)
+            {
+                double sum = 0;
+                for (int i = 0; i < raw.Length; i++) sum += raw[i] * raw[i];
+                if (raw.Length > 0 && Math.Sqrt(sum / raw.Length) > OpenGate) gateUntil = Time.unscaledTime + GateHold;
+            }
+            bool send = held || (open && Time.unscaledTime < gateUntil);
             if (!send) { outgoing.Clear(); return; }
 
             var at16 = Resample(raw, mic.frequency);
@@ -315,6 +357,7 @@ namespace Naval
         {
             if (a == null || b == null) return true;   // not afloat yet (in the haven): everyone hears
             if (b.IsSunk || b.Escaped) return true;     // spectators hear the whole crew
+            if (a.IsSunk || a.Escaped) return true;     // ...and the whole crew hears them
             return (a.transform.position - b.transform.position).sqrMagnitude < range * range;
         }
 

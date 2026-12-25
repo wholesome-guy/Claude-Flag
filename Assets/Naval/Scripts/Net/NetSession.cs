@@ -294,7 +294,7 @@ namespace Naval
             Application.runInBackground = true;
             m.CustomMessagingManager.RegisterNamedMessageHandler(Channel, OnMessage);
             Roster.Clear();
-            Roster.Add(new Member { client = m.LocalClientId, slot = 0, name = playerName, equipped = new List<string>(Trinkets.Equipped) });
+            Roster.Add(new Member { client = m.LocalClientId, slot = 0, name = playerName, equipped = Trinkets.Effective() });
             EnsureCaptains();
             Status = status;
             return true;
@@ -367,7 +367,7 @@ namespace Naval
             if (Net.IsHost || client != nm.LocalClientId) return;
             connected = true;
             Status = $"Connected to {address}";
-            lastEquip = string.Join(",", Trinkets.Equipped);
+            lastEquip = string.Join(",", Trinkets.Effective());
             SendToHost(Pack(Msg.Hello, w => { w.Write(playerName); w.Write(lastEquip); }));
         }
 
@@ -503,7 +503,7 @@ namespace Naval
         /// <summary>The trinkets a captain's player is wearing.</summary>
         public static List<string> EquippedOf(Captain c)
         {
-            if (!Net.Online || Instance == null || c.IsLocal) return new List<string>(Trinkets.Equipped);
+            if (!Net.Online || Instance == null || c.IsLocal) return Trinkets.Effective();
             var m = Instance.Roster.Find(x => x.client == c.OwnerClientId);
             return m != null ? new List<string>(m.equipped) : new List<string>();
         }
@@ -613,20 +613,22 @@ namespace Naval
         {
             NetIO.Write(w, p.LaunchPosition); NetIO.Write(w, p.LaunchVelocity);
             w.Write(p.Damage); w.Write((byte)p.Team); w.Write((byte)p.ShotKind); w.Write(p.SplashRadius);
-            w.Write(p.Incendiary); w.Write(owner);
+            w.Write((byte)((p.Incendiary ? 1 : 0) | (p.Cluster ? 2 : 0))); w.Write(owner);
         }
 
         static Projectile ReadShot(BinaryReader r)
         {
             Vector3 pos = NetIO.ReadV3(r), vel = NetIO.ReadV3(r);
             float damage = r.ReadSingle(); int team = r.ReadByte(); var kind = (Projectile.Kind)r.ReadByte();
-            float splash = r.ReadSingle(); bool fire = r.ReadBoolean(); int owner = r.ReadInt32();
+            float splash = r.ReadSingle(); int flags = r.ReadByte(); int owner = r.ReadInt32();
+            bool fire = (flags & 1) != 0;
             Projectile.FromNetwork = true;
             try
             {
                 var p = Projectile.Launch(pos, vel, damage, team, kind, splash);
                 p.Owner = NetId.HealthOf(owner);
                 p.Incendiary = fire;
+                p.Cluster = (flags & 2) != 0;
                 float fx = kind switch { Projectile.Kind.Mortar => 1.6f, Projectile.Kind.Swivel => 0.4f, _ => 1f };
                 FX.MuzzleFlash(pos, vel.normalized, fx);
                 return p;
@@ -668,11 +670,14 @@ namespace Naval
             SendToClients(Pack(Msg.Sail, w =>
             {
                 NetIO.Write(w, dir);
+                var run = RunDirector.Instance;
+                w.Write((byte)(run ? run.Entry : RunDirector.StartEntry.Normal));
                 w.Write((byte)Captain.All.Count);
                 foreach (var c in Captain.All)
                 {
                     w.Write(NetId.IdOf(c));
                     w.Write(string.Join(",", EquippedOf(c)));
+                    NetIO.Write(w, run && run.StartPositions.TryGetValue(c, out var sp) ? sp : c.transform.position);
                 }
             }));
         }
@@ -835,18 +840,22 @@ namespace Naval
                 case Msg.Sail:
                 {
                     Vector3 dir = NetIO.ReadV3(r);
+                    var entry = (RunDirector.StartEntry)r.ReadByte();
                     int n = r.ReadByte();
+                    Vector3 myStart = Captain.Local ? Captain.Local.transform.position : Vector3.zero;
                     for (int i = 0; i < n; i++)
                     {
                         var id = NetId.Get(r.ReadInt32());
                         string equip = r.ReadString();
+                        Vector3 start = NetIO.ReadV3(r);
                         var c = id ? id.GetComponent<Captain>() : null;
                         if (c == null) continue;
+                        if (c.IsLocal) myStart = start;
                         if (equip.Length > 0) Trinkets.ApplyList(equip.Split(','), c.loadout);
                         c.ApplyLoadout(c.Builder.IsBuilt, true);
                         if (!c.IsLocal) c.Ship.controlsEnabled = true;
                     }
-                    if (run) run.ClientSailed(dir);
+                    if (run) run.ClientSailed(dir, myStart, entry);
                     break;
                 }
                 case Msg.Spawn:
@@ -969,7 +978,7 @@ namespace Naval
                 if (now >= nextEquip && connected)
                 {
                     nextEquip = now + 0.5f;
-                    string eq = string.Join(",", Trinkets.Equipped);
+                    string eq = string.Join(",", Trinkets.Effective());
                     if (eq != lastEquip) { lastEquip = eq; SendToHost(Pack(Msg.Equip, w => w.Write(eq))); }
                 }
             }

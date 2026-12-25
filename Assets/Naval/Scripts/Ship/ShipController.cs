@@ -21,6 +21,8 @@ namespace Naval
         [Header("Steering")]
         public float turnRate = 24f;
         [Range(0f, 1f)] public float turnRateWhenStill = 0.35f;
+        [Tooltip("Turn rate multiplier with sails furled / at half sail (full sail = 1). Shortening sail is how you turn tight.")]
+        public float furledTurnBoost = 1.9f, halfSailTurnBoost = 1.35f;
         public float rudderSpeed = 1.6f;
         public float keelGrip = 1.8f;
         public float heelAmount = 0.5f;
@@ -66,6 +68,11 @@ namespace Naval
         Collider lastRockCollider;
         bool lastWasRock;
         public bool Aground => Time.time < rockContactUntil;
+
+        // In an oil slick: the hull slides and the rudder barely bites.
+        float oilUntil = -1f;
+        public bool Oiled => Time.time < oilUntil;
+        public void Oil(float seconds) => oilUntil = Mathf.Max(oilUntil, Time.time + seconds);
 
         void Start()
         {
@@ -148,15 +155,22 @@ namespace Naval
             recentSpeed = Mathf.Max(ForwardSpeed, recentSpeed - 8f * dt);
             float lateral = Vector3.Dot(vel, right);
 
+            bool oiled = Oiled;
             rb.AddForce(fwd * ((targetSpeed - ForwardSpeed) * 0.8f), ForceMode.Acceleration);
-            rb.AddForce(-right * (lateral * keelGrip), ForceMode.Acceleration);
+            rb.AddForce(-right * (lateral * keelGrip * (oiled ? 0.12f : 1f)), ForceMode.Acceleration);
 
             float steer = controlsEnabled ? Mathf.Clamp(steerInput, -1f, 1f) : 0f;
             Rudder = Mathf.MoveTowards(Rudder, steer, rudderSpeed * dt);
             float speed01 = Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / Mathf.Max(1f, sailSpeeds[MaxSailLevel]));
             // Aground, the crew can pole the bow round at the full turn rate.
-            float turnFactor = aground ? 1f : Mathf.Lerp(turnRateWhenStill, 1f, speed01);
+            // Less sail turns tighter: furled ships pivot almost twice as fast as at full sail, so slowing
+            // down is a real choice in a fight. Even dead in the water the crew can warp her round.
+            float sailFrac = SailAmount;
+            float sailBoost = sailFrac < 0.5f ? Mathf.Lerp(furledTurnBoost, halfSailTurnBoost, sailFrac * 2f) : Mathf.Lerp(halfSailTurnBoost, 1f, (sailFrac - 0.5f) * 2f);
+            float turnFactor = aground ? 1f : Mathf.Lerp(Mathf.Max(turnRateWhenStill, 0.75f), 1f, speed01) * sailBoost;
+            if (oiled) turnFactor *= 0.3f;
             float desiredYaw = Rudder * turnRate * turnMultiplier * turnFactor * Mathf.Deg2Rad;
+            if (oiled) desiredYaw += Mathf.Sin(Time.time * 1.7f + transform.position.x * 0.1f) * 0.35f;   // spinning on the slick
             float yawError = desiredYaw - rb.angularVelocity.y;
             rb.AddTorque(up * (yawError * 4f), ForceMode.Acceleration);
 
