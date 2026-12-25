@@ -194,7 +194,9 @@ Known gaps:
   moves up after each target after that. Reaching it ends the run for that captain.
 - Beating a target sends hunters after you (bounty hunters or a navy); an open haven stays locked
   until they're sunk.
-- Route: rock singles, clusters and narrow "gates", two side islands, two enemy patrols.
+- Route: single rocks, packed reefs and "gates" (17-29 m clear gap), two side islands, enemy patrols.
+  Every feature keeps at least 35 m of open water from anything already in the sea, so no cracks to wedge in.
+- Touching a rock eases the hull off it (drive cut to 3 m/s, a push away, full turn rate), so ships slide off instead of getting stuck.
 - Encounters: merchant convoy with escorts, navy fleet, fort on an island.
 - XP: kills (killer full, rest of crew 30%), loot pickups, close shaves past rocks, sail trim (Space as a gust fills the sails).
 - Upgrade moment every 60 s (first at 45 s): slow motion, pick 1 of 3 cards (17 cards), auto-pick after 25 s.
@@ -205,7 +207,7 @@ Known gaps:
 - Loot is pulled in from about 45 m (Grappling Hooks card: +60%); no need to line the ship up.
 - Auto-fire crew cards: Gun Crew (broadsides), Bow Gunners, Swivel Gunners, Mortar Crew fire by
   themselves at enemies in their arc.
-- Roaming packs of enemy ships turn up every 40 s, growing with run time (capped at 18 afloat).
+- Roaming packs of enemy ships turn up every 40 s, one more ship every 3 minutes, at most 4 a pack (capped at 18 afloat).
 - XP curve: 40, 63, 96, 139, 192... per level.
 - Friendly fire between pirates is on; enemy navies don't hit each other.
 - Trinkets: 10 kinds, up to 3 worn, saved in PlayerPrefs. 1 per target beaten; escaping adds 1, plus
@@ -213,7 +215,8 @@ Known gaps:
   captain sinks, half (rounded up) are lost. Worn trinkets are never lost.
 - Upgrade cards include auto-fire crews and a Spotter (aim at a ship to mark it for the crews).
 - Floating damage numbers for damage dealt and taken.
-- Overtime: after 10 minutes, hunter pairs spawn behind you every 30 s.
+- No run clock: a voyage lasts as long as the captain takes. The haven opens after 3 targets.
+  Pressure comes from roaming packs (every 40 s, growing every 3 minutes) and avengers after each target.
 
 Not built yet: hard-manoeuvre XP, multiplayer, Blender art.
 

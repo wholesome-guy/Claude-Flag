@@ -42,11 +42,6 @@ namespace Naval
         public float routeHalfWidth = 240f;
         public float featureSpacing = 95f;
 
-        [Header("Time")]
-        [Tooltip("After this many seconds the navies start hunting you down.")]
-        public float runTimeLimit = 600f;
-        public float overtimeSpawnInterval = 30f;
-
         [Header("Pursuit")]
         [Tooltip("Seconds after beating a target before its avengers turn up.")]
         public float pursuitDelay = 10f;
@@ -74,7 +69,6 @@ namespace Naval
         public int TargetsToHaven => Mathf.Max(0, havenOpensAfter - MissionsCompleted);
         public Vector3 TargetPoint { get; private set; }
         public float Elapsed => Net.IsClient ? netElapsed : Phase == RunPhase.Haven ? 0f : (endTime > 0f ? endTime : Time.time) - runStart;
-        public bool Overtime => Elapsed > runTimeLimit;
 
         public string Objective { get; private set; } = "";
         public Vector3 ObjectivePoint { get; private set; }
@@ -107,7 +101,7 @@ namespace Naval
         bool netBetween;
         float netElapsed;
         int netNearestPursuer;
-        float nextWaveAt, runStart, endTime = -1f, nextOvertimeSpawn, allSunkAt = -1f, nextMissionAt = -1f, pursuitAt = -1f, lockedNoticeAt = -99f;
+        float nextWaveAt, runStart, endTime = -1f, allSunkAt = -1f, nextMissionAt = -1f, pursuitAt = -1f, lockedNoticeAt = -99f;
         readonly List<Health> pursuers = new();
         readonly List<Health> encounterShips = new();
         readonly HashSet<Captain> returned = new();
@@ -188,7 +182,6 @@ namespace Naval
 
             StartMission(Vector3.zero, dir, distance);
             runStart = Time.time;
-            nextOvertimeSpawn = runStart + runTimeLimit;
             nextWaveAt = runStart + waveInterval;
             if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = true;
         }
@@ -284,12 +277,6 @@ namespace Naval
                 nextWaveAt = Time.time + waveInterval;
                 SpawnWave(lead);
             }
-
-            if (Overtime && Time.time >= nextOvertimeSpawn)
-            {
-                nextOvertimeSpawn = Time.time + overtimeSpawnInterval;
-                SpawnHunters();
-            }
         }
 
         void UpdateObjective(Captain lead)
@@ -371,6 +358,18 @@ namespace Naval
 
         // ---------- world ----------
 
+        /// <summary>True when nothing already in the sea comes within <paramref name="gap"/> of a feature this big.</summary>
+        static bool OpenWater(Vector3 c, float footprint, float gap)
+        {
+            foreach (var o in Obstacle.All)
+            {
+                if (o == null) continue;
+                Vector3 to = o.Center - c; to.y = 0f;
+                if (to.magnitude - o.radius - footprint < gap) return false;
+            }
+            return true;
+        }
+
         void BuildRoute(Vector3 from, Vector3 dir, float distance)
         {
             Vector3 perp = Vector3.Cross(Vector3.up, dir);
@@ -380,22 +379,29 @@ namespace Naval
                 // Every third feature sits close to the straight line, so the quick route is a rocky one.
                 float lateral = n % 3 == 0 ? Random.Range(-40f, 40f) : Random.Range(-routeHalfWidth, routeHalfWidth);
                 Vector3 c = from + dir * d + perp * lateral;
-                switch (Random.Range(0, 3))
+                int kind = Random.Range(0, 3);
+                // Keep a hull-length of open water around every feature (earlier routes included), so
+                // two features never leave a crack a ship can sail into and wedge.
+                float footprint = kind == 0 ? 12f : kind == 1 ? 14f : 30f;
+                if (!OpenWater(c, footprint, 35f)) continue;
+                switch (kind)
                 {
                     case 0:
                         NetWorld.Rock(c, Random.Range(14f, 22f), world);
                         break;
                     case 1:
+                        // A reef: rocks packed into one lump, with no pockets between them.
                         int count = Random.Range(3, 6);
                         for (int i = 0; i < count; i++)
                         {
-                            Vector2 r = Random.insideUnitCircle * 30f;
-                            NetWorld.Rock(c + new Vector3(r.x, 0f, r.y), Random.Range(6f, 12f), world);
+                            Vector2 r = Random.insideUnitCircle * 6f;
+                            NetWorld.Rock(c + new Vector3(r.x, 0f, r.y), Random.Range(7f, 12f), world);
                         }
                         break;
                     default:
-                        // A gate: two rocks with a narrow gap to thread for a close shave.
-                        float half = Random.Range(15f, 19f);
+                        // A gate: two rocks with a gap to thread for a close shave. The clear gap is
+                        // about 17-29 m, wide enough for a frigate (10.5 m beam) but close enough to earn XP.
+                        float half = Random.Range(17f, 21f);
                         Vector3 across = Quaternion.Euler(0f, Random.Range(-25f, 25f), 0f) * perp;
                         NetWorld.Rock(c + across * half, Random.Range(10f, 13f), world);
                         NetWorld.Rock(c - across * half, Random.Range(10f, 13f), world);
@@ -407,14 +413,17 @@ namespace Naval
             for (int i = 0; i < wrecks; i++)
             {
                 float d = distance * Random.Range(0.2f, 0.8f);
-                NetWorld.Wreck(from + dir * d + perp * Random.Range(-routeHalfWidth, routeHalfWidth), world);
+                Vector3 w = from + dir * d + perp * Random.Range(-routeHalfWidth, routeHalfWidth);
+                if (OpenWater(w, 22f, 35f)) NetWorld.Wreck(w, world);
             }
             // A couple of islands off to the sides.
             for (int i = 0; i < 2; i++)
             {
                 float d = distance * Random.Range(0.25f, 0.75f);
                 float side = (i == 0 ? 1f : -1f) * Random.Range(320f, 480f);
-                NetWorld.Island(from + dir * d + perp * side, Random.Range(35f, 60f), world);
+                float radius = Random.Range(35f, 60f);
+                Vector3 at = from + dir * d + perp * side;
+                if (OpenWater(at, radius, 35f)) NetWorld.Island(at, radius, world);
             }
             // Patrols along the way.
             foreach (float f in new[] { 0.3f, 0.55f, 0.8f })
@@ -495,20 +504,6 @@ namespace Naval
             return go;
         }
 
-        void SpawnHunters()
-        {
-            var lead = LeadCaptain();
-            if (lead == null) return;
-            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
-            Vector3 back = -Ballistics.Flat(lead.transform.forward);
-            Vector3 p = lead.transform.position + Quaternion.Euler(0f, Random.Range(-60f, 60f), 0f) * back * 300f;
-            for (int i = 0; i < 2; i++)
-            {
-                var go = SpawnShip(navy, ShipSize.Medium, p + Vector3.right * (i * 50f), lead.transform.position, 200f, 1, false);
-                go.GetComponent<EnemyShipAI>().engageRange = 600f;
-            }
-            RunLog.Post($"Out of time! The {Navies.Style(navy).name} is hunting you.", new Color(1f, 0.4f, 0.3f));
-        }
 
         /// <summary>
         /// A pack of ships turns up a few hundred metres off, and the packs grow as the run goes on:

@@ -35,7 +35,8 @@ namespace Naval
             public float dmgDealt, dmgTaken, xpCombat, xpSkill;
             public int trimsPerfect, trimsGood, trimsLuffed, gustsIgnored;
             public int upgradeMoments, emptyMoments, levelsBanked; public float levelWait, choosingReal;
-            public int rogueWaves, whirlpools; public float overtimeAt = -1f;
+            public int rogueWaves, whirlpools;
+            public int stuckEvents; public float stuckTime, agroundTime;
             public List<float> levelTimes = new();
             public List<MissionLine> missions = new();
             public List<CardPick> cards = new();
@@ -57,7 +58,7 @@ namespace Naval
         int runIndex;
         float runStartGame, endedReal = -1f, nextSample, quietStart = -1f, combatStart = -1f, lastDamageAt = -99f;
         float thinkUntil = -1f, choiceSeenReal = -1f, trimAt = -1f, setSailAt = -1f;
-        bool wasPeak, wasChoosing, combatNow, finalized, sawOvertime;
+        bool wasPeak, wasChoosing, combatNow, finalized;
         Captain cap; RunDirector run; SailingSkill skill; ShipWeapons guns; ShipController ship;
         readonly HashSet<Health> sunk = new();
         readonly Dictionary<string, XpLine> xpLines = new();
@@ -66,40 +67,101 @@ namespace Naval
         int lastMission = -1, lastPerfect, lastRogues, lastWhirls;
         float inArcLeft, inArcRight, inArcChase;
         LootCrate[] crates = Array.Empty<LootCrate>();
+        float slowFor, unstickUntil; Vector3 unstickDir;
         float nextCrateScan;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { Instance = null; Finished.Clear(); }
 
-        public static PlaytestBot Begin(int runs, float speed)
+        // ---------- safeguards ----------
+        // The bot stops itself, restores the player's trinkets and leaves Play mode when any of these trips.
+        public float maxRealMinutes = 20f;      // hard wall-clock limit for the whole session
+        public float maxRunGameMinutes = 25f;   // a single voyage that drags on this long is abandoned
+        public int maxExceptions = 3;
+        const string TrinketKey = "PirateRun.Trinkets";
+        string trinketBackup, logPath, stopReason;
+        float startReal, nextHeartbeat;
+        int exceptions;
+        bool stopping;
+        UnityEngine.Events.UnityAction<Scene, LoadSceneMode> onLoaded;
+
+        public static PlaytestBot Begin(int runs, float speed, float maxRealMinutes = 20f)
         {
             if (Instance) Destroy(Instance.gameObject);
             var go = new GameObject("Playtest Bot");
             DontDestroyOnLoad(go);
             var bot = go.AddComponent<PlaytestBot>();
             bot.runsWanted = runs;
-            bot.speed = speed;
+            bot.speed = Mathf.Clamp(speed, 1f, 3f);
+            bot.maxRealMinutes = Mathf.Clamp(maxRealMinutes, 1f, 30f);
             Finished.Clear();
+            bot.Log($"begin: {runs} runs at {bot.speed}x, hard limit {bot.maxRealMinutes} real minutes");
             return bot;
         }
 
         void Awake()
         {
             Instance = this;
-            LogDir = Path.Combine(Application.dataPath, "..", "Logs", "Playtest");
+            LogDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "Playtest"));
             Directory.CreateDirectory(LogDir);
+            logPath = Path.Combine(LogDir, "bot.log");
+            File.WriteAllText(logPath, "");
+            startReal = Time.realtimeSinceStartup;
+            trinketBackup = PlayerPrefs.GetString(TrinketKey, null);
+            File.WriteAllText(Path.Combine(LogDir, "trinkets_backup.json"), trinketBackup ?? "");
             Health.AnyDamaged += OnDamaged;
             Captain.AnyXP += OnXP;
-            SceneManager.sceneLoaded += (_, _) => { cap = null; run = null; };
+            onLoaded = (_, _) => { cap = null; run = null; };
+            SceneManager.sceneLoaded += onLoaded;
+            Application.logMessageReceived += OnUnityLog;
         }
 
         void OnDestroy()
         {
             Health.AnyDamaged -= OnDamaged;
             Captain.AnyXP -= OnXP;
+            SceneManager.sceneLoaded -= onLoaded;
+            Application.logMessageReceived -= OnUnityLog;
             Time.timeScale = 1f;
             Time.fixedDeltaTime = 0.02f;
+            RestoreTrinkets();
             if (Instance == this) Instance = null;
+        }
+
+        void OnApplicationQuit() => RestoreTrinkets();
+
+        void RestoreTrinkets()
+        {
+            if (trinketBackup == null) PlayerPrefs.DeleteKey(TrinketKey);
+            else PlayerPrefs.SetString(TrinketKey, trinketBackup);
+            PlayerPrefs.Save();
+        }
+
+        void Log(string line)
+        {
+            try { File.AppendAllText(logPath, $"[{Time.realtimeSinceStartup - startReal,7:F1}s real] {line}\n"); } catch { }
+        }
+
+        void OnUnityLog(string msg, string stack, LogType type)
+        {
+            if (type != LogType.Exception && type != LogType.Error) return;
+            Log($"UNITY {type}: {msg}");
+            if (type == LogType.Exception && ++exceptions >= maxExceptions) Stop($"{exceptions} exceptions");
+        }
+
+        /// <summary>Stop everything: write what we have, put the trinkets back and leave Play mode.</summary>
+        public void Stop(string reason)
+        {
+            if (stopping) return;
+            stopping = true; Done = true; stopReason = reason;
+            if (cur != null && !finalized && run != null && cap != null) { cur.outcome = "stopped: " + reason; Finish(); }
+            Time.timeScale = 1f; Time.fixedDeltaTime = 0.02f;
+            RestoreTrinkets();
+            Log($"STOP: {reason}. Runs finished: {Finished.Count}. Trinkets restored.");
+            File.WriteAllText(Path.Combine(LogDir, "DONE.txt"), $"{reason}\nruns={Finished.Count}\n");
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#endif
         }
 
         string Policy => (runIndex % 2 == 0) ? "cautious: escape when the haven opens" : "greedy: raid 2 more targets before escaping";
@@ -115,7 +177,7 @@ namespace Naval
             else if (source == cap.Health)
             {
                 cur.dmgDealt += amount; lastDamageAt = Time.time;
-                if (target.IsDead && sunk.Add(target)) cur.shipsSunk++;
+                sunk.Add(target);
             }
         }
 
@@ -123,6 +185,7 @@ namespace Naval
         {
             if (cur == null || c != cap || finalized) return;
             if (isSkill) cur.xpSkill += amount; else cur.xpCombat += amount;
+            if (reason.StartsWith("Sank")) cur.shipsSunk++;
             string key = reason;
             int digit = key.IndexOfAny("0123456789".ToCharArray());
             if (digit > 0) key = key.Substring(0, digit).Trim();
@@ -135,6 +198,25 @@ namespace Naval
         void Update()
         {
             if (Done) return;
+            float realMin = (Time.realtimeSinceStartup - startReal) / 60f;
+            if (realMin >= maxRealMinutes) { Stop($"hard time limit {maxRealMinutes} min"); return; }
+            if (Time.realtimeSinceStartup >= nextHeartbeat)
+            {
+                nextHeartbeat = Time.realtimeSinceStartup + 30f;
+                Log(cap != null && run != null && cur != null
+                    ? $"run {runIndex} {run.Phase} t={Now:F0}s hp={cap.Health.Normalized:P0} lvl={cap.Level} missions={run.MissionsCompleted} enemies<300m={EnemiesWithin(300f)}"
+                    : "waiting for the scene");
+            }
+            try { Tick(); }
+            catch (Exception e)
+            {
+                Log($"bot exception: {e.GetType().Name}: {e.Message}");
+                if (++exceptions >= maxExceptions) Stop($"{exceptions} exceptions");
+            }
+        }
+
+        void Tick()
+        {
             if (cap == null || run == null)
             {
                 cap = Captain.Local; run = RunDirector.Instance;
@@ -155,7 +237,8 @@ namespace Naval
                 if (!finalized) Finish();
                 if (Time.unscaledTime - endedReal > 3f)
                 {
-                    if (runIndex >= runsWanted) { Done = true; Time.timeScale = 1f; Time.fixedDeltaTime = 0.02f; return; }
+                    if (runIndex >= runsWanted) { Stop("all runs done"); return; }
+                    Log("restarting the scene for the next voyage");
                     run.Restart();
                 }
                 return;
@@ -163,6 +246,14 @@ namespace Naval
 
             var up = UpgradeDirector.Instance;
             bool choosing = up && up.Choosing && up.Chooser == cap;
+            if (Now > maxRunGameMinutes * 60f && !finalized)
+            {
+                Log($"run {runIndex} passed {maxRunGameMinutes} game minutes: abandoning it");
+                cur.outcome = "abandoned (too long)";
+                Finish();
+                if (runIndex >= runsWanted) Stop("all runs done"); else run.Restart();
+                return;
+            }
             if (choosing) { Choose(up); return; }
             if (wasChoosing) { wasChoosing = false; }
             Time.timeScale = speed;
@@ -177,11 +268,12 @@ namespace Naval
             runIndex++;
             cur = new RunStats { run = runIndex, policy = Policy };
             sunk.Clear(); xpLines.Clear(); pendingSince.Clear();
-            finalized = false; quietStart = combatStart = -1f; lastDamageAt = -99f; lastMission = -1; sawOvertime = false;
+            finalized = false; quietStart = combatStart = -1f; lastDamageAt = -99f; lastMission = -1;
             lastWeather = (Weather)(-1); lastPerfect = 0;
             lastRogues = RogueWave.All.Count; lastWhirls = 0;
             run.SetSail();
             runStartGame = Time.time;
+            Log($"run {runIndex} set sail ({Policy})");
             nextSample = 0f;
         }
 
@@ -190,7 +282,7 @@ namespace Naval
             finalized = true;
             endedReal = Time.unscaledTime;
             Time.timeScale = 1f;
-            cur.outcome = run.Phase == RunPhase.Won ? "escaped" : "sunk";
+            if (string.IsNullOrEmpty(cur.outcome)) cur.outcome = run.Phase == RunPhase.Won ? "escaped" : "sunk";
             cur.duration = run.Elapsed;
             cur.missionsBeaten = run.MissionsCompleted;
             cur.finalLevel = cap.Level;
@@ -201,6 +293,7 @@ namespace Naval
             CloseStretches();
             Finished.Add(cur);
             File.WriteAllText(Path.Combine(LogDir, $"run_{runIndex}.json"), JsonUtility.ToJson(cur, true));
+            Log($"run {runIndex} {cur.outcome} after {cur.duration:F0}s: {cur.missionsBeaten} targets, level {cur.finalLevel}, {cur.shipsSunk} sunk, combat {cur.combat:F0}s, low hp {cur.lowHp:F0}s");
         }
 
         void CloseStretches()
@@ -269,7 +362,6 @@ namespace Naval
             if (wd && wd.Current != lastWeather) { lastWeather = wd.Current; cur.weather.Add($"{Now:F0}s {wd.Current}"); }
             if (RogueWave.All.Count > lastRogues) cur.rogueWaves += RogueWave.All.Count - lastRogues;
             lastRogues = RogueWave.All.Count;
-            if (run.Overtime && !sawOvertime) { sawOvertime = true; cur.overtimeAt = Now; cur.events.Add($"{Now:F0}s overtime: hunters"); }
 
             if (run.Mission != lastMission)
             {
@@ -380,7 +472,11 @@ namespace Naval
             if (escaping && run.HavenLocked && run.NearestPursuer) { enemy = run.NearestPursuer.GetComponent<Health>(); d = Flat(enemy.transform.position - p).magnitude; }
 
             Vector3 desired;
-            if (enemy && d < 260f && (!escaping || run.HavenLocked || d < 120f))
+            // Like a player with a goal: at the target (or when the haven is locked) fight; on the way,
+            // keep sailing and only turn on ships that come close. Guns still fire at anything in arc.
+            bool atTarget = run.Phase == RunPhase.Raid && !run.BetweenMissions && !escaping;
+            float engageAt = atTarget || (escaping && run.HavenLocked) ? 260f : 130f;
+            if (enemy && d < engageAt)
                 desired = CombatHeading(enemy, d, fwd);
             else
             {
@@ -400,6 +496,27 @@ namespace Naval
             }
 
             desired = Avoid(p, desired);
+
+            // Stuck (barely moving at full sail): note it, then steer away from the nearest obstacle for a while.
+            float speedNow = ship.ForwardSpeed;
+            if (ship.Aground) cur.agroundTime += Time.deltaTime;
+            if (Time.time < unstickUntil) desired = unstickDir;
+            else if (speedNow < 1.5f)
+            {
+                slowFor += Time.deltaTime;
+                cur.stuckTime += Time.deltaTime;
+                if (slowFor > 2.5f)
+                {
+                    cur.stuckEvents++;
+                    cur.events.Add($"{Now:F0}s stuck at {p.x:F0},{p.z:F0}");
+                    Obstacle near = null; float nd = float.MaxValue;
+                    foreach (var o in Obstacle.All) { if (o == null) continue; float od = Flat(o.Center - p).magnitude - o.radius; if (od < nd) { nd = od; near = o; } }
+                    unstickDir = near ? Flat(p - near.Center).normalized : -fwd;
+                    unstickUntil = Time.time + 4f;
+                    slowFor = 0f;
+                }
+            }
+            else slowFor = 0f;
             float angle = Vector3.SignedAngle(fwd, desired, Vector3.up);
             ship.steerInput = Mathf.Clamp(angle / 25f, -1f, 1f);
 
@@ -462,7 +579,7 @@ namespace Naval
                 // Sometimes busy fighting and misses the gust; otherwise a human reaction time.
                 float missChance = combatNow ? 0.35f : 0.1f;
                 if (UnityEngine.Random.value < missChance) { cur.gustsIgnored++; trimAt = -1f; }
-                else trimAt = Time.time + Mathf.Clamp(0.25f + (UnityEngine.Random.value - 0.5f) * 0.4f, 0.08f, 0.6f);
+                else trimAt = Time.time + UnityEngine.Random.Range(0.18f, 0.7f);   // human reaction, in game seconds as if played at 1x
             }
             wasPeak = peak;
             if (trimAt > 0f && Time.time >= trimAt) { trimAt = -1f; skill.BotTrim(); }

@@ -988,8 +988,6 @@ MonoBehaviour:
   raidRadius: 380
   routeHalfWidth: 240
   featureSpacing: 95
-  runTimeLimit: 600
-  overtimeSpawnInterval: 30
   pursuitDelay: 10
   maxPursuers: 6
   waveInterval: 40

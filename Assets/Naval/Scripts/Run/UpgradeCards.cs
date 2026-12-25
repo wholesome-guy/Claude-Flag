@@ -70,12 +70,13 @@ namespace Naval
             new UpgradeCard
             {
                 id = "heavy", title = "Heavy Shot", description = "+20% damage on every gun.",
-                apply = L => L.damageMul *= 1.2f,
+                // At most about 4 stacks: in playtests 6-7 stacks made the ship untouchable by mid-run.
+                canOffer = L => L.damageMul < 2f, apply = L => L.damageMul *= 1.2f,
             },
             new UpgradeCard
             {
                 id = "reload", title = "Quick Hands", description = "Reload 15% faster.",
-                apply = L => L.reloadMul *= 0.85f,
+                canOffer = L => L.reloadMul > 0.53f, apply = L => L.reloadMul *= 0.85f,
             },
             new UpgradeCard
             {

@@ -56,6 +56,13 @@ namespace Naval
         float lastRamHit;
         float recentSpeed; // decaying peak, so the ram uses the speed from just before contact
 
+        // Touching a rock: the hull is eased off it so a ship can never wedge between rocks.
+        float rockContactUntil = -1f;
+        Vector3 rockPush;
+        Collider lastRockCollider;
+        bool lastWasRock;
+        public bool Aground => Time.time < rockContactUntil;
+
         void Start()
         {
             rb = GetComponent<Rigidbody>();
@@ -118,6 +125,13 @@ namespace Naval
             Vector3 vel = rb.linearVelocity;
 
             float topSpeed = controlsEnabled ? sailSpeeds[Mathf.Clamp(sailLevel, 0, MaxSailLevel)] * speedMultiplier : 0f;
+            bool aground = Aground;
+            if (aground)
+            {
+                // Stop grinding forward into the rock, and slide away from it.
+                topSpeed = Mathf.Min(topSpeed, 3f);
+                rb.AddForce(rockPush * 6f, ForceMode.Acceleration);
+            }
             float rate = topSpeed > targetSpeed ? accelerationRate : decelerationRate;
             targetSpeed = Mathf.MoveTowards(targetSpeed, topSpeed, rate * dt);
 
@@ -131,12 +145,33 @@ namespace Naval
             float steer = controlsEnabled ? Mathf.Clamp(steerInput, -1f, 1f) : 0f;
             Rudder = Mathf.MoveTowards(Rudder, steer, rudderSpeed * dt);
             float speed01 = Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / Mathf.Max(1f, sailSpeeds[MaxSailLevel]));
-            float desiredYaw = Rudder * turnRate * turnMultiplier * Mathf.Lerp(turnRateWhenStill, 1f, speed01) * Mathf.Deg2Rad;
+            // Aground, the crew can pole the bow round at the full turn rate.
+            float turnFactor = aground ? 1f : Mathf.Lerp(turnRateWhenStill, 1f, speed01);
+            float desiredYaw = Rudder * turnRate * turnMultiplier * turnFactor * Mathf.Deg2Rad;
             float yawError = desiredYaw - rb.angularVelocity.y;
             rb.AddTorque(up * (yawError * 4f), ForceMode.Acceleration);
 
             // Lean out of the turn.
             rb.AddTorque(fwd * (Rudder * speed01 * heelAmount), ForceMode.Acceleration);
+        }
+
+        void OnCollisionStay(Collision c)
+        {
+            if (remote) return;
+            if (c.collider != lastRockCollider)
+            {
+                lastRockCollider = c.collider;
+                lastWasRock = c.collider.GetComponentInParent<Rock>() != null;
+            }
+            if (!lastWasRock) return;
+            // Contact normals point from the rock towards this hull.
+            Vector3 n = Vector3.zero;
+            for (int i = 0; i < c.contactCount; i++) n += c.GetContact(i).normal;
+            n = Ballistics.Flat(n);
+            if (n.sqrMagnitude < 0.0001f) n = Ballistics.Flat(transform.position - c.collider.bounds.center);
+            if (n.sqrMagnitude < 0.0001f) return;
+            rockPush = n.normalized;
+            rockContactUntil = Time.time + 0.25f;
         }
 
         void OnCollisionEnter(Collision c)

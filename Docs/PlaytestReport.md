@@ -1,4 +1,72 @@
-# Playtest report: 24 Dec 2026
+# Playtest report: 24–25 Dec 2026
+
+## Part 1: live bot playtest (25 Dec, after the driver update)
+
+The bot played 2 voyages at 2.5× speed inside the 20-minute safety limit. Each voyage alternated policy: run 1 was greedy, run 2 cautious. Both ended at target 3. Run 1 was abandoned at 25 game minutes, and run 2 was stopped by the 20-minute wall-clock limit.
+
+The session ran cleanly: no Unity errors, Play mode exited on its own, and trinkets were restored byte for byte. Logs are in `Logs/Playtest/` (`bot.log`, `run_1.json`, `run_2.json`).
+
+An earlier attempt is kept as `stuck_run_1.json`. That one turned to fight every ship within 260 m, so it spent 6 minutes sinking 27 wave ships without ever reaching the target. I fixed the bot to fight only at the target or when a ship comes within 130 m.
+
+Times are game seconds.
+
+| | Run 1 (greedy) | Run 2 (cautious) |
+|---|---|---|
+| Result | abandoned at 1500 s | stopped at 1177 s |
+| Targets beaten | 2 (at 318 s, 796 s) | 2 (at 214 s, 487 s) |
+| Target 1: travel / fight | 279 s / 39 s (Convoy) | 177 s / 37 s (Fleet) |
+| Target 2: travel / fight | 232 s / 241 s (Convoy) | 121 s / 146 s (Convoy) |
+| Target 3 | never reached | never reached |
+| Combat share | 78% | 82% |
+| Longest quiet stretch | **6.8 s** | **12.3 s** |
+| Longest single fight | 93 s | 245 s |
+| Below 35% hull / below 15% | 60 s / 12 s | 27 s / 0 s |
+| Lowest point | 23% at 213 s (level 8) | 23% at 203 s (level 8) |
+| Damage dealt / taken | 39,363 / 1,529 | 35,923 / 1,402 |
+| Ships sunk | 160 | 141 |
+| Final level | 21 | 20 |
+| First level / first combat | 0 s (Tarnished Medal) / 14 s | 0 s / 15 s |
+| XP from combat / sailing | 83% / 17% | 86% / 14% |
+| Trims perfect / good / luffed | 194 / 3 / 0 | 150 / 2 / 0 |
+| Upgrade moments (empty) | 16 (0) | 15 (0) |
+| Wait from level-up to choosing | 32 s per level | 28 s per level |
+
+### What the live run showed that the model missed
+
+1. **The clock beats the haven.** The haven opens after 3 targets, and overtime starts at 600 s. Real targets take 214–475 s each, travel included. Both runs had 2 targets when overtime hit. After that, hunters arrive every 30 s, and the trip to target 3 never finished in 9–15 more game minutes. **In practice the haven never opens.**
+   - This is the single biggest problem.
+   - **Decision (25 Dec): there is no run clock at all.** The 10 minutes only described an ideal run. Overtime and hunters are removed; the haven still opens after 3 targets.
+2. **The game gets easy after about level 10.** The only real danger in either run was the first target fight, around 200 s at level 8 (23% hull both times). After New Hull plus Gun Crew, the ship sat at 90–100% hull while sinking a medium ship every 10–15 s.
+   - Stat cards stack multiplicatively. Run 2 took **Quick Hands 5 times** (fire rate ×2.25). Run 1 took **Heavy Shot 6 times** (damage ×3).
+   - Enemies only scale with target number, not time or level. So the friction you want disappears halfway through.
+3. **Overtime was an XP farm, not a threat.** About 3/4 of all kills (118 of 160, and 102 of 141) were medium warships, mostly overtime hunters (2 every 30 s). That pushed the bot to level 20+ instead of home. Removed along with the clock.
+4. **There is no downtime after the opening.** The longest quiet stretch in a 20–25 minute voyage was **12 s**. The model said the same thing, and the live run confirms it.
+5. **Perfect trims are nearly free.** The window is 0.8 s, from 0.1 s before the peak to 0.1 s after it. Even with 0.18–0.7 s human reaction time, the bot hit 344 perfect trims to 5 good.
+   - A real person is less attentive than a bot, so their rate will be lower. Still, the window could tighten to about 0.6 s, so "perfect" means something.
+6. **Cards are good early and stale late.** From level ~17, offers are mostly Sail Master, Long Mortar, Sharp Rudder, Grappling Hooks, Spotter and Fair Winds. The strong pool runs out, and the bot "picks the least bad".
+7. **Ships wedged between rocks** (seen several times while watching; the clearest case, run 1 at about 850–1500 s: speed 0, full sail, 5 obstacles within 110 m, stuck for about 10 minutes).
+   - Cause: at full sail the hull kept driving into the rock and the mesh contact stopped it turning; there is no reverse. Rock clusters left hull-sized pockets, and features from different routes could land a crack apart. **Fixed**, see below.
+
+### Tuned after the live run
+
+- **Heavy Shot and Quick Hands stop being offered after about 4 stacks** (damage ×2, reload ×0.53). This is a small change that takes the edge off the runaway, and it compiled clean.
+- **No run clock.** Overtime, hunters and the "out of time" banner are removed.
+- **Ships can't wedge on rocks.** Touching a rock cuts drive to 3 m/s, pushes the hull away and allows the full turn rate, for players, AI and co-op alike.
+- **Safer rock layouts.** Reefs are packed into one lump (no pockets). Gates leave a 17–29 m clear gap. Every feature, wreck and island keeps 35 m of open water from anything already placed, including earlier routes.
+- **Bot:** backs away from the nearest obstacle after 2.5 s stuck, and logs stuck events, stuck time and time aground.
+- The earlier tunings stay as they are: waves grow every 3 minutes, the first card comes at 30 s, and the dead cards are rarer.
+
+### Recommended next changes (your call)
+
+1. **Re-run the bot** to measure the new rules: no clock, rock fixes, stack caps. It now records time stuck and time aground.
+2. **Scale enemies with the run, not just the target number**, so the friction lasts past level 10 now that overtime is gone.
+3. **Calm water for 25 s after each target, with no waves.** This gives the relax beat that is missing (finding 4).
+4. **A perfect trim window of 0.6 s.** And sailing XP that grows with the run, so it stays relevant.
+5. **Late-game cards.** Duo cards and a reroll earned from perfect trims fix the stale late offers (finding 6).
+
+---
+
+# Part 2: the mathematical playtest (24 Dec)
 
 ## How this test was run, and its limits
 

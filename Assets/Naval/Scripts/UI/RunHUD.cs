@@ -87,12 +87,6 @@ namespace Naval
                 y = r.yMax + 6;
             }
 
-            if (run.Overtime)
-            {
-                float pw = UIKit.TextWidth("OUT OF TIME - THE NAVY IS HUNTING YOU", 11, true) + 16f;
-                UIKit.Pill(W * 0.5f - pw * 0.5f, y, "OUT OF TIME - THE NAVY IS HUNTING YOU", UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
-                y += 27;
-            }
             if (run.PursuersLeft > 0)
             {
                 string text = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL" + (run.HavenLocked ? "  ·  HAVEN LOCKED" : "");
