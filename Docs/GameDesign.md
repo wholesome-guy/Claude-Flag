@@ -251,6 +251,14 @@ Known gaps:
 
 Not built yet: hard-manoeuvre XP, multiplayer, Blender art.
 
+## Realistic look (`realistic` branch)
+
+A second look for the ships, swapped in at runtime and chosen per player (the LOOK button in the haven; `-realistic` / `-toon` on the command line; kept in PlayerPrefs `PirateRun.ArtStyle`). Gameplay, sizes and mount points are the same in both.
+
+- Models: `Tools/Blender/ship_kit_realistic.py` builds real-proportioned cannons on truck carriages, planked gunport lids, galleried stern castle, forecastle with belfry and catheads, fighting tops, yards, hooped masts, a ten-spoke wheel, stern lanterns, turned balusters and a captain, in the same frames as the toon kit (`Resources/ShipKitRealistic/ShipKit.fbx`). Figureheads, emblems and the ram are shared.
+- Textures: `Tools/Blender/realistic_textures.py` generates tileable hull and deck planks, painted trim wood, iron, rope and patched canvas (`Resources/Realistic`). All UVs are 1 tile per 2.5 m.
+- Hull: finer bow and run, gentler sheer and tumblehome. Navy colours become stains and paint over the textures.
+
 ## Open questions
 
 - Whether cargo is lost when you sink (for now it floats free).

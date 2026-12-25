@@ -18,9 +18,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit_common import *  # noqa: E402,F401,F403
 from kit_common import B, PIECES  # noqa: E402
 
-OUT = out_path("ShipKit.fbx")
-reset()
-
 # ---------------------------------------------------------------- pieces
 
 
@@ -402,9 +399,13 @@ def captain():
     return piece("Captain", p, 35)
 
 
-for build in (cannon, gunport, stern_castle, forecastle, crows_nest, yard, mast, wheel,
-              lantern, figurehead_serpent, figurehead_eagle, figurehead_lion, figurehead_scroll,
-              ram_head, baluster, captain, emblem_skull, emblem_eagle, emblem_lion, emblem_rhino, emblem_coin):
-    build()
+ALL = (cannon, gunport, stern_castle, forecastle, crows_nest, yard, mast, wheel,
+       lantern, figurehead_serpent, figurehead_eagle, figurehead_lion, figurehead_scroll,
+       ram_head, baluster, captain, emblem_skull, emblem_eagle, emblem_lion, emblem_rhino, emblem_coin)
 
-export(OUT)
+if __name__ == "__main__":
+    OUT = out_path("ShipKit.fbx")
+    reset()
+    for build in ALL:
+        build()
+    export(OUT)

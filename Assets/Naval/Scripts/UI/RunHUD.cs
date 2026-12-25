@@ -386,6 +386,10 @@ namespace Naval
 
             UIKit.Text(new Rect(r.x, r.y + 20, r.width, 46), "SAFE HAVEN", 40, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Line(new Rect(r.x + r.width * 0.5f - 60, r.y + 70, 120, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
+            // The ships' look: toon or realistic. Only changes what this player sees.
+            UIKit.Text(new Rect(r.xMax - 152, r.y + 14, 132, 14), "LOOK", 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            if (UIKit.Button(new Rect(r.xMax - 152, r.y + 30, 132, 26), ArtStyle.Name, ArtStyle.Realistic, 11))
+                ArtStyle.Realistic = !ArtStyle.Realistic;
             UIKit.Text(new Rect(r.x + 50, r.y + 80, r.width - 100, 44),
                 $"Sail from target to target - there's no turning back. Each one beaten finds a trinket. After {run.havenOpensAfter} targets " +
                 "a haven opens: escape into it to keep them all. If every ship sinks, half are lost.",

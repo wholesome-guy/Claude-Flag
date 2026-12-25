@@ -66,6 +66,8 @@ namespace Naval
         public event System.Action Rebuilt;
 
         Transform root;
+        bool real;   // built in the realistic look (ArtStyle)
+        const float UV = 1f / 2.5f;   // texture UVs: one tile per 2.5 m, the same as the realistic kit
         Material hullMat, trimMat, deckMat, ironMat, sailMat, ropeMat, darkMat, woodMat, glowMat;
         Material coatMat, skinMat, shirtMat;
 
@@ -97,12 +99,19 @@ namespace Naval
 
         public float HalfWidth(float zn)
         {
-            // Full, round bow for a chunky cartoon hull.
-            float w = zn >= 0f ? 1f - Mathf.Pow(zn, 2.9f) : 1f - 0.35f * Mathf.Pow(-zn, 4f);
+            // Toon: a full, round bow for a chunky cartoon hull. Realistic: a finer entry and run.
+            float w = real
+                ? (zn >= 0f ? 1f - Mathf.Pow(zn, 2.2f) : 1f - 0.3f * Mathf.Pow(-zn, 3f))
+                : (zn >= 0f ? 1f - Mathf.Pow(zn, 2.9f) : 1f - 0.35f * Mathf.Pow(-zn, 4f));
             return Mathf.Max(0.03f, w) * beam * 0.5f;
         }
 
-        public float Sheer(float zn) => freeboard + 0.8f * zn * zn + (zn > 0f ? 0.5f * zn * zn * zn : 0f);
+        public float Sheer(float zn) => real
+            ? freeboard + 0.5f * zn * zn + (zn > 0f ? 0.35f * zn * zn * zn : 0f)
+            : freeboard + 0.8f * zn * zn + (zn > 0f ? 0.5f * zn * zn * zn : 0f);
+
+        /// <summary>Realistic hulls lean in above the waterline (tumblehome); toon hulls flare out to the rail.</summary>
+        float Tumble(float sinTh) => real ? 1f - 0.1f * Mathf.Pow(1f - sinTh, 4f) : 1f;
 
         float Keel(float zn)
         {
@@ -119,7 +128,7 @@ namespace Naval
         {
             float th = t * Mathf.PI * 0.5f;
             // Clamp: cos(pi/2) comes out as a tiny negative, and Pow of a negative is NaN.
-            float x = HalfWidth(zn) * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(th)), 0.55f);
+            float x = HalfWidth(zn) * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(th)), 0.55f) * Tumble(Mathf.Clamp01(Mathf.Sin(th)));
             float y = Mathf.Lerp(Sheer(zn), Keel(zn), Mathf.Pow(Mathf.Clamp01(Mathf.Sin(th)), 1.6f));
             return new Vector2(x, y);
         }
@@ -130,21 +139,47 @@ namespace Naval
             float top = Sheer(zn), keel = Keel(zn);
             float f = Mathf.Clamp01((top - y) / (top - keel));
             float th = Mathf.Asin(Mathf.Pow(f, 1f / 1.6f));
-            return HalfWidth(zn) * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(th)), 0.55f);
+            return HalfWidth(zn) * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(th)), 0.55f) * Tumble(Mathf.Clamp01(Mathf.Sin(th)));
         }
 
         // ---------- build ----------
 
+        /// <summary>A navy colour as a stain over a texture: its hue at full brightness, mixed into white by <paramref name="amount"/>.</summary>
+        static Color Stain(Color c, float amount, float brightness = 1f)
+        {
+            float max = Mathf.Max(0.001f, Mathf.Max(c.r, Mathf.Max(c.g, c.b)));
+            var hue = new Color(c.r / max, c.g / max, c.b / max, 1f);
+            var t = Color.Lerp(Color.white, hue, amount) * brightness;
+            t.a = 1f;
+            return t;
+        }
+
         void Build()
         {
-            hullMat = ShipMaterials.Lit(hullColor, 0.25f, true);
-            trimMat = ShipMaterials.Lit(trimColor, 0.3f, true);
-            deckMat = ShipMaterials.Lit(deckColor, 0.15f, true);
-            woodMat = ShipMaterials.Lit(hullColor * 1.4f, 0.2f);
-            ironMat = ShipMaterials.Lit(new Color(0.08f, 0.08f, 0.09f), 0.55f);
+            real = ArtStyle.Realistic;
+            if (real)
+            {
+                // Weathered timber, painted upper works, tarred rope and patched canvas. The navy colours
+                // become stains and paint so the factions still read at a distance.
+                hullMat = ShipMaterials.Textured("hull_planks", Stain(hullColor, 0.3f), 0.18f, true);
+                trimMat = ShipMaterials.Textured("trim_wood", Stain(trimColor, 0.8f, 1.15f), 0.25f, true, 0.6f);
+                deckMat = ShipMaterials.Textured("deck_planks", Stain(deckColor, 0.15f), 0.12f, true);
+                woodMat = ShipMaterials.Textured("trim_wood", Stain(hullColor, 0.25f, 0.8f), 0.15f);
+                ironMat = ShipMaterials.Textured("iron", Color.white, 0.4f);
+                sailMat = ShipMaterials.Textured("sail_canvas", Stain(sailColor, 0.45f), 0.04f, true, 0.5f);
+                ropeMat = ShipMaterials.Textured("rope", Color.white, 0.08f);
+            }
+            else
+            {
+                hullMat = ShipMaterials.Lit(hullColor, 0.25f, true);
+                trimMat = ShipMaterials.Lit(trimColor, 0.3f, true);
+                deckMat = ShipMaterials.Lit(deckColor, 0.15f, true);
+                woodMat = ShipMaterials.Lit(hullColor * 1.4f, 0.2f);
+                ironMat = ShipMaterials.Lit(new Color(0.08f, 0.08f, 0.09f), 0.55f);
+                sailMat = ShipMaterials.Lit(sailColor, 0.05f, true);
+                ropeMat = ShipMaterials.Lit(new Color(0.12f, 0.09f, 0.06f), 0.1f);
+            }
             darkMat = ShipMaterials.Lit(new Color(0.03f, 0.025f, 0.02f), 0.1f);
-            sailMat = ShipMaterials.Lit(sailColor, 0.05f, true);
-            ropeMat = ShipMaterials.Lit(new Color(0.12f, 0.09f, 0.06f), 0.1f);
             glowMat = ShipMaterials.Emissive(new Color(1f, 0.72f, 0.35f), 2.2f);
             coatMat = ShipMaterials.Lit(coatColor, 0.25f);
             skinMat = ShipMaterials.Lit(new Color(0.78f, 0.58f, 0.44f), 0.3f);
@@ -202,7 +237,7 @@ namespace Naval
             bool kitCastle = Kit("SternCastle", new Vector3(0f, baseY + h * 0.5f, cz), Quaternion.identity, new Vector3(w, h, len), "Stern Castle") != null;
             if (!kitCastle)
                 Part(PrimitiveType.Cube, new Vector3(0f, baseY + h * 0.5f, cz), Vector3.zero, new Vector3(w, h, len), hullMat, "Stern Castle");
-            Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.03f, cz), Vector3.zero, new Vector3(w * 0.9f, 0.08f, len * 0.97f), deckMat, "Quarterdeck");
+            Tile(Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.03f, cz), Vector3.zero, new Vector3(w * 0.9f, 0.08f, len * 0.97f), deckMat, "Quarterdeck"), w * 0.9f, len * 0.97f);
             float rw = kitCastle ? w * 0.92f : w; // the modelled castle leans in toward the top
             Rail(new Vector3(-rw * 0.5f, topY, zA), new Vector3(-rw * 0.5f, topY, zB));
             Rail(new Vector3(rw * 0.5f, topY, zA), new Vector3(rw * 0.5f, topY, zB));
@@ -246,7 +281,7 @@ namespace Naval
             var fCenter = new Vector3(0f, fBase + fh * 0.5f, (fA + fB) * 0.5f);
             if (!Kit("Forecastle", fCenter, Quaternion.identity, new Vector3(fw, fh, fB - fA), "Forecastle"))
                 Part(PrimitiveType.Cube, fCenter, Vector3.zero, new Vector3(fw, fh, fB - fA), hullMat, "Forecastle");
-            Part(PrimitiveType.Cube, new Vector3(0f, fTop + 0.03f, (fA + fB) * 0.5f), Vector3.zero, new Vector3(fw * 0.92f, 0.08f, (fB - fA) * 0.97f), deckMat, "Foredeck");
+            Tile(Part(PrimitiveType.Cube, new Vector3(0f, fTop + 0.03f, (fA + fB) * 0.5f), Vector3.zero, new Vector3(fw * 0.92f, 0.08f, (fB - fA) * 0.97f), deckMat, "Foredeck"), fw * 0.92f, (fB - fA) * 0.97f);
             Rail(new Vector3(-fw * 0.47f, fTop, fA), new Vector3(fw * 0.47f, fTop, fA));
 
             if (chaseCannons)
@@ -532,6 +567,7 @@ namespace Naval
         {
             const int nx = 10, ny = 8;
             var v = new Vector3[(nx + 1) * (ny + 1)];
+            var uv = new Vector2[v.Length];
             for (int j = 0; j <= ny; j++)
             {
                 float fv = j / (float)ny;
@@ -541,6 +577,7 @@ namespace Naval
                     float fu = i / (float)nx;
                     float z = billow * Mathf.Sin(fu * Mathf.PI) * (0.35f + 0.65f * Mathf.Sin(fv * Mathf.PI));
                     v[j * (nx + 1) + i] = new Vector3((fu - 0.5f) * w, -fv * h, z);
+                    uv[j * (nx + 1) + i] = new Vector2(fu, 1f - fv);
                 }
             }
             var t = new List<int>();
@@ -553,6 +590,7 @@ namespace Naval
                 }
             var m = new Mesh { name = "Sail" };
             m.vertices = v;
+            m.uv = uv;
             m.triangles = t.ToArray();
             m.RecalculateNormals();
             m.RecalculateBounds();
@@ -564,6 +602,7 @@ namespace Naval
         Mesh Loft(int sections, int rows, float znMin, float znMax, System.Func<float, float, Vector2> profile)
         {
             var v = new List<Vector3>();
+            var uv = new List<Vector2>();
             var t = new List<int>();
             for (int side = 0; side < 2; side++)
             {
@@ -573,10 +612,15 @@ namespace Naval
                 {
                     float zn = Mathf.Lerp(znMin, znMax, s / (float)sections);
                     float z = ZOf(zn);
+                    float arc = 0f;
+                    Vector2 prev = profile(zn, 0f);
                     for (int r = 0; r <= rows; r++)
                     {
                         Vector2 p = profile(zn, r / (float)rows);
+                        arc += (p - prev).magnitude;
+                        prev = p;
                         v.Add(new Vector3(p.x * sx, p.y, z));
+                        uv.Add(new Vector2(z * UV, (Sheer(zn) - arc) * UV));
                     }
                 }
                 for (int s = 0; s < sections; s++)
@@ -589,6 +633,7 @@ namespace Naval
             }
             var m = new Mesh { name = "Loft" };
             m.SetVertices(v);
+            m.SetUVs(0, uv);
             m.SetTriangles(t, 0);
             m.RecalculateNormals();
             m.RecalculateBounds();
@@ -613,6 +658,9 @@ namespace Naval
             t.Add(0); t.Add(left); t.Add(right);
             var m = new Mesh { name = "Transom" };
             m.SetVertices(v);
+            var tuv = new List<Vector2>(v.Count);
+            foreach (var p in v) tuv.Add(new Vector2(p.x * UV, p.y * UV));
+            m.SetUVs(0, tuv);
             m.SetTriangles(t, 0);
             m.RecalculateNormals();
             return m;
@@ -639,6 +687,9 @@ namespace Naval
             }
             var m = new Mesh { name = "Deck" };
             m.SetVertices(v);
+            var duv = new List<Vector2>(v.Count);
+            foreach (var p in v) duv.Add(new Vector2(p.z * UV, p.x * UV));   // planks run fore and aft
+            m.SetUVs(0, duv);
             m.SetTriangles(t, 0);
             m.RecalculateNormals();
             return m;
@@ -699,6 +750,8 @@ namespace Naval
             "coat" => coatMat,
             "skin" => skinMat,
             "shirt" => shirtMat,
+            "rope" => ropeMat,
+            "sail" => sailMat,
             _ => hullMat,
         };
 
@@ -711,9 +764,24 @@ namespace Naval
             lr.positionCount = 2;
             lr.SetPosition(0, a);
             lr.SetPosition(1, b);
-            lr.startWidth = lr.endWidth = 0.06f;
+            lr.startWidth = lr.endWidth = real ? 0.05f : 0.06f;
             lr.sharedMaterial = ropeMat;
+            if (real)
+            {
+                // Laid rope: the strands repeat along the line instead of stretching.
+                lr.textureMode = LineTextureMode.Tile;
+                lr.textureScale = new Vector2(4f, 1f);
+            }
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>Realistic look only: tiles a primitive's texture to its size (a 0-1 cube face would stretch the planks).</summary>
+        void Tile(GameObject go, float across, float along)
+        {
+            if (!real || go == null) return;
+            var mpb = new MaterialPropertyBlock();
+            mpb.SetVector("_BaseMap_ST", new Vector4(along * UV, across * UV, 0f, 0f));
+            go.GetComponent<MeshRenderer>().SetPropertyBlock(mpb);
         }
 
         Transform Mount(string name, Vector3 localPos, Quaternion localRot)
