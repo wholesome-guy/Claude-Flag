@@ -27,6 +27,10 @@ namespace Naval
             run.maxPursuers = 2;
             run.pursuitDelay = 25f;
             run.forcedEncounter = (int)Encounter.Convoy;
+            // The tutorial teaches every gun, so the starting sloop gets a swivel and a mortar fitted
+            // (SetSail rebuilds the ship from the loadout).
+            foreach (var c in Captain.All)
+                if (c.IsLocal) { c.loadout.swivels = true; c.loadout.mortar = true; }
             run.gameObject.AddComponent<Tutorial>();
             run.SetSail();
         }
@@ -44,6 +48,8 @@ namespace Naval
             /// <summary>Seconds the action must be held (for a progress bar), or 0 for a one-off.</summary>
             public float hold;
             public Func<bool> doing;
+            /// <summary>Skip this step when it can't be done (e.g. the gun isn't fitted).</summary>
+            public Func<bool> skip;
         }
 
         Step[] steps;
@@ -59,6 +65,9 @@ namespace Naval
         string tip;
         float tipUntil;
         bool tipCards, tipCargo, tipHaven, tipPursuit, tipSunk;
+
+        bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
+        bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
 
         void OnEnable() => FX.Fired += OnFired;
         void OnDisable() => FX.Fired -= OnFired;
@@ -89,7 +98,8 @@ namespace Naval
                 new Step { title = "Swivel gun and mortar", keys = "F  Q",
                     body = "Hold F to aim the swivel gun (quick, close range). Hold Q to aim the mortar (slow, lobs over anything). " +
                            "Click to fire either one. Try both.",
-                    doing = () => swivelSeen && mortarSeen },
+                    doing = () => (swivelSeen || !HasSwivel) && (mortarSeen || !HasMortar),
+                    skip = () => !HasSwivel && !HasMortar },
                 new Step { title = "Trim in the gusts", keys = "Space",
                     body = "Watch the sail meter at the bottom. When a gust fills the sails, tap Space at its peak for a burst of speed. " +
                            "Good trims also earn XP.",
@@ -126,6 +136,7 @@ namespace Naval
             if (index < steps.Length && doneAt < 0f)
             {
                 var s = steps[index];
+                if (s.skip != null && s.skip()) { index++; held = 0f; stepStart = Time.time; firedSinceStep = false; return; }
                 if (!me.IsSunk && s.doing())
                 {
                     held += Time.deltaTime;
