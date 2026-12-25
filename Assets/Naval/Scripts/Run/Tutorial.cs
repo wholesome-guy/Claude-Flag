@@ -1,12 +1,15 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Naval
 {
     /// <summary>
-    /// A single short guided run, started from the haven's Tutorial button. It sets sail straight away
-    /// on a shortened voyage (one convoy, then the haven opens, no roaming packs) and walks the player
-    /// through the controls and the run's rules one step at a time. Single-player only.
+    /// A single short guided run, started from the title screen or the haven. It sets sail straight away
+    /// on a shortened voyage (one convoy, then the haven opens, no roaming packs).
+    /// Each step pauses the game and shows the controls as keyboard and mouse pictures with a two-word
+    /// title; pressing the key (or clicking) resumes, and the player does it for real while a small
+    /// reminder stays on screen. Very little reading. Single-player only.
     /// </summary>
     public class Tutorial : MonoBehaviour
     {
@@ -39,38 +42,52 @@ namespace Naval
         public static void Quit()
         {
             Active = false;
+            UpgradeDirector.ApplyTimeScale(1f);
             RunDirector.Instance?.LocalRestart();
         }
 
+        enum Icon { Keys, Mouse, Space, Target, Haven }
+
         class Step
         {
-            public string title, body, keys;
-            /// <summary>Seconds the action must be held (for a progress bar), or 0 for a one-off.</summary>
+            public string title, hint;
+            public Icon icon;
+            /// <summary>Keys lit in the picture (WASD cluster, or single keys).</summary>
+            public string[] lit = new string[0];
+            public bool leftClick, rightClick;
+            /// <summary>Keys that close the pause card. Steps without keys close on a click.</summary>
+            public Key[] go = new Key[0];
+            /// <summary>Seconds the action must be held (shown as a bar), or 0 for a one-off.</summary>
             public float hold;
             public Func<bool> doing;
-            /// <summary>Skip this step when it can't be done (e.g. the gun isn't fitted).</summary>
             public Func<bool> skip;
         }
 
         Step[] steps;
         int index;
-        float held, stepStart, doneAt = -1f;
+        bool paused, started;
+        float pausedAt, held, stepStart, doneAt = -1f;
         bool firedSinceStep;
         Captain me;
         ShipWeapons guns;
         SailingSkill skill;
-        bool swivelSeen, mortarSeen;
 
-        // One-off tips that pop up when something first happens.
+        // Short pop-ups for things that happen in their own time.
         string tip;
+        string[] tipKeys = new string[0];
         float tipUntil;
-        bool tipCards, tipCargo, tipHaven, tipPursuit, tipSunk;
+        bool tipCards, tipCargo, tipHaven, tipPursuit;
 
         bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
         bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
 
         void OnEnable() => FX.Fired += OnFired;
-        void OnDisable() => FX.Fired -= OnFired;
+
+        void OnDisable()
+        {
+            FX.Fired -= OnFired;
+            if (paused) Resume();
+        }
 
         void OnFired(Vector3 pos, Vector3 dir)
         {
@@ -82,38 +99,46 @@ namespace Naval
             var run = RunDirector.Instance;
             steps = new[]
             {
-                new Step { title = "Raise the sails", keys = "W",
-                    body = "Tap W for half sail, again for full. S lowers them. Hold W to go straight to full.",
-                    doing = () => me.Ship.sailLevel >= me.Ship.MaxSailLevel },
-                new Step { title = "Steer", keys = "A D", hold = 1.5f,
-                    body = "A and D turn the wheel. The ship turns slowly, so start your turns early.",
-                    doing = () => Mathf.Abs(me.Ship.Rudder) > 0.4f },
-                new Step { title = "Aim a broadside", keys = "RMB", hold = 0.8f,
-                    body = "Move the mouse to look. Look to either side and hold the right mouse button: that side's guns aim. " +
-                           "Move the mouse up to shoot further. Looking ahead aims the bow chasers.",
+                new Step { title = "RAISE SAILS", hint = "W more sail  ·  S less", icon = Icon.Keys, lit = new[] { "W", "S" },
+                    go = new[] { Key.W, Key.UpArrow }, doing = () => me.Ship.sailLevel >= me.Ship.MaxSailLevel },
+                new Step { title = "STEER", hint = "turn early - ships are slow", icon = Icon.Keys, lit = new[] { "A", "D" }, hold = 1.5f,
+                    go = new[] { Key.A, Key.D, Key.LeftArrow, Key.RightArrow }, doing = () => Mathf.Abs(me.Ship.Rudder) > 0.4f },
+                new Step { title = "AIM", hint = "look to a side, hold right click", icon = Icon.Mouse, rightClick = true, hold = 0.8f,
                     doing = () => guns != null && guns.Aiming },
-                new Step { title = "Fire", keys = "LMB",
-                    body = "While aiming, click the left mouse button to fire. Guns take a few seconds to reload.",
+                new Step { title = "FIRE", hint = "aim, then left click", icon = Icon.Mouse, leftClick = true, rightClick = true,
                     doing = () => firedSinceStep },
-                new Step { title = "Swivel gun and mortar", keys = "F  Q",
-                    body = "Hold F to aim the swivel gun (quick, close range). Hold Q to aim the mortar (slow, lobs over anything). " +
-                           "Click to fire either one. Try both.",
-                    doing = () => (swivelSeen || !HasSwivel) && (mortarSeen || !HasMortar),
-                    skip = () => !HasSwivel && !HasMortar },
-                new Step { title = "Trim in the gusts", keys = "Space",
-                    body = "Watch the sail meter at the bottom. When a gust fills the sails, tap Space at its peak for a burst of speed. " +
-                           "Good trims also earn XP.",
-                    doing = () => skill != null && skill.LastTrimTime > stepStart },
-                new Step { title = "Raid the convoy",
-                    body = "Follow the marker to the merchant convoy and sink its ships. Sunk ships drop cargo crates: sail over them to load up. " +
-                           "Every target you beat is worth a trinket.",
+                new Step { title = "SWIVEL GUN", hint = "hold F, click to fire", icon = Icon.Keys, lit = new[] { "F" }, hold = 0.5f,
+                    go = new[] { Key.F }, doing = () => guns != null && guns.SwivelAiming, skip = () => !HasSwivel },
+                new Step { title = "MORTAR", hint = "hold Q, click to lob", icon = Icon.Keys, lit = new[] { "Q" }, hold = 0.5f,
+                    go = new[] { Key.Q }, doing = () => guns != null && guns.MortarAiming, skip = () => !HasMortar },
+                new Step { title = "TRIM", hint = "tap Space when the sails fill", icon = Icon.Space,
+                    go = new[] { Key.Space }, doing = () => skill != null && skill.LastTrimTime > stepStart },
+                new Step { title = "SINK THE CONVOY", hint = "follow the gold marker", icon = Icon.Target,
                     doing = () => run.MissionsCompleted >= 1 },
-                new Step { title = "Escape into the haven",
-                    body = "A haven has opened. It stays shut while ships are hunting you, so sink the pursuers, then sail into the green ring. " +
-                           "Escaping keeps your trinkets; cargo you bring home finds more. If every ship sinks, half are lost.",
+                new Step { title = "ESCAPE", hint = "sail into the green haven", icon = Icon.Haven,
                     doing = () => run.Phase == RunPhase.Won },
             };
+        }
+
+        // ---------- flow ----------
+
+        void Pause()
+        {
+            paused = true;
+            started = true;
+            pausedAt = Time.unscaledTime;
+            Time.timeScale = 0f;
+            GameUI.OpenMenus++;
+        }
+
+        void Resume()
+        {
+            paused = false;
+            UpgradeDirector.ApplyTimeScale(1f);
+            GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             stepStart = Time.time;
+            firedSinceStep = false;
+            held = 0f;
         }
 
         void Update()
@@ -127,16 +152,30 @@ namespace Naval
                 guns = me.GetComponent<ShipWeapons>();
                 skill = me.GetComponent<SailingSkill>();
             }
-            if (guns != null)
+            if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { if (paused) Resume(); return; }
+            var up = UpgradeDirector.Instance;
+            bool choosing = up != null && up.Choosing;
+
+            if (paused)
             {
-                if (guns.SwivelAiming) swivelSeen = true;
-                if (guns.MortarAiming) mortarSeen = true;
+                if (Time.unscaledTime - pausedAt > 0.5f && GoPressed(steps[index])) Resume();
+                return;
+            }
+            if (index >= steps.Length) return;
+
+            // A step that can't be done (its gun isn't fitted) is skipped.
+            if (!started && steps[index].skip != null && steps[index].skip()) { index++; return; }
+
+            // Each step opens with a paused card showing its controls.
+            if (!started)
+            {
+                if (!choosing && !me.IsSunk) Pause();
+                return;
             }
 
-            if (index < steps.Length && doneAt < 0f)
+            if (doneAt < 0f)
             {
                 var s = steps[index];
-                if (s.skip != null && s.skip()) { index++; held = 0f; stepStart = Time.time; firedSinceStep = false; return; }
                 if (!me.IsSunk && s.doing())
                 {
                     held += Time.deltaTime;
@@ -144,77 +183,210 @@ namespace Naval
                 }
                 else if (s.hold > 0f) held = Mathf.Max(0f, held - Time.deltaTime * 0.5f);
             }
-            // Show "done" briefly, then move on.
-            if (doneAt > 0f && Time.time - doneAt > 1.1f)
+            // "Nice!" briefly, then the next step's card.
+            else if (Time.time - doneAt > 1f)
             {
                 index++;
                 held = 0f;
                 doneAt = -1f;
-                stepStart = Time.time;
-                firedSinceStep = false;
+                started = false;
             }
 
-            // Tips for things that happen in their own time.
-            var up = UpgradeDirector.Instance;
-            if (!tipCards && up != null && up.Choosing) { tipCards = true; Tip("Level up! Pick an upgrade card with 1, 2 or 3 (or click one). Levels come from sinking ships and sailing well."); }
-            if (!tipCargo && me.Cargo > 0) { tipCargo = true; Tip("Cargo loaded. The more you bring into the haven, the more trinkets you find."); }
-            if (!tipPursuit && run.PursuersLeft > 0) { tipPursuit = true; Tip($"The {run.PursuerName} are after you. The haven stays shut until they're sunk."); }
-            if (!tipHaven && run.HavenOpen) { tipHaven = true; Tip("The green marker shows the haven."); }
-            if (!tipSunk && me.IsSunk) { tipSunk = true; Tip("Your ship sank. In a crew, the others carry on; alone, the run ends when your ship goes down."); }
+            if (!tipCards && choosing) { tipCards = true; Tip("PICK AN UPGRADE", "1", "2", "3"); }
+            if (!tipCargo && me.Cargo > 0) { tipCargo = true; Tip("CARGO!  BRING IT HOME FOR TRINKETS"); }
+            if (!tipPursuit && run.PursuersLeft > 0) { tipPursuit = true; Tip("HUNTERS!  SINK THEM TO OPEN THE HAVEN"); }
+            if (!tipHaven && run.HavenOpen) { tipHaven = true; Tip("HAVEN OPEN  -  GREEN MARKER"); }
         }
 
-        void Tip(string text)
+        static bool GoPressed(Step s)
+        {
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            if (kb != null)
+            {
+                foreach (var k in s.go) if (kb[k].wasPressedThisFrame) return true;
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) return true;
+                if (s.go.Length == 0 && kb.spaceKey.wasPressedThisFrame) return true;
+            }
+            if (mouse != null && s.go.Length == 0 && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)) return true;
+            return false;
+        }
+
+        void Tip(string text, params string[] keys)
         {
             tip = text;
-            tipUntil = Time.time + 9f;
+            tipKeys = keys;
+            tipUntil = Time.time + 6f;
         }
+
+        // ---------- drawing ----------
 
         void OnGUI()
         {
-            if (steps == null) return;
+            if (steps == null || index >= steps.Length) return;
             var run = RunDirector.Instance;
             if (run == null || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) return;
+            GUI.depth = -10;   // over the rest of the HUD (crosshair included)
             var size = UIKit.Begin();
-            float H = size.y;
+            var s = steps[index];
+            if (paused) DrawCard(s, size);
+            else if (started) DrawReminder(s, size);
+        }
 
-            bool finished = index >= steps.Length;
-            var s = finished ? null : steps[index];
-            float w = 380f;
-            float bodyH = s != null ? UIKit.TextHeight(s.body, 13, w - 36f) : 0f;
-            float h = 104f + bodyH + (s != null && s.hold > 0f ? 14f : 0f);
-            var r = new Rect(16f, Mathf.Max(110f, H * 0.34f), w, h);
-            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.7f), 12f);
+        /// <summary>The paused card: the controls as pictures, a two-word title and a short hint.</summary>
+        void DrawCard(Step s, Vector2 size)
+        {
+            float W = size.x, H = size.y;
+            UIKit.Dim(size, 0.5f);
+            var r = new Rect(W * 0.5f - 280, H * 0.5f - 190, 560, 380);
+            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.75f), 18f, new Color(0.06f, 0.07f, 0.09f, 0.95f));
 
-            UIKit.Text(new Rect(r.x + 18, r.y + 12, 200, 14), $"TUTORIAL  ·  {Mathf.Min(index + 1, steps.Length)} / {steps.Length}", 10, UIKit.Gold, true);
-            UIKit.Pips(new Rect(r.xMax - 18 - steps.Length * 12, r.y + 15, steps.Length * 12, 6), index, steps.Length, UIKit.Gold);
-            if (s != null)
-            {
-                bool done = doneAt > 0f;
-                float tx = r.x + 18;
-                if (!string.IsNullOrEmpty(s.keys))
-                {
-                    float kw = UIKit.TextWidth(s.keys, 11, true) + 14f;
-                    UIKit.Key(new Rect(tx, r.y + 34, kw, 22), s.keys, !done);
-                    tx += kw + 10f;
-                }
-                UIKit.Text(new Rect(tx, r.y + 32, r.xMax - tx - 18, 26), done ? s.title + "  -  done!" : s.title, 18, done ? UIKit.Green : UIKit.Cream, true);
-                UIKit.Text(new Rect(r.x + 18, r.y + 64, w - 36, bodyH), s.body, 13, UIKit.Muted, false, TextAnchor.UpperLeft, true);
-                if (s.hold > 0f)
-                    UIKit.Bar(new Rect(r.x + 18, r.y + 70 + bodyH, w - 36, 6), done ? 1f : held / s.hold, UIKit.Gold);
-            }
+            UIKit.Text(new Rect(r.x + 24, r.y + 18, 200, 14), "TUTORIAL", 11, UIKit.Gold, true);
+            UIKit.Pips(new Rect(r.xMax - 24 - steps.Length * 14, r.y + 22, steps.Length * 14, 7), index, steps.Length, UIKit.Gold);
 
-            // Leaving: Esc frees the mouse first.
-            var quit = new Rect(r.xMax - 132, r.yMax - 30, 114, 22);
-            UIKit.Text(new Rect(r.x + 18, r.yMax - 30, 200, 22), "Esc frees the mouse", 10, UIKit.Muted);
-            if (UIKit.Button(quit, "END TUTORIAL", false, 10)) Quit();
+            DrawIcon(s, new Rect(r.x, r.y + 44, r.width, 170), true);
+
+            UIKit.Text(new Rect(r.x, r.y + 226, r.width, 44), s.title, 36, UIKit.Cream, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 270, r.width, 22), s.hint, 16, UIKit.Muted, false, TextAnchor.MiddleCenter);
+
+            float a = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 5f);
+            string prompt = s.go.Length > 0 ? "PRESS  " + KeyName(s.go[0]) + "  TO TRY IT" : "CLICK TO TRY IT";
+            UIKit.Text(new Rect(r.x, r.yMax - 64, r.width, 22), prompt, 14, UIKit.WithAlpha(UIKit.Gold, a), true, TextAnchor.MiddleCenter);
+            if (UIKit.Button(new Rect(r.xMax - 128, r.yMax - 34, 110, 22), "END TUTORIAL", false, 9)) Quit();
+        }
+
+        /// <summary>While the player does it: a small reminder under the top bar.</summary>
+        void DrawReminder(Step s, Vector2 size)
+        {
+            float W = size.x;
+            bool done = doneAt > 0f;
+            float iconW = s.icon == Icon.Keys ? s.lit.Length * 34f - 6f : s.icon == Icon.Space ? 80f : 30f;
+            string label = done ? "NICE!" : s.title;
+            float textW = UIKit.TextWidth(label, 16, true);
+            float w = iconW + textW + 52f;
+            var r = new Rect(W * 0.5f - w * 0.5f, 74f, w, 46f);
+            UIKit.Box(r, done ? new Color(0.1f, 0.3f, 0.14f, 0.85f) : new Color(0.05f, 0.06f, 0.08f, 0.8f), 12f);
+            UIKit.Outline(r, UIKit.WithAlpha(done ? UIKit.Green : UIKit.Gold, 0.6f), 1.5f, 12f);
+            DrawIcon(s, new Rect(r.x + 16, r.y + 7, iconW, 32), false);
+            UIKit.Text(new Rect(r.x + 28 + iconW, r.y, textW + 10, r.height), label, 16, done ? UIKit.Green : UIKit.Cream, true);
+            if (s.hold > 0f && !done)
+                UIKit.Bar(new Rect(r.x + 12, r.yMax - 6, r.width - 24, 3), held / s.hold, UIKit.Gold);
 
             if (!string.IsNullOrEmpty(tip) && Time.time < tipUntil)
             {
-                float th = UIKit.TextHeight(tip, 13, w - 36f) + 22f;
-                var tr = new Rect(r.x, r.yMax + 10f, w, th);
-                UIKit.Panel(tr, UIKit.WithAlpha(UIKit.Sea, 0.6f), 10f);
-                UIKit.Text(new Rect(tr.x + 18, tr.y + 11, w - 36, th - 22), tip, 13, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                float kw = tipKeys.Length * 30f;
+                float tw = UIKit.TextWidth(tip, 13, true);
+                float ww = kw + tw + 36f + (kw > 0 ? 10f : 0f);
+                var tr = new Rect(W * 0.5f - ww * 0.5f, r.yMax + 8f, ww, 34f);
+                UIKit.Box(tr, new Color(0.05f, 0.12f, 0.18f, 0.85f), 10f);
+                UIKit.Outline(tr, UIKit.WithAlpha(UIKit.Sea, 0.6f), 1f, 10f);
+                float x = tr.x + 16;
+                foreach (var k in tipKeys) { KeyCap(new Rect(x, tr.y + 5, 24, 24), k, true); x += 30f; }
+                if (kw > 0) x += 10f;
+                UIKit.Text(new Rect(x, tr.y, tw + 4, tr.height), tip, 13, UIKit.Cream, true);
             }
         }
+
+        void DrawIcon(Step s, Rect area, bool big)
+        {
+            float u = big ? 64f : 28f;   // key size
+            Vector2 c = area.center;
+            switch (s.icon)
+            {
+                case Icon.Keys:
+                    if (big && IsWasd(s.lit))
+                    {
+                        // The WASD cluster, with this step's keys lit.
+                        float g = 8f;
+                        KeyCap(new Rect(c.x - u * 0.5f, c.y - u - g * 0.5f, u, u), "W", Has(s.lit, "W"));
+                        KeyCap(new Rect(c.x - u * 1.5f - g, c.y + g * 0.5f, u, u), "A", Has(s.lit, "A"));
+                        KeyCap(new Rect(c.x - u * 0.5f, c.y + g * 0.5f, u, u), "S", Has(s.lit, "S"));
+                        KeyCap(new Rect(c.x + u * 0.5f + g, c.y + g * 0.5f, u, u), "D", Has(s.lit, "D"));
+                    }
+                    else
+                    {
+                        float total = s.lit.Length * u + (s.lit.Length - 1) * 6f;
+                        float x = big ? c.x - total * 0.5f : area.x;
+                        foreach (var k in s.lit) { KeyCap(new Rect(x, c.y - u * 0.5f, u, u), k, true); x += u + 6f; }
+                    }
+                    break;
+                case Icon.Space:
+                {
+                    float sw = big ? 300f : 80f;
+                    KeyCap(new Rect(big ? c.x - sw * 0.5f : area.x, c.y - u * 0.5f, sw, u), "SPACE", true);
+                    break;
+                }
+                case Icon.Mouse:
+                {
+                    float mw = big ? 96f : 22f, mh = big ? 150f : 30f;
+                    MouseIcon(new Rect(big ? c.x - mw * 0.5f : area.x + 4f, c.y - mh * 0.5f, mw, mh), s.leftClick, s.rightClick);
+                    break;
+                }
+                default:
+                {
+                    // A pulsing marker ring like the HUD's: gold for the target, green for the haven.
+                    float d = big ? 120f : 28f;
+                    var rr = new Rect(big ? c.x - d * 0.5f : area.x, c.y - d * 0.5f, d, d);
+                    Color col = s.icon == Icon.Haven ? UIKit.Green : UIKit.Gold;
+                    float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f);
+                    UIKit.Outline(rr, UIKit.WithAlpha(col, pulse), big ? 5f : 2.5f, d * 0.5f);
+                    float inner = d * 0.42f;
+                    UIKit.Box(new Rect(rr.center.x - inner * 0.5f, rr.center.y - inner * 0.5f, inner, inner), UIKit.WithAlpha(col, 0.9f), inner * 0.5f);
+                    break;
+                }
+            }
+        }
+
+        static bool IsWasd(string[] keys)
+        {
+            foreach (var k in keys) if (k != "W" && k != "A" && k != "S" && k != "D") return false;
+            return keys.Length > 0;
+        }
+
+        static bool Has(string[] keys, string k) => Array.IndexOf(keys, k) >= 0;
+
+        /// <summary>A keyboard key: a cap on a darker base; lit keys are gold and pulse.</summary>
+        static void KeyCap(Rect r, string label, bool lit)
+        {
+            float depth = Mathf.Max(3f, r.height * 0.09f);
+            float rad = Mathf.Min(r.width, r.height) * 0.16f;
+            float pulse = lit ? 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f) : 1f;
+            Color top = lit ? UIKit.Gold * pulse : new Color(0.32f, 0.33f, 0.36f);
+            top.a = lit ? 1f : 0.85f;
+            Color side = lit ? new Color(0.55f, 0.38f, 0.1f) : new Color(0.16f, 0.17f, 0.19f, 0.85f);
+            UIKit.Box(new Rect(r.x, r.y + depth, r.width, r.height - depth), side, rad);
+            UIKit.Box(new Rect(r.x, r.y, r.width, r.height - depth), top, rad);
+            int size = Mathf.RoundToInt(label.Length > 2 ? r.height * 0.3f : r.height * 0.42f);
+            UIKit.Text(new Rect(r.x, r.y, r.width, r.height - depth), label, size, lit ? new Color(0.12f, 0.08f, 0.02f) : UIKit.Muted, true, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>A mouse seen from above, with the buttons to press lit.</summary>
+        static void MouseIcon(Rect r, bool left, bool right)
+        {
+            float rad = r.width * 0.45f;
+            UIKit.Box(r, new Color(0.32f, 0.33f, 0.36f, 0.95f), rad);
+            float bh = r.height * 0.42f, half = r.width * 0.5f;
+            float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f);
+            Color on = UIKit.Gold * pulse; on.a = 1f;
+            if (left) UIKit.Box(new Rect(r.x + 2, r.y + 2, half - 3, bh), on, rad * 0.8f);
+            if (right) UIKit.Box(new Rect(r.x + half + 1, r.y + 2, half - 3, bh), on, rad * 0.8f);
+            UIKit.Box(new Rect(r.x + half - 1, r.y, 2, bh + 2), new Color(0.1f, 0.1f, 0.12f), 0f);
+            UIKit.Box(new Rect(r.x, r.y + bh + 1, r.width, 2), new Color(0.1f, 0.1f, 0.12f), 0f);
+            float ww = Mathf.Max(3f, r.width * 0.14f);
+            UIKit.Box(new Rect(r.center.x - ww * 0.5f, r.y + bh * 0.3f, ww, bh * 0.45f), new Color(0.12f, 0.12f, 0.14f), ww * 0.5f);
+            if (r.height > 60f)
+            {
+                // Name the lit buttons on the big picture.
+                if (left) UIKit.Text(new Rect(r.x - 90, r.y + bh * 0.5f - 10, 80, 20), "FIRE", 14, UIKit.Gold, true, TextAnchor.MiddleRight);
+                if (right) UIKit.Text(new Rect(r.xMax + 10, r.y + bh * 0.5f - 10, 80, 20), "AIM", 14, UIKit.Gold, true);
+            }
+        }
+
+        static string KeyName(Key k) => k switch
+        {
+            Key.Space => "SPACE",
+            Key.UpArrow => "UP",
+            _ => k.ToString().ToUpperInvariant(),
+        };
     }
 }
