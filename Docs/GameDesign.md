@@ -258,6 +258,8 @@ A second look for the ships, swapped in at runtime and chosen per player (the LO
 - Models: `Tools/Blender/ship_kit_realistic.py` builds real-proportioned cannons on truck carriages, planked gunport lids, galleried stern castle, forecastle with belfry and catheads, fighting tops, yards, hooped masts, a ten-spoke wheel, stern lanterns, turned balusters and a captain, in the same frames as the toon kit (`Resources/ShipKitRealistic/ShipKit.fbx`). Figureheads, emblems and the ram are shared.
 - Textures: `Tools/Blender/realistic_textures.py` generates tileable hull and deck planks, painted trim wood, iron, rope and patched canvas (`Resources/Realistic`). All UVs are 1 tile per 2.5 m.
 - Hull: finer bow and run, gentler sheer and tumblehome. Navy colours become stains and paint over the textures.
+- Sea and sky: the ocean and sky shaders have a realistic path (global `_NavalRealistic`): Fresnel sky reflection, a sun glitter path, light through the wave crests, noise-broken ripples and lacy foam; a smooth scattering sky with an HDR sun and soft self-shadowed clouds. `RealisticGrade` adds ACES tonemapping, bloom, light grading and a vignette.
+- Effects: billowing top-lit smoke that dims with the light of the hour, torn flames, thick lingering black-powder smoke, and a dark smoke column over burning ships.
 
 ## Open questions
 

@@ -52,6 +52,8 @@ Shader "Naval/StylizedSky"
                 half _Exposure;
             CBUFFER_END
 
+            float _NavalRealistic;   // ArtStyle: 0 toon, 1 realistic
+
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; };
 
@@ -92,9 +94,79 @@ Shader "Naval/StylizedSky"
                 return 1.0 - smoothstep(size - soft, size, a);
             }
 
+            float Fbm6(float2 p)
+            {
+                float v = 0, a = 0.5;
+                [unroll] for (int i = 0; i < 6; i++) { v += a * Noise(p); p = p * 2.07 + 17.1; a *= 0.5; }
+                return v;
+            }
+
+            // The realistic sky: a smooth scattering gradient with a bright hazy horizon, a small HDR sun
+            // with a soft forward-scattering glow, and soft, self-shadowed clouds with silver linings.
+            half3 RealisticSky(float3 d, float3 sunDir, float3 moonDir)
+            {
+                float y = d.y;
+                float yy = max(y, 0.0);
+                float t = 1.0 - exp(-yy * 3.2);
+                half3 col = lerp(_HorizonColor.rgb, _ZenithColor.rgb, t);
+                col += _HorizonColor.rgb * 0.18 * exp(-yy * 22.0);                   // bright haze band
+                col = lerp(col, _GroundColor.rgb, saturate(-y * 5.0));
+
+                float mu = dot(d, sunDir);
+                float day = 1.0 - _Night;
+                // Forward scattering around the sun, widest near the horizon.
+                float mie = pow(saturate(mu), 6.0) * 0.22 + pow(saturate(mu), 48.0) * 0.5 + pow(saturate(mu), 600.0) * 2.0;
+                col += _SunColor.rgb * mie * (0.4 + _SunGlow) * day * (1.0 - saturate(y * 0.8) * 0.5);
+                // Sun disc, limb-darkened, HDR so bloom picks it up.
+                float ang = acos(clamp(mu, -1.0, 1.0));
+                float size = _SunSize * 0.35;
+                float disc = 1.0 - smoothstep(size * 0.85, size, ang);
+                float limb = sqrt(saturate(1.0 - ang / size));
+                col += _SunColor.rgb * disc * (6.0 + 6.0 * limb) * day * saturate(y * 20.0 + 1.0);
+
+                if (_Night > 0.01)
+                {
+                    float2 sp = float2(atan2(d.z, d.x), asin(y)) * 140.0;
+                    float2 cell = floor(sp);
+                    float h = Hash(cell);
+                    float2 off = float2(Hash(cell + 7.1), Hash(cell + 3.3)) - 0.5;
+                    float star = step(0.992, h) * (1.0 - smoothstep(0.02, 0.12, length(frac(sp) - 0.5 - off * 0.6)));
+                    star *= 0.75 + 0.25 * sin(_Time.y * (1.0 + h * 3.0) + h * 40.0);
+                    col += star * _Night * smoothstep(0.03, 0.3, y) * (0.5 + h);
+                    float moon = 1.0 - smoothstep(_MoonSize * 0.4, _MoonSize * 0.46, acos(clamp(dot(d, moonDir), -1.0, 1.0)));
+                    float mglow = pow(saturate(dot(d, moonDir)), 200.0) * 0.25;
+                    col += _MoonColor.rgb * (moon * 1.6 + mglow) * _Night;
+                }
+
+                if (y > -0.02)
+                {
+                    float2 uv = d.xz / (y + 0.12) * _CloudScale * 0.8;
+                    float2 drift = float2(_Time.y * _CloudSpeed, _Time.y * _CloudSpeed * 0.4);
+                    float c = Fbm6(uv + drift);
+                    float thresh = lerp(0.72, 0.28, _CloudCover);
+                    float density = smoothstep(thresh - 0.06, thresh + 0.28, c);
+                    // Self-shadowing: how much more cloud lies toward the sun.
+                    float2 towardSun = normalize(sunDir.xz + 1e-4) * 0.12;
+                    float c2 = Fbm6(uv + drift + towardSun);
+                    float lightAmt = exp(-max(c2 - c + 0.04, 0.0) * 9.0);
+                    half3 cloud = lerp(_CloudShade.rgb * 0.85, _CloudLit.rgb, lightAmt);
+                    // Thick cores darken; thin edges near the sun glow.
+                    cloud *= lerp(1.0, 0.72, smoothstep(thresh + 0.1, thresh + 0.45, c));
+                    cloud += _SunColor.rgb * pow(saturate(mu), 12.0) * (1.0 - density) * 1.2 * day;
+                    // Distant clouds melt into the horizon haze.
+                    float haze = exp(-yy * 7.0);
+                    cloud = lerp(cloud, _HorizonColor.rgb, haze * 0.65);
+                    density *= smoothstep(-0.02, 0.1, y);
+                    col = lerp(col, cloud, density * 0.95);
+                }
+                return col;
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
                 float3 d = normalize(i.dir);
+                if (_NavalRealistic > 0.5)
+                    return half4(RealisticSky(d, normalize(_SunDir.xyz), normalize(_MoonDir.xyz)) * _Exposure, 1);
                 float y = d.y;
                 float3 sunDir = normalize(_SunDir.xyz);
                 float3 moonDir = normalize(_MoonDir.xyz);

@@ -44,6 +44,9 @@ Shader "Naval/Ocean"
             half _LightLevel;
         CBUFFER_END
 
+        float _NavalRealistic;   // ArtStyle: 0 toon, 1 realistic
+        half4 _NavalSkyZenith;   // sky colour overhead (WeatherDirector), reflected by the realistic sea
+
         float4 _OceanWaves[8];   // dir.x, dir.z, steepness, wavelength
         float _OceanWaveCount;
         float _OceanTime;
@@ -261,6 +264,90 @@ Shader "Naval/Ocean"
                 return grad;
             }
 
+            float OHash(float2 p)
+            {
+                p = frac(p * float2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return frac(p.x * p.y);
+            }
+
+            float ONoise(float2 p)
+            {
+                float2 i = floor(p), f = frac(p);
+                float2 u = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(OHash(i), OHash(i + float2(1, 0)), u.x),
+                            lerp(OHash(i + float2(0, 1)), OHash(i + float2(1, 1)), u.x), u.y);
+            }
+
+            // Slope of the value noise (finite differences), for normals that never repeat.
+            float2 NoiseGrad(float2 p)
+            {
+                const float e = 0.2;
+                float n0 = ONoise(p);
+                return float2(ONoise(p + float2(e, 0)) - n0, ONoise(p + float2(0, e)) - n0) / e;
+            }
+
+            // Lacy foam: ridged value noise drifting slowly, so whitecaps break up into streaks and bubbles.
+            float FoamLace(float2 p, float t)
+            {
+                float2 q = p * 0.45 + float2(t * 0.05, t * 0.03);
+                float a = 1.0 - abs(ONoise(q) * 2.0 - 1.0);
+                float b = ONoise(q * 2.7 + 13.1);
+                float c = ONoise(q * 7.3 - 4.7);
+                return saturate(a * a * 0.8 + b * 0.35 + c * 0.25);
+            }
+
+            // The realistic sea: Fresnel reflection of the sky, a dark body lit by the sun, light
+            // scattering through the thin tops of the waves, a sharp sun highlight, and soft lacy foam.
+            half3 RealisticSea(Varyings i, float3 V, float dist, float3 N, float2 grad, float noise, float detailFade,
+                               float3 L, half shadow, half3 lightCol)
+            {
+                // Ripples: a little of the regular capillary set, broken up by two drifting noise layers so
+                // no pattern repeats; all of it fades with distance, where it would only shimmer.
+                float2 p0 = i.positionWS.xz;
+                float2 g1 = NoiseGrad(p0 * 0.35 + float2(_OceanTime * 0.25, _OceanTime * 0.11));
+                float2 g2 = NoiseGrad(p0 * 1.1 - float2(_OceanTime * 0.4, -_OceanTime * 0.32));
+                float far = saturate(1.0 - dist / 260.0);
+                float2 rip = grad * 0.18 * detailFade + (g1 * 0.22 + g2 * 0.12) * far * far;
+                float3 Nr = normalize(N + float3(-rip.x, 0, -rip.y));
+                float NdotV = saturate(dot(Nr, V));
+                float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
+                fresnel = saturate(fresnel * _ReflectionStrength);
+
+                float3 R = reflect(-V, Nr);
+                R.y = abs(R.y);
+                half3 skyRefl = lerp(_HorizonColor.rgb, _NavalSkyZenith.rgb, pow(saturate(R.y), 0.45));
+                // The sun's own reflection: a tight core and a wider glitter path.
+                float3 H = normalize(L + V);
+                float NdotH = saturate(dot(Nr, H));
+                float spec = pow(NdotH, 1400.0) * 60.0 + pow(NdotH, 160.0) * 1.2;
+                skyRefl += lightCol * spec * shadow * (_SunSpecular / 12.0);
+
+                // Body: deep water, lit softly from above and darker in the troughs and in shadow.
+                float wrap = saturate(dot(N, L) * 0.5 + 0.5);
+                half3 body = _DeepColor.rgb * (0.45 + 0.75 * wrap * lerp(0.55, 1.0, shadow));
+                // Light through the crests: strongest when looking toward the sun through a raised wave.
+                float h = saturate(i.waveData.y * 0.12 + 0.25);
+                float through = pow(saturate(dot(V, -L) * 0.6 + 0.4), 3.0);
+                float facing = pow(saturate(dot(N, -V) * -1.0), 2.0);
+                half3 sss = _ScatterColor.rgb * h * (0.35 + 1.4 * through) * (0.6 + 0.4 * facing) * _ScatterStrength * 0.55;
+                half3 water = (body + sss) * _LightLevel;
+
+                half3 color = lerp(water, skyRefl, fresnel);
+
+                // Foam: whitecaps where the surface bunches up, broken into lace; crests and whirlpools add more.
+                float lace = FoamLace(i.positionWS.xz, _OceanTime);
+                float cover = saturate((_FoamAmount - i.waveData.x) * _FoamSharpness * 0.35);
+                float foam = saturate(cover * (lace * 1.6 - 0.25));
+                float crest = saturate(i.waveData.y * 0.14 + 0.45);
+                foam = max(foam, smoothstep(0.93, 1.0, crest + noise * 0.15) * lace * detailFade * 0.6);
+                foam = max(foam, WhirlFoam(i.positionWS.xz) * lace);
+                foam = max(foam, saturate(i.rogueFoam * (0.4 + lace)));
+                half3 foamCol = _FoamColor.rgb * (0.55 + 0.45 * wrap) * lerp(0.7, 1.0, shadow) * _LightLevel;
+                color = lerp(color, foamCol, foam * 0.92);
+                return color;
+            }
+
             Varyings vert(Attributes v)
             {
                 float3 baseWS = TransformObjectToWorld(v.positionOS.xyz);
@@ -300,6 +387,12 @@ Shader "Naval/Ocean"
                 float3 L = mainLight.direction;
                 half shadow = mainLight.shadowAttenuation;
                 half3 lightCol = mainLight.color;
+
+                if (_NavalRealistic > 0.5)
+                {
+                    half3 rc = RealisticSea(i, V, dist, N, grad, noise, detailFade, L, shadow, lightCol);
+                    return half4(MixFog(rc, i.fogFactor), 1);
+                }
 
                 // Toon body: crest height and how much the slope faces the light pick a flat band
                 // between the deep and the shallow colour.

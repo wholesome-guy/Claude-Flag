@@ -109,6 +109,7 @@ namespace Naval
             camT = Camera.main ? Camera.main.transform : null;
             if (!GetComponent<SeaAtmosphere>()) gameObject.AddComponent<SeaAtmosphere>();
             if (!GetComponent<SeaLife>()) gameObject.AddComponent<SeaLife>();
+            if (!GetComponent<RealisticGrade>()) gameObject.AddComponent<RealisticGrade>();
             if (!FindAnyObjectByType<AudioDirector>()) gameObject.AddComponent<AudioDirector>();
             rain = MakeRain();
         }
@@ -299,8 +300,10 @@ namespace Naval
 
             // Sky palette: clear day, sunset, night, then greyed by the weather.
             float sunset = (1f - Mathf.InverseLerp(0f, 22f, Mathf.Abs(sunElev))) * Mathf.Clamp01(day * 1.6f);
-            Color zenith = Color.Lerp(new Color(0.04f, 0.07f, 0.19f), new Color(0.2f, 0.47f, 0.86f), day);
-            Color horizon = Color.Lerp(new Color(0.13f, 0.19f, 0.33f), new Color(0.7f, 0.85f, 0.95f), day);
+            bool real = ArtStyle.Realistic;
+            // Realistic: a deeper blue overhead fading into a paler, hazier horizon.
+            Color zenith = Color.Lerp(new Color(0.04f, 0.07f, 0.19f) * (real ? 0.7f : 1f), real ? new Color(0.12f, 0.3f, 0.66f) : new Color(0.2f, 0.47f, 0.86f), day);
+            Color horizon = Color.Lerp(new Color(0.13f, 0.19f, 0.33f) * (real ? 0.8f : 1f), real ? new Color(0.68f, 0.78f, 0.86f) : new Color(0.7f, 0.85f, 0.95f), day);
             zenith = Color.Lerp(zenith, new Color(0.3f, 0.33f, 0.62f), sunset * 0.6f);
             horizon = Color.Lerp(horizon, new Color(1f, 0.6f, 0.38f), sunset * 0.8f);
             float gl = cur.gloom;
@@ -312,6 +315,7 @@ namespace Naval
 
             // The fog is the horizon, so the sea melts into the sky.
             RenderSettings.fogColor = horizon + flashCol;
+            Shader.SetGlobalColor("_NavalSkyZenith", zenith + flashCol * 0.6f);
 
             if (sky)
             {
@@ -338,9 +342,12 @@ namespace Naval
             }
             if (oceanMat)
             {
-                Color stormy = new(0.06f, 0.12f, 0.15f);
-                oceanMat.SetColor("_DeepColor", Color.Lerp(deepBase, stormy, gl * 0.7f));
-                oceanMat.SetColor("_ScatterColor", Color.Lerp(scatterBase, new Color(0.2f, 0.32f, 0.34f), gl * 0.7f));
+                Color stormy = real ? new Color(0.03f, 0.06f, 0.07f) : new Color(0.06f, 0.12f, 0.15f);
+                // Realistic water: near-black navy depths with green-blue light in the crests.
+                Color deep = real ? new Color(0.012f, 0.045f, 0.07f) : deepBase;
+                Color scatter = real ? new Color(0.04f, 0.3f, 0.28f) : scatterBase;
+                oceanMat.SetColor("_DeepColor", Color.Lerp(deep, stormy, gl * 0.7f));
+                oceanMat.SetColor("_ScatterColor", Color.Lerp(scatter, new Color(0.12f, 0.2f, 0.2f), gl * 0.7f));
                 oceanMat.SetColor("_HorizonColor", horizon);
                 oceanMat.SetFloat("_ReflectionStrength", reflBase);
                 oceanMat.SetFloat("_FoamAmount", cur.foam);
