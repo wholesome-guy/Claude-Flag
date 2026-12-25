@@ -6,7 +6,9 @@ namespace Naval
     /// <summary>
     /// Plays one crewmate's voice from their ship, in 3D: it fades out with distance (proximity chat).
     /// Packets go into a small jitter buffer; playback waits until ~120 ms is queued so a late packet
-    /// doesn't stutter, and goes quiet if the stream runs dry.
+    /// doesn't stutter, and goes quiet if the stream runs dry. Full volume within 120 m, then a fade to
+    /// silence at the voice range; the samples are boosted through a soft limiter so speech carries over
+    /// cannon fire. A sunk or escaped player (spectating) hears everyone at full volume, unpositioned.
     /// </summary>
     public class VoicePlayer : MonoBehaviour
     {
@@ -41,13 +43,15 @@ namespace Naval
             source = gameObject.AddComponent<AudioSource>();
             source.clip = AudioClip.Create("Voice", PirateVoice.Rate, 1, PirateVoice.Rate, true, Read);
             source.loop = true;
-            source.spatialBlend = 1f;
+            source.spatialBlend = 0.8f;
             source.rolloffMode = AudioRolloffMode.Linear;
-            source.minDistance = 25f;
-            source.maxDistance = range;
+            source.minDistance = 120f;
+            source.maxDistance = Mathf.Max(range, 240f);
             source.dopplerLevel = 0f;
-            source.spread = 40f;
-            source.volume = VoiceChat.Volume;
+            source.spread = 60f;
+            source.priority = 0;   // never dropped for a cannon
+            source.volume = 1f;
+            gain = Gain;
             source.Play();
         }
 
@@ -65,20 +69,28 @@ namespace Naval
             }
         }
 
+        volatile float gain = 2.5f;
+        static float Gain => 2.5f * VoiceChat.Volume;
+
         void Update()
         {
-            if (source) source.volume = VoiceChat.Volume;
+            gain = Gain;
+            if (!source) return;
+            var me = Captain.Local;
+            source.spatialBlend = me != null && (me.IsSunk || me.Escaped) ? 0f : 0.8f;
         }
 
         /// <summary>Called by the audio system for more samples.</summary>
         void Read(float[] data)
         {
+            float g = gain;
             lock (gate)
             {
                 if (!primed && queue.Count >= Prime) primed = true;
                 for (int i = 0; i < data.Length; i++)
                 {
-                    if (primed && queue.Count > 0) data[i] = queue.Dequeue();
+                    // Boost, then a tanh soft limiter so loud speech never clips harshly.
+                    if (primed && queue.Count > 0) data[i] = (float)System.Math.Tanh(queue.Dequeue() * g);
                     else { data[i] = 0f; primed = false; }
                 }
             }

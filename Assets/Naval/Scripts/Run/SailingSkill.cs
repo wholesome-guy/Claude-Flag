@@ -36,7 +36,6 @@ namespace Naval
         public float Gust { get; private set; }
         /// <summary>The gust is at its peak: trim now for a perfect.</summary>
         public bool GustPeak { get; private set; }
-        bool wasPeak;
         public bool CanTrim => ship.sailLevel > 0 && ship.controlsEnabled && !captain.IsSunk;
         public float BoostRemaining => Mathf.Max(0f, boostEnd - Time.time);
         public string LastTrimResult { get; private set; }
@@ -71,6 +70,8 @@ namespace Naval
             main.maxParticles = 120;
             PlaceStreaks();
             if (captain.Builder) captain.Builder.Rebuilt += PlaceStreaks;
+            // The gusts' wind and the golden chimes, heard only by this ship's own player.
+            if (captain.IsLocal) GustAudio.Attach(this);
         }
 
         /// <summary>Fit the wind streaks around the sails.</summary>
@@ -131,10 +132,7 @@ namespace Naval
                 em.rateOverTime = CanTrim ? (gust + boosting * 12f + WeatherDirector.Wind * 6f) * Mathf.Max(0.5f, ship.SailAmount) : 0f;
             }
             TintStreaks(GustPeak && CanTrim);
-            // A soft whoosh as the golden window opens, so you can trim by ear too.
-            bool peakNow = GustPeak && CanTrim;
-            if (peakNow && !wasPeak && captain && captain.IsLocal) Sfx.Play(Sfx.Kind.Gust, transform.position, 0.7f);
-            wasPeak = peakNow;
+
             TrackRocks();
         }
 

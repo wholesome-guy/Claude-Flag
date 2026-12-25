@@ -37,6 +37,8 @@ namespace Naval
         public Vector3 guardPoint;
         public float guardRadius = 160f;
         public bool hasGuardPoint;
+        /// <summary>Tutorial practice target: sits still and never fires.</summary>
+        [HideInInspector] public bool dummy;
 
         public static int Sunk { get; private set; }
 
@@ -106,6 +108,7 @@ namespace Naval
                 return;
             }
             if (!Net.IsAuthority) return;
+            if (dummy) { ship.sailLevel = 0; ship.steerInput = 0f; return; }
 
             if (Time.time >= nextRetarget || (target && target.IsSunk))
             {

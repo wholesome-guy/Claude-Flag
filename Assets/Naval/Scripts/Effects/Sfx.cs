@@ -9,7 +9,10 @@ namespace Naval
     {
         // Append new kinds at the end: the asset library stores them by number.
         public enum Kind { Cannon, Swivel, Splash, Explosion, Wood, Mortar, Thunder, SoftSplash, Gust,
-            LevelUp, CardPick, CardFly, Loot, Sparkle, Sink, WaveRoar, SailFill, Creak }
+            LevelUp, CardPick, CardFly, Loot, Sparkle, Sink, WaveRoar, SailFill, Creak,
+            /// <summary>A bright rising arpeggio for a level up (always synthesised). New kinds go last:
+            /// the asset library stores kinds by number.</summary>
+            Fanfare }
 
         /// <summary>Looping sounds that things hold on to (fire on a burning ship, water along the hull).</summary>
         public enum Loop { Fire, Wash }
@@ -22,7 +25,7 @@ namespace Naval
         }
 
         /// <summary>Kinds heard the same wherever the camera is (interface and big events).</summary>
-        static bool Flat(Kind k) => k is Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill;
+        static bool Flat(Kind k) => k is Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.Fanfare or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill;
 
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;
@@ -109,7 +112,7 @@ namespace Naval
         static float SynthVolume(Kind kind) => kind switch
         {
             Kind.SoftSplash => 0.25f, Kind.Gust => 0.3f, Kind.Splash => 0.6f, Kind.SailFill => 0.35f,
-            Kind.CardPick or Kind.CardFly or Kind.Sparkle or Kind.LevelUp => 0.4f, _ => 1f
+            Kind.CardPick or Kind.CardFly or Kind.Sparkle or Kind.LevelUp => 0.4f, Kind.Fanfare => 0.55f, _ => 1f
         };
 
         static AudioClip[] Get(Kind kind)
@@ -118,6 +121,7 @@ namespace Naval
             // Real recordings win: any clips in Resources/Audio/Sfx/<Kind> (e.g. Audio/Sfx/Cannon).
             var imported = Resources.LoadAll<AudioClip>("Audio/Sfx/" + kind);
             if (imported.Length > 0) { clips[kind] = imported; return imported; }
+            if (kind == Kind.Fanfare) { clips[kind] = c = new[] { Arpeggio() }; return c; }
             c = new AudioClip[3];
             for (int i = 0; i < c.Length; i++)
             {
@@ -144,6 +148,37 @@ namespace Naval
             }
             clips[kind] = c;
             return c;
+        }
+
+        /// <summary>
+        /// Level-up jingle: four bell notes rising (C5 E5 G5 C6), each a sine with a quiet octave and
+        /// fifth for shimmer, a fast attack and a ringing decay; the last note holds.
+        /// </summary>
+        static AudioClip Arpeggio()
+        {
+            float[] notes = { 523.25f, 659.25f, 783.99f, 1046.5f };
+            const float step = 0.085f, dur = 1.4f;
+            int n = Mathf.CeilToInt(dur * Rate);
+            var data = new float[n];
+            for (int k = 0; k < notes.Length; k++)
+            {
+                int start = Mathf.RoundToInt(k * step * Rate);
+                float decay = k == notes.Length - 1 ? 2.2f : 7f;
+                float f = notes[k];
+                for (int i = start; i < n; i++)
+                {
+                    float t = (i - start) / (float)Rate;
+                    float env = Mathf.Clamp01(t * 300f) * Mathf.Exp(-t * decay);
+                    float w = 2f * Mathf.PI * f * t;
+                    data[i] += env * (Mathf.Sin(w) + 0.35f * Mathf.Sin(2f * w) + 0.15f * Mathf.Sin(1.5f * w) * Mathf.Exp(-t * 6f));
+                }
+            }
+            float peak = 1e-4f;
+            foreach (var v in data) peak = Mathf.Max(peak, Mathf.Abs(v));
+            for (int i = 0; i < n; i++) data[i] *= 0.85f / peak;
+            var clip = AudioClip.Create("fanfare", n, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         /// <summary>Noise through a two-pole low-pass with a cutoff that falls over time, plus an optional thump.</summary>

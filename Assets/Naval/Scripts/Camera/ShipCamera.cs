@@ -6,7 +6,8 @@ namespace Naval
     /// <summary>
     /// Smooth third-person orbit camera that follows the captain at the helm (or the ship if it has
     /// no captain). Mouse orbits, scroll zooms, and aiming pulls in tighter over the shoulder.
-    /// The camera never dips below the waves.
+    /// The camera never dips below the waves. Once you've sunk (or escaped) it can follow a crewmate
+    /// instead (<see cref="spectating"/>), still orbiting with the mouse.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class ShipCamera : MonoBehaviour
@@ -33,6 +34,9 @@ namespace Naval
         public float aimSensitivityScale = 0.6f;
 
         [HideInInspector] public bool aiming;
+        /// <summary>A crewmate to watch instead of our own ship (set by RunHUD once we've sunk).</summary>
+        [HideInInspector] public Captain spectating;
+        public static Captain Spectating { get; private set; }
 
         public float Yaw => yaw;
         /// <summary>Where the mouse has the camera heading, before smoothing catches up.</summary>
@@ -133,6 +137,14 @@ namespace Naval
             if (!target) return;
             // A hull upgrade rebuilds the ship, captain included: pick the new captain up.
             if (followCaptain && follow == null && builder && builder.Captain) follow = builder.Captain;
+            if (spectating != null && spectating.IsSunk) spectating = null;
+            Spectating = spectating;
+            // What we orbit: our own ship and captain, or the crewmate we're watching.
+            Transform ship = spectating ? spectating.transform : target;
+            Transform focusOn = spectating
+                ? (spectating.Builder && spectating.Builder.Captain ? spectating.Builder.Captain : spectating.transform)
+                : FollowTarget;
+            bool watching = spectating != null;
             float dt = Time.deltaTime;
             var mouse = Mouse.current;
 
@@ -146,7 +158,7 @@ namespace Naval
                 if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom - Mathf.Sign(scroll) * 3f, minDistance, maxDistance);
             }
 
-            if (hasYawLimit)
+            if (hasYawLimit && !watching)
             {
                 // Clamp in the ship's frame, so the view also swings round with the ship as it turns.
                 float shipYaw = target.eulerAngles.y;
@@ -158,10 +170,10 @@ namespace Naval
             yaw = Mathf.LerpAngle(yaw, targetYaw, k);
             pitch = Mathf.Lerp(pitch, targetPitch, k);
 
-            aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1f : 0f, dt * 4f);
+            aimBlend = Mathf.MoveTowards(aimBlend, aiming && !watching ? 1f : 0f, dt * 4f);
             float blend = Mathf.SmoothStep(0f, 1f, aimBlend);
             // Glide between the captain and the bow/side viewpoint used for cannon aiming.
-            viewBlend = Mathf.MoveTowards(viewBlend, hasAimView ? 1f : 0f, dt * 2.5f);
+            viewBlend = Mathf.MoveTowards(viewBlend, hasAimView && !watching ? 1f : 0f, dt * 2.5f);
             float vb = Mathf.SmoothStep(0f, 1f, viewBlend);
 
             float wantDist = Mathf.Lerp(Mathf.Lerp(zoom, aimDistance, blend), aimViewDistance, vb);
@@ -169,8 +181,8 @@ namespace Naval
             float h = Mathf.Lerp(height, aimHeight, blend);
 
             // Follow the captain's position but not the deck's rocking, so the view stays steady.
-            Vector3 captainFocus = FollowTarget.position + Vector3.up * h;
-            Vector3 aimViewPoint = target.position + ShipYaw * aimViewOffset;
+            Vector3 captainFocus = focusOn.position + Vector3.up * h;
+            Vector3 aimViewPoint = ship.position + ShipYaw * aimViewOffset;
             Vector3 wantFocus = Vector3.Lerp(captainFocus, aimViewPoint, vb);
             focus = Vector3.SmoothDamp(focus, wantFocus, ref focusVel, followSmoothTime);
 

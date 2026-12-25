@@ -60,6 +60,9 @@ namespace Naval
         [HideInInspector] public int forcedEncounter = -1;
         /// <summary>Tutorial: a smaller target, a single hunter, softer hulls and worse gunners.</summary>
         [HideInInspector] public bool gentle;
+        /// <summary>Tutorial: the first target's ships wait for <see cref="ReleaseEncounter"/>.</summary>
+        [HideInInspector] public bool holdEncounter;
+        bool encounterHeld;
 
         /// <summary>The last target of the chain is beaten: no more targets, only the haven.</summary>
         public bool ChainDone => chainLength > 0 && MissionsCompleted >= chainLength;
@@ -223,8 +226,9 @@ namespace Naval
             encounterCleared = false;
 
             BuildRoute(from, dir, distance);
-            SpawnEncounter();
-            UpdateTargetBeacon();
+            if (holdEncounter && !encounterHeld && Mission == 1) encounterHeld = true;
+            else SpawnEncounter();
+            if (!encounterHeld) UpdateTargetBeacon();
 
             Phase = RunPhase.Outbound;
             RunLog.Post($"Mission {Mission}: raid the {EncounterName}!", new Color(1f, 0.85f, 0.4f));
@@ -291,6 +295,12 @@ namespace Naval
 
         void UpdateObjective(Captain lead)
         {
+            if (encounterHeld)
+            {
+                // Tutorial: nothing to sail to until the convoy is released.
+                SetObjective("Learn the ropes", lead.transform.position, false);
+                return;
+            }
             if (ChainDone && encounterCleared)
             {
                 SetObjective(HavenLocked ? $"Sink the {PursuerName} - the haven is locked" : "Sail into the haven to escape", HavenPoint, true);
@@ -440,7 +450,8 @@ namespace Naval
                 Vector3 at = from + dir * d + perp * side;
                 if (OpenWater(at, radius, 35f)) NetWorld.Island(at, radius, world);
             }
-            // Patrols along the way.
+            // Patrols along the way (none in the tutorial: it gets exactly the enemies it asks for).
+            if (!gentle)
             foreach (float f in new[] { 0.3f, 0.55f, 0.8f })
             {
                 var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
@@ -459,8 +470,8 @@ namespace Naval
             switch (EncounterType)
             {
                 case Encounter.Convoy when gentle:
-                    SpawnShip(Navy.Merchant, ShipSize.Medium, t, t, 140f, 3, true);
-                    SpawnShip(Navy.Merchant, ShipSize.Small, t + new Vector3(50f, 0f, 30f), t, 140f, 2, true);
+                    // Two ships: one to plunder, one small escort.
+                    SpawnShip(Navy.Merchant, ShipSize.Medium, t, t, 140f, 4, true);
                     SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -90f), t, 160f, 1, true);
                     break;
                 case Encounter.Convoy:
@@ -495,6 +506,32 @@ namespace Naval
                     SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(90f, 0f, -80f), t, 180f, 1, true);
                     break;
             }
+        }
+
+        /// <summary>Tutorial: bring the held target's ships in now, a short sail ahead of <paramref name="near"/>.</summary>
+        public void ReleaseEncounter(Vector3 near, Vector3 forward)
+        {
+            if (!encounterHeld) return;
+            encounterHeld = false;
+            Vector3 f = Flat(forward).sqrMagnitude > 0.01f ? Flat(forward).normalized : Vector3.forward;
+            Vector3 p = near + f * 450f;
+            TargetPoint = new Vector3(p.x, 0f, p.z);
+            lastTargetFrom = near;
+            SpawnEncounter();
+            UpdateTargetBeacon();
+        }
+
+        /// <summary>Tutorial: a harmless practice hulk that sits still and never fires.</summary>
+        public Health SpawnDummy(Vector3 pos, Vector3 facing)
+        {
+            var rot = Quaternion.LookRotation(Flat(facing).sqrMagnitude > 0.01f ? Flat(facing) : Vector3.forward);
+            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, Navy.Merchant, ShipSize.Small);
+            go.transform.SetParent(world, true);
+            go.name = "Practice Target";
+            go.GetComponent<EnemyShipAI>().dummy = true;
+            var h = go.GetComponent<Health>();
+            h.SetMaxHealth(h.maxHealth * 2.5f, true);   // lasts through swivel and mortar practice
+            return h;
         }
 
         /// <summary>Enemy health and XP multiplier for the current mission.</summary>

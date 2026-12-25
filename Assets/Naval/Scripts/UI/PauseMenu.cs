@@ -1,0 +1,151 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Naval
+{
+    /// <summary>
+    /// Esc at sea: resume, settings, and a way out of the voyage. Alone, the game pauses while it's open;
+    /// in a crew the sea keeps going. Leaving: alone you abandon the voyage (back to the haven, nothing
+    /// found is kept); a crewmate leaves the crew; the host ending the game sends everyone back to their
+    /// own harbour (their connection drops, see NetSession). Risky buttons ask for a second click.
+    /// </summary>
+    public class PauseMenu : MonoBehaviour
+    {
+        public static bool Open { get; private set; }
+
+        bool settings;
+        bool froze;
+        float savedScale = 1f;
+        string confirming;
+        float confirmUntil;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Open = false;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Spawn()
+        {
+            if (FindAnyObjectByType<PauseMenu>() != null) return;
+            var go = new GameObject("Pause Menu");
+            DontDestroyOnLoad(go);
+            go.AddComponent<PauseMenu>();
+        }
+
+        static bool AtSea(RunDirector run) => run != null && (run.Phase == RunPhase.Outbound || run.Phase == RunPhase.Raid);
+
+        void Update()
+        {
+            var run = RunDirector.Instance;
+            if (!AtSea(run)) { if (Open) Close(); return; }
+            var kb = Keyboard.current;
+            if (kb == null || !kb.escapeKey.wasPressedThisFrame) return;
+            if (!Open) Show();
+            else if (settings) settings = false;
+            else Close();
+        }
+
+        void Show()
+        {
+            Open = true;
+            settings = false;
+            confirming = null;
+            GameUI.OpenMenus++;
+            if (!Net.Online)
+            {
+                savedScale = Time.timeScale;
+                Time.timeScale = 0f;
+                froze = true;
+            }
+        }
+
+        void Close()
+        {
+            if (!Open) return;
+            Open = false;
+            settings = false;
+            GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            if (froze)
+            {
+                froze = false;
+                // The tutorial may have the game paused under us: leave it paused.
+                if (savedScale > 0f) UpgradeDirector.ApplyTimeScale(savedScale);
+                else Time.timeScale = 0f;
+            }
+        }
+
+        void OnDisable() => Close();
+
+        /// <summary>A button that needs a second click within a few seconds.</summary>
+        bool Confirm(Rect r, string id, string label, string hint)
+        {
+            bool armed = confirming == id && Time.unscaledTime < confirmUntil;
+            if (!UIKit.Button(r, armed ? "CLICK AGAIN TO CONFIRM" : label, false, armed ? 13 : 16)) return false;
+            if (armed) return true;
+            confirming = id;
+            confirmUntil = Time.unscaledTime + 3f;
+            return false;
+        }
+
+        void OnGUI()
+        {
+            if (!Open) return;
+            var run = RunDirector.Instance;
+            if (!AtSea(run)) return;
+            GUI.depth = -20;   // over the HUD and the tutorial
+            var size = UIKit.Begin();
+            if (settings)
+            {
+                if (GameSettings.Overlay(size)) settings = false;
+                return;
+            }
+
+            UIKit.Dim(size, 0.55f);
+            const float w = 380f;
+            float h = 362f;
+            var r = new Rect(size.x * 0.5f - w * 0.5f, size.y * 0.5f - h * 0.5f, w, h);
+            UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.96f));
+            UIKit.Text(new Rect(r.x, r.y + 18, w, 40), Net.Online ? "MENU" : "PAUSED", 32, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 58, w, 16), Net.Online ? "the sea doesn't stop for you in a crew" : "Esc to resume", 11, UIKit.Muted, false, TextAnchor.MiddleCenter);
+
+            float bx = r.x + 40, bw = w - 80, y = r.y + 92;
+            if (UIKit.Button(new Rect(bx, y, bw, 46), "RESUME", true, 18)) { Close(); return; }
+            y += 58;
+            if (UIKit.Button(new Rect(bx, y, bw, 42), "SETTINGS", false, 16)) settings = true;
+            y += 54;
+
+            // Leaving the voyage.
+            var b = new Rect(bx, y, bw, 42);
+            string note;
+            if (!Net.Online && Tutorial.Active)
+            {
+                note = "back to the haven";
+                if (Confirm(b, "end", "END TUTORIAL", note)) { Close(); Tutorial.Quit(); return; }
+            }
+            else if (!Net.Online)
+            {
+                note = "back to the haven - this voyage's finds are lost";
+                if (Confirm(b, "abandon", "ABANDON VOYAGE", note)) { Close(); run.LocalRestart(); return; }
+            }
+            else if (Net.IsClient)
+            {
+                note = "back to your own harbour; the crew sails on";
+                if (Confirm(b, "leave", "LEAVE THE CREW", note)) { Close(); NetSession.Instance?.Leave(); return; }
+            }
+            else
+            {
+                note = "you're the host: everyone is sent home";
+                if (Confirm(b, "endall", "END GAME FOR EVERYONE", note)) { Close(); NetSession.Instance?.Leave(); return; }
+            }
+            UIKit.Text(new Rect(bx, b.yMax + 3, bw, 14), note, 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            y += 66;
+
+#if !UNITY_WEBGL
+            if (Confirm(new Rect(bx, y, bw, 42), "quit", "QUIT GAME", null))
+            {
+                if (Net.Online) NetSession.Instance?.Leave();
+                Application.Quit();
+            }
+#endif
+        }
+    }
+}

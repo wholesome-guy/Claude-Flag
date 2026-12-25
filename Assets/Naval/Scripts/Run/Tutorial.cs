@@ -6,8 +6,9 @@ namespace Naval
 {
     /// <summary>
     /// A single short guided run, started from the title screen or the haven. It sets sail straight away
-    /// on a shortened, gentle voyage: one small convoy (the chain ends there), one hunter that locks the
-    /// haven until it's sunk, then the haven. No roaming packs.
+    /// on a shortened, gentle voyage. Harmless practice hulks turn up for the swivel and mortar lessons;
+    /// the convoy (two ships) only arrives once the guns have been taught. Then one hunter that locks
+    /// the haven until it's sunk, then the haven. No roaming packs.
     /// Each step pauses the game and shows the controls as keyboard and mouse pictures with a two-word
     /// title; pressing the key (or clicking) resumes, and the player does it for real while a small
     /// reminder stays on screen. Very little reading. Single-player only.
@@ -33,6 +34,7 @@ namespace Naval
             run.pursuitDelay = 6f;        // the hunter turns up soon after the convoy sinks
             run.forcedEncounter = (int)Encounter.Convoy;
             run.gentle = true;
+            run.holdEncounter = true;     // the convoy waits until the guns have been taught
             // The tutorial teaches every gun, so the starting sloop gets a swivel and a mortar fitted
             // (SetSail rebuilds the ship from the loadout).
             foreach (var c in Captain.All)
@@ -66,6 +68,8 @@ namespace Naval
             public Func<bool> skip;
             /// <summary>The card waits until this is true (something has to happen first).</summary>
             public Func<bool> ready;
+            /// <summary>Runs when the step's card opens (spawn what the step needs).</summary>
+            public Action onShow;
         }
 
         Step[] steps;
@@ -83,15 +87,41 @@ namespace Naval
         float tipUntil;
         bool tipCards, tipCargo;
 
+        // Practice hulks for the swivel and mortar lessons, and whether each gun has hit one.
+        readonly System.Collections.Generic.List<Health> dummies = new();
+        bool swivelHit, mortarHit;
+        float lastSwivelAim = -99f, lastMortarAim = -99f;
+
         bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
         bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
 
-        void OnEnable() => FX.Fired += OnFired;
+        void OnEnable() { FX.Fired += OnFired; Health.AnyDamaged += OnDamaged; }
 
         void OnDisable()
         {
             FX.Fired -= OnFired;
+            Health.AnyDamaged -= OnDamaged;
             if (paused) Resume();
+        }
+
+        void OnDamaged(Health victim, float amount, Vector3 point, Health source)
+        {
+            if (me == null || source != me.Health || !dummies.Contains(victim)) return;
+            if (Time.time - lastSwivelAim < 1.5f) swivelHit = true;
+            if (Time.time - lastMortarAim < 7f) mortarHit = true;
+        }
+
+        /// <summary>Make sure there are practice hulks ahead of the ship: one off each bow.</summary>
+        void EnsureDummies()
+        {
+            dummies.RemoveAll(h => h == null || h.IsDead);
+            if (dummies.Count >= 2 || me == null) return;
+            var run = RunDirector.Instance;
+            Vector3 f = me.transform.forward; f.y = 0f; f.Normalize();
+            Vector3 r = Vector3.Cross(Vector3.up, f);
+            Vector3 p = me.transform.position;
+            if (dummies.Count == 0) dummies.Add(run.SpawnDummy(p + f * 130f + r * 35f, r));
+            dummies.Add(run.SpawnDummy(p + f * 190f - r * 45f, -r));
         }
 
         void OnFired(Vector3 pos, Vector3 dir)
@@ -112,13 +142,14 @@ namespace Naval
                     doing = () => guns != null && guns.Aiming },
                 new Step { title = "FIRE", hint = "aim, then left click", icon = Icon.Mouse, leftClick = true, rightClick = true,
                     doing = () => firedSinceStep },
-                new Step { title = "SWIVEL GUN", hint = "hold F, click to fire", icon = Icon.Keys, lit = new[] { "F" }, hold = 0.5f,
-                    go = new[] { Key.F }, doing = () => guns != null && guns.SwivelAiming, skip = () => !HasSwivel },
-                new Step { title = "MORTAR", hint = "hold Q, click to lob", icon = Icon.Keys, lit = new[] { "Q" }, hold = 0.5f,
-                    go = new[] { Key.Q }, doing = () => guns != null && guns.MortarAiming, skip = () => !HasMortar },
+                new Step { title = "SWIVEL GUN", hint = "hit the practice target: hold F to lock on, click to fire", icon = Icon.Keys, lit = new[] { "F" },
+                    go = new[] { Key.F }, onShow = () => { swivelHit = false; EnsureDummies(); }, doing = () => swivelHit || StepTimedOut, skip = () => !HasSwivel },
+                new Step { title = "MORTAR", hint = "hold Q, put the ring on a target, click to lob", icon = Icon.Keys, lit = new[] { "Q" },
+                    go = new[] { Key.Q }, onShow = () => { mortarHit = false; EnsureDummies(); }, doing = () => mortarHit || StepTimedOut, skip = () => !HasMortar },
                 new Step { title = "TRIM", hint = "tap Space when the sails fill", icon = Icon.Space,
                     go = new[] { Key.Space }, doing = () => skill != null && skill.LastTrimTime > stepStart },
-                new Step { title = "SINK THE CONVOY", hint = "follow the gold marker", icon = Icon.Target,
+                new Step { title = "SINK THE CONVOY", hint = "two ships - follow the gold marker", icon = Icon.Target,
+                    onShow = () => run.ReleaseEncounter(me.transform.position, me.transform.forward),
                     doing = () => run.MissionsCompleted >= 1 },
                 new Step { title = "HUNTERS!", hint = "they lock the haven - sink them", icon = Icon.Hunter,
                     ready = () => run.PursuersLeft > 0, doing = () => run.PursuersLeft == 0 },
@@ -129,8 +160,12 @@ namespace Naval
 
         // ---------- flow ----------
 
+        /// <summary>A practice step that's taking too long gives up waiting, so nobody gets stuck.</summary>
+        bool StepTimedOut => Time.time - stepStart > 75f;
+
         void Pause()
         {
+            steps[index].onShow?.Invoke();
             paused = true;
             started = true;
             pausedAt = Time.unscaledTime;
@@ -151,7 +186,7 @@ namespace Naval
         void Update()
         {
             var run = RunDirector.Instance;
-            if (run == null || steps == null) return;
+            if (run == null || steps == null || PauseMenu.Open) return;
             if (me == null)
             {
                 me = Captain.Local;
@@ -163,9 +198,14 @@ namespace Naval
             var up = UpgradeDirector.Instance;
             bool choosing = up != null && up.Choosing;
 
+            if (guns != null)
+            {
+                if (guns.SwivelAiming) lastSwivelAim = Time.time;
+                if (guns.MortarAiming) lastMortarAim = Time.time;
+            }
             if (paused)
             {
-                if (Time.unscaledTime - pausedAt > 0.5f && GoPressed(steps[index])) Resume();
+                if (!PauseMenu.Open && Time.unscaledTime - pausedAt > 0.5f && GoPressed(steps[index])) Resume();
                 return;
             }
             if (index >= steps.Length) return;
@@ -234,9 +274,26 @@ namespace Naval
             if (run == null || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) return;
             GUI.depth = -10;   // over the rest of the HUD (crosshair included)
             var size = UIKit.Begin();
+            DrawDummyTags();
             var s = steps[index];
             if (paused) DrawCard(s, size);
             else if (started) DrawReminder(s, size);
+        }
+
+        /// <summary>"TARGET" over each practice hulk, so it's easy to find.</summary>
+        void DrawDummyTags()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            foreach (var h in dummies)
+            {
+                if (h == null || h.IsDead) continue;
+                var p = UIKit.WorldToUI(cam, h.transform.position + Vector3.up * 14f);
+                if (p.z <= 0f) continue;
+                float pulse = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 4f);
+                const string label = "PRACTICE TARGET";
+                UIKit.Pill(p.x - (UIKit.TextWidth(label, 11, true) + 16f) * 0.5f, p.y - 40f, label, UIKit.WithAlpha(UIKit.Gold, 0.85f * pulse), new Color(0.15f, 0.1f, 0.02f), 11);
+            }
         }
 
         /// <summary>The paused card: the controls as pictures, a two-word title and a short hint.</summary>

@@ -123,7 +123,7 @@ namespace Naval
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { argsDone = false; autoSail = 0; Status = ""; RoomCode = ""; clockOffset.Clear(); Instance = null; }
+        static void ResetStatics() { argsDone = false; autoSail = 0; Status = ""; RoomCode = ""; Notice = ""; NoticeAt = -99f; clockOffset.Clear(); Instance = null; }
 
         static IEnumerator NextFrame(Action a) { yield return null; a(); }
 
@@ -152,6 +152,9 @@ namespace Naval
 
         /// <summary>The room code friends type to join (Relay), while hosting one. Empty for direct IP games.</summary>
         public static string RoomCode = "";
+        /// <summary>A message to show once back in the harbour (e.g. the host ended the game).</summary>
+        public static string Notice = "";
+        public static float NoticeAt = -99f;
         /// <summary>Signing in or opening/joining a room: the menu waits.</summary>
         public bool Busy { get; private set; }
 
@@ -381,7 +384,9 @@ namespace Naval
                 return;
             }
             if (!Net.Online) return;
-            if (string.IsNullOrEmpty(Status) || !Status.StartsWith("Refused")) Status = connected ? "Lost connection to the host" : $"Couldn't reach {address}";
+            if (string.IsNullOrEmpty(Status) || !Status.StartsWith("Refused")) Status = connected ? "The host ended the game (or the connection dropped)" : $"Couldn't reach {address}";
+            Notice = Status;
+            NoticeAt = Time.unscaledTime;
             GoOffline();
         }
 

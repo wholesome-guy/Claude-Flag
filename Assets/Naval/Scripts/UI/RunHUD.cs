@@ -35,6 +35,137 @@ namespace Naval
             float target = me.XPToNext > 0f ? me.XP / me.XPToNext : 0f;
             if (me.Level != lastLevel) { shownXP = 0f; lastLevel = me.Level; }
             shownXP = Mathf.MoveTowards(shownXP, target, Time.unscaledDeltaTime * 1.5f);
+            TrackXP();
+            UpdateSpectate();
+        }
+
+        // ---------- XP and level pop-ups ----------
+
+        class XpPop { public string text; public Color color; public float born, value; public bool big; public float drift; }
+        readonly List<XpPop> xpPops = new();
+        float seenXP = -1f, seenToNext;
+        int seenLevel = -1;
+
+        /// <summary>Like damage numbers, but for the captain: "+25 XP" over the helm, and a big LEVEL UP.</summary>
+        void TrackXP()
+        {
+            var run = RunDirector.Instance;
+            if (run == null || run.Phase == RunPhase.Haven) { seenXP = -1f; return; }
+            if (seenXP < 0f) { seenXP = me.XP; seenLevel = me.Level; seenToNext = me.XPToNext; return; }
+            float gained = 0f;
+            if (me.Level > seenLevel)
+            {
+                gained = (seenToNext - seenXP) + me.XP;
+                var pop = new XpPop { text = $"LEVEL {me.Level}!", color = UIKit.Green, born = Time.unscaledTime, big = true };
+                xpPops.Add(pop);
+                Sfx.Play(Sfx.Kind.Fanfare, me.transform.position, 1f);
+            }
+            else if (me.XP > seenXP + 0.01f) gained = me.XP - seenXP;
+            if (gained >= 0.5f)
+            {
+                // Quick gains (a broadside of kills) add up into one number.
+                var last = xpPops.FindLast(p => !p.big);
+                if (last != null && Time.unscaledTime - last.born < 0.8f) { last.value += gained; last.born = Time.unscaledTime - 0.1f; }
+                else xpPops.Add(new XpPop { value = gained, color = UIKit.Gold, born = Time.unscaledTime, drift = Random.Range(-30f, 30f) });
+            }
+            seenXP = me.XP; seenLevel = me.Level; seenToNext = me.XPToNext;
+        }
+
+        void DrawXpPops()
+        {
+            if (cam == null || me == null || xpPops.Count == 0) return;
+            Vector3 head = (me.Builder && me.Builder.Captain ? me.Builder.Captain.position : me.transform.position + Vector3.up * 6f) + Vector3.up * 3f;
+            var sp = UIKit.WorldToUI(cam, head);
+            for (int i = xpPops.Count - 1; i >= 0; i--)
+            {
+                var p = xpPops[i];
+                float life = p.big ? 2.4f : 1.4f;
+                float age = Time.unscaledTime - p.born;
+                if (age > life) { xpPops.RemoveAt(i); continue; }
+                if (sp.z <= 0f) continue;
+                float t = age / life;
+                float a = t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f;
+                float pop = 1f + 0.6f * Mathf.Clamp01(1f - age * 5f);
+                string text = p.big ? p.text : $"+{Mathf.RoundToInt(p.value)} XP";
+                int size = Mathf.RoundToInt((p.big ? 34f : 17f) * pop);
+                float rise = (p.big ? 30f : 50f) * t + (p.big ? 40f : 10f);
+                var r = new Rect(sp.x - 160 + p.drift * t, sp.y - rise - size, 320, size + 8);
+                UIKit.Text(r, text, size, UIKit.WithAlpha(p.color, a), true, TextAnchor.MiddleCenter);
+                if (p.big)
+                    UIKit.Text(new Rect(r.x, r.yMax - 2, r.width, 16), "UPGRADE READY", 12, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+            }
+        }
+
+        // ---------- spectating ----------
+
+        float sunkSeenAt = -1f;
+        ShipCamera shipCam;
+
+        /// <summary>Crewmates still out at sea, to watch once we've sunk or escaped.</summary>
+        static List<Captain> Watchable(Captain me)
+        {
+            var list = new List<Captain>();
+            foreach (var c in Captain.All)
+                if (c != null && c != me && !c.IsSunk && !c.Escaped) list.Add(c);
+            return list;
+        }
+
+        void UpdateSpectate()
+        {
+            if (shipCam == null && cam != null) shipCam = cam.GetComponent<ShipCamera>();
+            if (shipCam == null) return;
+            var run = RunDirector.Instance;
+            bool atSea = run != null && (run.Phase == RunPhase.Outbound || run.Phase == RunPhase.Raid);
+            if (me.IsSunk) { if (sunkSeenAt < 0f) sunkSeenAt = Time.unscaledTime; }
+            else sunkSeenAt = -1f;
+            // A few seconds to watch your own ship go down first.
+            bool out_ = me.Escaped || (me.IsSunk && Time.unscaledTime - sunkSeenAt > 3f);
+            if (!atSea || !out_) { shipCam.spectating = null; return; }
+
+            var list = Watchable(me);
+            if (list.Count == 0) { shipCam.spectating = null; return; }
+            int i = list.IndexOf(shipCam.spectating);
+            if (i < 0) i = 0;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && !GameUI.Blocking)
+            {
+                if (kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame) i++;
+                if (kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame) i--;
+            }
+            shipCam.spectating = list[(i % list.Count + list.Count) % list.Count];
+        }
+
+        void DrawSpectate(float W, float H)
+        {
+            var who = shipCam != null ? shipCam.spectating : null;
+            if (who == null) return;
+            int count = Watchable(me).Count;
+            string name = string.IsNullOrEmpty(who.displayName) ? "a crewmate" : who.displayName.ToUpperInvariant();
+            float w = 420f;
+            var r = new Rect(W * 0.5f - w * 0.5f, H - 132f, w, 74f);
+            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, new Color(0.05f, 0.06f, 0.08f, 0.85f));
+            UIKit.Text(new Rect(r.x, r.y + 8, w, 14), me.Escaped ? "ESCAPED  ·  SPECTATING" : "SUNK  ·  SPECTATING", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 22, w, 28), name, 22, UIKit.Cream, true, TextAnchor.MiddleCenter);
+            if (count > 1)
+            {
+                UIKit.Key(new Rect(r.x + 16, r.y + 24, 26, 26), "A", true);
+                UIKit.Key(new Rect(r.xMax - 42, r.y + 24, 26, 26), "D", true);
+            }
+            UIKit.Text(new Rect(r.x, r.y + 52, w, 14), count > 1 ? "A / D to switch  ·  Esc for the menu" : "Esc for the menu", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>A note carried back to the harbour (the host ended the game).</summary>
+        static void DrawNotice(float W)
+        {
+            float age = Time.unscaledTime - NetSession.NoticeAt;
+            if (string.IsNullOrEmpty(NetSession.Notice) || age < 0f || age > 8f) return;
+            float a = Mathf.Clamp01((8f - age) * 2f);
+            string t = NetSession.Notice.ToUpperInvariant();
+            float w = UIKit.TextWidth(t, 14, true) + 40f;
+            var r = new Rect(W * 0.5f - w * 0.5f, 20f, w, 38f);
+            UIKit.Box(r, new Color(0.35f, 0.08f, 0.06f, 0.9f * a), 12f);
+            UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, a), 1.5f, 12f);
+            UIKit.Text(r, t, 14, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
         }
 
         void OnGUI()
@@ -47,9 +178,11 @@ namespace Naval
 
             if (run.Phase == RunPhase.Haven)
             {
-                if (!titlePassed && !Net.Online) { DrawTitle(run, W, H); return; }
+                if (!titlePassed && !Net.Online) { DrawTitle(run, W, H); DrawNotice(W); return; }
                 DrawHaven(run, W, H);
                 DrawVoice(W, H);
+                if (havenSettings && GameSettings.Overlay(size)) havenSettings = false;
+                DrawNotice(W);
                 return;
             }
             if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { DrawResults(run, size); return; }
@@ -65,6 +198,8 @@ namespace Naval
             }
             DrawFeed(W);
             DrawVoice(W, H);
+            DrawXpPops();
+            if (me != null) DrawSpectate(W, H);
 
             var up = UpgradeDirector.Instance;
             if (up != null && up.Choosing) DrawCards(up, size);
@@ -170,6 +305,19 @@ namespace Naval
             string haven = run.HavenLocked ? "HAVEN (LOCKED)" : "HAVEN";
             if (run.ShowHavenMarker && !(run.HasObjectivePoint && objectiveIsHaven))
                 Marker(run.HavenPoint, run.HavenLocked ? UIKit.Muted : UIKit.Green, haven, false, W, H);
+            // Crewmates: an edge arrow in their flag colour whenever they're off screen or far off.
+            if (Net.Online)
+                foreach (var c in Captain.All)
+                {
+                    if (c == null || c == me || c.IsSunk || c.Escaped) continue;
+                    var sp = UIKit.WorldToUI(cam, c.transform.position + Vector3.up * 30f);
+                    float d = Vector3.Distance(c.transform.position, me.transform.position);
+                    bool onScreen = sp.z > 0f && sp.x > 48f && sp.x < W - 48f && sp.y > 120f && sp.y < H - 190f;
+                    if (onScreen && d < 220f) continue;   // the name tag over their head is enough
+                    Color col = c.Builder ? c.Builder.flagColor : UIKit.Sea;
+                    col = Color.Lerp(col, Color.white, 0.25f); col.a = 1f;
+                    Marker(c.transform.position, col, string.IsNullOrEmpty(c.displayName) ? "CREW" : c.displayName.ToUpperInvariant(), false, W, H);
+                }
             if (run.NearestPursuer != null)
                 Marker(run.NearestPursuer.position - Vector3.up * 20f, UIKit.Red, run.PursuersLeft > 1 ? $"HUNTERS ×{run.PursuersLeft}" : "HUNTER", false, W, H);
         }
@@ -394,6 +542,7 @@ namespace Naval
 
         enum HavenTab { Equipment, Crew }   // settings live on the title screen
         static HavenTab havenTab;
+        bool havenSettings;
         Vector2 havenScroll;
         bool titleSettings;
         Texture2D titleArt;
@@ -451,6 +600,7 @@ namespace Naval
             UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
 
             if (!Net.Online && UIKit.Button(new Rect(r.x + 18, r.y + 18, 92, 26), "< TITLE", false, 11)) titlePassed = false;
+            if (UIKit.Button(new Rect(r.xMax - 128, r.y + 18, 110, 26), "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
             UIKit.Text(new Rect(r.x, r.y + 18, r.width, 46), "SAFE HAVEN", 38, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 64, r.width, 18),
                 $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.", 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
@@ -785,7 +935,9 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c == null || c.IsLocal || string.IsNullOrEmpty(c.displayName)) continue;
-                var sp = UIKit.WorldToUI(cam, c.transform.position + Vector3.up * 36f);
+                // Just over the captain's hat, not the masthead.
+                Vector3 head = c.Builder && c.Builder.Captain ? c.Builder.Captain.position + Vector3.up * 3.2f : c.transform.position + Vector3.up * 10f;
+                var sp = UIKit.WorldToUI(cam, head);
                 if (sp.z < 0f) continue;
                 string text = c.IsSunk ? c.displayName + " (sunk)" : c.displayName;
                 bool talking = VoiceChat.IsSpeaking(c);

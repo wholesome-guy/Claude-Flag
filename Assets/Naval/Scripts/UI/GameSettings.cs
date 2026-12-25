@@ -4,7 +4,8 @@ namespace Naval
 {
     /// <summary>
     /// Player settings: volume, mouse, graphics and the ships' look. Kept in PlayerPrefs and applied as
-    /// soon as they change. Drawn by <see cref="Draw"/> on the title screen and in the haven's Settings tab.
+    /// soon as they change. Reachable everywhere: the title screen, the haven's Settings button and the
+    /// Esc menu at sea (<see cref="Overlay"/>).
     /// </summary>
     public static class GameSettings
     {
@@ -66,6 +67,10 @@ namespace Naval
             y += 36;
             Row("Music", null);
             MusicVolume = Slider(1, new Rect(ctlX, y + 2, ctlW, 18), MusicVolume, $"{MusicVolume * 100f:0}%");
+            y += 36;
+            Row("Crew voices", null);
+            float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), VoiceChat.Volume / VoiceChat.MaxVolume, $"{VoiceChat.Volume * 100f:0}%");
+            VoiceChat.Volume = v01 * VoiceChat.MaxVolume;
             y += 46;
 
             UIKit.Heading(new Rect(x, y, w, 14), "CONTROLS");
@@ -101,6 +106,21 @@ namespace Naval
             if (UIKit.Button(new Rect(ctlX, y, 150, 28), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
             if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
 #endif
+        }
+
+        /// <summary>
+        /// The settings as a centred window over whatever is on screen, with a Close button.
+        /// Returns true on the frame it's closed.
+        /// </summary>
+        public static bool Overlay(Vector2 size)
+        {
+            UIKit.Dim(size, 0.45f);
+            float pw = Mathf.Min(640f, size.x - 40f), ph = Mathf.Min(520f, size.y - 40f);
+            var r = new Rect(size.x * 0.5f - pw * 0.5f, size.y * 0.5f - ph * 0.5f, pw, ph);
+            UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.97f));
+            UIKit.Text(new Rect(r.x, r.y + 16, r.width, 36), "SETTINGS", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            Draw(new Rect(r.x + 36, r.y + 70, r.width - 72, r.height - 130));
+            return UIKit.Button(new Rect(r.x + r.width * 0.5f - 90, r.yMax - 52, 180, 36), "CLOSE", true, 14);
         }
 
         /// <summary>A 0..1 slider with a value read-out to its right.</summary>

@@ -29,7 +29,11 @@ namespace Naval
         const float MicIdleClose = 4f;
 
         /// <summary>Beyond this distance (m) you can't hear a crewmate at all.</summary>
-        public float range = 280f;
+        public float range = DefaultRange;
+        /// <summary>Playtests found 280 m too short: crewmates drift apart in a fight.</summary>
+        public const float DefaultRange = 600f;
+        /// <summary>The voice slider goes up to 200%: louder than the raw mic.</summary>
+        public const float MaxVolume = 2f;
 
         public static PirateVoice.Preset Preset
         {
@@ -40,7 +44,7 @@ namespace Naval
         public static float Volume
         {
             get => PlayerPrefs.GetFloat("PirateRun.VoiceVolume", 1f);
-            set => PlayerPrefs.SetFloat("PirateRun.VoiceVolume", Mathf.Clamp01(value));
+            set => PlayerPrefs.SetFloat("PirateRun.VoiceVolume", Mathf.Clamp(value, 0f, MaxVolume));
         }
 
         /// <summary>True while the local player is sending their voice.</summary>
@@ -78,6 +82,7 @@ namespace Naval
 
         void Awake()
         {
+            range = Mathf.Max(range, DefaultRange);   // older scenes saved the short 280 m
             Instance = this;
             fx = new PirateVoice(Preset);
         }
@@ -306,6 +311,7 @@ namespace Naval
         bool InRange(Captain a, Captain b)
         {
             if (a == null || b == null) return true;   // not afloat yet (in the haven): everyone hears
+            if (b.IsSunk || b.Escaped) return true;     // spectators hear the whole crew
             return (a.transform.position - b.transform.position).sqrMagnitude < range * range;
         }
 

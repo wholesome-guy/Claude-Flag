@@ -70,7 +70,7 @@ namespace Naval
 
             if (showHelp) DrawHelp(H);
 
-            if (health.IsDead)
+            if (health.IsDead && ShipCamera.Spectating == null)
             {
                 UIKit.Box(new Rect(0, H * 0.28f, W, 64), new Color(0.3f, 0.02f, 0.02f, 0.45f));
                 UIKit.Text(new Rect(0, H * 0.28f, W, 64), run != null ? "YOUR SHIP IS GOING DOWN" : "YOUR SHIP IS GOING DOWN... REFITTING SHORTLY", 30, UIKit.Cream, true, TextAnchor.MiddleCenter);
@@ -85,13 +85,32 @@ namespace Naval
                 bool foe = h.team != health.team;
                 // Only show allies' bars when they're hurt; enemies always.
                 if (!foe && h.Normalized > 0.99f) continue;
-                var p = UIKit.WorldToUI(cam, h.transform.position + Vector3.up * 36f);
+                var p = UIKit.WorldToUI(cam, h.transform.position + Vector3.up * BarHeight(h));
                 if (p.z <= 0f || p.z > 650f) continue;
                 float bw = Mathf.Lerp(120f, 54f, p.z / 650f), bh = Mathf.Lerp(10f, 6f, p.z / 650f);
                 var r = new Rect(p.x - bw * 0.5f, p.y, bw, bh);
                 UIKit.Box(new Rect(r.x - 2, r.y - 2, r.width + 4, r.height + 4), new Color(0f, 0f, 0f, 0.45f), bh);
                 UIKit.Bar(r, h.Normalized, foe ? UIKit.Red : UIKit.Green);
             }
+        }
+
+        readonly System.Collections.Generic.Dictionary<Health, float> barHeights = new();
+
+        /// <summary>
+        /// Where a ship's health bar sits: a little over halfway up its masts (it used to float at a
+        /// fixed 36 m, far above small ships). Measured once from the renderers' bounds.
+        /// </summary>
+        float BarHeight(Health h)
+        {
+            if (barHeights.TryGetValue(h, out float y)) return y;
+            float top = 0f;
+            foreach (var r in h.GetComponentsInChildren<Renderer>())
+                if (r is MeshRenderer || r is SkinnedMeshRenderer) top = Mathf.Max(top, r.bounds.max.y - h.transform.position.y);
+            if (top <= 1f) return 18f;   // not built yet: measure again next time
+            y = Mathf.Clamp(top * 0.6f, 8f, 26f);
+            if (barHeights.Count > 300) barHeights.Clear();
+            barHeights[h] = y;
+            return y;
         }
 
         /// <summary>Spotter card: a red diamond over the ship your crews are told to fire at.</summary>
