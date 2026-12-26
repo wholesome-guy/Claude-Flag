@@ -30,7 +30,7 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] Sky and deep entries back to real physics; deep rise in about 15 s; debug buttons to test them
 - [x] Whirlpool spirals ships down instead of sucking them straight in
 - [x] Camera shake capped when bombarded
-- [ ] Build a patch 4 playtest zip (the latest zip is still patch 3)
+- [x] Playtest zip: `Builds/Jackdaw_Playtest_Patch5.zip` (patch 4 fixes, Jackdaw rename, generated icons, Steampunk UI)
 - [ ] Playtest patch 4 visually: emblems at range, barrel model, spyglass height on big ships, sail card position
 
 ## Must have before release
