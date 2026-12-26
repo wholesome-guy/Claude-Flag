@@ -64,6 +64,10 @@ namespace Naval
         Ghost,
         /// <summary>A boss, not a nation: a sea serpent that can only be hurt when it surfaces.</summary>
         Leviathan,
+        /// <summary>A boss, not a nation: a giant whale that spouts, sounds and breaches onto you.</summary>
+        GiantWhale,
+        /// <summary>A boss, not a nation: a kraken whose tentacles grab ships; only the head can be hurt.</summary>
+        Kraken,
     }
 
     /// <summary>How a navy fights (see EnemyShipAI).</summary>
@@ -177,6 +181,10 @@ namespace Naval
                 new Color(0.35f, 0.95f, 0.65f), "Skull", new Color(0.2f, 0.9f, 0.6f), hp: 1.3f, speed: 1.05f, turn: 1.1f, swivel: 0.5f, mortar: 0f, barrel: 0f),
             Navy.Leviathan => Make("The Leviathan", Tactic.Ram, new Color(0.08f, 0.36f, 0.38f), new Color(0.75f, 0.68f, 0.42f), new Color(0.1f, 0.3f, 0.3f),
                 new Color(0.85f, 0.3f, 0.18f), "Skull", new Color(0.85f, 0.3f, 0.18f), hp: 4.5f, speed: 1.3f, turn: 1.25f, swivel: 0f, mortar: 0f, chase: 0f, barrel: 0f),
+            Navy.GiantWhale => Make("The Giant Whale", Tactic.Ram, new Color(0.2f, 0.25f, 0.31f), new Color(0.72f, 0.7f, 0.66f), new Color(0.2f, 0.25f, 0.31f),
+                new Color(0.75f, 0.85f, 0.95f), "Skull", new Color(0.75f, 0.85f, 0.95f), hp: 6f, speed: 1.05f, turn: 0.8f, swivel: 0f, mortar: 0f, chase: 0f, barrel: 0f),
+            Navy.Kraken => Make("The Kraken", Tactic.Ram, new Color(0.48f, 0.12f, 0.14f), new Color(0.86f, 0.55f, 0.5f), new Color(0.48f, 0.12f, 0.14f),
+                new Color(0.95f, 0.75f, 0.15f), "Skull", new Color(0.95f, 0.75f, 0.15f), hp: 4f, speed: 0.6f, turn: 0.9f, swivel: 0f, mortar: 0f, chase: 0f, barrel: 0f, length: 0.55f, beam: 1.6f),
             Navy.Eagle => new NavyStyle
             {
                 name = "Eagle Navy",

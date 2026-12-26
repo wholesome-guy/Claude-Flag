@@ -235,6 +235,43 @@ namespace Naval
             st.fontSize = size;
         }
 
+        static GUIStyle juicy;
+
+        /// <summary>
+        /// Game-juice text for damage, XP and level numbers: the bold display font, a thick dark outline,
+        /// a drop shadow and a light bevel along the top, centred on c and tilted by angle degrees.
+        /// </summary>
+        public static void Juicy(Vector2 c, string text, float size, Color fill, float alpha = 1f, float angle = 0f, Color? outline = null)
+        {
+            if (string.IsNullOrEmpty(text) || alpha <= 0.01f || size < 2f) return;
+            if (juicy == null)
+            {
+                juicy = new GUIStyle(baseStyle) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false };
+                var lib = AssetLibrary.I;
+                if (lib != null && lib.numberFont != null) { juicy.font = lib.numberFont; juicy.fontStyle = FontStyle.Normal; }
+            }
+            juicy.fontSize = Mathf.RoundToInt(size);
+            float w = size * (text.Length * 0.75f + 2f), h = size * 1.5f;
+            var r = new Rect(c.x - w * 0.5f, c.y - h * 0.5f, w, h);
+            var m = GUI.matrix;
+            if (Mathf.Abs(angle) > 0.1f) GUIUtility.RotateAroundPivot(angle, c);
+            Color o = outline ?? new Color(0.13f, 0.06f, 0.03f);
+            o.a = alpha;
+            float t = Mathf.Max(1.2f, size * 0.075f);
+            CrispLabel(new Rect(r.x + t * 0.4f, r.y + t * 2f, w, h), text, juicy, new Color(0f, 0f, 0f, 0.45f * alpha));
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI * 0.25f;
+                CrispLabel(new Rect(r.x + Mathf.Cos(a) * t, r.y + Mathf.Sin(a) * t, w, h), text, juicy, o);
+            }
+            // A lighter copy peeking out above the fill reads as a bevel catching the light.
+            Color hi = Color.Lerp(fill, Color.white, 0.55f); hi.a = alpha;
+            CrispLabel(new Rect(r.x, r.y - t * 0.55f, w, h), text, juicy, hi);
+            Color f = fill; f.a = alpha;
+            CrispLabel(new Rect(r.x, r.y + t * 0.15f, w, h), text, juicy, f);
+            GUI.matrix = m;
+        }
+
         /// <summary>Text with a drop shadow so it reads on sea, sky and sails.</summary>
         public static void Text(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
         {

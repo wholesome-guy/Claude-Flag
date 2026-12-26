@@ -4,67 +4,56 @@
 
 Tick items as they land: `[x]` means done, compiled and committed. Each item notes what still needs a co-op playtest. Feedback history is in `PlaytestFeedback.md`, and AI-development notes for the final report are in `DevNotes.md`.
 
-## Schedule
+## Your direction (27 Dec)
+
+Features first, then one balance pass over everything, then performance. Co-op playtests wait for your friends (tomorrow at the earliest). The new monsters and the towing are **not** stretch goals: they go in the game.
 
 | Day | Focus |
 |---|---|
-| Sat 26 | Patch 4 feedback, debug panel, this plan |
-| Sun 27 | Playtest Patch 4 with the debug panel; fix bugs; balance pass |
-| Mon 28 | Content: one or two new target types, music and sound pass, title and menus polish |
-| Tue 29 | Feature freeze at end of day. Bug hunt, performance, co-op edge cases (join, leave, host quit) |
-| Wed 30 | Release candidate build; full co-op playtest; fix only crashes and blockers |
-| Thu 31 | Final build, zip, README, the end-of-project report |
+| Sun 27 | Ship redesigns (helper agent), juicy damage and XP numbers, cargo materials, start the giant whale |
+| Mon 28 | Giant whale and kraken bosses, towing with your Verlet rope and a chain link, escort target. Co-op playtest if your friends can |
+| Tue 29 | Tortuga turtle. Feature freeze at end of day |
+| Wed 30 | Balance pass over everything, performance and optimisation run, fix crashes and blockers |
+| Thu 31 | Final build and zip, the end-of-project report |
 
-## Patch 4 feedback (26 Dec)
+## Features to build now
 
-- [x] Sail and speed indicator on the right; ship card stays left
-- [x] Tornadoes whiter and bluish, not grey
-- [x] Mortar spyglass not blocked by sails (camera raised above the rig)
-- [x] Thrown barrels look like barrels, not capsules
-- [x] Every ship has a sail emblem (some had none)
-- [x] Debug panel (F3): god mode, one-shot, repair, levels and XP, upgrade moment now, any card, weapons and hull, any trinket, weather, hazards, enemy spawns, sink nearby, teleport, game speed
-- [x] Sail card trimmed: no knots, no control hints, no turn multiplier
-- [x] Kill counter top-left
-- [x] BUG: barrels hurt every ship on the map (direction used as a distance in 8 places)
-- [x] Tornado catches, lifts and throws ships
-- [x] Sky and deep entries back to real physics; deep rise in about 15 s; debug buttons to test them
-- [x] Whirlpool spirals ships down instead of sucking them straight in
-- [x] Camera shake capped when bombarded
-- [x] Playtest zip: `Builds/Jackdaw_Playtest_Patch5.zip` (patch 4 fixes, Jackdaw rename, generated icons, Steampunk UI)
+- [x] Damage and XP numbers: bigger, stylised, with game juice (pop, punch, colour by size, crits in gold). Bebas Neue with outline and bevel, arc and tilt, gold/orange/red by size, CRIT and SUNK! tags, LEVEL burst with rays
+- [x] Cargo is opened in the haven: metal, wood, spices, gold, gems, cloth. Trade them for trinkets in the shop (cosmetics later if the game catches on). New SHOP tab with 6 trinkets that restock after each run; buying is untested
+- [x] Remove the gold counter from the haven tab after a run (it does nothing). Replaced by the goods you opened
+- [x] Giant whale boss (like the serpent Leviathan: a body made in code that follows a hidden ship). Sperm whale that spouts, sounds deep and breaches under you, with a slam on landing. Played alone; damage numbers untuned, co-op untested
+- [x] Kraken boss: tentacles rise beside your hull, slam the deck and hold you, ink cloud and dive at 2/3 and 1/3 health. Played alone; co-op untested
+- [ ] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment
+- [ ] Escort target: tow a captured merchant prize home while enemies try to cut it loose
+- [ ] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away
+- [ ] Ship redesigns (to be done with Opus 5.6 if possible; a free 3D generator was also considered):
+  - [ ] Eagle: better wings, and an eagle beak at the bow
+  - [ ] Merchant: deck props (barrels of goods, crates); it looks empty
+  - [ ] Crocodile: shorter, wider face
+  - [ ] Bear and Elephant: menacing and dangerous, not cute
+  - [ ] Giraffe: spots on the neck
+  - [ ] Whale: the bow reads as an oval, not a whale
+  - [ ] Leviathan: the body is good; the face is too blocky
+- [ ] Music (optional): what we have is good. Search for or generate music and let you hear it first
 
-## Patch 5 feedback (26 Dec)
+## Release
 
-- [x] Hull damage fills from the stern; new top-down ship silhouette on the hull card
-- [x] HUD text fits its frames (upgrade timer, XP, cargo, sail)
-- [x] No seam lines in buttons; all buttons the same plate with hover and press animation
-- [x] END TUTORIAL returns to where it started (title or haven)
-- [x] Gear level badge, Steampunk hazard warning, pills and bars
-- [x] "TITLE" button
-- [x] No gauges and no hull bar: bigger hull card and ship; the red fill is the meter
-- [x] Buttons: no gold side lines; cream text, gold on hover
-- [x] graphify code graph for Claude Code
-- [ ] Playtest patch 4 visually: emblems at range, barrel model, spyglass height on big ships, sail card position
-
-## Must have before release
-
-- [ ] Co-op playtest of everything in patch 3 that is marked "untested" in `PlaytestFeedback.md`: dead-talk voice, open mic, signal bars, trinket break odds, spawns and dramatic entries, whirlpool and tornado feel, oil barrels, enemy mortar rings
-- [ ] Balance pass after level 20: the late game was too easy in bot runs (ships stop being a threat once infamy maxes out). Keep enemies scaling after 45 kills, or send bigger packs
-- [ ] Late-joiner and host-quit edge cases checked again with 3–4 players
-- [ ] Performance check with 4 players in a storm with tornadoes (frame time, no garbage spikes)
+- [ ] Co-op playtest of everything marked "untested" (waits for your friends): patch 3 items, the bug-review fixes, new bosses and towing
+- [ ] Balance pass, once every feature is in (one pass, not two). The late game was too easy in bot runs
+- [ ] Performance and optimisation run, after the features (4 players, storm with tornadoes)
+- [x] Joining and quitting: by design there are no late joiners. If a crewmate fails to connect after the host sets sail, the run goes on without them. If the host quits, everyone is sent back
+- [x] Patch 4 visual check: done, everything looks good (you, 27 Dec)
 - [x] Final name: JACKDAW, after the ship that inspired the game. Title screen tidied (no trinket count or tutorial hint)
-- [ ] README for testers: controls, how to host or join, known issues
 - [ ] Final build and zip, tested on a clean PC
+- [x] ~~README for testers~~: not needed (you, 27 Dec)
 
-## Should have
+## Earlier "should have" items
 
-- [ ] One or two new target types (choose from the ideas below). The bounty hunt or mortar fort siege fit the current systems best
 - [x] Generated art (Cloudflare Workers AI): 24 trinket icons, 7 gun icons, 39 card pictures (the title painting was dropped: it looked too AI; the title shows the live harbour again)
 - [x] Ship health card redone with the Steampunk UI pack: copper frame, brass hull gauge with a needle, gun pictures
 - [x] Steampunk restyle: copper-framed panels across the HUD and menus, brass-capped buttons, copper main button, copper level-up cards; smaller hull card and gauge
-- [ ] Critical hits with big gold numbers (skipped in patch 3 because clients can't see crits without a network message change)
-- [ ] Decide what cargo is for beyond extra trinkets on escape; decide whether cargo is lost when you sink
-- [ ] Music pass: combat versus sailing layers
-- [ ] Watch the Lion and Rhino tactics, and the new animal tactics, in real fights
+- [x] Cargo decided (27 Dec): opened in the haven as trade materials (see above)
+- [ ] Watch the Lion and Rhino tactics, and the new animal tactics, in real fights (part of the balance pass)
 
 ## Future features (after 31 Dec, or if time allows)
 
@@ -91,18 +80,18 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] Kite Rig (leap) and Diving Bell (dive) ability cards: press E, once a voyage (moved off F on 27 Dec; F stays the swivel gun)
 - [x] 54 trinkets (bags and chests add slots, up to 6) and 80 cards, including Helper Leviathan
 - [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
-- [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show)
+- [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show). Running tonight, 27-28 Dec
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
 - [ ] Cut for now, to discuss: escort a prize (needs towing), mortar fort siege (needs per-weapon damage on the host), Tortuga the turtle (new creature with its own AI)
 - [ ] Watch every new nation in a real fight; tune numbers
 - [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
 - [x] Patch 7 feedback: heavy splash approved; wind chimes drop to a third in a fight and swell back after; dragon fire only burns where the flames reach (~30 m, was 70); burning ships catch fire in 2-4 spots across the deck; PLAYGROUND on the title screen (F3 panel anywhere, only in the playground) with a TARGETS tab: pick the target type, the warships' nation and the mission, then sail or swap the current target
 - [x] Patch 8 feedback: whale spout shoves twice as hard (and further) and throws a tall column of water; deck fires sit on the deck; Kite Rig / Diving Bell are used up after one use (the card can come again); target ships carry a gold TARGET marker; both Leviathans have one continuous serpent body instead of spheres
-- [ ] Whale bow redesign (reads as one big oval)
+- [ ] Whale bow redesign (moved to "Ship redesigns" above)
 
 ## Next: more sea monsters and targets (your list, 27 Dec)
 
-Ghost fleet and Leviathan played well; these build on them. Not started; after the freeze they are stretch goals.
+Ghost fleet and Leviathan played well; these build on them. No longer stretch goals: see "Features to build now" above.
 - [ ] Giant whale: a sea-monster boss like the Leviathan (rams, breaches, spouts that throw ships)
 - [ ] Kraken: tentacles that rise around and grab ships, an ink cloud, only the head can be hurt
 - [ ] Towing system, and an escort target: tow a captured merchant prize home while enemies try to cut it loose

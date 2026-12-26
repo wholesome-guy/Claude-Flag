@@ -79,20 +79,40 @@ namespace Naval
             for (int i = xpPops.Count - 1; i >= 0; i--)
             {
                 var p = xpPops[i];
-                float life = p.big ? 2.4f : 1.4f;
+                float life = p.big ? 2.6f : 1.4f;
                 float age = Time.unscaledTime - p.born;
                 if (age > life) { xpPops.RemoveAt(i); continue; }
                 if (sp.z <= 0f) continue;
                 float t = age / life;
-                float a = t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f;
-                float pop = 1f + 0.6f * Mathf.Clamp01(1f - age * 5f);
-                string text = p.big ? p.text : $"+{Num.Show(p.value)} XP";
-                int size = Mathf.RoundToInt((p.big ? 34f : 17f) * pop);
-                float rise = (p.big ? 30f : 50f) * t + (p.big ? 40f : 10f);
-                var r = new Rect(sp.x - 160 + p.drift * t, sp.y - rise - size, 320, size + 8);
-                UIKit.Text(r, text, size, UIKit.WithAlpha(p.color, a), true, TextAnchor.MiddleCenter);
+                float a = t < 0.72f ? 1f : 1f - (t - 0.72f) / 0.28f;
+                // Punch in past full size, then a springy settle.
+                float punch = age < 0.08f ? Mathf.Lerp(0.2f, 1.55f, age / 0.08f) : 1f + 0.55f * Mathf.Exp(-(age - 0.08f) * 9f) * Mathf.Cos((age - 0.08f) * 30f);
                 if (p.big)
-                    UIKit.Text(new Rect(r.x, r.yMax - 2, r.width, 16), "UPGRADE READY", 12, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+                {
+                    Vector2 c = new Vector2(sp.x, sp.y - 70f - 22f * t);
+                    float size = 50f * punch;
+                    // A burst of rays turning slowly behind the words.
+                    float rays = Mathf.Clamp01(age * 4f) * a;
+                    var m = GUI.matrix;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        GUI.matrix = m;
+                        GUIUtility.RotateAroundPivot(k * 30f + Time.unscaledTime * 25f, c);
+                        float len = 90f + 22f * Mathf.Sin(Time.unscaledTime * 6f + k);
+                        UIKit.Box(new Rect(c.x - 3f, c.y - len, 6f, len - 24f), new Color(1f, 0.85f, 0.3f, 0.32f * rays), 3f);
+                    }
+                    GUI.matrix = m;
+                    float wob = Mathf.Sin(age * 9f) * 4f * Mathf.Clamp01(1.5f - age);
+                    UIKit.Juicy(c, p.text, size, new Color(0.45f, 1f, 0.5f), a, wob);
+                    UIKit.Juicy(c + new Vector2(0f, size * 0.75f), "UPGRADE READY", 20f * Mathf.Min(punch, 1.15f), UIKit.Cream, a, -wob * 0.5f);
+                }
+                else
+                {
+                    float up = 80f * age - 30f * age * age;
+                    Vector2 c = new Vector2(sp.x + p.drift * age, sp.y - 24f - up);
+                    float size = Mathf.Clamp(24f + Mathf.Sqrt(p.value) * 1.6f, 26f, 44f) * punch * (t > 0.72f ? Mathf.Lerp(1f, 0.65f, (t - 0.72f) / 0.28f) : 1f);
+                    UIKit.Juicy(c, $"+{Num.Show(p.value)} XP", size, new Color(0.4f, 0.92f, 1f), a, p.drift * 0.12f * Mathf.Clamp01(age * 4f));
+                }
             }
         }
 
@@ -357,6 +377,8 @@ namespace Naval
                     Encounter.Cove => "COVE",
                     Encounter.Ghost => "GHOSTS",
                     Encounter.Leviathan => "LEVIATHAN",
+                    Encounter.GiantWhale => "GIANT WHALE",
+                    Encounter.Kraken => "KRAKEN",
                     _ => "FORT",
                 };
                 Marker(run.ObjectivePoint, objectiveIsHaven ? UIKit.Green : UIKit.Gold, name, true, W, H);
@@ -631,7 +653,7 @@ namespace Naval
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; }
 
-        enum HavenTab { Equipment, Crew }   // settings live on the title screen
+        enum HavenTab { Equipment, Shop, Crew }   // settings live on the title screen
         static HavenTab havenTab;
         bool havenSettings;
         int havenRow;
@@ -701,14 +723,14 @@ namespace Naval
                 $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.", 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             // Tabs.
-            string[] tabs = { "EQUIPMENT", "CREW" };
+            string[] tabs = { "EQUIPMENT", "SHOP", "CREW" };
             float tw = 170f, tx = r.x + r.width * 0.5f - (tabs.Length * tw + (tabs.Length - 1) * 8f) * 0.5f, ty = r.y + 96;
             for (int i = 0; i < tabs.Length; i++)
             {
                 var tr = new Rect(tx + i * (tw + 8f), ty, tw, 34);
                 bool on = (int)havenTab == i;
                 string label = tabs[i];
-                if (i == 1 && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
+                if (i == 2 && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
                 if (UIKit.Button(tr, label, on, 13)) { havenTab = (HavenTab)i; havenRow = 0; }
             }
             UIKit.Line(new Rect(r.x + 32, ty + 44, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
@@ -717,6 +739,7 @@ namespace Naval
             switch (havenTab)
             {
                 case HavenTab.Equipment: DrawEquipment(content); break;
+                case HavenTab.Shop: DrawShop(content); break;
                 default: DrawCrewTab(content); break;
             }
 
@@ -734,6 +757,84 @@ namespace Naval
 
             int worn = Trinkets.Equipped.Count;
             UIKit.Text(new Rect(r.xMax - 232, r.yMax - 70, 200, 44), $"wearing {worn} / {Trinkets.Slots}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
+        }
+
+        /// <summary>A row of goods chips: a coloured gem for each kind and how many (with a + for a haul).</summary>
+        static void DrawGoodsRow(Rect r, int[] counts, bool haul)
+        {
+            var all = Hold.All;
+            float cw = (r.width - (all.Length - 1) * 8f) / all.Length;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var g = all[i];
+                int n = counts != null && i < counts.Length ? counts[i] : 0;
+                var cr = new Rect(r.x + i * (cw + 8f), r.y, cw, r.height);
+                UIKit.Box(cr, new Color(1f, 1f, 1f, n > 0 ? 0.07f : 0.03f), 8f);
+                DrawGoodsIcon(new Rect(cr.x + 8, cr.y + (cr.height - 22f) * 0.5f, 22, 22), g, n > 0 ? 1f : 0.35f);
+                UIKit.Text(new Rect(cr.x + 36, cr.y + 2, cw - 40, cr.height * 0.55f), haul ? (n > 0 ? "+" + n : "-") : n.ToString(), 16,
+                    n > 0 ? Hold.Colour(g) : UIKit.Muted, true);
+                UIKit.Text(new Rect(cr.x + 36, cr.y + cr.height * 0.5f, cw - 40, cr.height * 0.45f), Hold.Name(g).ToUpperInvariant(), 9, UIKit.Muted, true);
+            }
+        }
+
+        /// <summary>A small coloured gem for a kind of goods: a rounded tile with a shine.</summary>
+        static void DrawGoodsIcon(Rect r, Goods g, float alpha)
+        {
+            Color c = Hold.Colour(g);
+            float rad = g == Goods.Gold || g == Goods.Gems ? r.width * 0.5f : 4f;
+            UIKit.Box(r, UIKit.WithAlpha(Color.Lerp(c, Color.black, 0.45f), alpha), rad);
+            UIKit.Box(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), UIKit.WithAlpha(c, alpha), rad);
+            UIKit.Box(new Rect(r.x + 4, r.y + 4, r.width * 0.4f, r.height * 0.28f), new Color(1f, 1f, 1f, 0.45f * alpha), 3f);
+        }
+
+        /// <summary>Shop tab: trade goods from the hold for trinkets. The stock changes after every voyage.</summary>
+        void DrawShop(Rect c)
+        {
+            UIKit.Heading(new Rect(c.x, c.y, c.width, 14), "YOUR GOODS");
+            var have = new int[Hold.All.Length];
+            for (int i = 0; i < have.Length; i++) have[i] = Hold.Count(Hold.All[i]);
+            DrawGoodsRow(new Rect(c.x, c.y + 20, c.width, 40), have, false);
+
+            float y = c.y + 76;
+            UIKit.Heading(new Rect(c.x, y, c.width - 220, 14), "FOR TRADE");
+            UIKit.Text(new Rect(c.x, y - 3, c.width, 20), "new stock after every voyage", 11, UIKit.Muted, false, TextAnchor.MiddleRight);
+            y += 22;
+            var stock = Hold.Stock;
+            int cols = 3, rows = Mathf.CeilToInt(stock.Count / (float)cols);
+            float gap = 12f, cw = (c.width - (cols - 1) * gap) / cols;
+            float ch = Mathf.Min(150f, (c.yMax - y - (rows - 1) * gap) / Mathf.Max(1, rows));
+            for (int i = 0; i < stock.Count; i++)
+            {
+                var t = Trinkets.Get(stock[i]);
+                if (t == null) continue;
+                var cr = new Rect(c.x + (i % cols) * (cw + gap), y + (i / cols) * (ch + gap), cw, ch);
+                bool sold = Hold.Sold(t.id), afford = Hold.CanAfford(t);
+                Color tier = Trinkets.TierColor(t.tier);
+                UIKit.Box(cr, sold ? new Color(0f, 0f, 0f, 0.3f) : new Color(1f, 1f, 1f, 0.05f), 10f);
+                UIKit.Outline(cr, UIKit.WithAlpha(tier, sold ? 0.2f : 0.6f), 1.5f, 10f);
+                TrinketIcons.Draw(new Rect(cr.x + 10, cr.y + 10, 40, 40), t, sold);
+                UIKit.Text(new Rect(cr.x + 58, cr.y + 8, cw - 66, 18), t.title, 14, sold ? UIKit.Muted : tier, true);
+                UIKit.Text(new Rect(cr.x + 58, cr.y + 26, cw - 66, 14), Trinkets.TierName(t.tier).ToUpperInvariant(), 9, UIKit.WithAlpha(tier, 0.8f), true);
+                float descH = Mathf.Min(UIKit.TextHeight(t.description, 11, cw - 20), ch - 96f);
+                UIKit.Text(new Rect(cr.x + 10, cr.y + 54, cw - 20, descH + 2), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+
+                // Price chips, then the buy button.
+                float px = cr.x + 10, py = cr.yMax - 34;
+                foreach (var (g, n) in Hold.Price(t))
+                {
+                    bool enough = Hold.Count(g) >= n;
+                    DrawGoodsIcon(new Rect(px, py + 5, 16, 16), g, sold ? 0.3f : 1f);
+                    UIKit.Text(new Rect(px + 19, py, 30, 26), n.ToString(), 13, sold ? UIKit.Muted : enough ? UIKit.Cream : UIKit.Red, true);
+                    px += 46f;
+                }
+                var buy = new Rect(cr.xMax - 74, py, 64, 26);
+                if (sold) UIKit.Text(buy, "SOLD", 12, UIKit.Muted, true, TextAnchor.MiddleCenter);
+                else if (UIKit.Button(buy, "TRADE", false, 11, afford) && Hold.Buy(t))
+                {
+                    Sfx.Play(Sfx.Kind.Fanfare, Camera.main ? Camera.main.transform.position : Vector3.zero, 0.5f);
+                    RunLog.PostLocal($"Traded for the {t.title}", tier);
+                }
+            }
         }
 
         /// <summary>Equipment tab: the trinkets worn, then the whole collection (unfound ones locked).</summary>
@@ -900,7 +1001,6 @@ namespace Naval
                 ("SHIPS SUNK", run.ShipsSunk.ToString(), UIKit.Cream),
                 ("LEVEL", me != null ? me.Level.ToString() : "-", UIKit.Cream),
             };
-            if (won) stats.Add(("GOLD", (run.CargoDelivered * 100).ToString(), UIKit.Gold));
             float tw = (r.width - 64 - (stats.Count - 1) * 10) / stats.Count, ty = r.y + 106;
             for (int i = 0; i < stats.Count; i++)
             {
@@ -916,6 +1016,13 @@ namespace Naval
                              : $"Targets beaten: {run.MissionsCompleted}";
             UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
             y += 30;
+            if (won && run.Haul != null)
+            {
+                UIKit.Heading(new Rect(x, y, w, 14), "THE HOLD IS OPENED  ·  GOODS FOR THE SHOP");
+                y += 22;
+                DrawGoodsRow(new Rect(x, y, w, 40), run.Haul, true);
+                y += 52;
+            }
             UIKit.Heading(new Rect(x, y, w, 14), "TRINKETS FOUND");
             y += 22;
             var rows = new List<(string id, bool ok)>();

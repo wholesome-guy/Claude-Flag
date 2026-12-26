@@ -117,6 +117,7 @@ namespace Naval.EditorTools
             lib.uiBarTrack = Sprite(SteamArt + "Steampunk_UI_HP_Bars.png", "Steampunk_UI_HP_Bars_13");
             lib.uiBarFill = Sprite(SteamArt + "Steampunk_UI_HP_Bars.png", "Steampunk_UI_HP_Bars_14");
             lib.uiGear = Sprite(SteamArt + "Steampunk_UI_Buttons_1.png", "Steampunk_UI_Buttons_1_15");
+            lib.numberFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/ThirdParty/SteampunkUI/Fonts/BebasNeue/BebasNeue.ttf");
 
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();

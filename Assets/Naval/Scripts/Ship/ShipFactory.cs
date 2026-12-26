@@ -184,6 +184,13 @@ namespace Naval
                 c.ramDamagePerMps = 22f;
                 go.AddComponent<LeviathanBoss>();
             }
+            if (navy == Navy.GiantWhale || navy == Navy.Kraken)
+            {
+                // No guns: the whale rams and breaches, the kraken's tentacles do its fighting.
+                ai.fireRangeMax = 0f;
+                c.ramDamagePerMps = navy == Navy.GiantWhale ? 26f : 12f;
+                if (navy == Navy.GiantWhale) go.AddComponent<WhaleBoss>(); else go.AddComponent<KrakenBoss>();
+            }
             var traits = go.AddComponent<NavyTraits>();
             traits.navy = navy;
             traits.flagship = flagship;

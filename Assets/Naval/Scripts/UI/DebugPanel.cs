@@ -153,7 +153,7 @@ namespace Naval
 
         // ---------- tabs ----------
 
-        static readonly string[] EncounterLabels = { "CONVOY", "FLEET", "FORT", "TREASURE", "COVE", "GHOSTS", "LEVIATHAN" };
+        static readonly string[] EncounterLabels = { "CONVOY", "FLEET", "FORT", "TREASURE", "COVE", "GHOSTS", "LEVIATHAN", "WHALE", "KRAKEN" };
 
         void DrawTargets(Rect b, Captain me)
         {
@@ -163,7 +163,7 @@ namespace Naval
             if (Net.IsClient) { UIKit.Text(Row(), "Only the host can choose targets.", 14, UIKit.Muted); return; }
 
             Label("TARGET (every target this voyage is this kind until you change it)");
-            for (int line = 0; line < 2; line++)
+            for (int line = 0; line * 4 <= EncounterLabels.Length; line++)
             {
                 var row = Row(36f);
                 for (int i = 0; i < 4; i++)
@@ -343,9 +343,10 @@ namespace Naval
                 UIKit.Text(new Rect(row.x + 252, row.y, row.width - 252, row.height), t.description, 11, UIKit.Cream, false, TextAnchor.MiddleLeft, true);
             }
             var nav = new Rect(body.x, body.yMax - 34, body.width, 32);
-            if (UIKit.Button(Cell(nav, 0, 3), "< PREV", false, 14, page > 0)) page--;
-            if (UIKit.Button(Cell(nav, 1, 3), "ONE OF EACH", false, 14)) { foreach (var t in all) Trinkets.Add(t.id); Say("Added one of every trinket"); }
-            if (UIKit.Button(Cell(nav, 2, 3), "NEXT >", false, 14, page < pages - 1)) page++;
+            if (UIKit.Button(Cell(nav, 0, 4), "< PREV", false, 14, page > 0)) page--;
+            if (UIKit.Button(Cell(nav, 1, 4), "ONE OF EACH", false, 14)) { foreach (var t in all) Trinkets.Add(t.id); Say("Added one of every trinket"); }
+            if (UIKit.Button(Cell(nav, 2, 4), "+25 GOODS", false, 14)) { Hold.Grant(25); Say("Added 25 of every trade good"); }
+            if (UIKit.Button(Cell(nav, 3, 4), "NEXT >", false, 14, page < pages - 1)) page++;
         }
 
         static int Count(string id) { int n = 0; foreach (var o in Trinkets.Owned) if (o == id) n++; return n; }

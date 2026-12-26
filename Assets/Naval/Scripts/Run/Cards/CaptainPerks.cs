@@ -259,6 +259,7 @@ namespace Naval
             if (L.critChance > 0f && !Burning.Ticking && Random.value < L.critChance)
             {
                 m *= 3f;
+                Health.HitWasCrit = true;
                 FX.Sparkle(victim.transform.position + Vector3.up * 4f, 2f);
             }
             return m;

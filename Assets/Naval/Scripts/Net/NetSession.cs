@@ -37,6 +37,8 @@ namespace Naval
             Shove,
             /// <summary>Either way: a ship caught fire (the host passes it on to everyone else).</summary>
             Ignite,
+            /// <summary>Host to clients: a boss did something everyone must see (a spout, a tentacle strike).</summary>
+            BossEvent,
         }
 
         public static NetSession Instance { get; private set; }
@@ -616,6 +618,15 @@ namespace Naval
             if (Net.IsHost) Instance.SendToClients(data); else Instance.SendToHost(data);
         }
 
+        /// <summary>Host: a boss move, played on every machine (see <see cref="BossEvents"/>).</summary>
+        public static void HostBossEvent(Health boss, byte kind, Health target, Vector3 pos)
+        {
+            if (Instance == null || !Net.IsHost) return;
+            int id = NetId.IdOf(boss);
+            if (id == 0) return;
+            Instance.SendToClients(Pack(Msg.BossEvent, w => { w.Write(id); w.Write(kind); w.Write(NetId.IdOf(target)); NetIO.Write(w, pos); }));
+        }
+
         static void ReadIgnite(System.IO.BinaryReader r)
         {
             var target = NetId.HealthOf(r.ReadInt32());
@@ -979,6 +990,15 @@ namespace Naval
                 case Msg.Ignite:
                     ReadIgnite(r);
                     break;
+                case Msg.BossEvent:
+                {
+                    var boss = NetId.HealthOf(r.ReadInt32());
+                    byte kind = r.ReadByte();
+                    var target = NetId.HealthOf(r.ReadInt32());
+                    Vector3 pos = NetIO.ReadV3(r);
+                    if (boss) boss.GetComponent<IBossEvents>()?.OnBossEvent(kind, target, pos);
+                    break;
+                }
                 case Msg.Moment:
                     if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetMoment();
                     break;

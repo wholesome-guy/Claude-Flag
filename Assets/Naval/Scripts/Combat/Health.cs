@@ -54,9 +54,13 @@ namespace Naval
             Current = Mathf.Min(maxHealth, Current + amount);
         }
 
+        /// <summary>True during the damage events of a hit that rolled a critical (set by the perks).</summary>
+        public static bool HitWasCrit;
+
         public void TakeDamage(float amount, Vector3 point, Health source = null)
         {
             if (IsDead || amount <= 0f) return;
+            HitWasCrit = false;
             // Clients don't decide damage: report what concerns their own ship to the host.
             if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
             if (source != null && source != this) LastAttacker = source;

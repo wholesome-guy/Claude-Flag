@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Naval
 {
     public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
-    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan }
+    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken }
 
     /// <summary>
     /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
@@ -99,6 +99,8 @@ namespace Naval
 
         // Results
         public int CargoDelivered { get; private set; }
+        /// <summary>Goods found when the hold was opened in the haven (indexed by <see cref="Goods"/>), or null.</summary>
+        public int[] Haul { get; private set; }
         public int ShipsSunk { get; private set; }
         public int CaptainsReturned { get; private set; }
         public int TrinketsEarned { get; private set; }
@@ -135,6 +137,8 @@ namespace Naval
             Encounter.Cove => "smuggler's cove",
             Encounter.Ghost => "ghost fleet",
             Encounter.Leviathan => "Leviathan",
+            Encounter.GiantWhale => "giant whale",
+            Encounter.Kraken => "kraken",
             _ => Navies.Style(EnemyNavy).name + " fort",
         };
 
@@ -177,6 +181,7 @@ namespace Naval
         {
             if (Phase != RunPhase.Haven || !Net.IsAuthority) return;
             GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            Haul = null;
 
             float distance = targetDistance;
             if (Trinkets.IsEquipped("compass")) distance *= 0.85f;
@@ -272,8 +277,9 @@ namespace Naval
             TargetPoint = from + dir * distance;
             // Ghost fleets only from the second target on.
             EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
-            // The Leviathan: a rare boss, only deep into a voyage.
-            if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.18f) EncounterType = Encounter.Leviathan;
+            // Sea monsters: a rare boss (the Leviathan, the giant whale or the kraken), only deep into a voyage.
+            if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.25f)
+                EncounterType = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
             EnemyNavy = forcedNavy >= 0 ? (Navy)forcedNavy : Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
             encounterShips.Clear();
             encounterCleared = false;
@@ -398,6 +404,8 @@ namespace Naval
                 Encounter.Cove => "Clear out the smugglers. Barrels and oil work best among the rocks",
                 Encounter.Ghost => "Sink the ghost fleet. You'll only see them close up, or in the lightning",
                 Encounter.Leviathan => "Slay the Leviathan. It can only be hurt when it surfaces",
+                Encounter.GiantWhale => "Slay the giant whale. Keep moving when it dives: it breaches under you",
+                Encounter.Kraken => "Slay the kraken. Only its head can be hurt; its tentacles hold ships fast",
                 _ => "Destroy the fort and take its treasure",
             };
             SetObjective(what, TargetPoint, true);
@@ -410,6 +418,8 @@ namespace Naval
             if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = false;
             CaptainsReturned = returned.Count;
             foreach (var c in returned) CargoDelivered += c.Cargo;
+            // Home with cargo: the hold is opened into trade goods for the shop. Sunk: it's lost.
+            Haul = escaped && !Tutorial.Active ? Hold.Open(CargoDelivered) : null;
 
             // Trinkets: one per target beaten, one for escaping, one per load of cargo brought in.
             int count = MissionsCompleted;
@@ -617,6 +627,12 @@ namespace Naval
                 }
                 case Encounter.Leviathan:
                     SpawnShip(Navy.Leviathan, ShipSize.Flagship, t, t, 320f, 20, true).GetComponent<EnemyShipAI>().engageRange = 600f;
+                    break;
+                case Encounter.GiantWhale:
+                    SpawnShip(Navy.GiantWhale, ShipSize.Flagship, t, t, 320f, 22, true).GetComponent<EnemyShipAI>().engageRange = 600f;
+                    break;
+                case Encounter.Kraken:
+                    SpawnShip(Navy.Kraken, ShipSize.Flagship, t, t, 320f, 22, true).GetComponent<EnemyShipAI>().engageRange = 600f;
                     break;
                 case Encounter.Ghost:
                     SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
@@ -954,7 +970,11 @@ namespace Naval
             if (found.Length > 0) TrinketsFound.AddRange(found.Split(','));
             if (broken.Length > 0) TrinketsBroken.AddRange(broken.Split(','));
             foreach (var id in TrinketsFound) Trinkets.Add(id);
-            if (Phase != RunPhase.Won && Phase != RunPhase.Lost) GameUI.OpenMenus++;
+            if (Phase != RunPhase.Won && Phase != RunPhase.Lost)
+            {
+                GameUI.OpenMenus++;
+                Haul = phase == RunPhase.Won ? Hold.Open(CargoDelivered) : null;   // each crewmate opens their own hold
+            }
             Phase = phase;
         }
 
