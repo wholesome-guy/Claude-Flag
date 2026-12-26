@@ -260,13 +260,13 @@ namespace Naval
         /// </summary>
         void DrawSteamCard(float H, AssetLibrary lib)
         {
-            const float pw = 196f, ph = 352f, sw = 78f, sh = 178f;
+            const float pw = 156f, ph = 272f, sw = 62f, sh = 142f;
             var panel = new Rect(16, H - 16 - ph, pw, ph);
             UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
             if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 1f, 1f, 0.9f));
             UIKit.Sprite(panel, lib.uiCardFrame);
 
-            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 30, sw, sh);
+            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 22, sw, sh);
             GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.7f), 0f, 0f);
             float n = health.Normalized;
             float settled = Mathf.Max(n, shownHull);
@@ -276,9 +276,9 @@ namespace Naval
             if (weapons) DrawShipGuns(ship);
 
             // The gauge. Dial centre and radius measured on the pack's sprite (499 x 336).
-            const float gw = 168f;
+            const float gw = 112f;
             float gh = gw * 336f / 499f;
-            var gauge = new Rect(panel.center.x - gw * 0.5f - gw * 0.047f, panel.y + 230, gw, gh);
+            var gauge = new Rect(panel.center.x - gw * 0.5f - gw * 0.047f, panel.yMax - gh - 8f, gw, gh);
             UIKit.Sprite(gauge, lib.uiGauge);
             var hub = new Vector2(gauge.x + gw * 0.547f, gauge.y + gh * 0.417f);
             float rad = gw * 0.23f;
@@ -288,9 +288,9 @@ namespace Naval
             float angle = Mathf.Lerp(-125f, 125f, Mathf.Clamp01(needle + shudder));
 
             bool low = n <= 0.25f;
-            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.2f, rad * 2f, 16), Num.Show(Mathf.Ceil(health.Current)), 13,
+            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.12f, rad * 2f, 14), Num.Show(Mathf.Ceil(health.Current)), 11,
                 low ? new Color(0.7f, 0.1f, 0.08f) : new Color(0.16f, 0.12f, 0.1f), true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.2f + 14, rad * 2f, 10), "HULL", 8, new Color(0.25f, 0.2f, 0.16f, 0.85f), true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.12f + 12, rad * 2f, 9), "HULL", 7, new Color(0.25f, 0.2f, 0.16f, 0.85f), true, TextAnchor.MiddleCenter);
 
             // Needle: the sprite points down with its hub at the top; rotate it about the dial centre.
             float len = rad * 0.92f, nw = len * 32f / 84f;
@@ -298,14 +298,14 @@ namespace Naval
             GUI.matrix = m * Matrix4x4.TRS(hub, Quaternion.Euler(0f, 0f, 180f + angle), Vector3.one) * Matrix4x4.Translate(-hub);
             UIKit.Sprite(new Rect(hub.x - nw * 0.5f, hub.y - nw * 0.3f, nw, len), lib.uiNeedle);
             GUI.matrix = m;
-            UIKit.Box(new Rect(hub.x - 4, hub.y - 4, 8, 8), new Color(0.55f, 0.4f, 0.18f, 1f), 4f);
+            UIKit.Box(new Rect(hub.x - 3, hub.y - 3, 6, 6), new Color(0.55f, 0.4f, 0.18f, 1f), 3f);
         }
 
         /// <summary>Bottom-right: the sail setting and how far the sails are set.</summary>
         void DrawSailCard(float W, float H)
         {
             var panel = new Rect(W - 16 - 176, H - 16 - 52, 176, 52);
-            UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
+            UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
             UIKit.Text(new Rect(panel.x + 14, panel.y + 6, panel.width - 28, 20), sail, 14, UIKit.Gold, true);
             UIKit.Pips(new Rect(panel.x + 14, panel.y + 32, panel.width - 28, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
@@ -329,7 +329,7 @@ namespace Naval
             var b = player.GetComponent<ShipBuilder>();
             if (b == null) return;
             Gun current = CurrentGun(out _);
-            const float s = 28f;
+            const float s = 26f;
             float cx = ship.center.x;
             Rect At(float x01, float t) => new Rect(cx + x01 * ship.width * 0.5f - s * 0.5f, ship.yMax - t * ship.height - s * 0.5f, s, s);
 

@@ -54,6 +54,10 @@ namespace Naval
         [Tooltip("Riveted copper frame around the ship card.")] public Sprite uiCardFrame;
         [Tooltip("Brass pressure gauge: the hull dial.")] public Sprite uiGauge;
         [Tooltip("Gauge needle, pointing down, hub at the top.")] public Sprite uiNeedle;
+        [Tooltip("Riveted copper frame; its border is drawn around every panel.")] public Sprite uiPanelFrame;
+        [Tooltip("Dark plate with brass end caps: buttons.")] public Sprite uiButton;
+        [Tooltip("The same plate, lighter: hovered buttons.")] public Sprite uiButtonHover;
+        [Tooltip("Copper plate: the main button on a screen.")] public Sprite uiButtonPrimary;
 
         static AssetLibrary instance;
         static bool looked;

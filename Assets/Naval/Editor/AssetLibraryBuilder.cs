@@ -102,6 +102,10 @@ namespace Naval.EditorTools
             lib.uiCardFrame = Sprite(SteamArt + "Steampunk_UI_Frames_2.png", "Steampunk_UI_Frames_2_0");
             lib.uiGauge = Sprite(SteamArt + "Steampunk_UI_Loading_Bars.png", "Steampunk_UI_Loading_Bars_3");
             lib.uiNeedle = Sprite(SteamArt + "Steampunk_UI_Loading_Bars.png", "Steampunk_UI_Loading_Bars_10");
+            lib.uiPanelFrame = Sprite(SteamArt + "Steampunk_UI_Buttons_1.png", "Steampunk_UI_Buttons_1_3");
+            lib.uiButton = Sprite(SteamArt + "Steampunk_UI_Buttons_4.png", "Steampunk_UI_Buttons_4_2");
+            lib.uiButtonHover = Sprite(SteamArt + "Steampunk_UI_Buttons_4.png", "Steampunk_UI_Buttons_4_0");
+            lib.uiButtonPrimary = Sprite(SteamArt + "Steampunk_UI_Buttons_1.png", "Steampunk_UI_Buttons_1_0");
 
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();

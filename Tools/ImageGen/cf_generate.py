@@ -6,9 +6,9 @@ Needs two environment variables, set by you (never commit them):
     CF_API_TOKEN    an API token with the "Workers AI" permission
 
 Usage (from the project folder):
-    python Tools/ImageGen/cf_generate.py              # everything missing from Tools/ImageGen/out
+    python Tools/ImageGen/cf_generate.py              # every icon missing from Tools/ImageGen/out
     python Tools/ImageGen/cf_generate.py compass rum  # just these (re-generates them)
-    python Tools/ImageGen/cf_generate.py title        # just the title art
+    python Tools/ImageGen/cf_generate.py title        # a title painting (not used: the title shows the live harbour)
     python Tools/ImageGen/cf_generate.py guns cards   # whole groups: trinkets, guns, cards
     python Tools/ImageGen/cf_generate.py card_fire    # one gun or card (gun_<id>, card_<id>)
     python Tools/ImageGen/cf_generate.py --force      # everything again
@@ -111,7 +111,10 @@ def main():
         "guns": [("gun_" + k, v) for k, v in spec.get("guns", {}).items()],
         "cards": [("card_" + k, v) for k, v in spec.get("cards", {}).items()],
     }
-    jobs = [("TitleArt", None)] + groups["trinkets"] + groups["guns"] + groups["cards"]
+    # The title painting is opt-in ("title"): the title screen shows the live harbour by default.
+    jobs = groups["trinkets"] + groups["guns"] + groups["cards"]
+    if any(a.lower() == "title" for a in args):
+        jobs = [("TitleArt", None)] + jobs
     if args:
         wanted = set()
         for a in args:

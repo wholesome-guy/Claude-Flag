@@ -506,13 +506,31 @@ namespace Naval
             }
         }
 
-        static void DrawCardFace(Rect r, UpgradeCard card, int i, bool lit)
+        /// <summary>Card background: the Steampunk copper frame on rust when the pack is here, else a plain panel.
+        /// Returns how far in from the edge the frame reaches, for laying out the text.</summary>
+        static float CardFrame(Rect r, bool lit)
         {
+            var lib = AssetLibrary.I;
+            if (lib != null && lib.uiCardFrame != null && lib.uiCardBacking != null)
+            {
+                if (lit) UIKit.Box(new Rect(r.x - 5, r.y - 5, r.width + 10, r.height + 10), new Color(1f, 0.78f, 0.35f, 0.35f), 16f);
+                UIKit.Box(new Rect(r.x + 4, r.y + 6, r.width, r.height), new Color(0f, 0f, 0f, 0.35f), 14f);
+                UIKit.Sprite(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), lib.uiCardBacking);
+                UIKit.Box(new Rect(r.x + 14, r.y + 14, r.width - 28, r.height - 28), new Color(0.05f, 0.03f, 0.02f, 0.45f), 6f);
+                UIKit.Sprite(r, lib.uiCardFrame, lit ? new Color(1f, 0.92f, 0.75f) : Color.white);
+                return 14f;
+            }
             UIKit.Panel(r, lit ? UIKit.Gold : UIKit.Edge, 14f, new Color(0.09f, 0.08f, 0.07f, 0.97f));
             // Inner border, like a printed card.
             UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), new Color(UIKit.Edge.r, UIKit.Edge.g, UIKit.Edge.b, 0.25f), 1f, 9f);
+            return 0f;
+        }
 
-            UIKit.Key(new Rect(r.x + 16, r.y + 16, 28, 28), (i + 1).ToString());
+        static void DrawCardFace(Rect r, UpgradeCard card, int i, bool lit)
+        {
+            float pad = CardFrame(r, lit);
+
+            UIKit.Key(new Rect(r.x + 16 + pad, r.y + 16 + pad, 28, 28), (i + 1).ToString());
             // Card art (generated), or a soft gold disc when there's none yet.
             var art = TrinketIcons.Load("CardIcons", card.id);
             var ar = new Rect(r.center.x - 70, r.y + 14, 140, 140);
@@ -530,9 +548,9 @@ namespace Naval
                     hull ? new Color(0.03f, 0.1f, 0.18f) : UIKit.Cream, 10);
             }
             float ty = r.y + top + (card.rebuild ? 86 : 66);
-            UIKit.Text(new Rect(r.x + 18, ty, r.width - 36, 50), card.title, 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
+            UIKit.Text(new Rect(r.x + 18 + pad, ty, r.width - 36 - pad * 2f, 50), card.title, 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
             UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
-            UIKit.Text(new Rect(r.x + 22, ty + 68, r.width - 44, r.yMax - ty - 84), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
+            UIKit.Text(new Rect(r.x + 22 + pad, ty + 68, r.width - 44 - pad * 2f, r.yMax - ty - 84 - pad), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
         }
 
         static void DrawCardBack(Rect r)

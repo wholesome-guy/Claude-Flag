@@ -46,9 +46,9 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 ## Should have
 
 - [ ] One or two new target types (choose from the ideas below). The bounty hunt or mortar fort siege fit the current systems best
-- [x] Generated art (Cloudflare Workers AI): title painting, 24 trinket icons, 7 gun icons, 39 card pictures
+- [x] Generated art (Cloudflare Workers AI): 24 trinket icons, 7 gun icons, 39 card pictures (the title painting was dropped: it looked too AI; the title shows the live harbour again)
 - [x] Ship health card redone with the Steampunk UI pack: copper frame, brass hull gauge with a needle, gun pictures
-- [ ] Use the Steampunk pack further (menus, buttons, card frames) if the hull card goes down well
+- [x] Steampunk restyle: copper-framed panels across the HUD and menus, brass-capped buttons, copper main button, copper level-up cards; smaller hull card and gauge
 - [ ] Critical hits with big gold numbers (skipped in patch 3 because clients can't see crits without a network message change)
 - [ ] Decide what cargo is for beyond extra trinkets on escape; decide whether cargo is lost when you sink
 - [ ] Music pass: combat versus sailing layers

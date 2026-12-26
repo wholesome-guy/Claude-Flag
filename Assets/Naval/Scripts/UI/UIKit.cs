@@ -72,6 +72,47 @@ namespace Naval
             GUI.color = old;
         }
 
+        /// <summary>
+        /// Nine-slice a sprite over <paramref name="r"/> using its own border (set in the sprite import),
+        /// with the corners drawn at <paramref name="scale"/> of their pixel size. Corners shrink to fit small
+        /// rects. <paramref name="center"/> false leaves the middle empty, for frames around our own fill.
+        /// </summary>
+        public static void NineSlice(Rect r, UnityEngine.Sprite s, float scale, bool center = true, Color? tint = null)
+        {
+            if (s == null) return;
+            var t = s.texture; var tr = s.textureRect; var b = s.border;   // x left, y bottom, z right, w top (pixels)
+            float l = b.x * scale, rt = b.z * scale, tp = b.w * scale, bt = b.y * scale;
+            float fx = Mathf.Min(1f, r.width / Mathf.Max(1f, l + rt)), fy = Mathf.Min(1f, r.height / Mathf.Max(1f, tp + bt));
+            l *= fx; rt *= fx; tp *= fy; bt *= fy;
+            float[] xs = { r.x, r.x + l, r.xMax - rt, r.xMax };
+            float[] ys = { r.y, r.y + tp, r.yMax - bt, r.yMax };
+            // UV columns left to right, rows top to bottom (UVs run bottom-up).
+            float[] us = { tr.x, tr.x + b.x, tr.xMax - b.z, tr.xMax };
+            float[] vs = { tr.yMax, tr.yMax - b.w, tr.y + b.y, tr.y };
+            var old = GUI.color;
+            GUI.color = tint ?? Color.white;
+            for (int j = 0; j < 3; j++)
+                for (int i = 0; i < 3; i++)
+                {
+                    if (!center && i == 1 && j == 1) continue;
+                    var cell = new Rect(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]);
+                    if (cell.width <= 0f || cell.height <= 0f) continue;
+                    var uv = new Rect(us[i] / t.width, vs[j + 1] / t.height, (us[i + 1] - us[i]) / t.width, (vs[j] - vs[j + 1]) / t.height);
+                    GUI.DrawTextureWithTexCoords(cell, t, uv, true);
+                }
+            GUI.color = old;
+        }
+
+        /// <summary>The Steampunk UI pack sprites, when this machine has the pack; null otherwise.</summary>
+        static AssetLibrary Steam
+        {
+            get
+            {
+                var lib = AssetLibrary.I;
+                return lib != null && lib.uiPanelFrame != null && lib.uiButton != null ? lib : null;
+            }
+        }
+
         public static void Outline(Rect r, Color c, float width, float radius)
         {
             GUI.DrawTexture(r, white, ScaleMode.StretchToFill, true, 0f, c, width, radius);
@@ -80,6 +121,18 @@ namespace Naval
         /// <summary>The standard panel: soft shadow, ink fill, thin gold edge.</summary>
         public static void Panel(Rect r, Color? edge = null, float radius = 10f, Color? fill = null)
         {
+            var steam = Steam;
+            if (steam != null)
+            {
+                // Riveted copper frame around our own dark fill, so text stays easy to read.
+                float k = Mathf.Clamp(Mathf.Min(r.width, r.height) / 230f, 0.13f, 0.24f);
+                float inset = 34f * k;
+                Box(new Rect(r.x + 2, r.y + 4, r.width, r.height), new Color(0f, 0f, 0f, 0.28f), radius + 2);
+                NineSlice(r, steam.uiPanelFrame, k, false);
+                Box(new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f), fill ?? Ink, Mathf.Max(2f, radius * 0.5f));
+                if (edge.HasValue) Outline(new Rect(r.x + inset - 1f, r.y + inset - 1f, r.width - inset * 2f + 2f, r.height - inset * 2f + 2f), edge.Value, 1.5f, Mathf.Max(2f, radius * 0.5f));
+                return;
+            }
             Box(new Rect(r.x + 2, r.y + 4, r.width, r.height), new Color(0f, 0f, 0f, 0.28f), radius + 2);
             Box(r, fill ?? Ink, radius);
             // A faint lighter band at the top.
@@ -229,6 +282,24 @@ namespace Naval
         public static bool Button(Rect r, string text, bool primary = false, int size = 16, bool enabled = true)
         {
             bool hover = enabled && r.Contains(Event.current.mousePosition);
+            var steam = Steam;
+            if (steam != null)
+            {
+                Box(new Rect(r.x + 1, r.y + 3, r.width, r.height), new Color(0f, 0f, 0f, 0.3f), Mathf.Min(10f, r.height * 0.5f));
+                if (primary && steam.uiButtonPrimary != null)
+                {
+                    NineSlice(r, steam.uiButtonPrimary, r.height / 234f * 0.9f, true, enabled ? Color.white : new Color(0.5f, 0.5f, 0.5f, 0.7f));
+                    if (hover) Box(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), new Color(1f, 0.9f, 0.6f, 0.12f), 4f);
+                }
+                else
+                {
+                    var plate = hover && steam.uiButtonHover != null ? steam.uiButtonHover : steam.uiButton;
+                    NineSlice(r, plate, r.height / 254f, true, enabled ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.6f));
+                }
+                Color stc = primary ? new Color(1f, 0.93f, 0.8f) : !enabled ? Muted : hover ? Gold : Cream;
+                Text(r, text, size, stc, true, TextAnchor.MiddleCenter);
+                return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
+            }
             Color fill = primary
                 ? (hover ? new Color(1f, 0.85f, 0.45f) : Gold)
                 : (hover ? new Color(0.22f, 0.2f, 0.17f, 0.95f) : new Color(0.13f, 0.12f, 0.11f, 0.92f));
