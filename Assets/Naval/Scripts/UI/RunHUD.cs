@@ -616,7 +616,6 @@ namespace Naval
             UIKit.Text(new Rect(x + 3, y + 4, band, 90), GameTitle, 76, new Color(0f, 0f, 0f, 0.6f), true);
             UIKit.Text(new Rect(x, y, band, 90), GameTitle, 76, UIKit.Gold, true);
             UIKit.Line(new Rect(x + 4, y + 96, 220, 2f), UIKit.WithAlpha(UIKit.Gold, 0.7f));
-            UIKit.Text(new Rect(x + 4, y + 106, band, 20), "A  CO-OP  PIRATE  ROGUELIKE", 14, UIKit.Cream, true);
 
             y += 170;
             const float bw = 300f, bh = 50f, gap = 14f;
