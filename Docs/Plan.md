@@ -81,6 +81,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Whale hull is solid again. A ship it hits is pushed out sideways and can't be driven deep; if one is still pinned after 2.5 s, the two stop colliding for 2 s
 - [x] Playground: the results button is "Back to playground" and opens the title with the playground panel
 - [x] Far horizon islands fade into the fog instead of popping, and drift with the camera so you rarely close on them
+- [x] Playground: sea monster and ghost targets come with no other ships (no patrols, waves, rival navies or avengers; leftovers cleared)
 - [ ] Balance: **too many ships attack at once and overwhelm the player** (raider and siege-wave rates, how many ships may fire at one player at a time)
 - [ ] Co-op check of all of the above
 

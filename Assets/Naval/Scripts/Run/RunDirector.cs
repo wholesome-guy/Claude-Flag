@@ -283,6 +283,16 @@ namespace Naval
             nextMissionAt = -1f;
             from.y = 0f; dir.y = 0f;
             StartMission(from, dir.normalized, distance);
+            // Testing a monster or the ghosts: clear away every ship left over from earlier targets too.
+            if (PlaygroundCalm)
+            {
+                var keep = new HashSet<Health>(encounterShips);
+                foreach (var ai in FindObjectsByType<EnemyShipAI>(FindObjectsSortMode.None))
+                {
+                    var h = ai.GetComponent<Health>();
+                    if (h && !keep.Contains(h) && h.team != 0) Destroy(ai.gameObject);
+                }
+            }
         }
 
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
@@ -582,7 +592,7 @@ namespace Naval
                 if (OpenWater(at, radius, 45f)) NetWorld.Island(at, radius, world);
             }
             // Patrols along the way (none in the tutorial: it gets exactly the enemies it asks for).
-            if (!gentle)
+            if (!gentle && !PlaygroundCalm)
             foreach (float f in new[] { 0.3f, 0.55f, 0.8f })
             {
                 var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
@@ -661,7 +671,7 @@ namespace Naval
                     var m = SpawnShip(beast, ShipSize.Flagship, t, t, 320f, EncounterType == Encounter.Leviathan ? 20 : 22, true);
                     m.GetComponent<EnemyShipAI>().engageRange = 600f;
                     // Two navy ships are already fighting it when the pirates arrive (playtest 10).
-                    Rivals(m.transform, t, null);
+                    if (!PlaygroundCalm) Rivals(m.transform, t, null);
                     break;
                 }
                 case Encounter.Escort:
@@ -701,7 +711,7 @@ namespace Naval
                     var lead = SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
                     var g1 = SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
                     var g2 = SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(-80f, 0f, -50f), t, 220f, 3, true);
-                    Rivals(lead.transform, t, new[] { g1, g2 });
+                    if (!PlaygroundCalm) Rivals(lead.transform, t, new[] { g1, g2 });
                     break;
                 }
                 default:
@@ -745,8 +755,16 @@ namespace Naval
 
         /// <summary>No reinforcement waves while the pirates fight a sea monster or the ghost fleet:
         /// the enemies are on the way there and at the site, not piling in mid-fight.</summary>
+        /// <summary>
+        /// Playground only: a sea monster or ghost target comes with no other ships at all (no patrols on the way,
+        /// no waves, no rival navies, no avengers after), so the monster can be tested alone.
+        /// </summary>
+        bool PlaygroundCalm => DebugPanel.Playground
+            && EncounterType is Encounter.Ghost or Encounter.Leviathan or Encounter.GiantWhale or Encounter.Kraken;
+
         bool QuietSite(Captain lead)
         {
+            if (PlaygroundCalm) return true;
             if (encounterCleared || lead == null) return false;
             if (EncounterType is not (Encounter.Ghost or Encounter.Leviathan or Encounter.GiantWhale or Encounter.Kraken)) return false;
             return Ballistics.FlatDistance(lead.transform.position, TargetPoint) < 700f;
@@ -961,7 +979,7 @@ namespace Naval
             encounterCleared = true;
             MissionsCompleted++;
             nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
-            pursuitAt = Time.time + pursuitDelay;
+            pursuitAt = PlaygroundCalm ? -1f : Time.time + pursuitDelay;
             RunLog.Post(treasureLost ? (EncounterType == Encounter.Escort ? $"The prize is lost. Mission {Mission} over." : EncounterType == Encounter.Tortuga ? $"Tortuga is lost. Mission {Mission} over." : $"The galleon got away. Mission {Mission} over.") : $"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
 
             // The next target lies further on, turning up to 75 degrees either way.
