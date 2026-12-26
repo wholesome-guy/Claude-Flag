@@ -94,7 +94,7 @@ namespace Naval
             // Drop players who never answered (left, or lost connection).
             if (remoteChoosers.Count > 0)
             {
-                var stale = new List<ulong>();
+                var stale = staleScratch; stale.Clear();
                 foreach (var kv in remoteChoosers) if (Time.unscaledTime - kv.Value > autoPickAfter + 8f) stale.Add(kv.Key);
                 foreach (var id in stale) remoteChoosers.Remove(id);
             }
@@ -165,6 +165,8 @@ namespace Naval
             else NetSession.Instance.SendChoosingDone();
         }
 
+        static readonly List<ulong> staleScratch = new List<ulong>();
+
         /// <summary>Host: a client finished choosing.</summary>
         public void OnNetChoosingDone(ulong client) => remoteChoosers.Remove(client);
 
@@ -175,7 +177,14 @@ namespace Naval
             Offer.AddRange(UpgradeCards.Roll(c, 3 + Mathf.Max(0, c.loadout.extraOffers), out int blessed, out string blessing));
             BlessedIndex = blessed;
             Blessing = blessing;
-            if (Offer.Count == 0) { c.PendingLevels = 0; EndChoosing(); return; }
+            if (Offer.Count == 0)
+            {
+                c.PendingLevels = 0;
+                // Nothing to offer: a client must still tell the host, or the sea stays slow until the time-out.
+                if (!Choosing && Net.IsClient) NetSession.Instance.SendChoosingDone();
+                EndChoosing();
+                return;
+            }
             if (!Choosing)
             {
                 Choosing = true;
@@ -198,6 +207,15 @@ namespace Naval
             Chooser.PendingLevels--;
             if (Chooser.PendingLevels > 0 && !Chooser.IsSunk) BeginChoosing(Chooser);
             if (Offer.Count == 0 || Chooser.PendingLevels <= 0 || Chooser.IsSunk) EndChoosing();
+        }
+
+        /// <summary>The run is over: close any open pick so the results screen isn't left in slow motion.</summary>
+        public void StopRun()
+        {
+            Running = false;
+            Warning = false;
+            remoteChoosers.Clear();
+            EndChoosing();
         }
 
         void EndChoosing()
@@ -225,7 +243,8 @@ namespace Naval
         public static void ApplyTimeScale(float scale)
         {
             Time.timeScale = scale;
-            Time.fixedDeltaTime = BaseFixedDelta * scale;
+            // Slow motion shrinks the physics step; fast-forward keeps the normal step so contacts stay stable.
+            Time.fixedDeltaTime = BaseFixedDelta * Mathf.Clamp(scale, 0.01f, 1f);
         }
 
         public void NetWrite(System.IO.BinaryWriter w)

@@ -28,6 +28,15 @@ namespace Naval
 
         float lastDamageTime = -999f;
 
+        // Parts other scripts look up on every ship every frame (loot crates, barrels, slicks, AI), cached here.
+        Collider hullCol; Rigidbody body; ShipController shipCtl; NetPuppet puppet;
+        /// <summary>The ship's own collider (the hull box on ships). Refreshed when a rebuild replaces it.</summary>
+        public Collider HullCollider { get { if (!hullCol) hullCol = GetComponent<Collider>(); return hullCol; } }
+        public Rigidbody Body { get { if (!body) body = GetComponent<Rigidbody>(); return body; } }
+        public ShipController Ship { get { if (!shipCtl) shipCtl = GetComponent<ShipController>(); return shipCtl; } }
+        /// <summary>The network puppet (another machine simulates this ship), or null.</summary>
+        public NetPuppet Puppet { get { if (!puppet) puppet = GetComponent<NetPuppet>(); return puppet; } }
+
         void Awake() => Current = maxHealth;
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
@@ -115,6 +124,7 @@ namespace Naval
         {
             float frac = Normalized;
             maxHealth = value;
+            if (IsDead) return;   // a sunk hull stays at zero; ResetHealth refills it from the new max
             Current = fill ? value : Mathf.Max(1f, value * frac);
         }
 

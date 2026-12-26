@@ -22,6 +22,9 @@ namespace Naval
         /// <summary>Scales every swing (NavyTraits raises it in a fight).</summary>
         public float energy = 1f;
 
+        /// <summary>Every transform this animates.</summary>
+        public void CollectTargets(ICollection<Transform> into) { foreach (var s in sways) if (s.t) into.Add(s.t); }
+
         public void Add(Transform t, Vector3 axis, float amp, float speed, float phase)
             => sways.Add(new Sway { t = t, rest = t.localRotation, axis = axis, amp = amp, speed = speed, phase = phase });
 
@@ -116,6 +119,27 @@ namespace Naval
                 case "Pufferfish": Pufferfish(c); break;
             }
             Combine(c.statics);
+            MergeMovingParts(c, orn);
+        }
+
+        /// <summary>
+        /// Parts that move (tails, legs, tentacles with their suckers, wings) were one renderer each. Everything
+        /// that moves as one piece under the same pivot is merged into one renderer on that pivot; a part that
+        /// moves on its own (a nested pivot, a puffer's spike, the fan) stays apart.
+        /// </summary>
+        static void MergeMovingParts(Ctx c, Transform orn)
+        {
+            var moving = new HashSet<Transform>();
+            c.anim.CollectTargets(moving);
+            var f = c.feat;
+            foreach (var t in new[] { f.mouth, f.spout, f.tailTip, f.fan, f.inflate }) if (t) moving.Add(t);
+            foreach (var t in f.claws) if (t) moving.Add(t);
+            foreach (var t in f.spikes) if (t) moving.Add(t);
+            var owner = MeshOwner.Of(c.b.gameObject);
+            foreach (var t in moving) if (t.IsChildOf(orn)) MeshMerge.Merge(t, moving, owner);
+            // Anything left loose that isn't under a moving part (or already merged in Static).
+            moving.Add(c.statics);
+            MeshMerge.Merge(orn, moving, owner);
         }
 
         // =====================================================================================
@@ -144,6 +168,8 @@ namespace Naval
             go.transform.SetParent(parent != null ? parent : c.statics, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            // One-off meshes (not the shared blob cache) belong to the ship: freed when it sinks or is rebuilt.
+            if (mesh && (mesh.name == "Tube" || mesh.name == "Plate") && c.b) MeshOwner.Of(c.b.gameObject).Add(mesh);
             return go;
         }
 
@@ -394,10 +420,11 @@ namespace Naval
                 counts[mr.sharedMaterial] += mf.sharedMesh.vertexCount;
                 toKill.Add(mf.gameObject);
             }
-            foreach (var go in toKill) Object.DestroyImmediate(go);
+            var owner = group.GetComponentInParent<MeshOwner>();
             foreach (var kv in byMat)
             {
                 var mesh = new Mesh { name = "Ornaments" };
+                if (owner) owner.Add(mesh);   // freed with the ship
                 if (counts[kv.Key] > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.CombineMeshes(kv.Value.ToArray(), true, true);
                 mesh.RecalculateBounds();
@@ -405,6 +432,14 @@ namespace Naval
                 go.transform.SetParent(group, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 go.AddComponent<MeshRenderer>().sharedMaterial = kv.Key;
+            }
+            // The pieces are merged now: free their one-off meshes (tubes and plates are made per call; blobs
+            // come from a shared cache and stay).
+            foreach (var go in toKill)
+            {
+                var m = go.GetComponent<MeshFilter>().sharedMesh;
+                if (m && (m.name == "Tube" || m.name == "Plate")) Object.Destroy(m);
+                Object.DestroyImmediate(go);
             }
         }
 

@@ -13,7 +13,7 @@ namespace Naval
     public class TowedPrize : MonoBehaviour, IBossEvents
     {
         /// <summary>Boss-event kinds. Far above the sea monsters' so a client can tell a prize from them.</summary>
-        public const byte EvPrize = 200, EvHook = 201, EvCut = 202;
+        public const byte EvPrize = 200, EvHook = 201, EvCut = 202, EvDrop = 203;   // cut by enemies / dropped (tug gone)
         public const float ChainLength = 30f;
         /// <summary>Your hull within this distance of its bow throws the chain.</summary>
         public const float HookRange = 24f;
@@ -103,6 +103,7 @@ namespace Naval
         {
             if (kind == EvHook && target) Hook(target);
             else if (kind == EvCut) Cut(true);
+            else if (kind == EvDrop) Cut(false);   // the tug sank, escaped or jumped: no "they cut it" alarm
         }
 
         void Hook(Health tug)
@@ -152,7 +153,7 @@ namespace Naval
             // The tug sank or left: the chain goes slack and drops.
             if (Tug != null && (Tug.IsDead || Tug.GetComponent<Captain>() is { IsSunk: true } or { Escaped: true }))
             {
-                BossEvents.Send(this, health, EvCut, null, bow.position);
+                BossEvents.Send(this, health, EvDrop, null, bow.position);
                 return;
             }
 
@@ -176,7 +177,7 @@ namespace Naval
                 if (e == null || e == ai) continue;
                 var eh = e.GetComponent<Health>();
                 if (eh == null || eh.IsDead || eh.team == 0) continue;
-                if (Ballistics.HullDistance(health, e.transform.position) > CutRange) continue;
+                if (Ballistics.HullGap(health, e) > CutRange) continue;   // hull to hull, not to the enemy's middle
                 cutting = true;
                 break;
             }
@@ -228,7 +229,7 @@ namespace Naval
             if (rb && dist > ChainLength * 1.1f)
                 rb.AddForceAtPosition(dir * ((dist - ChainLength * 1.1f) * 4f), bow.position, ForceMode.Acceleration);
             // Too far to be real (a teleport, a respawn): let go.
-            if (dist > ChainLength * 3f) BossEvents.Send(this, health, EvCut, null, bow.position);
+            if (dist > ChainLength * 3f) BossEvents.Send(this, health, EvDrop, null, bow.position);
         }
     }
 }

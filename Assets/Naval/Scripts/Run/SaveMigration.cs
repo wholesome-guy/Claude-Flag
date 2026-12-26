@@ -7,7 +7,7 @@ namespace Naval
     /// <summary>
     /// The game was renamed from "Claude Flag" to "Jackdaw". On Windows, PlayerPrefs live in a registry key
     /// named after the product, so after the rename the trinkets, name, voice and settings saved under the old
-    /// name would seem to vanish. Before anything reads PlayerPrefs, copy every value from the old key into the
+    /// name would seem to vanish. Before anything reads PlayerPrefs, copy each value the new key lacks from the old key into the
     /// new one, once. The old key is left untouched, so nothing is ever lost.
     /// </summary>
     static class SaveMigration
@@ -25,7 +25,8 @@ namespace Naval
         static extern int RegCreateKeyEx(UIntPtr hKey, string subKey, int reserved, string cls, int options, int sam,
             IntPtr security, out UIntPtr result, out int disposition);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
-        static extern int RegCopyTree(UIntPtr src, string subKey, UIntPtr dest);
+        static extern int RegEnumValue(UIntPtr hKey, int index, System.Text.StringBuilder name, ref int nameLen, IntPtr reserved,
+            out int type, byte[] data, ref int dataLen);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
         static extern int RegQueryValueEx(UIntPtr hKey, string name, IntPtr reserved, out int type, IntPtr data, ref int size);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
@@ -49,7 +50,7 @@ namespace Naval
                     int type, size = 0;
                     if (RegQueryValueEx(dst, Marker, IntPtr.Zero, out type, IntPtr.Zero, ref size) != 0)
                     {
-                        if (RegCopyTree(src, null, dst) == 0)
+                        if (CopyMissing(src, dst))
                             RegSetValueEx(dst, Marker, 0, 4 /* REG_DWORD */, new byte[] { 1, 0, 0, 0 }, 4);
                         else Debug.LogWarning("[SaveMigration] couldn't copy the old save");
                     }
@@ -58,6 +59,32 @@ namespace Naval
                 RegCloseKey(src);
             }
             catch (Exception e) { Debug.LogWarning("[SaveMigration] " + e.Message); }
+        }
+
+        /// <summary>
+        /// Copy each old value only where the new key has no value of that name: anything already saved under the
+        /// new name (a build played between the rename and this migration) is newer, and must not be overwritten.
+        /// </summary>
+        static bool CopyMissing(UIntPtr src, UIntPtr dst)
+        {
+            var name = new System.Text.StringBuilder(16384);
+            var data = new byte[64 * 1024];
+            for (int i = 0; ; i++)
+            {
+                int nameLen = name.Capacity, dataLen = data.Length;
+                int err = RegEnumValue(src, i, name, ref nameLen, IntPtr.Zero, out int type, data, ref dataLen);
+                if (err == 259 /* ERROR_NO_MORE_ITEMS */) return true;
+                if (err == 234 /* ERROR_MORE_DATA */)
+                {
+                    data = new byte[Math.Max(dataLen, data.Length * 2)];
+                    i--; continue;
+                }
+                if (err != 0) return false;
+                string n = name.ToString(0, nameLen);
+                int existing = 0;
+                if (RegQueryValueEx(dst, n, IntPtr.Zero, out _, IntPtr.Zero, ref existing) == 0) continue;   // newer value kept
+                if (RegSetValueEx(dst, n, 0, type, data, dataLen) != 0) return false;
+            }
         }
 #endif
     }

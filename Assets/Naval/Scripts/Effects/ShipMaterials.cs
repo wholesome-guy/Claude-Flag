@@ -6,7 +6,11 @@ namespace Naval
     /// <summary>Runtime URP materials, cached so every ship shares them.</summary>
     public static class ShipMaterials
     {
-        static readonly Dictionary<string, Material> cache = new();
+        // Keyed by the colour rounded to 1/1000 (as the old string key did), without building a string per call:
+        // projectiles ask for their material on every shot.
+        static readonly Dictionary<(int, int, int, int, int, int), Material> cache = new();
+        static (int, int, int, int, int, int) Key(Color c, float f, int kind) =>
+            (Mathf.RoundToInt(c.r * 1000f), Mathf.RoundToInt(c.g * 1000f), Mathf.RoundToInt(c.b * 1000f), Mathf.RoundToInt(c.a * 1000f), Mathf.RoundToInt(f * 1000f), kind);
 
         static Shader LitShader
         {
@@ -19,7 +23,7 @@ namespace Naval
 
         public static Material Lit(Color color, float smoothness = 0.2f, bool doubleSided = false)
         {
-            string key = $"lit{color}{smoothness}{doubleSided}";
+            var key = Key(color, smoothness, doubleSided ? 1 : 0);
             if (cache.TryGetValue(key, out var m) && m != null) return m;
             m = new Material(LitShader) { name = "Ship Lit" };
             m.SetColor("_BaseColor", color);
@@ -36,7 +40,7 @@ namespace Naval
 
         public static Material Emissive(Color color, float intensity)
         {
-            string key = $"emi{color}{intensity}";
+            var key = Key(color, intensity, 2);
             if (cache.TryGetValue(key, out var m) && m != null) return m;
             m = new Material(LitShader) { name = "Ship Emissive" };
             m.SetColor("_BaseColor", color);

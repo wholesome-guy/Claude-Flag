@@ -446,7 +446,7 @@ namespace Naval
         /// <summary>White water left on the surface, riding the waves while it fades.</summary>
         public static void FoamPatch(Vector3 pos, float size, int count, Vector2 life)
         {
-            pos.y = OceanWaves.HeightAt(pos) + 0.12f;
+            pos.y = OceanWaves.HeightAtVisual(pos) + 0.12f;
             var go = Emit("Foam", pos, Quaternion.identity, FoamMaterial, new Burst
             {
                 count = count, life = life, speed = new Vector2(0.2f, 0.9f), size = new Vector2(size * 0.8f, size * 1.2f),
@@ -468,7 +468,7 @@ namespace Naval
             });
             glints.transform.SetParent(ship, true);
             SetLocal(glints);
-            var flash = Emit("Level Up Flash", new Vector3(p.x, OceanWaves.HeightAt(p) + 0.3f, p.z), Quaternion.identity, FireMaterial, new Burst
+            var flash = Emit("Level Up Flash", new Vector3(p.x, OceanWaves.HeightAtVisual(p) + 0.3f, p.z), Quaternion.identity, FireMaterial, new Burst
             {
                 count = 2, life = new Vector2(0.7f, 0.9f), speed = Vector2.zero, size = new Vector2(radius * 3.2f, radius * 3.6f),
                 c0 = new Color(1f, 0.78f, 0.35f, 0.55f), c1 = new Color(1f, 0.7f, 0.3f, 0.45f),
@@ -504,7 +504,7 @@ namespace Naval
             SplashFx(pos, 1.8f * k);
             FoamPatch(pos, beam * 1.1f, Mathf.RoundToInt(6 * k), new Vector2(6f, 9f));
 
-            pos.y = OceanWaves.HeightAt(pos) + 0.2f;
+            pos.y = OceanWaves.HeightAtVisual(pos) + 0.2f;
             var go = new GameObject("Wreckage");
             go.transform.position = pos;
             var ps = go.AddComponent<ParticleSystem>();

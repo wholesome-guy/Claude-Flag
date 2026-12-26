@@ -24,14 +24,22 @@ namespace Naval
         public static bool Active { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Active = false;
+        static void ResetStatics() { Active = false; remoteGuardUntil = 0f; }
+
+        // Host: crewmates' ships make their entrance on their own machines, so the host has no component for
+        // them. Until then their hulls are safe while they are still far above or below the sea.
+        static float remoteGuardUntil;
+        public static void GuardRemoteCrew() => remoteGuardUntil = Time.time + MaxTime;
 
         /// <summary>Is this ship mid-entrance (and so can't be hurt)?</summary>
         public static bool Protects(Health h)
         {
             if (h == null) return false;
-            var e = h.GetComponent<DramaticEntry>();
-            return e != null && e.enabled;
+            if (h.TryGetComponent(out DramaticEntry e) && e.enabled) return true;
+            if (Time.time >= remoteGuardUntil || h.team != 0) return false;
+            if (!h.TryGetComponent(out Captain c) || c.IsLocal) return false;
+            float y = h.transform.position.y;
+            return Mathf.Abs(y - OceanWaves.HeightAt(h.transform.position)) > 6f;
         }
 
         public static void Begin(Captain c, bool sky)
@@ -122,5 +130,8 @@ namespace Naval
             Active = false;
             enabled = false;
         }
+
+        // Restarted or quit mid-entrance: never leave the flag set (it blocks the ability card for good).
+        void OnDisable() => Active = false;
     }
 }

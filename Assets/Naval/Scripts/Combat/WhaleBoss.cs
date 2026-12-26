@@ -38,6 +38,7 @@ namespace Naval
         readonly List<Transform> spine = new();
         readonly List<float> spineZ = new();
         bool hidden, airborne;
+        float risesAt = -99f;   // every machine: when the last rise-from-below breaks the surface (its fall is not a second slam)
         enum Phase { Cruise, Sound, Breach }
         Phase phase = Phase.Cruise;
         float phaseStart, nextSpout, pitch, lastY;
@@ -452,7 +453,9 @@ namespace Naval
             {
                 airborne = false;
                 landedAt = Time.time;
-                Slam(new Vector3(transform.position.x, sea, transform.position.z));
+                // A rise already struck on the way up: its fall back is splash and shove only, not a second hit.
+                bool fromRise = Time.time - risesAt < 8f;
+                Slam(new Vector3(transform.position.x, sea, transform.position.z), !fromRise);
             }
             RestorePinned();
         }
@@ -533,7 +536,7 @@ namespace Naval
                 if (r is not ParticleSystemRenderer && (rig == null || !r.transform.IsChildOf(rig))) r.enabled = false;
         }
 
-        void Slam(Vector3 at)
+        void Slam(Vector3 at, bool hurt = true)
         {
             FX.Splash(at, 5f);
             FX.Splash(at + transform.forward * 20f, 3.5f);
@@ -544,7 +547,7 @@ namespace Naval
             Sfx.Play(Sfx.Kind.DeepImpact, at, 1f);
             ShipCamera.Shake(at, 0.6f, 260f);
             BossEvents.ShoveLocal(at, SlamRange + 12f, 16f, 4f);
-            BossEvents.HurtNear(at, SlamRange, SlamDamage, health);
+            if (hurt) BossEvents.HurtNear(at, SlamRange, SlamDamage, health);
         }
 
         public void OnBossEvent(byte kind, Health target, Vector3 pos)
@@ -564,6 +567,7 @@ namespace Naval
             {
                 // It is coming up from below: a circle that follows the whale's shadow (pos.y = the warning time).
                 Telegraph.Disc(transform.position, transform, RiseRange, pos.y);
+                risesAt = Time.time + pos.y;
                 Vector3 at = transform.position; at.y = OceanWaves.HeightAt(at);
                 FX.Splash(at, 1.5f);
                 Sfx.Play(Sfx.Kind.CreatureSurface, at, 0.9f);

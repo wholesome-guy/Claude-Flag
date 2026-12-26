@@ -39,6 +39,26 @@ namespace Naval
 
         static readonly Dictionary<Health, float> nearest = new();
 
+        static Mesh sphereMesh;
+        static Material shotMat;
+        static Gradient shotTrail, swivelTrail;
+        static readonly Dictionary<Kind, AnimationCurve> widthCurves = new();
+        static readonly Dictionary<Kind, string> shotNames = new();
+        static string ShotName(Kind k) { if (!shotNames.TryGetValue(k, out var n)) shotNames[k] = n = k + " Shot"; return n; }
+        static Mesh SphereMesh
+        {
+            get
+            {
+                if (!sphereMesh)
+                {
+                    var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    sphereMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+                    DestroyImmediate(tmp);
+                }
+                return sphereMesh;
+            }
+        }
+
         public static Projectile Launch(Vector3 position, Vector3 velocity, float damage, int team, Kind kind, float splashRadius = 0f)
         {
             bool barrel = IsBarrel(kind);
@@ -47,11 +67,12 @@ namespace Naval
             if (barrel) go = BarrelModel.Create(kind, size * 1.15f, kind + " Shot");
             else
             {
-                go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = kind + " Shot";
-                DestroyImmediate(go.GetComponent<Collider>());
+                // A plain mesh renderer (CreatePrimitive made a collider only to destroy it, every shot).
+                go = new GameObject(ShotName(kind));
+                go.AddComponent<MeshFilter>().sharedMesh = SphereMesh;
                 go.transform.localScale = Vector3.one * size;
-                go.GetComponent<MeshRenderer>().sharedMaterial = ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
+                if (!shotMat) shotMat = ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
+                go.AddComponent<MeshRenderer>().sharedMaterial = shotMat;
             }
             go.transform.position = position;
             var mr = go.GetComponent<MeshRenderer>();
@@ -63,11 +84,19 @@ namespace Naval
             tr.sharedMaterial = FX.SmokeMaterial;
             tr.time = kind == Kind.Mortar ? 2.4f : barrel ? 0.25f : kind == Kind.Fragment ? 0.35f : 0.7f;
             tr.minVertexDistance = 0.5f;
-            tr.widthCurve = new AnimationCurve(new Keyframe(0f, size * 1.4f), new Keyframe(1f, size * 4f));
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(new Color(0.85f, 0.85f, 0.85f), 0f), new GradientColorKey(new Color(0.7f, 0.7f, 0.7f), 1f) },
-                new[] { new GradientAlphaKey(kind == Kind.Swivel ? 0.25f : 0.5f, 0f), new GradientAlphaKey(0f, 1f) });
+            // Shared per kind (the setters copy them): built once, not on every shot.
+            if (!widthCurves.TryGetValue(kind, out var curve))
+                widthCurves[kind] = curve = new AnimationCurve(new Keyframe(0f, size * 1.4f), new Keyframe(1f, size * 4f));
+            tr.widthCurve = curve;
+            var grad = kind == Kind.Swivel ? swivelTrail : shotTrail;
+            if (grad == null)
+            {
+                grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(new Color(0.85f, 0.85f, 0.85f), 0f), new GradientColorKey(new Color(0.7f, 0.7f, 0.7f), 1f) },
+                    new[] { new GradientAlphaKey(kind == Kind.Swivel ? 0.25f : 0.5f, 0f), new GradientAlphaKey(0f, 1f) });
+                if (kind == Kind.Swivel) swivelTrail = grad; else shotTrail = grad;
+            }
             tr.colorGradient = grad;
             tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
@@ -139,10 +168,17 @@ namespace Naval
             float len = delta.magnitude;
             if (len > 1e-4f)
             {
-                var hits = Physics.RaycastAll(pos, delta / len, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-                foreach (var hit in hits)
+                // No allocation per projectile per frame: a shared buffer, sorted by distance in place.
+                int n = Physics.RaycastNonAlloc(pos, delta / len, rayHits, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 1; i < n; i++)
                 {
+                    var x = rayHits[i]; int j = i - 1;
+                    while (j >= 0 && rayHits[j].distance > x.distance) { rayHits[j + 1] = rayHits[j]; j--; }
+                    rayHits[j + 1] = x;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    var hit = rayHits[i];
                     var h = hit.collider.GetComponentInParent<Health>();
                     if (h != null && !h.CanBeHurtBy(team, Owner)) continue;
                     HitSolid(hit.point, hit.normal, h);
@@ -207,6 +243,8 @@ namespace Naval
             }
             Finish();
         }
+
+        static readonly RaycastHit[] rayHits = new RaycastHit[32];
 
         void AreaDamage(Vector3 point, Health alreadyHit)
         {

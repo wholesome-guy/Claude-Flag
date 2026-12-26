@@ -118,8 +118,6 @@ namespace Naval
             if (dir.sqrMagnitude < 0.01f) dir = Ballistics.Flat(from.forward);
             Vector3 side = Vector3.Cross(Vector3.up, dir);
             // Four strips across: transparent outer edges, solid middle, so the edge reads soft.
-            float[] across = { -0.5f, -0.36f, 0.36f, 0.5f };
-            float[] edge = { 0f, 1f, 1f, 0f };
             for (int i = 0; i <= Along; i++)
             {
                 float f = i / (float)Along;
@@ -140,12 +138,16 @@ namespace Naval
             }
         }
 
+        // Fixed profiles (were new arrays every frame for every warning on screen).
+        static readonly float[] across = { -0.5f, -0.36f, 0.36f, 0.5f };
+        static readonly float[] edge = { 0f, 1f, 1f, 0f };
+        static readonly float[] ring = { 0f, 0.82f, 0.94f, 1.06f };
+        static readonly float[] ringAlpha = { 0.35f, 0.55f, 1f, 0f };
+
         void BuildDisc(float alpha, float k)
         {
             Vector3 c = from != null ? from.position : fixedPoint;
             // Rings: the middle faint, a bright band near the rim, soft outside.
-            float[] ring = { 0f, 0.82f, 0.94f, 1.06f };
-            float[] a = { 0.35f, 0.55f, 1f, 0f };
             for (int s = 0; s < DiscSegments; s++)
             {
                 float ang = s / (float)DiscSegments * Mathf.PI * 2f;
@@ -155,7 +157,7 @@ namespace Naval
                     Vector3 p = c + d * (radius * ring[j]);
                     p.y = OceanWaves.HeightAt(p) + 0.3f;
                     verts.Add(p);
-                    var col = Red; col.a = alpha * a[j] * (j == 0 ? Mathf.Lerp(0.3f, 1f, k) : 1f);
+                    var col = Red; col.a = alpha * ringAlpha[j] * (j == 0 ? Mathf.Lerp(0.3f, 1f, k) : 1f);
                     cols.Add(col);
                 }
             }

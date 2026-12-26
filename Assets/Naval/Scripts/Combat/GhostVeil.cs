@@ -29,6 +29,7 @@ namespace Naval
 
         void Start()
         {
+            builder = GetComponent<ShipBuilder>();
             health = GetComponent<Health>();
             nextMoan = Time.time + Random.Range(4f, 9f);
             var g = new GameObject("Ghost Light");
@@ -48,6 +49,8 @@ namespace Naval
             foreach (var m in owned) if (m) Destroy(m);   // the copies made by Tint
         }
 
+        ShipBuilder builder;
+
         void Update()
         {
             // The ship's model is built a frame after it spawns, and sinking adds debris: rescan now and then.
@@ -57,7 +60,7 @@ namespace Naval
                 renderers.Clear();
                 GetComponentsInChildren(true, renderers);
                 renderers.RemoveAll(r => r is ParticleSystemRenderer || r is TrailRenderer);
-                if (!tinted && renderers.Count > 20) Tint();
+                if (!tinted && builder && builder.IsBuilt && builder.HullRenderer) Tint();   // after the merge a ship has only ~20 renderers
                 // Newly found parts start in whatever state the ship is in now.
                 bool want = fade > 0.02f;
                 shown = !want;

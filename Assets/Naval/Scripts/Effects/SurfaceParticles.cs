@@ -20,7 +20,7 @@ namespace Naval
             for (int i = 0; i < n; i++)
             {
                 var p = buffer[i].position;
-                p.y = OceanWaves.HeightAt(p) + offset;
+                p.y = OceanWaves.HeightAtVisualFast(p) + offset;
                 buffer[i].position = p;
                 var v = buffer[i].velocity; v.y = 0f; buffer[i].velocity = v;
             }

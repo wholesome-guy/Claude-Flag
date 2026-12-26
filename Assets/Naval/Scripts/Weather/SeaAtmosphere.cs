@@ -230,6 +230,7 @@ namespace Naval
         void OnDestroy()
         {
             foreach (var t in islands) if (t) Destroy(t.gameObject);
+            if (bankMat) Destroy(bankMat);   // made per scene load
         }
     }
 }

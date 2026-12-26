@@ -88,6 +88,8 @@ namespace Naval
         public Transform Wheel { get; private set; }
         public Quaternion WheelBaseRotation { get; private set; }
         public bool IsBuilt { get; private set; }
+        /// <summary>The merged hull and fittings (null if nothing merged). Disabled = the hull is hidden.</summary>
+        public Renderer HullRenderer { get; private set; }
 
         /// <summary>Raised after <see cref="Rebuild"/> replaces the ship's model (hull upgrades).</summary>
         public event System.Action Rebuilt;
@@ -110,6 +112,7 @@ namespace Naval
         public void Rebuild()
         {
             if (root) Destroy(root.gameObject);
+            if (TryGetComponent(out MeshOwner owned)) owned.FreeAll();   // the old model's meshes go with it
             foreach (var c in GetComponents<BoxCollider>()) Destroy(c);
             if (BowPoint) Destroy(BowPoint.gameObject);
             var ramCol = transform.Find("Ram Collider");
@@ -167,7 +170,18 @@ namespace Naval
         // ---------- build ----------
 
 
+        // Meshes made while building are owned by the ship and freed with it (static: SailMesh is static).
+        static MeshOwner building;
+        static Mesh Own(Mesh m) => building ? building.Add(m) : m;
+
         void Build()
+        {
+            building = MeshOwner.Of(gameObject);
+            try { BuildModel(); }
+            finally { building = null; Ballistics.ForgetHull(gameObject); }
+        }
+
+        void BuildModel()
         {
             {
                 hullMat = ShipMaterials.Lit(hullColor, 0.25f, true);
@@ -221,6 +235,17 @@ namespace Naval
             BowPoint = new GameObject("Bow Point").transform;
             BowPoint.SetParent(transform, false);
             BowPoint.localPosition = new Vector3(0f, 0.3f, length * 0.5f - 1.5f);
+
+            // Draw calls: the 150+ static parts become one renderer per shadow mode, a submesh per material.
+            // Moving parts stay apart; so does the figurehead, which the eagle's carving replaces.
+            var moving = new HashSet<Transform>(Sails);
+            if (Wheel) moving.Add(Wheel);
+            if (Captain) moving.Add(Captain);
+            var head = root.Find("Figurehead");
+            if (head) moving.Add(head);
+            MeshMerge.Merge(root, moving, building);
+            var merged = root.Find("Merged");
+            HullRenderer = merged ? merged.GetComponent<Renderer>() : null;
 
             if (!string.IsNullOrEmpty(ornament)) ShipOrnaments.Build(this, root, ornament);
         }
@@ -707,7 +732,7 @@ namespace Naval
                             }
                             list.Add(ni);
                         }
-                    var mesh = new Mesh { name = "Emblem " + emblem };
+                    var mesh = Own(new Mesh { name = "Emblem " + emblem });
                     mesh.SetVertices(verts);
                     mesh.SetTriangles(list, 0);
                     mesh.RecalculateNormals();
@@ -777,7 +802,7 @@ namespace Naval
                     t.Add(a); t.Add(a + 1); t.Add(b + 1);
                     t.Add(a); t.Add(b + 1); t.Add(b);
                 }
-            var m = new Mesh { name = "Sail " + cut };
+            var m = Own(new Mesh { name = "Sail " + cut });
             m.vertices = v;
             m.uv = uv;
             m.triangles = t.ToArray();
@@ -820,7 +845,7 @@ namespace Naval
                         else { t.Add(a); t.Add(d); t.Add(bb); t.Add(a); t.Add(c); t.Add(d); }
                     }
             }
-            var m = new Mesh { name = "Loft" };
+            var m = Own(new Mesh { name = "Loft" });
             m.SetVertices(v);
             m.SetUVs(0, uv);
             m.SetTriangles(t, 0);
@@ -845,7 +870,7 @@ namespace Naval
                 t.Add(0); t.Add(left + r + 1); t.Add(left + r);
             }
             t.Add(0); t.Add(left); t.Add(right);
-            var m = new Mesh { name = "Transom" };
+            var m = Own(new Mesh { name = "Transom" });
             m.SetVertices(v);
             var tuv = new List<Vector2>(v.Count);
             foreach (var p in v) tuv.Add(new Vector2(p.x * UV, p.y * UV));
@@ -874,7 +899,7 @@ namespace Naval
                 t.Add(l0); t.Add(l1); t.Add(r1);
                 t.Add(l0); t.Add(r1); t.Add(r0);
             }
-            var m = new Mesh { name = "Deck" };
+            var m = Own(new Mesh { name = "Deck" });
             m.SetVertices(v);
             var duv = new List<Vector2>(v.Count);
             foreach (var p in v) duv.Add(new Vector2(p.z * UV, p.x * UV));   // planks run fore and aft
@@ -946,16 +971,12 @@ namespace Naval
 
         void Rope(Vector3 a, Vector3 b)
         {
-            var go = new GameObject("Rope");
-            go.transform.SetParent(root, false);
-            var lr = go.AddComponent<LineRenderer>();
-            lr.useWorldSpace = false;
-            lr.positionCount = 2;
-            lr.SetPosition(0, a);
-            lr.SetPosition(1, b);
-            lr.startWidth = lr.endWidth = 0.06f;
-            lr.sharedMaterial = ropeMat;
-            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // A thin box rather than a LineRenderer: it merges with the rest of the rigging into one draw call.
+            Vector3 d = b - a;
+            if (d.sqrMagnitude < 1e-4f) return;
+            var go = Part(PrimitiveType.Cube, (a + b) * 0.5f, Vector3.zero, new Vector3(0.06f, 0.06f, d.magnitude), ropeMat, "Rope");
+            go.transform.localRotation = Quaternion.LookRotation(d);
+            go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         Transform Mount(string name, Vector3 localPos, Quaternion localRot)

@@ -82,7 +82,7 @@ namespace Naval
             if (near && v > 2f)
             {
                 Vector3 bow = transform.TransformPoint(new Vector3(0f, 0f, Length * 0.45f));
-                float gap = bow.y - OceanWaves.HeightAt(bow);
+                float gap = bow.y - OceanWaves.HeightAtVisual(bow);
                 float fall = (lastGap - gap) / dt;
                 lastGap = gap;
                 if (fall > 1.2f && gap < 0.6f && Time.time >= nextPlunge)
@@ -118,7 +118,7 @@ namespace Naval
             for (int i = 0; i < n; i++)
             {
                 var q = buffer[i].position;
-                q.y = OceanWaves.HeightAt(q) + 0.12f;
+                q.y = OceanWaves.HeightAtVisualFast(q) + 0.12f;
                 buffer[i].position = q;
                 var vel = buffer[i].velocity; vel.y = 0f; buffer[i].velocity = vel;
             }

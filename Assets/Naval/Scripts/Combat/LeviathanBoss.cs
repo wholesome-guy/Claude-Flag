@@ -48,7 +48,7 @@ namespace Naval
             Sfx.Play(Sfx.Kind.CreatureRoar, transform.position, 1f);
         }
 
-        void OnDestroy() { if (rig) Destroy(rig.gameObject); if (biteMark) biteMark.Stop(); }
+        void OnDestroy() { HelperLeviathan.FreeRig(rig); if (biteMark) biteMark.Stop(); }
 
         Vector3 Head() => transform.position + Ballistics.Flat(transform.forward) * (builder ? builder.length * 0.45f : 20f);
 

@@ -105,6 +105,9 @@ namespace Naval
         public bool Lurking => tactic == Tactic.Pounce && !pounced;
 
         ShipController ship;
+        /// <summary>This ship's hull and rigidbody, cached for others' per-frame scans.</summary>
+        public Health Hull => health;
+        public Rigidbody Body => ship ? ship.Body : null;
         ShipBuilder builder;
         ShipTelegraph tele;
         bool ramWarned;
@@ -166,7 +169,7 @@ namespace Naval
             float bestHurt = 2f;
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk) continue;
+                if (c.IsSunk || c.Escaped) continue;   // safe in the haven: not a target any more
                 float d = Vector3.Distance(c.transform.position, transform.position);
                 if (tactic == Tactic.Hunt)
                 {
@@ -189,11 +192,11 @@ namespace Naval
             if (dummy) { ship.sailLevel = 0; ship.steerInput = 0f; return; }
             if (towed) return;
 
-            if (Time.time >= nextRetarget || (target && target.IsSunk))
+            if (Time.time >= nextRetarget || (target && (target.IsSunk || target.Escaped)))
             {
                 nextRetarget = Time.time + 1.5f;
                 // Keep chasing a target a bit beyond engage range once committed.
-                if (target == null || target.IsSunk || Vector3.Distance(target.transform.position, transform.position) > engageRange * 1.4f)
+                if (target == null || target.IsSunk || target.Escaped || Vector3.Distance(target.transform.position, transform.position) > engageRange * 1.4f)
                     target = FindTarget();
             }
 
@@ -202,6 +205,13 @@ namespace Naval
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 desired;
             int sail;
+            ramming = false;   // Hunt sets it again each frame it still applies (a lost target used to leave it on)
+
+            // Besiegers pound their target, turning on a pirate only when one comes close. Decided before
+            // the pirate's guns are tried, so a volley never fires at the pirate but aims at the siege target.
+            if (siegeTarget != null && siegeTarget.TryGetComponent(out Health sh) && sh.IsDead) siegeTarget = null;   // their foe is sunk
+            bool pirateNear = target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, pos) < 130f;
+            sieging = siegeTarget != null && !pirateNear;
 
             if (target != null)
             {
@@ -229,7 +239,7 @@ namespace Naval
                     case Tactic.Ink: Ink(dirP, dist, right, out desired, out sail); break;
                     default: Lion(dirP, dist, right, out desired, out sail); break;   // Duel, Pinch, Burn, Puff
                 }
-                if (!Lurking) TryFire(dist, dirP, right);
+                if (!Lurking && !sieging) TryFire(dist, dirP, right);
                 if (!Lurking) TryExtraWeapons(dist, dirP, fwd);
             }
             else
@@ -258,20 +268,14 @@ namespace Naval
                 }
             }
 
-            // Besiegers pound their target, turning on a pirate only when one comes close.
-            sieging = false;
-            if (siegeTarget != null && siegeTarget.TryGetComponent(out Health sh) && sh.IsDead) siegeTarget = null;   // their foe is sunk
-            if (siegeTarget != null)
+            if (sieging)
             {
-                bool pirateNear = target != null && !target.IsSunk && Vector3.Distance(target.transform.position, pos) < 130f;
-                if (!pirateNear)
                 {
                     Vector3 toS = Ballistics.FlatVec(siegeTarget.position - pos);   // FlatVec: Flat() is normalised
                     float ds = Mathf.Max(toS.magnitude, 0.01f);
                     Vector3 dirS = toS / ds;
                     desired = Circle(dirS, ds, right, SiegeRange);
                     sail = ds > SiegeRange * 2f ? 2 : 1;
-                    sieging = true;
                     TryFire(ds, dirS, right);
                 }
             }
@@ -361,7 +365,7 @@ namespace Naval
                 return;
             }
             // Charge: aim where they'll be.
-            var rb = target.GetComponent<Rigidbody>();
+            var rb = target.Ship ? target.Ship.Body : null;
             float closing = Mathf.Max(4f, ship.ForwardSpeed + 2f);
             Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 6f) : Vector3.zero;
             desired = Ballistics.Flat(target.transform.position + lead - pos);
@@ -434,7 +438,7 @@ namespace Naval
             if (Time.time < lanceUntil)
             {
                 // Charging: aim where they'll be. A pass (or a hit) ends it.
-                var rb = target.GetComponent<Rigidbody>();
+                var rb = target.Ship ? target.Ship.Body : null;
                 float closing = Mathf.Max(6f, ship.ForwardSpeed + 2f);
                 Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 5f) : Vector3.zero;
                 desired = Ballistics.Flat(target.transform.position + lead - pos);
@@ -536,10 +540,10 @@ namespace Naval
         /// barrels at anyone following.</summary>
         void TryExtraWeapons(float dist, Vector3 dirP, Vector3 fwd)
         {
-            if (builder == null || target == null || target.IsSunk) return;
+            if (builder == null || target == null || target.IsSunk || target.Escaped) return;
             float spread = inaccuracyDeg;
             Vector3 tPos = target.transform.position;
-            var trb = target.GetComponent<Rigidbody>();
+            var trb = target.Ship ? target.Ship.Body : null;
             Vector3 tVel = trb ? trb.linearVelocity : Vector3.zero;
 
             if (builder.Swivels.Count > 0 && Time.time >= nextSwivel && dist < swivelRange)
@@ -599,9 +603,9 @@ namespace Naval
             yield return new WaitForSeconds(ShipTelegraph.ChaseWindup);
             foreach (var m in builder.ChaseCannons)
             {
-                if (health.IsDead || target == null || target.IsSunk) yield break;
+                if (health.IsDead || target == null || target.IsSunk || target.Escaped) yield break;
                 Vector3 aim = target.transform.position + Vector3.up * 1.5f;
-                var prb = target.GetComponent<Rigidbody>();
+                var prb = target.Ship ? target.Ship.Body : null;
                 if (prb) aim += prb.linearVelocity * (Vector3.Distance(m.position, aim) / 90f) * Random.Range(0.6f, 1.1f);
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, 95f);
                 v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
@@ -623,7 +627,7 @@ namespace Naval
             foreach (var m in cannons)
             {
                 // Aim at the pirate, or at the ship under siege.
-                Transform aimAt = sieging && siegeTarget != null ? siegeTarget : target != null && !target.IsSunk ? target.transform : null;
+                Transform aimAt = sieging && siegeTarget != null ? siegeTarget : target != null && !target.IsSunk && !target.Escaped ? target.transform : null;
                 if (health.IsDead || aimAt == null) yield break;
                 Vector3 aim = aimAt.position + Vector3.up * (sieging ? 3f : 1.5f) + volleyOffset;
                 float t = Vector3.Distance(m.position, aim) / (cannonSpeed * 0.9f);

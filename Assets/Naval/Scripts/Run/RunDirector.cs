@@ -224,11 +224,13 @@ namespace Naval
                 var cap = c;
                 c.Health.Died += _ =>
                 {
+                    if (cap.Escaped) return;   // its haul is already safe in the haven
                     int lost = cap.TakeAllCargo();
                     if (lost > 0) LootCrate.Scatter(cap.transform.position, lost, 12f);
                 };
             }
             CaptainsTotal = Captain.All.Count;
+            if (Entry != StartEntry.Normal) DramaticEntry.GuardRemoteCrew();
             if (Net.IsServing) NetSession.Instance.HostSail(dir);
 
             StartMission(Vector3.zero, dir, distance);
@@ -407,7 +409,12 @@ namespace Naval
                 return;
             }
             float toTarget = Flat(lead.transform.position - TargetPoint).magnitude;
-            if (Phase == RunPhase.Outbound && toTarget < raidRadius)
+            // Any captain reaching the target starts the raid, not only the one the objective follows (co-op).
+            bool anyArrived = toTarget < raidRadius;
+            if (Phase == RunPhase.Outbound && !anyArrived)
+                foreach (var c in Captain.All)
+                    if (c && !c.IsSunk && !c.Escaped && Flat(c.transform.position - TargetPoint).magnitude < raidRadius) { anyArrived = true; break; }
+            if (Phase == RunPhase.Outbound && anyArrived)
             {
                 Phase = RunPhase.Raid;
                 RunLog.Post($"The {EncounterName} is in sight!", new Color(1f, 0.6f, 0.4f));
@@ -454,7 +461,7 @@ namespace Naval
         {
             Phase = escaped ? RunPhase.Won : RunPhase.Lost;
             endTime = Time.time;
-            if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = false;
+            if (UpgradeDirector.Instance) UpgradeDirector.Instance.StopRun();
             CaptainsReturned = returned.Count;
             foreach (var c in returned) CargoDelivered += c.Cargo;
             // Home with cargo: the hold is opened into trade goods for the shop. Sunk: it's lost.
@@ -1265,7 +1272,7 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c.IsSunk || returned.Contains(c)) continue;
-                if (c.GetComponent<PlayerShipInput>()) return c;
+                if (c.IsLocal) return c;
                 any ??= c;
             }
             return any;

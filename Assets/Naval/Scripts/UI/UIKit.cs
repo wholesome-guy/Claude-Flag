@@ -207,12 +207,15 @@ namespace Naval
         /// <summary>The same text colour, and no background, in every state (no hover or focus highlight).</summary>
         public static void SetColor(GUIStyle st, Color c)
         {
-            foreach (var state in new[] { st.normal, st.hover, st.active, st.focused, st.onNormal, st.onHover, st.onActive, st.onFocused })
-            {
-                state.textColor = c;
-                state.background = null;
-            }
+            // State by state: this runs for every label drawn, and an array of the eight allocated each time.
+            Paint(st.normal, c); Paint(st.hover, c); Paint(st.active, c); Paint(st.focused, c);
+            Paint(st.onNormal, c); Paint(st.onHover, c); Paint(st.onActive, c); Paint(st.onFocused, c);
         }
+
+        static void Paint(GUIStyleState state, Color c) { state.textColor = c; state.background = null; }
+
+        static readonly GUIContent measure = new GUIContent();
+        static GUIContent Measure(string text) { measure.text = text; return measure; }
 
         static GUIStyle scratch;
 
@@ -283,7 +286,7 @@ namespace Naval
             // Measured at the size it's drawn at (see CrispLabel), back in layout units.
             float k = Scale;
             scratch.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
-            return scratch.CalcSize(new GUIContent(text)).x / k;
+            return scratch.CalcSize(Measure(text)).x / k;
         }
 
         public static float TextHeight(string text, int size, float width, bool bold = false)
@@ -294,7 +297,7 @@ namespace Naval
             scratch.wordWrap = true;
             float k = Scale;
             scratch.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
-            return scratch.CalcHeight(new GUIContent(text), width * k) / k;
+            return scratch.CalcHeight(Measure(text), width * k) / k;
         }
 
         /// <summary>A rounded pill sized to its text, drawn at (x, y). Returns its rect.</summary>

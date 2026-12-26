@@ -79,7 +79,8 @@ namespace Naval
         public float maxRealMinutes = 20f;      // hard wall-clock limit for the whole session
         public float maxRunGameMinutes = 25f;   // a single voyage that drags on this long is abandoned
         public int maxExceptions = 3;
-        const string TrinketKey = "PirateRun.Trinkets";
+        const string TrinketKey = "PirateRun.Trinkets", GoodsKey = "PirateRun.Goods";
+        string goodsBackup;
         string trinketBackup, logPath, stopReason;
         float startReal, nextHeartbeat;
         int exceptions;
@@ -88,7 +89,8 @@ namespace Naval
 
         public static PlaytestBot Begin(int runs, float speed, float maxRealMinutes = 20f)
         {
-            if (Instance) Destroy(Instance.gameObject);
+            // At once, not at end of frame: the old bot must put the real save back before the new one backs it up.
+            if (Instance) DestroyImmediate(Instance.gameObject);
             var go = new GameObject("Playtest Bot");
             DontDestroyOnLoad(go);
             var bot = go.AddComponent<PlaytestBot>();
@@ -109,6 +111,7 @@ namespace Naval
             File.WriteAllText(logPath, "");
             startReal = Time.realtimeSinceStartup;
             trinketBackup = PlayerPrefs.GetString(TrinketKey, null);
+            goodsBackup = PlayerPrefs.GetString(GoodsKey, null);   // escaped runs add goods to the hold
             File.WriteAllText(Path.Combine(LogDir, "trinkets_backup.json"), trinketBackup ?? "");
             Health.AnyDamaged += OnDamaged;
             Captain.AnyXP += OnXP;
@@ -135,7 +138,12 @@ namespace Naval
         {
             if (trinketBackup == null) PlayerPrefs.DeleteKey(TrinketKey);
             else PlayerPrefs.SetString(TrinketKey, trinketBackup);
+            if (goodsBackup == null) PlayerPrefs.DeleteKey(GoodsKey);
+            else PlayerPrefs.SetString(GoodsKey, goodsBackup);
             PlayerPrefs.Save();
+            // Drop the in-memory copies too, or the next Save() writes the bot's state back over the real one.
+            Trinkets.ResetCache();
+            Hold.ResetCache();
         }
 
         void Log(string line)

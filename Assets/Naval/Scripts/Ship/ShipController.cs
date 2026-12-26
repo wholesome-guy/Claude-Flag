@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Naval
@@ -103,12 +104,46 @@ namespace Naval
         [HideInInspector] public float sailLuff;
         float windFillShown;
 
+        NetPuppet pup;
+
+        const float EmblemCull = 350f, WheelCull = 150f;
+        bool detailShown = true, wheelShown = true;
+        readonly List<Renderer> emblemRenderers = new List<Renderer>();
+        Renderer wheelRenderer;
+        int emblemSource = -1;
+
+        void ShowDetails(bool emblems, bool wheel)
+        {
+            // A hidden hull (a boss's invisible ship, a veiled ghost) is someone else's to show: hands off, and
+            // look again once it's visible.
+            if (builder.HullRenderer && !builder.HullRenderer.enabled) { emblemSource = -1; return; }
+            // Re-collect after a rebuild (the layer list is refilled).
+            if (emblemSource != builder.EmblemLayers.Count || (builder.Wheel && !wheelRenderer))
+            {
+                emblemRenderers.Clear();
+                foreach (var (t, _) in builder.EmblemLayers) if (t && t.TryGetComponent(out Renderer r)) emblemRenderers.Add(r);
+                emblemSource = builder.EmblemLayers.Count;
+                wheelRenderer = builder.Wheel ? builder.Wheel.GetComponent<Renderer>() : null;
+                detailShown = !emblems; wheelShown = !wheel;   // force the apply below
+            }
+            if (emblems != detailShown)
+            {
+                detailShown = emblems;
+                foreach (var r in emblemRenderers) if (r) r.enabled = emblems;
+            }
+            if (wheel != wheelShown)
+            {
+                wheelShown = wheel;
+                if (wheelRenderer) wheelRenderer.enabled = wheel;
+            }
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;
             if (remote)
             {
-                var pup = GetComponent<NetPuppet>();
+                if (!pup) pup = GetComponent<NetPuppet>();
                 if (pup) ForwardSpeed = Vector3.Dot(pup.Velocity, Ballistics.Flat(transform.forward));
             }
             float sailTarget = controlsEnabled ? sailLevel / (float)Mathf.Max(1, MaxSailLevel) : 0f;
@@ -122,11 +157,18 @@ namespace Naval
                 float billow = Mathf.Lerp(0.15f, 1f, SailAmount) * (1f + flutter) * (1f + 0.7f * windFillShown * SailAmount);
                 foreach (var s in builder.Sails)
                     s.localScale = new Vector3(1f, Mathf.Lerp(0.1f, 1f, SailAmount), billow);
+                // Small details are a few pixels far off: stop drawing (and moving) them there. Each emblem layer
+                // is its own draw call, about a dozen a ship. Hysteresis so they don't flicker at the edge.
+                float camD2 = (OceanWaves.ViewPoint - transform.position).sqrMagnitude;
+                bool emblemsOn = camD2 < (detailShown ? EmblemCull * EmblemCull : (EmblemCull - 20f) * (EmblemCull - 20f));
+                bool wheelOn = camD2 < WheelCull * WheelCull;
+                ShowDetails(emblemsOn, wheelOn);
                 // Keep each emblem the same distance off the cloth however much the sail is swelled.
                 float inv = 1f / Mathf.Max(0.05f, billow);
-                foreach (var (t, lift) in builder.EmblemLayers)
-                    if (t) t.localPosition = new Vector3(0f, 0f, lift * inv);
-                if (builder.Wheel)
+                if (emblemsOn)
+                    foreach (var (t, lift) in builder.EmblemLayers)
+                        if (t) t.localPosition = new Vector3(0f, 0f, lift * inv);
+                if (builder.Wheel && wheelOn)
                 {
                     // The helm spins for as long as the helmsman steers, at a rate set by the rudder,
                     // and coasts to a stop when the input ends. Other players' copies don't run the
@@ -209,8 +251,10 @@ namespace Naval
             // Contact normals point from the rock towards this hull.
             Vector3 n = Vector3.zero;
             for (int i = 0; i < c.contactCount; i++) n += c.GetContact(i).normal;
-            n = Ballistics.Flat(n);
-            if (n.sqrMagnitude < 0.0001f) n = Ballistics.Flat(transform.position - c.collider.bounds.center);
+            // FlatVec, not Flat: Flat never returns zero (it falls back to world forward), so a hull resting on
+            // top of a rock (straight-up normals) was shoved north whatever side the rock was on.
+            n = Ballistics.FlatVec(n);
+            if (n.sqrMagnitude < 0.0001f) n = Ballistics.FlatVec(transform.position - c.collider.bounds.center);
             if (n.sqrMagnitude < 0.0001f) return;
             rockPush = n.normalized;
             rockContactUntil = Time.time + 0.25f;

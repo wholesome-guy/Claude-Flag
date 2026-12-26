@@ -10,7 +10,7 @@ namespace Naval
     /// hit is applied; speed, reload and gun tweaks matter where the ship is steered.
     /// </summary>
     [DisallowMultipleComponent]
-    public class CaptainPerks : MonoBehaviour
+    public class CaptainPerks : MonoBehaviour, IBossEvents
     {
         Captain captain;
         ShipWeapons weapons;
@@ -210,15 +210,16 @@ namespace Naval
             // Fire ticks aren't blows: they don't trip the ward, dodge or thorns.
             bool attack = source != null && source != victim && source.team != victim.team && !Burning.Ticking;
 
+            // The host decides; the feedback goes to every machine (it used to show on the host's screen only).
             if (attack && L.dodge > 0f && Random.value < Mathf.Min(L.dodge, 0.5f))
             {
-                FX.Splash(victim.transform.position, 0.8f, true);
+                BossEvents.Send(vp, victim, EvDodge, null, victim.transform.position);
                 return 0f;
             }
             if (attack && L.wardInterval > 0f && Time.time >= vp.nextWard)
             {
                 vp.nextWard = Time.time + Mathf.Max(5f, L.wardInterval);
-                FX.Sparkle(point, 1.5f);
+                BossEvents.Send(vp, victim, EvWard, null, point);
                 return 0f;
             }
 
@@ -234,11 +235,25 @@ namespace Naval
                 vp.secondWindUsed = true;
                 float target = victim.maxHealth * L.secondWind;
                 if (target > victim.Current) victim.Heal(target - victim.Current);
-                FX.LevelUp(vp.transform, 6f, false);
+                BossEvents.Send(vp, victim, EvSecondWind, null, vp.transform.position);
                 RunLog.PostFor(vp.captain, "Second Wind! Still afloat", new Color(1f, 0.85f, 0.35f));
                 return 0f;
             }
             return amount;
+        }
+
+        // Perk feedback sent from the host to everyone (kinds clear of the prize 200s and telegraph 220-224).
+        const byte EvDodge = 230, EvWard = 231, EvSecondWind = 232, EvCrit = 233;
+
+        public void OnBossEvent(byte kind, Health target, Vector3 pos)
+        {
+            switch (kind)
+            {
+                case EvDodge: FX.Splash(pos, 0.8f, true); break;
+                case EvWard: FX.Sparkle(pos, 1.5f); break;
+                case EvSecondWind: FX.LevelUp(transform, 6f, false); break;
+                case EvCrit: FX.Sparkle(pos, 2f); break;
+            }
         }
 
         float OutgoingMul(Health victim, Health source)
@@ -260,7 +275,7 @@ namespace Naval
             {
                 m *= 3f;
                 Health.HitWasCrit = true;
-                FX.Sparkle(victim.transform.position + Vector3.up * 4f, 2f);
+                BossEvents.Send(this, source, EvCrit, null, victim.transform.position + Vector3.up * 4f);
             }
             return m;
         }

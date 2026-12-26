@@ -39,11 +39,11 @@ namespace Naval
         }
 
         /// <summary>Everything that comes out of the speakers.</summary>
-        public static float MasterVolume { get { Load(); return master; } set { Load(); master = Mathf.Clamp01(value); Save("Master", master); Apply(); } }
+        public static float MasterVolume { get { Load(); return master; } set { Load(); float v = Mathf.Clamp01(value); if (v == master) return; master = v; Save("Master", master); Apply(); } }
         /// <summary>Scales the music tracks (see AudioDirector).</summary>
-        public static float MusicVolume { get { Load(); return music; } set { Load(); music = Mathf.Clamp01(value); Save("Music", music); } }
+        public static float MusicVolume { get { Load(); return music; } set { Load(); float v = Mathf.Clamp01(value); if (v == music) return; music = v; Save("Music", music); } }
         /// <summary>Multiplies the camera's mouse sensitivity (see ShipCamera).</summary>
-        public static float MouseScale { get { Load(); return mouse; } set { Load(); mouse = Mathf.Clamp(value, 0.25f, 2.5f); Save("Mouse", mouse); } }
+        public static float MouseScale { get { Load(); return mouse; } set { Load(); float v = Mathf.Clamp(value, 0.25f, 2.5f); if (v == mouse) return; mouse = v; Save("Mouse", mouse); } }
 
         static void Save(string key, float v)
         {
@@ -78,8 +78,9 @@ namespace Naval
             MusicVolume = Slider(1, new Rect(ctlX, y + 2, ctlW, 18), MusicVolume, $"{MusicVolume * 100f:0}%");
             y += 36;
             Row("Crew voices", null);
-            float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), VoiceChat.Volume / VoiceChat.MaxVolume, $"{VoiceChat.Volume * 100f:0}%");
-            VoiceChat.Volume = v01 * VoiceChat.MaxVolume;
+            float voice01 = VoiceChat.Volume / VoiceChat.MaxVolume;
+            float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), voice01, $"{VoiceChat.Volume * 100f:0}%");
+            if (v01 != voice01) VoiceChat.Volume = v01 * VoiceChat.MaxVolume;   // only on a change: the setter writes the save
             y += 36;
             Row("Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
             if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
@@ -142,8 +143,15 @@ namespace Naval
         {
             var e = Event.current;
             var hit = new Rect(r.x - 8, r.y - 6, r.width + 16, r.height + 12);
-            if (e.type == EventType.MouseDown && e.button == 0 && hit.Contains(e.mousePosition)) { dragging = id; e.Use(); }
-            if (dragging == id && (e.type == EventType.MouseDown || e.type == EventType.MouseDrag))
+            if (e.type == EventType.MouseDown && e.button == 0 && hit.Contains(e.mousePosition))
+            {
+                // Set the value from the click itself (Use() below changes the event type, so the drag branch can't).
+                dragging = id;
+                v = Mathf.Clamp01((e.mousePosition.x - r.x) / r.width);
+                GUI.changed = true;
+                e.Use();
+            }
+            else if (dragging == id && e.type == EventType.MouseDrag)
             {
                 v = Mathf.Clamp01((e.mousePosition.x - r.x) / r.width);
                 GUI.changed = true;

@@ -55,7 +55,7 @@ namespace Naval
             var rb = me.GetComponent<Rigidbody>();
             if (rb == null) return;
             float k = 1f - 0.5f * Mathf.Clamp01(d / range);
-            Vector3 away = Ballistics.Flat(me.transform.position - from);
+            Vector3 away = Ballistics.FlatVec(me.transform.position - from);   // FlatVec: Flat never returns zero
             if (away.sqrMagnitude < 0.01f) away = me.transform.right;
             rb.AddForce(away.normalized * speed * k + Vector3.up * up, ForceMode.VelocityChange);
         }
@@ -66,7 +66,7 @@ namespace Naval
             if (!Net.IsAuthority) return;
             foreach (var c in Captain.All)
             {
-                if (c == null || c.IsSunk) continue;
+                if (c == null || c.IsSunk || c.Escaped) continue;
                 float d = Ballistics.HullDistance(c, at);
                 if (d > range) continue;
                 c.Health.TakeDamage(damage * Mathf.Lerp(minShare, 1f, 1f - d / range), c.transform.position + Vector3.up * 2f, source);

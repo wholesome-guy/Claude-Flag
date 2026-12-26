@@ -66,7 +66,7 @@ namespace Naval
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetCache() => data = null;
+        internal static void ResetCache() => data = null;
 
         static void Save()
         {

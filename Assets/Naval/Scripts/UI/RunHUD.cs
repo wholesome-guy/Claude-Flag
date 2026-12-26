@@ -320,7 +320,8 @@ namespace Naval
             var r = new Rect(16, 16, 240f, 54f);
             UIKit.Panel(r, null, 10f, UIKit.InkSoft);
             // The level gear turns while level-ups are waiting to be picked.
-            if (me.PendingLevels > 0) badgeSpin += Time.unscaledDeltaTime * 40f;
+            bool repaint = Event.current.type == EventType.Repaint;   // timers advance once a frame, not per GUI event
+            if (me.PendingLevels > 0 && repaint) badgeSpin += Time.unscaledDeltaTime * 40f;
             const float bsz = 40f;
             var badge = new Rect(r.x + 7, r.y + r.height * 0.5f - bsz * 0.5f, bsz, bsz);
             UIKit.LevelBadge(badge, me.Level, badgeSpin);
@@ -333,7 +334,7 @@ namespace Naval
 
             // Kill counter beside it: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
-            killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
+            if (repaint) killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
             var k = new Rect(r.xMax + 8, r.y, 84, r.height);
             UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
             float ky = k.y + k.height * 0.5f - 22f;
@@ -654,7 +655,7 @@ namespace Naval
         /// <summary>Leave the title screen for the haven (the playground's SAIL NOW does this).</summary>
         public static void PassTitle() => titlePassed = true;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; reopenPlayground = false; }
+        static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; reopenPlayground = false; typingUntil = -1f; }
 
         enum HavenTab { Equipment, Shop, Crew }   // settings live on the title screen
         static HavenTab havenTab;

@@ -70,6 +70,7 @@ namespace Naval
             shellCol.transform.localPosition = new Vector3(0f, 2.5f, 0f);
             var box = shellCol.AddComponent<BoxCollider>();
             box.size = new Vector3(ShellWidth * 0.82f, 9f, ShellLength * 0.86f);
+            Ballistics.ForgetHull(gameObject);
         }
 
         void OnDestroy()

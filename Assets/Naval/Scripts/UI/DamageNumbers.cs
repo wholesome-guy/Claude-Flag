@@ -122,7 +122,9 @@ namespace Naval
                 float angle = p.tilt * Mathf.Clamp01(age * 4f) + Mathf.Sin(sinceHit * 30f) * 6f * Mathf.Clamp01(1f - sinceHit * 4f);
 
                 // Shown ten times larger (see Num), counting up quickly to the total as a volley lands.
-                p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max(p.amount, 1f) * Time.deltaTime * 7f);
+                // Once per frame: OnGUI runs for every event (layout, repaint, mouse), which used to speed it up.
+                if (Event.current.type == EventType.Repaint)
+                    p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max(p.amount, 1f) * Time.deltaTime * 7f);
                 string text = p.mine ? Num.Show(p.shown) : "-" + Num.Show(p.shown);
                 if (p.mine && p.amount >= 150f) text += "!";
                 Color col = Tier(p);

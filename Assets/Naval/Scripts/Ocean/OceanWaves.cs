@@ -90,6 +90,7 @@ namespace Naval
         // (buoyancy, foam and floating wreckage ask thousands of times a frame).
         readonly float[] waveKx = new float[MaxWaves], waveKz = new float[MaxWaves], waveKc = new float[MaxWaves];
         readonly float[] waveAx = new float[MaxWaves], waveAz = new float[MaxWaves], waveA = new float[MaxWaves];
+        readonly float[] waveLen = new float[MaxWaves], waveFade = new float[MaxWaves];
 
         void BuildActive()
         {
@@ -107,6 +108,8 @@ namespace Naval
                 float a = w.steepness * waveScale / k;
                 waveKx[i] = k * dx; waveKz[i] = k * dz; waveKc[i] = k * c;
                 waveAx[i] = dx * a; waveAz[i] = dz * a; waveA[i] = a;
+                waveLen[i] = Mathf.Max(0.5f, w.wavelength);
+                waveFade[i] = 1f;
             }
         }
 
@@ -142,7 +145,12 @@ namespace Naval
 
         void OnValidate() => PushToShader();
         void Update() => PushToShader();
-        void LateUpdate() => Shader.SetGlobalFloat(TimeId, CurrentTime);
+        void LateUpdate()
+        {
+            Shader.SetGlobalFloat(TimeId, CurrentTime);
+            if (!viewCam || !viewCam.isActiveAndEnabled) viewCam = Camera.main;
+            if (viewCam) ViewPoint = viewCam.transform.position;
+        }
 
         void PushToShader()
         {
@@ -227,23 +235,28 @@ namespace Naval
             int count = ActiveWaveCount;
             for (int i = 0; i < count; i++)
             {
+                float fade = waveFade[i];
+                if (fade <= 0f) continue;
                 float f = waveKx[i] * x + waveKz[i] * z - waveKc[i] * t;
-                float cos = Mathf.Cos(f);
+                float cos = Mathf.Cos(f) * fade;
                 sx += waveAx[i] * cos;
                 sz += waveAz[i] * cos;
-                sy += waveA[i] * Mathf.Sin(f);
+                sy += waveA[i] * Mathf.Sin(f) * fade;
             }
             return new Vector3(sx, sy, sz);
         }
 
         /// <summary>Water surface height at a world position (inverts the horizontal Gerstner shift).</summary>
-        public float GetHeight(Vector3 worldPos)
+        public float GetHeight(Vector3 worldPos) => GetHeight(worldPos, 3);
+
+        /// <summary>As <see cref="GetHeight(Vector3)"/>, with <paramref name="passes"/> passes to find the undisplaced point.</summary>
+        public float GetHeight(Vector3 worldPos, int passes)
         {
             float t = CurrentTime;
             float px = worldPos.x, pz = worldPos.z;
             Vector3 d = Vector3.zero;
             // Three passes find the undisplaced point to well under a centimetre at these steepnesses.
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < passes; i++)
             {
                 d = Displacement(px, pz, t);
                 px = worldPos.x - d.x;
@@ -254,6 +267,36 @@ namespace Naval
         }
 
         public static float HeightAt(Vector3 worldPos) => Instance ? Instance.GetHeight(worldPos) : 0f;
+
+        /// <summary>
+        /// The height of the sea as drawn from this machine's camera. Ocean.shader fades out waves its grid
+        /// can't resolve (fewer vertices further out), so far away the drawn sea is calmer than the physics sea.
+        /// Visual things resting on the water (wake, foam, debris) use this so they sit on what you see; ship
+        /// physics keeps <see cref="HeightAt"/>, the same on every machine. Cheaper too: faded waves are skipped.
+        /// </summary>
+        public static float HeightAtVisual(Vector3 worldPos) => HeightAtVisual(worldPos, 3);
+
+        /// <summary>
+        /// <see cref="HeightAtVisual(Vector3)"/> with fewer passes, for hundreds of foam particles a frame: one pass
+        /// lands within a few centimetres, which nobody sees on foam (and costs half as much).
+        /// </summary>
+        public static float HeightAtVisualFast(Vector3 worldPos) => HeightAtVisual(worldPos, 1);
+
+        static float HeightAtVisual(Vector3 worldPos, int passes)
+        {
+            var o = Instance;
+            if (!o) return 0f;
+            float dist = Mathf.Sqrt((worldPos.x - ViewPoint.x) * (worldPos.x - ViewPoint.x) + (worldPos.z - ViewPoint.z) * (worldPos.z - ViewPoint.z));
+            float spacing = Mathf.Max(0.6f, dist * 0.03f);   // as in Ocean.shader SampleWaves
+            int count = o.ActiveWaveCount;
+            for (int i = 0; i < count; i++) o.waveFade[i] = Mathf.Clamp01(o.waveLen[i] / (4f * spacing) - 1f);
+            try { return o.GetHeight(worldPos, passes); }
+            finally { for (int i = 0; i < count; i++) o.waveFade[i] = 1f; }
+        }
+
+        /// <summary>Where the main camera is (the shader fades waves by distance from it).</summary>
+        public static Vector3 ViewPoint;
+        Camera viewCam;
         public static float SeaLevel => Instance ? Instance.seaLevel : 0f;
     }
 }

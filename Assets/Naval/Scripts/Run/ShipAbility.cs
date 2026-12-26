@@ -25,7 +25,9 @@ namespace Naval
         public static bool Protected(Health h)
         {
             if (h == null) return false;
-            float y = h.transform.position.y;
+            // Measured from the sea under it, not from zero: a hull in a deep storm or rogue-wave trough
+            // isn't diving, and shouldn't turn immune.
+            float y = h.transform.position.y - OceanWaves.HeightAt(h.transform.position);
             return y < -5f || (y > 12f && h.GetComponent<ShipAbility>() != null);
         }
 
@@ -82,7 +84,8 @@ namespace Naval
         void FixedUpdate()
         {
             if (rb == null || state == State.Ready) return;
-            if (captain.IsSunk) { state = State.Ready; return; }   // sunk mid-leap: no landing from a wreck
+            // Sunk mid-leap: no landing from a wreck, but buoyancy back on so the hull sinks like any other.
+            if (captain.IsSunk) { state = State.Ready; if (buoy) buoy.enabled = true; return; }
             float t = Time.time - started;
             float sea = OceanWaves.HeightAt(rb.position);
             float y = rb.position.y;

@@ -341,9 +341,11 @@ namespace Naval
 
         IEnumerator FireBroadside(List<Transform> cannons)
         {
-            foreach (var muzzle in cannons)
+            // A snapshot: a refit mid-volley rebuilds the cannon lists (and destroys the old muzzles).
+            foreach (var muzzle in cannons.ToArray())
             {
                 if (health.IsDead) yield break;
+                if (muzzle == null) continue;
                 Vector3 v = BroadsideVelocity(muzzle, true);
                 Shoot(muzzle.position, v, broadsideDamage, Projectile.Kind.Cannonball, 1f, 0f, 0.06f);
                 yield return new WaitForSeconds(Random.Range(0.05f, 0.11f));
@@ -382,8 +384,9 @@ namespace Naval
         IEnumerator FireChase()
         {
             Vector3 target = ChaseAimPoint();
-            foreach (var muzzle in builder.ChaseCannons)
+            foreach (var muzzle in builder.ChaseCannons.ToArray())
             {
+                if (muzzle == null) continue;
                 Shoot(muzzle.position, ChaseVelocity(muzzle, target, true), chaseDamage, Projectile.Kind.Cannonball, 1f, 0f, 0.04f);
                 yield return new WaitForSeconds(0.12f);
             }
@@ -411,14 +414,14 @@ namespace Naval
         /// <summary>Distance from this ship to the nearest point of the target's hull.</summary>
         float SwivelDistance(Health h)
         {
-            var col = h.GetComponent<Collider>();
+            var col = h.HullCollider;
             Vector3 p = col ? col.ClosestPoint(transform.position) : h.transform.position;
             return Vector3.Distance(p, transform.position);
         }
 
         public static Vector3 TargetCenter(Health h)
         {
-            var col = h.GetComponent<Collider>();
+            var col = h.HullCollider;
             return col ? col.bounds.center + Vector3.up * 1.2f : h.transform.position + Vector3.up * 2f;
         }
 
@@ -433,7 +436,7 @@ namespace Naval
                 if (d < bestD) { bestD = d; best = s; }
             }
             Vector3 from = best ? best.position : transform.position + Vector3.up * 4f;
-            var trb = target.GetComponent<Rigidbody>();
+            var trb = target.Body;
             float t = Vector3.Distance(from, aim) / swivelSpeed;
             if (trb) aim += trb.linearVelocity * t;
             Vector3 v = Ballistics.LaunchVelocity(from, aim, swivelSpeed);
@@ -465,6 +468,7 @@ namespace Naval
                 Vector2 rnd = Random.insideUnitCircle * mortarRadius * 0.5f;
                 Vector3 p = target + new Vector3(rnd.x, 0f, rnd.y);
                 p.y = OceanWaves.SeaLevel;
+                if (builder.Mortar == null) yield break;   // refitted away mid-salvo
                 Vector3 from = builder.Mortar.position;
                 float flight = MortarFlight(Ballistics.FlatDistance(p, from));
                 Vector3 v = Ballistics.VelocityForTime(from, p, flight * Random.Range(0.97f, 1.03f));
@@ -526,7 +530,7 @@ namespace Naval
                 if (t)
                 {
                     Vector3 p = t.transform.position;
-                    var trb = t.GetComponent<Rigidbody>();
+                    var trb = t.Body;
                     if (trb) p += Ballistics.FlatVec(trb.linearVelocity) * MortarFlight(Ballistics.FlatDistance(p, transform.position)) * 0.9f;
                     p.y = OceanWaves.HeightAt(p);
                     StartCoroutine(FireMortar(p));
@@ -641,12 +645,13 @@ namespace Naval
         /// <summary>A volley from <paramref name="guns"/>, each gun leading the target.</summary>
         IEnumerator AutoVolley(List<Transform> guns, Health target, float speed, float damage, float recoil, float aimError = 1f)
         {
-            foreach (var muzzle in guns)
+            foreach (var muzzle in guns.ToArray())
             {
                 if (health.IsDead || target == null || target.IsDead) yield break;
+                if (muzzle == null) continue;
                 Vector3 aim = TargetCenter(target) - Vector3.up * 1.2f;
                 Vector3 shipV = ShipFlatVelocity();
-                var trb = target.GetComponent<Rigidbody>();
+                var trb = target.Body;
                 float t = Vector3.Distance(muzzle.position, aim) / speed;
                 if (trb) aim += (new Vector3(trb.linearVelocity.x, 0f, trb.linearVelocity.z) - shipV) * t;
                 Vector3 v = Ballistics.LaunchVelocity(muzzle.position, aim, speed);

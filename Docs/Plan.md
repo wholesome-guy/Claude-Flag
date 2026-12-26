@@ -40,7 +40,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 
 - [ ] Co-op playtest of everything marked "untested" (waits for your friends): patch 3 items, the bug-review fixes, new bosses and towing
 - [ ] Balance pass, once every feature is in (one pass, not two). The late game was too easy in bot runs
-- [ ] Performance and optimisation run, after the features (4 players, storm with tornadoes)
+- [x] Performance and optimisation run (26 Dec): `Naval/Stress Test`, 24-ship battle went from 80 to about 150-158 fps and from 9,290 to 1,200-2,050 draw calls. Not yet measured: 4 real players, storm with tornadoes
 - [x] Joining and quitting: by design there are no late joiners. If a crewmate fails to connect after the host sets sail, the run goes on without them. If the host quits, everyone is sent back
 - [x] Patch 4 visual check: done, everything looks good (you, 27 Dec)
 - [x] Final name: JACKDAW, after the ship that inspired the game. Title screen tidied (no trinket count or tutorial hint)
@@ -140,6 +140,15 @@ You found the crab biting from far away; three review agents then swept every da
 - [x] A ship sinking mid-leap no longer lands; dragon and crab keep finding your hull after a refit
 - [ ] Not changed (by design or low value): enemy balls pass through other enemies' hulls; the host trusts co-op clients' damage numbers
 - [ ] Play-tested: crab claws only. Everything else is compiled, not tested, and co-op is untested
+
+## Whole-codebase bug review and optimisation (26 Dec)
+
+Six review agents read the whole codebase; two more then reviewed my own fixes.
+- [x] About 40 findings checked; every confirmed one fixed (one dismissed: EnemySpawner is unused code)
+- [x] Second review of my own changes found 4 more bugs I had introduced or missed, all fixed: an empty hull-collider cache made new ships immune to area damage; enemies kept chasing captains who had escaped to the haven; debug fast-forward took bigger physics steps; small ghost ships lost their green glow after the mesh merge
+- [x] Ships' static parts merged into one or two meshes (about 160 renderers per ship before); emblems and the wheel are hidden at long range
+- [x] Less garbage per frame (80 KB to 18 KB in battle); visual effects follow the waves you actually see at range
+- [ ] Play-tested only by the stress harness (single player, god mode). Co-op and the bug fixes are compiled, not played
 
 ## Done
 

@@ -51,7 +51,7 @@ namespace Naval
         void Update()
         {
             Vector3 p = transform.position + drift * Time.deltaTime;
-            p.y = OceanWaves.HeightAt(p) + 0.2f + Mathf.Sin(Time.time * 2.3f + born) * 0.12f;
+            p.y = OceanWaves.HeightAtVisual(p) + 0.2f + Mathf.Sin(Time.time * 2.3f + born) * 0.12f;
             transform.position = p;
             transform.Rotate(0f, 0f, 25f * Time.deltaTime, Space.Self);
 
@@ -61,7 +61,7 @@ namespace Naval
                 foreach (var h in Health.All)
                 {
                     if (h == null || h.IsDead || h.team == team) continue;
-                    var col = h.GetComponent<Collider>();
+                    var col = h.HullCollider;
                     Vector3 c = col ? col.ClosestPoint(p) : h.transform.position;
                     c.y = p.y;
                     float d2 = (c - p).sqrMagnitude;

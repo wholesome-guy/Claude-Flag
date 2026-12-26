@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Naval
@@ -58,13 +59,59 @@ namespace Naval
         {
             float best = float.PositiveInfinity;
             if (!ship) return best;
-            foreach (var col in ship.GetComponentsInChildren<Collider>())
+            foreach (var col in HullColliders(ship))
             {
-                if (!col.enabled || col.isTrigger) continue;
+                if (!col || !col.enabled || col.isTrigger) continue;
                 float d = (col.ClosestPoint(p) - p).magnitude;
                 if (d < best) best = d;
             }
             return best;
+        }
+
+        /// <summary>The nearest point of a ship's hull to <paramref name="p"/> (p itself if it has none).</summary>
+        public static Vector3 ClosestOnHull(Component ship, Vector3 p)
+        {
+            Vector3 best = p; float bestD = float.PositiveInfinity;
+            if (!ship) return best;
+            foreach (var col in HullColliders(ship))
+            {
+                if (!col || !col.enabled || col.isTrigger) continue;
+                Vector3 q = col.ClosestPoint(p);
+                float d = (q - p).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = q; }
+            }
+            return best;
+        }
+
+        /// <summary>Gap between two ships' hulls (approximate: a's hull to the point of b's hull nearest a's centre).</summary>
+        public static float HullGap(Component a, Component b) => HullDistance(a, ClosestOnHull(b, a.transform.position));
+
+        // Hull colliders per ship, cached: HullDistance runs per ship per frame in many places, and
+        // GetComponentsInChildren allocated a new array each time. Refreshed when a cached collider is gone
+        // (a rebuilt hull destroys its old ones).
+        static readonly Dictionary<GameObject, Collider[]> hulls = new Dictionary<GameObject, Collider[]>();
+        static readonly List<Collider> scratch = new List<Collider>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache() => hulls.Clear();
+
+        /// <summary>Drop a ship's cached colliders after it adds or rebuilds them.</summary>
+        public static void ForgetHull(GameObject ship) { if (ship) hulls.Remove(ship); }
+
+        static Collider[] HullColliders(Component ship)
+        {
+            var id = ship.gameObject;
+            if (hulls.TryGetValue(id, out var cols))
+            {
+                bool ok = cols.Length > 0;   // never trust an empty result: the ship may not be built yet
+                foreach (var c in cols) if (!c) { ok = false; break; }
+                if (ok) return cols;
+            }
+            if (hulls.Count > 512) hulls.Clear();   // old ships' entries
+            ship.GetComponentsInChildren(scratch);
+            cols = scratch.ToArray();
+            hulls[id] = cols;
+            return cols;
         }
     }
 }

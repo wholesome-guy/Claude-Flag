@@ -52,7 +52,7 @@ namespace Naval
             float bestD = range;
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk) continue;
+                if (c.IsSunk || c.Escaped) continue;
                 float d = Vector3.Distance(from, c.transform.position);
                 if (d < bestD) { bestD = d; best = c; }
             }

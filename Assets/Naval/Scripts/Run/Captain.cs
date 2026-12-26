@@ -151,17 +151,18 @@ namespace Naval
             Vector3 p = transform.position, fwd = Ballistics.Flat(transform.forward).normalized;
             // A chaser is a ship astern, fairly close, that is actually closing in (or keeping pace)
             // on us: not a fort, nor a ship we just sailed past.
-            var myRb = GetComponent<Rigidbody>();
+            var myRb = Ship ? Ship.Body : null;
             Vector3 myV = myRb ? Ballistics.FlatVec(myRb.linearVelocity) : Vector3.zero;
             float best = 150f;
-            foreach (var h in Health.All)
+            // Only AI ships can chase: walk their list with its cached parts, not every hull with GetComponents.
+            foreach (var ai in EnemyShipAI.All)
             {
-                if (h == null || h.IsDead || h.team == Health.team || h.GetComponent<Captain>()) continue;
-                if (!h.GetComponent<EnemyShipAI>()) continue;
+                var h = ai ? ai.Hull : null;
+                if (h == null || h.IsDead || h.team == Health.team) continue;
                 Vector3 to = Ballistics.FlatVec(h.transform.position - p);
                 float d = to.magnitude;
                 if (d >= best || d < 1f || Vector3.Dot(to / d, fwd) > -0.5f) continue;
-                var rb = h.GetComponent<Rigidbody>();
+                var rb = ai.Body;
                 Vector3 hv = rb ? Ballistics.FlatVec(rb.linearVelocity) : Vector3.zero;
                 if (Vector3.Dot(hv - myV, -to / d) < -0.5f) continue;   // falling behind: not chasing
                 if (Vector3.Dot(hv, fwd) < 2f) continue;                // not even heading our way

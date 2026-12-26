@@ -26,7 +26,7 @@ namespace Naval
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = burning ? "Burning Pitch" : "Oil Slick";
             Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.position = new Vector3(at.x, OceanWaves.HeightAt(at) + 0.15f, at.z);
+            go.transform.position = new Vector3(at.x, OceanWaves.HeightAtVisual(at) + 0.15f, at.z);
             go.transform.localScale = new Vector3(radius * 2f, 0.02f, radius * 2f);
             var s = go.AddComponent<OilSlick>();
             s.radius = radius; s.life = life; s.born = Time.time; s.team = team; s.owner = owner; s.visualOnly = visualOnly;
@@ -70,7 +70,7 @@ namespace Naval
             float age = Time.time - born;
             if (age > life) { Cleanup(); return; }
             Vector3 c = transform.position;
-            c.y = OceanWaves.HeightAt(c) + 0.15f;
+            c.y = OceanWaves.HeightAtVisual(c) + 0.15f;
             transform.position = c;
             // Spread out a little and fade at the end.
             float grow = Mathf.Lerp(0.85f, 1.1f, Mathf.Clamp01(age / 3f));
@@ -86,7 +86,7 @@ namespace Naval
                 // Measured to the hull: a long ship with its bow in the flames is in them.
                 if (Ballistics.FlatDistance(h.transform.position, c) > r + 80f) continue;
                 if (Ballistics.HullDistance(h, c) > r) continue;
-                var ship = h.GetComponent<ShipController>();
+                var ship = h.Ship;
                 if (ship && !ship.remote && !burning) ship.Oil(0.7f);
                 if (burnTick && !visualOnly && h.CanBeHurtBy(team, owner))
                 {

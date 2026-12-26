@@ -68,7 +68,11 @@ namespace Naval
         static void DragUnder(Rigidbody b, float floatHeight, float born)
         {
             float t = Mathf.Clamp01((Time.time - born) / 1.2f);
-            float targetY = OceanWaves.HeightAt(b.position) + floatHeight - PullDepth * t * t * (3f - 2f * t);
+            float sea = OceanWaves.HeightAt(b.position);
+            float targetY = sea + floatHeight - PullDepth * t * t * (3f - 2f * t);
+            // Never 5 m under the sea: ShipAbility.Protected treats anything deeper as diving and immune, so the
+            // victim would become unhurtable, by the kraken's own grip too.
+            targetY = Mathf.Max(targetY, sea - 4.5f);
             var v = b.linearVelocity;
             v.y = Mathf.Clamp((targetY - b.position.y) * 3f, -5f, 2f);
             b.linearVelocity = v;
@@ -560,6 +564,8 @@ namespace Naval
         {
             // Held by a tentacle: our own ship (simulated here) is dragged to a crawl.
             var me = Captain.Local;
+            // A dead kraken lets go at once: no invisible hold or drag-under after its tentacles are gone.
+            if (health && health.IsDead) { heldUntil = 0f; pulledUntil = 0f; }
             if (me && Time.time < heldUntil && !me.IsSunk)
             {
                 var mrb = me.GetComponent<Rigidbody>();

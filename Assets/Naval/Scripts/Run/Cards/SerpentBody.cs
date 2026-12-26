@@ -69,6 +69,9 @@ namespace Naval
 
         void LateUpdate() => UpdateMesh();
 
+        // The body mesh is ours alone: free it with the creature (a kraken makes one per tentacle strike).
+        void OnDestroy() { if (mesh) Destroy(mesh); }
+
         Vector3 Local(int i) => transform.InverseTransformPoint(segments[Mathf.Clamp(i, 0, segments.Count - 1)].position);
 
         void UpdateMesh()

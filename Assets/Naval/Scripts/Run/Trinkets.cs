@@ -145,7 +145,7 @@ namespace Naval
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetCache() => data = null;
+        internal static void ResetCache() => data = null;
 
         /// <summary>Every trinket owned (an id appears once per copy).</summary>
         public static IReadOnlyList<string> Owned => Data.owned;

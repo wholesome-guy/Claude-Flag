@@ -57,7 +57,7 @@ namespace Naval
             Playground = false; God = false; OneShot = false;
             var run = RunDirector.Instance;
             if (run) { run.forcedEncounter = -1; run.forcedNavy = -1; }
-            Time.timeScale = 1f;
+            UpgradeDirector.ApplyTimeScale(1f);   // fixedDeltaTime too, or physics stays on the slow-motion step
             SetOpen(false);
         }
 
@@ -75,6 +75,7 @@ namespace Naval
         {
             if (DramaticEntry.Protects(target)) return 0f;   // ships making a sky/deep entrance can't be hurt
             if (ShipAbility.Protected(target)) return 0f;    // diving (or leaping) with an ability card
+            if (target.team == 0 && target.TryGetComponent(out Captain cap) && cap.Escaped) return 0f;   // safe in the haven
             if (God && target.team == 0)
             {
                 var me = Captain.Local;
@@ -88,6 +89,9 @@ namespace Naval
         {
             var kb = Keyboard.current;
             if (!Playground) { if (open) SetOpen(false); return; }
+            // The panel outlives scene loads, but a new run resets the menu count to 0: count ourselves again,
+            // or clicks on the open panel would fire the guns and turn the camera.
+            if (open && GameUI.OpenMenus <= 0) GameUI.OpenMenus = 1;
             if (kb == null || !kb.f3Key.wasPressedThisFrame) return;
             SetOpen(!open);
         }
@@ -252,12 +256,14 @@ namespace Naval
             float[] speeds = { 0.25f, 1f, 2f, 4f };
             for (int i = 0; i < speeds.Length; i++)
                 if (UIKit.Button(Cell(row, i, 4), $"×{speeds[i]}", Mathf.Approximately(Time.timeScale, speeds[i])))
-                { Time.timeScale = speeds[i]; Say($"Time ×{speeds[i]}"); }
+                { UpgradeDirector.ApplyTimeScale(speeds[i]); Say($"Time ×{speeds[i]}"); }
         }
 
         void DrawWeapons(Rect b, Captain me)
         {
             Begin(b);
+            // Refits here change only this machine's copy of the ship: online the crew would see a different one.
+            if (Net.Online) { Label("Solo only: refits aren't sent to the crew online."); return; }
             var L = me.loadout;
             Label("FIT WEAPONS (rebuilds the ship)");
             var row = Row();
@@ -301,6 +307,7 @@ namespace Naval
         void DrawCards(Rect b, Captain me)
         {
             Begin(b);
+            if (Net.Online) { Label("Solo only: cards from here aren't sent to the crew online."); return; }
             var all = UpgradeCards.All;
             const int per = 10;
             int pages = Mathf.Max(1, (all.Count + per - 1) / per);

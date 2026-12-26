@@ -56,6 +56,9 @@ namespace Naval
             source.Play();
         }
 
+        // The streaming clip is made for this player alone: free it with the player (one per crewmate per run).
+        void OnDestroy() { if (source && source.clip) Destroy(source.clip); }
+
         public void Push(ushort seq, float[] samples, int count)
         {
             // Unreliable delivery can reorder: drop anything older than what has played.

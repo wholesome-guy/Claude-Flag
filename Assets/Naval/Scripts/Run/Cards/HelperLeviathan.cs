@@ -29,9 +29,15 @@ namespace Naval
 
         void Start() => offset = (NetId.IdOf(captain) % 7) * 1.37f;
 
-        void OnDestroy()
+        void OnDestroy() => FreeRig(rig);
+
+        /// <summary>Destroy a serpent rig and the one-off meshes it made (tubes and fans; blobs are a shared cache).</summary>
+        public static void FreeRig(Transform rig)
         {
-            if (rig) Destroy(rig.gameObject);
+            if (!rig) return;
+            foreach (var mf in rig.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.sharedMesh && (mf.sharedMesh.name == "Tube" || mf.sharedMesh.name == "Fan")) Destroy(mf.sharedMesh);
+            Destroy(rig.gameObject);
         }
 
         /// <summary>The host's clock (clients estimate it), so every machine strikes together.</summary>

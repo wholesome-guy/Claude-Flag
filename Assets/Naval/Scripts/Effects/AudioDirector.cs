@@ -49,9 +49,9 @@ namespace Naval
             musicB = Source("Music B", null, true);
             // Recorded loops when there are any; the synthesised ones are a soft, low rumble.
             synthAmbience = !(lib && lib.seaLoop);
-            sea = Source("Sea", lib && lib.seaLoop ? lib.seaLoop : Loop("sea", 7f, 260f, 0.18f, 0.12f, 11), true);
-            wind = Source("Wind", lib && lib.windLoop ? lib.windLoop : Loop("wind", 6f, 520f, 0.35f, 0.4f, 12), true);
-            rain = Source("Rain", lib && lib.rainLoop ? lib.rainLoop : Loop("rain", 4f, 2600f, 0f, 0f, 13), true);
+            sea = Source("Sea", lib && lib.seaLoop ? lib.seaLoop : Made(Loop("sea", 7f, 260f, 0.18f, 0.12f, 11)), true);
+            wind = Source("Wind", lib && lib.windLoop ? lib.windLoop : Made(Loop("wind", 6f, 520f, 0.35f, 0.4f, 12)), true);
+            rain = Source("Rain", lib && lib.rainLoop ? lib.rainLoop : Made(Loop("rain", 4f, 2600f, 0f, 0f, 13)), true);
             // Start each loop somewhere different, so the sea doesn't sound the same every voyage.
             foreach (var s in new[] { sea, wind, rain }) if (s.clip) s.time = Random.value * s.clip.length * 0.9f;
             sea.Play(); wind.Play(); rain.Play();
@@ -140,6 +140,11 @@ namespace Naval
         }
 
         /// <summary>A seamless noise loop: low-passed noise with a slow swell, cross-faded at the seam.</summary>
+        // Clips synthesised for this run (not the library's), freed with it.
+        readonly List<AudioClip> made = new List<AudioClip>();
+        AudioClip Made(AudioClip c) { made.Add(c); return c; }
+        void OnDestroy() { foreach (var c in made) if (c) Destroy(c); }
+
         static AudioClip Loop(string name, float seconds, float cutoff, float swellDepth, float gustDepth, int seed)
         {
             int n = Mathf.CeilToInt(seconds * Rate), fade = Rate / 2;

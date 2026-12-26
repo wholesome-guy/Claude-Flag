@@ -69,7 +69,7 @@ namespace Naval
         public static Light SunLight => Instance ? Instance.sun : null;
         Color sunColorBase;
         LightShadows sunShadowsBase = LightShadows.Soft;
-        Material sky, oceanMat;
+        Material sky, oceanMat, skyCopy;
         Color deepBase, scatterBase;
         float reflBase = 1f;
         ParticleSystem rain;
@@ -77,7 +77,13 @@ namespace Naval
 
         void Awake() => Instance = this;
         void OnEnable() => Instance = this;
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            // The per-run copies (skybox, ocean material instance) die with the run.
+            if (skyCopy) Destroy(skyCopy);
+            if (oceanMat) Destroy(oceanMat);
+        }
 
         void Start()
         {
@@ -89,7 +95,7 @@ namespace Naval
             bolt = MakeLight("Lightning", new Color(0.85f, 0.9f, 1f), Quaternion.Euler(75f, 120f, 0f));
 
             // Work on copies so the project's assets aren't changed by play.
-            if (RenderSettings.skybox) { sky = new Material(RenderSettings.skybox); RenderSettings.skybox = sky; }
+            if (RenderSettings.skybox) { sky = skyCopy = new Material(RenderSettings.skybox); RenderSettings.skybox = sky; }
             if (sky && !sky.HasProperty("_ZenithColor")) sky = null; // only drive the stylised sky
             var ocean = GameObject.Find("Ocean");
             var or = ocean ? ocean.GetComponent<Renderer>() : null;

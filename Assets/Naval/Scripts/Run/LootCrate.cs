@@ -191,7 +191,7 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c.IsSunk || c.Cargo >= c.Capacity) continue;
-                var col = c.GetComponent<BoxCollider>();
+                var col = c.Health ? c.Health.HullCollider : null;
                 Vector3 nearest = col ? col.ClosestPoint(p) : c.transform.position;
                 float d = Vector3.Distance(new Vector3(nearest.x, 0f, nearest.z), new Vector3(p.x, 0f, p.z));
                 if (d > pullRadius * c.loadout.lootPullMul || d >= bestD) continue;
@@ -214,8 +214,8 @@ namespace Naval
                 return;
             }
             // Reel it in: it speeds up as it comes, and keeps pace with the ship.
-            var rb = best.GetComponent<Rigidbody>();
-            var pup = best.GetComponent<NetPuppet>();
+            var rb = best.Health.Body;
+            var pup = best.Health.Puppet;
             Vector3 v = pup ? pup.Velocity : rb ? rb.linearVelocity : Vector3.zero;
             Vector3 shipV = new Vector3(v.x, 0f, v.z);
             pullSpeed = Mathf.Min(pullSpeed + Time.deltaTime * 30f, 45f);
