@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Naval
 {
     public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
-    public enum Encounter { Convoy, Fleet, Fort }
+    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost }
 
     /// <summary>
     /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
@@ -119,11 +119,19 @@ namespace Naval
         readonly List<Health> encounterShips = new();
         readonly HashSet<Captain> returned = new();
         bool encounterCleared;
+        // Treasure galleon: it slips away when the storm passes.
+        Health treasureShip;
+        float treasureEscapeAt = -1f;
+        bool treasureLost;
+        const float TreasureTime = 150f;
 
         public string EncounterName => EncounterType switch
         {
             Encounter.Convoy => "merchant convoy",
             Encounter.Fleet => Navies.Style(EnemyNavy).name + " fleet",
+            Encounter.Treasure => "treasure galleon",
+            Encounter.Cove => "smuggler's cove",
+            Encounter.Ghost => "ghost fleet",
             _ => Navies.Style(EnemyNavy).name + " fort",
         };
 
@@ -245,10 +253,12 @@ namespace Naval
         {
             lastTargetFrom = from;
             TargetPoint = from + dir * distance;
-            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, 3);
+            // Ghost fleets only from the second target on.
+            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
             EnemyNavy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
             encounterShips.Clear();
             encounterCleared = false;
+            treasureShip = null; treasureEscapeAt = -1f; treasureLost = false;
 
             BuildRoute(from, dir, distance);
             if (holdEncounter && !encounterHeld && Mission == 1) encounterHeld = true;
@@ -341,11 +351,33 @@ namespace Naval
             {
                 Phase = RunPhase.Raid;
                 RunLog.Post($"The {EncounterName} is in sight!", new Color(1f, 0.6f, 0.4f));
+                var weather = WeatherDirector.Instance;
+                if (EncounterType == Encounter.Treasure)
+                {
+                    // The weather is the clock: the galleon hides in the storm and slips away when it passes.
+                    treasureEscapeAt = Time.time + TreasureTime;
+                    if (weather) weather.Hold(Weather.Storm, TreasureTime + 5f);
+                }
+                if (EncounterType == Encounter.Ghost && weather) { weather.Nightfall(); weather.Hold(Weather.Storm, 120f); }
+            }
+            if (EncounterType == Encounter.Treasure && treasureEscapeAt > 0f && !encounterCleared && treasureShip != null && !treasureShip.IsDead)
+            {
+                float left = treasureEscapeAt - Time.time;
+                if (left <= 0f) TreasureEscapes();
+                else
+                {
+                    SetObjective($"Sink the treasure galleon before the storm passes: {Mathf.CeilToInt(left)} s",
+                        treasureShip && !treasureShip.IsDead ? treasureShip.transform.position : TargetPoint, true);
+                    return;
+                }
             }
             string what = Phase != RunPhase.Raid ? $"Sail to the {EncounterName}" : EncounterType switch
             {
                 Encounter.Convoy => "Sink the merchant ships and grab their cargo",
                 Encounter.Fleet => "Defeat the fleet and take its pay chests",
+                Encounter.Treasure => "Sink the treasure galleon",
+                Encounter.Cove => "Clear out the smugglers. Barrels and oil work best among the rocks",
+                Encounter.Ghost => "Sink the ghost fleet. You'll only see them close up, or in the lightning",
                 _ => "Destroy the fort and take its treasure",
             };
             SetObjective(what, TargetPoint, true);
@@ -530,6 +562,43 @@ namespace Naval
                     SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(-70f, 0f, -40f), t, 150f, 2, true);
                     SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -110f), t, 150f, 1, true);
                     if (Mission >= 2) SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, 110f), t, 150f, 1, true);
+                    break;
+                case Encounter.Treasure:
+                {
+                    // A fat, fast merchant galleon full of gold, with a pair of escorts. It runs.
+                    var g = SpawnShip(Navy.Merchant, ShipSize.Flagship, t, t, 420f, 14, true);
+                    treasureShip = g.GetComponent<Health>();
+                    var gai = g.GetComponent<EnemyShipAI>();
+                    gai.engageRange = 500f;
+                    SpawnShip(EnemyNavy, escort, t + new Vector3(70f, 0f, -60f), t, 220f, 1, true);
+                    SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(-70f, 0f, -60f), t, 220f, 1, true);
+                    break;
+                }
+                case Encounter.Cove:
+                {
+                    // A ring of rocks and wrecks with smugglers lying in wait among them, and their stash in the middle.
+                    for (int i = 0; i < 18; i++)
+                    {
+                        float a = i / 18f * Mathf.PI * 2f + Random.Range(-0.15f, 0.15f);
+                        float r = Random.Range(55f, 170f);
+                        NetWorld.Rock(t + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r, Random.Range(6f, 15f), world);
+                    }
+                    NetWorld.Wreck(t + new Vector3(30f, 0f, 20f), world);
+                    NetWorld.Wreck(t + new Vector3(-40f, 0f, -25f), world);
+                    int n = Mission >= 3 ? 5 : 4;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float a = (i + 0.5f) / n * Mathf.PI * 2f;
+                        var s = SpawnShip(EnemyNavy, i == 0 ? escort : ShipSize.Small, t + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 110f, t, 170f, 2, true);
+                        s.GetComponent<EnemyShipAI>().tactic = Tactic.Ambush;
+                    }
+                    LootCrate.Scatter(t, 6, 25f);
+                    break;
+                }
+                case Encounter.Ghost:
+                    SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
+                    SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
+                    SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(-80f, 0f, -50f), t, 220f, 3, true);
                     break;
                 default:
                     var fort = NetWorld.Fort(t, world);
@@ -732,6 +801,23 @@ namespace Naval
                 RunLog.Post(HavenOpen ? $"The {PursuerName} are sunk - the haven is open." : $"The {PursuerName} are sunk.", new Color(0.5f, 1f, 0.6f));
         }
 
+        /// <summary>The storm passes and the treasure galleon slips away (its escorts give up too).</summary>
+        void TreasureEscapes()
+        {
+            treasureEscapeAt = -1f;
+            if (treasureShip == null || treasureShip.IsDead) return;
+            treasureLost = true;
+            RunLog.Post("The storm is passing... the treasure galleon has slipped away!", new Color(1f, 0.55f, 0.4f));
+            FX.Splash(treasureShip.transform.position, 3f);
+            encounterShips.Remove(treasureShip);
+            Destroy(treasureShip.gameObject);
+            treasureShip = null;
+            // The escorts break off and sail home: nothing left here to fight for.
+            foreach (var h in encounterShips) if (h != null && !h.IsDead) { FX.Splash(h.transform.position, 2f); Destroy(h.gameObject); }
+            encounterShips.Clear();
+            CheckCleared();
+        }
+
         void CheckCleared()
         {
             if (encounterCleared) return;
@@ -740,7 +826,7 @@ namespace Naval
             MissionsCompleted++;
             nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
             pursuitAt = Time.time + pursuitDelay;
-            RunLog.Post($"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
+            RunLog.Post(treasureLost ? $"The galleon got away. Mission {Mission} over." : $"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
 
             // The next target lies further on, turning up to 75 degrees either way.
             Vector3 onward = Flat(TargetPoint - lastTargetFrom).normalized;

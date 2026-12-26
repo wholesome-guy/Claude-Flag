@@ -138,6 +138,24 @@ namespace Naval
         /// <summary>Change the weather now (blends over a few seconds).</summary>
         public void SetWeather(Weather w) => SetWeather(w, true);
 
+        /// <summary>Host: set the weather and keep it for <paramref name="seconds"/> (a target's storm).</summary>
+        public void Hold(Weather w, float seconds)
+        {
+            SetWeather(w, true);
+            nextChange = Time.time + seconds;
+        }
+
+        /// <summary>Host: bring on nightfall now, if it's day (the clock is shared with clients).</summary>
+        public void Nightfall()
+        {
+            if (IsNight) return;
+            clock = dayLength + nightLength * 0.12f;
+            RunLog.Post("Night falls early. Something is out there...", new Color(0.6f, 0.95f, 0.8f));
+        }
+
+        /// <summary>How bright the current lightning flash is (0 to 1).</summary>
+        public static float Flash => Instance ? Instance.flash : 0f;
+
         public void SetWeather(Weather w, bool announce)
         {
             from = cur;

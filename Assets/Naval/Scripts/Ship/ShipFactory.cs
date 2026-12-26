@@ -176,6 +176,7 @@ namespace Naval
             if (navy == Navy.Bear) ai.damagePerBall *= 1.35f;
             if (flagship) { ai.damagePerBall *= 1.4f; ai.broadsideReload *= 0.85f; ai.engageRange = Mathf.Max(ai.engageRange, 360f); }
             // Every machine adds the nation's trick (ink, spout, fire breath...): see NavyTraits.
+            if (navy == Navy.Ghost) go.AddComponent<GhostVeil>();
             var traits = go.AddComponent<NavyTraits>();
             traits.navy = navy;
             traits.flagship = flagship;

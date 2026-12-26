@@ -110,6 +110,7 @@ namespace Naval
                 bool foe = h.team != health.team;
                 // Only show allies' bars when they're hurt; enemies always.
                 if (!foe && h.Normalized > 0.99f) continue;
+                if (GhostVeil.Hidden(h)) continue;
                 var p = UIKit.WorldToUI(cam, h.transform.position + Vector3.up * BarHeight(h));
                 if (p.z <= 0f || p.z > 650f) continue;
                 float bw = Mathf.Lerp(120f, 54f, p.z / 650f), bh = Mathf.Lerp(10f, 6f, p.z / 650f);

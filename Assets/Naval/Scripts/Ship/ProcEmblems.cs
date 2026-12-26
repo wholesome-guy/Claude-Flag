@@ -106,6 +106,7 @@ namespace Naval
                 case "Sabertooth": Sabertooth(L); break;
                 case "Octopus": Octopus(L); break;
                 case "Pufferfish": Pufferfish(L); break;
+                case "Skull": Skull(L); break;
                 default: cache[name] = (null, null); return false;
             }
             var m = new Mesh { name = "Emblem " + name };
@@ -442,6 +443,19 @@ namespace Naval
             }
             L.Ellipse(S, -0.08f, 0.14f, 0.05f, 0.06f); L.Ellipse(S, 0.08f, 0.14f, 0.05f, 0.06f);
             L.Ellipse(E2, -0.08f, 0.13f, 0.03f, 0.012f); L.Ellipse(E2, 0.08f, 0.13f, 0.03f, 0.012f);
+        }
+
+        static void Skull(Layers L)
+        {
+            L.Line(E, -0.36f, -0.36f, 0.36f, 0.12f, 0.09f);                                  // crossed bones
+            L.Line(E, 0.36f, -0.36f, -0.36f, 0.12f, 0.09f);
+            foreach (float x in new[] { -0.38f, 0.38f }) foreach (float y in new[] { -0.38f, 0.14f }) { L.Circle(E, x + 0.03f * Mathf.Sign(x), y, 0.045f); L.Circle(E, x - 0.02f * Mathf.Sign(x), y + 0.05f * Mathf.Sign(y + 0.1f), 0.045f); }
+            L.Ellipse(E, 0f, 0.06f, 0.24f, 0.25f);
+            L.Ellipse(E, 0f, -0.16f, 0.15f, 0.1f);                                            // jaw
+            L.Ellipse(S, -0.09f, 0.04f, 0.07f, 0.08f); L.Ellipse(S, 0.09f, 0.04f, 0.07f, 0.08f);   // sockets
+            L.Circle(E2, -0.09f, 0.03f, 0.025f); L.Circle(E2, 0.09f, 0.03f, 0.025f);               // the glow inside
+            L.Triangle(S, -0.03f, -0.06f, 0.03f, -0.06f, 0f, -0.01f);
+            for (int i = -2; i <= 2; i++) L.Line(S, i * 0.04f, -0.13f, i * 0.04f, -0.21f, 0.012f);
         }
 
         static void Pufferfish(Layers L)

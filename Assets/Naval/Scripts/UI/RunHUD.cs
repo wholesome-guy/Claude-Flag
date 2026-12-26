@@ -353,6 +353,9 @@ namespace Naval
                 {
                     Encounter.Convoy => "CONVOY",
                     Encounter.Fleet => "FLEET",
+                    Encounter.Treasure => "TREASURE",
+                    Encounter.Cove => "COVE",
+                    Encounter.Ghost => "GHOSTS",
                     _ => "FORT",
                 };
                 Marker(run.ObjectivePoint, objectiveIsHaven ? UIKit.Green : UIKit.Gold, name, true, W, H);
