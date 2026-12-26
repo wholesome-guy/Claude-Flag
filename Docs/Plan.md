@@ -95,6 +95,7 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
 - [ ] Cut for now, to discuss: escort a prize (needs towing), mortar fort siege (needs per-weapon damage on the host), Tortuga the turtle (new creature with its own AI)
 - [ ] Watch every new nation in a real fight; tune numbers
+- [x] Patch 6 playtest zip built (`Builds/Jackdaw_Playtest_Patch6.zip`, 118 MB)
 
 ## Done
 
