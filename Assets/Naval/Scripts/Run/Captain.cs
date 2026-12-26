@@ -52,6 +52,8 @@ namespace Naval
         public int Level { get; private set; } = 1;
         public float XP { get; private set; }
         public int PendingLevels { get; set; }
+        /// <summary>Ships this captain landed the killing blow on this voyage (host counts, sent to all).</summary>
+        public int Kills { get; set; }
         public int Cargo { get; private set; }
         public int Capacity => loadout.CargoCapacity;
         /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming. Past level 10 it grows
@@ -216,7 +218,7 @@ namespace Naval
 
         public void NetWrite(System.IO.BinaryWriter w)
         {
-            w.Write(XP); w.Write((short)Level); w.Write((short)PendingLevels); w.Write((short)Cargo); w.Write(Escaped);
+            w.Write(XP); w.Write((short)Level); w.Write((short)PendingLevels); w.Write((short)Cargo); w.Write(Escaped); w.Write((short)Kills);
         }
 
         public void NetRead(System.IO.BinaryReader r)
@@ -226,6 +228,7 @@ namespace Naval
             PendingLevels = r.ReadInt16();
             Cargo = r.ReadInt16();
             bool escaped = r.ReadBoolean();
+            Kills = r.ReadInt16();
             if (level > Level) { Level = level; ApplyLoadout(false, false); LeveledUp?.Invoke(this); LevelUpFx(); }
             Level = level;
             if (escaped && !Escaped && IsLocal) Ship.controlsEnabled = false;

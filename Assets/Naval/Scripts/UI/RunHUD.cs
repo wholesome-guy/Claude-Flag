@@ -309,7 +309,18 @@ namespace Naval
             UIKit.Text(new Rect(x, r.y + 24, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 11, UIKit.Muted);
             if (me.PendingLevels > 0)
                 UIKit.Text(new Rect(x, r.y + 24, w, 14), $"+{me.PendingLevels} ready", 11, UIKit.Gold, true, TextAnchor.MiddleRight);
+
+            // Kill counter beside it: ships you sank yourself; it pops when it goes up.
+            if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
+            killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
+            var k = new Rect(r.xMax + 8, r.y, 84, r.height);
+            UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
+            UIKit.Text(new Rect(k.x, k.y + 4, k.width, 14), "KILLS", 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(k.x, k.y + 16, k.width, 28), me.Kills.ToString(), Mathf.RoundToInt(20f + 8f * killPop), UIKit.Gold, true, TextAnchor.MiddleCenter);
         }
+
+        int shownKills;
+        float killPop;
 
         /// <summary>Top right: cargo as a fraction.</summary>
         void DrawCargo(RunDirector run, float W)

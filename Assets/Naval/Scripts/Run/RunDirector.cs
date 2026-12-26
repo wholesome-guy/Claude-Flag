@@ -854,6 +854,7 @@ namespace Naval
                 if (c.IsSunk) continue;
                 if (c == killer)
                 {
+                    c.Kills++;
                     c.AddXP(xp * c.loadout.killXpMul, $"Sank {what}");
                     if (c.loadout.healOnKill > 0f) c.Health.Heal(c.Health.maxHealth * c.loadout.healOnKill);
                 }
