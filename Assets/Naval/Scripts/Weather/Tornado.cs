@@ -18,6 +18,7 @@ namespace Naval
         ParticleSystem column, spray;
         public static readonly System.Collections.Generic.List<Tornado> all = new();
         void OnEnable() => all.Add(this);
+        void OnDestroy() { foreach (var k in caught) if (k.rb) thrownUntil[k.rb] = Time.time + 3f; }
         void OnDisable() => all.Remove(this);
 
         public static Tornado Spawn(Vector3 pos, Vector3 dir, float lifetime)
@@ -156,35 +157,102 @@ namespace Naval
             em.rateOverTime = 140f * Mathf.Max(0.15f, s);
         }
 
+        // Ships the funnel has caught: spun up the column for a few seconds, then thrown.
+        class Caught { public Health h; public Rigidbody rb; public float t, angle, radius; }
+        readonly System.Collections.Generic.List<Caught> caught = new();
+        // Ships recently thrown (by any tornado) are left alone until they land.
+        static readonly System.Collections.Generic.Dictionary<Rigidbody, float> thrownUntil = new();
+        static readonly System.Collections.Generic.List<Rigidbody> airborne = new();
+        const float CarryTime = 2.8f, CarryHeight = 42f, ThrowSpeed = 34f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { all.Clear(); thrownUntil.Clear(); airborne.Clear(); }
+
+        bool IsCaught(Rigidbody rb) { foreach (var c in caught) if (c.rb == rb) return true; return false; }
+
         void FixedUpdate()
         {
             float s = Strength;
-            if (s <= 0f) return;
+            float dt = Time.fixedDeltaTime;
             Vector3 c = transform.position;
-            foreach (var h in Health.All)
-            {
-                if (h == null || h.IsDead) continue;
-                var rb = h.GetComponent<Rigidbody>();
-                if (rb == null || rb.isKinematic) continue;
-                Vector3 d = rb.position - c;
-                d.y = 0f;
-                float r = d.magnitude;
-                if (r > reach || r < 0.01f) continue;
-                float f = 1f - r / reach;
-                Vector3 inward = -d / r;
-                Vector3 tangent = Vector3.Cross(Vector3.up, inward);
-                Vector3 accel = inward * (2.5f + 9f * f * f) + tangent * 13f * f;
-                // In the core: hauled up off the water (not too high), then the spin flings it out.
-                if (r < coreRadius)
+
+            // Pull in from the outer reach; anything that reaches the core is caught.
+            if (s > 0f)
+                foreach (var h in Health.All)
                 {
-                    float k = 1f - r / coreRadius;
-                    float above = rb.position.y - OceanWaves.HeightAt(rb.position);
-                    if (above < 18f) accel += Vector3.up * (Physics.gravity.magnitude * 0.9f + 7f) * k;
-                    accel -= inward * 8f * k;   // the spin throws it back out
-                    if (Net.IsAuthority) h.TakeDamage(coreDamage * s * Time.fixedDeltaTime, rb.position, null);
+                    if (h == null || h.IsDead) continue;
+                    var rb = h.GetComponent<Rigidbody>();
+                    if (rb == null || rb.isKinematic || IsCaught(rb)) continue;
+                    if (thrownUntil.TryGetValue(rb, out float until) && Time.time < until) continue;
+                    Vector3 d = rb.position - c;
+                    d.y = 0f;
+                    float r = d.magnitude;
+                    if (r > reach || r < 0.01f) continue;
+                    float f = 1f - r / reach;
+                    Vector3 inward = -d / r;
+                    Vector3 tangent = Vector3.Cross(Vector3.up, inward);
+                    // Strong enough to beat a keel's grip: you have to sail hard to break free.
+                    rb.AddForce((inward * (7f + 30f * f * f) + tangent * 16f * f) * s, ForceMode.Acceleration);
+                    rb.AddTorque(Vector3.up * 0.8f * f * s, ForceMode.Acceleration);
+                    if (r < coreRadius * 1.3f && s > 0.3f)
+                    {
+                        caught.Add(new Caught { h = h, rb = rb, t = 0f, angle = Mathf.Atan2(d.z, d.x), radius = r });
+                        Sfx.Play(Sfx.Kind.Splash, rb.position, 1f);
+                        FX.Splash(rb.position, 2.4f);
+                        if (h.GetComponent<Captain>() && h.GetComponent<Captain>().IsLocal) RunLog.PostLocal("Caught in the waterspout!", new Color(0.7f, 0.85f, 1f));
+                    }
                 }
-                rb.AddForce(accel * s, ForceMode.Acceleration);
-                rb.AddTorque(Vector3.up * 0.6f * f * s, ForceMode.Acceleration);
+
+            // Carry the caught round and up the funnel, then throw them out along the spin.
+            for (int i = caught.Count - 1; i >= 0; i--)
+            {
+                var k = caught[i];
+                if (k.rb == null || k.h == null || k.h.IsDead || k.rb.isKinematic) { caught.RemoveAt(i); continue; }
+                k.t += dt;
+                float u = Mathf.Clamp01(k.t / CarryTime);
+                k.angle += Mathf.Lerp(1.6f, 3.2f, u) * dt;
+                k.radius = Mathf.Lerp(k.radius, 9f, dt * 1.5f);
+                float sea = OceanWaves.HeightAt(c);
+                Vector3 want = c + new Vector3(Mathf.Cos(k.angle), 0f, Mathf.Sin(k.angle)) * k.radius
+                             + Vector3.up * (sea + Mathf.SmoothStep(1f, CarryHeight, u));
+                // Steer the body onto the path with its velocity, so collisions and physics still apply.
+                Vector3 v = (want - k.rb.position) / Mathf.Max(dt, 0.001f);
+                k.rb.linearVelocity = Vector3.Lerp(k.rb.linearVelocity, Vector3.ClampMagnitude(v, 60f), 0.25f);
+                // Spin with the wind and roll about, more the higher it goes.
+                k.rb.angularVelocity = new Vector3(Mathf.Sin(k.t * 2.3f) * 1.2f * u, 2.2f + 1.5f * u, Mathf.Cos(k.t * 1.7f) * 1.4f * u);
+                if (Net.IsAuthority) k.h.TakeDamage(coreDamage * dt, k.rb.position, null);
+
+                if (k.t >= CarryTime)
+                {
+                    Vector3 outward = new Vector3(Mathf.Cos(k.angle), 0f, Mathf.Sin(k.angle));
+                    Vector3 spin = Vector3.Cross(Vector3.up, -outward);   // the direction the funnel turns
+                    k.rb.linearVelocity = (outward * 0.55f + spin * 0.85f).normalized * ThrowSpeed + Vector3.up * 9f;
+                    k.rb.angularVelocity = new Vector3(Random.Range(-1.5f, 1.5f), Random.Range(-2f, 2f), Random.Range(-2f, 2f));
+                    thrownUntil[k.rb] = Time.time + 7f;
+                    if (!airborne.Contains(k.rb)) airborne.Add(k.rb);
+                    if (Net.IsAuthority) k.h.TakeDamage(coreDamage * 1.5f, k.rb.position, null);
+                    caught.RemoveAt(i);
+                }
+            }
+        }
+
+        // Thrown ships hit the sea with a big splash (checked every frame by whichever tornado runs first).
+        static int splashFrame = -1;
+        void LateUpdate()
+        {
+            if (splashFrame == Time.frameCount) return;
+            splashFrame = Time.frameCount;
+            for (int i = airborne.Count - 1; i >= 0; i--)
+            {
+                var rb = airborne[i];
+                if (rb == null) { airborne.RemoveAt(i); continue; }
+                float sea = OceanWaves.HeightAt(rb.position);
+                if (rb.position.y < sea + 1.5f && rb.linearVelocity.y < -4f)
+                {
+                    FX.Splash(rb.position, 3f);
+                    FX.Splash(rb.position + rb.transform.forward * 7f, 2f);
+                    airborne.RemoveAt(i);
+                }
             }
         }
 

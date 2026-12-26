@@ -13,6 +13,8 @@ Every piece of friend-playtest feedback so far, what was done about it, and wher
 | 5 | Some ships have no sail emblem | Emblems sat a few cm off the cloth, and that gap shrank as sails eased, so they z-fought and vanished at range. Each emblem layer is now kept a fixed distance off the sail | Done, untested |
 | 6 | Debug panel for faster playtests | F3 panel: cheats, weapons, cards, trinkets, world | Done |
 | 7 | Kill counter top-left | Ships you sank yourself, beside the level badge | Done, untested |
+| 9 | Tornado does nothing; it should lift and throw you | Pull strong enough to beat the keel. In the core the ship is caught, carried 2.8 s round and up the funnel to about 42 m, then thrown out along the spin at 34 m/s. Big splash on landing | Done, verified in editor |
+| 10 | Sky and deep entries feel bad since they were scripted | Back to real physics like the original bug: helm live, the ship plunges in and bobs up on its own buoyancy, or rises masts-first from the deep (helped up to 26 m/s until the last 45 m). Can't be hurt until settled. Debug panel: DROP FROM SKY / RISE FROM DEEP / TORNADO ON ME | Done, verified in editor |
 | 8 | BUG: barrels hurt every ship on the map | A direction helper was used as a distance (always 1 m), so burning slicks lit every ship everywhere. Fixed in 8 places, including mortar range/flight, tornado and whirlpool reach, and the never-firing "chased" check | Fixed, verified in editor |
 
 ## Patch 3 (25 Dec 2026)

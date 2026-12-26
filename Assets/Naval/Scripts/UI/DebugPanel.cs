@@ -41,6 +41,7 @@ namespace Naval
         /// <summary>Called by <see cref="Health.TakeDamage"/> on the authority: returns the damage to apply.</summary>
         public static float Filter(Health target, float amount, Health source)
         {
+            if (DramaticEntry.Protects(target)) return 0f;   // ships making a sky/deep entrance can't be hurt
             if (God && target.team == 0)
             {
                 var me = Captain.Local;
@@ -264,6 +265,13 @@ namespace Naval
             if (UIKit.Button(Cell(row, 1, 3), "WHIRLPOOL", false, 14, Host)) { Whirlpool.Spawn(ahead, 70f, 12f, 60f); Say("Whirlpool 160 m ahead"); }
             if (UIKit.Button(Cell(row, 2, 3), "ROGUE WAVE", false, 14, Host))
             { RogueWave.Spawn(ship.position + ship.forward * 300f, -ship.forward, 9f, 30f); Say("Rogue wave incoming"); }
+
+            Label("TEST HERE");
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 3), "DROP FROM SKY", false, 13)) { DramaticEntry.Begin(me, true); Say("Dropping from 500 m"); }
+            if (UIKit.Button(Cell(row, 1, 3), "RISE FROM DEEP", false, 13)) { DramaticEntry.Begin(me, false); Say("Rising from 500 m down"); }
+            if (UIKit.Button(Cell(row, 2, 3), "TORNADO ON ME", false, 13, Host))
+            { Tornado.Spawn(ship.position + ship.right * 30f, ship.forward, 45f); Say("Tornado 30 m to starboard"); }
 
             Label("ENEMIES (host / solo)");
             row = Row();
