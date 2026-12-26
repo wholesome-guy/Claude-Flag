@@ -50,6 +50,12 @@ namespace Naval
 
         public int MaxSailLevel => sailSpeeds.Length - 1;
         public float ForwardSpeed { get; private set; }
+
+        // Moving water under the hull (whirlpools): the ship sails, grips and turns relative to it.
+        Vector3 current;
+        float currentSpin;
+        /// <summary>Hazards call this every physics step: the water's velocity here, and how fast it turns (rad/s).</summary>
+        public void AddCurrent(Vector3 waterVelocity, float spin) { current += waterVelocity; currentSpin += spin; }
         public float Rudder { get; private set; }
         public float SailAmount { get; private set; }
         public bool HasRam => builder && builder.ram;
@@ -157,15 +163,21 @@ namespace Naval
 
             ForwardSpeed = Vector3.Dot(vel, fwd);
             recentSpeed = Mathf.Max(ForwardSpeed, recentSpeed - 8f * dt);
-            float lateral = Vector3.Dot(vel, right);
+            // Sails and keel work against the water, which may itself be moving (a whirlpool).
+            Vector3 waterVel = current; waterVel.y = 0f;
+            float waterSpin = currentSpin;
+            current = Vector3.zero; currentSpin = 0f;
+            Vector3 rel = vel - waterVel;
+            float throughWater = Vector3.Dot(rel, fwd);
+            float lateral = Vector3.Dot(rel, right);
 
             bool oiled = Oiled;
-            rb.AddForce(fwd * ((targetSpeed - ForwardSpeed) * 0.8f), ForceMode.Acceleration);
+            rb.AddForce(fwd * ((targetSpeed - throughWater) * 0.8f), ForceMode.Acceleration);
             rb.AddForce(-right * (lateral * keelGrip * (oiled ? 0.12f : 1f)), ForceMode.Acceleration);
 
             float steer = controlsEnabled ? Mathf.Clamp(steerInput, -1f, 1f) : 0f;
             Rudder = Mathf.MoveTowards(Rudder, steer, rudderSpeed * dt);
-            float speed01 = Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / Mathf.Max(1f, sailSpeeds[MaxSailLevel]));
+            float speed01 = Mathf.Clamp01(Mathf.Abs(throughWater) / Mathf.Max(1f, sailSpeeds[MaxSailLevel]));
             // Aground, the crew can pole the bow round at the full turn rate.
             // Less sail turns tighter: furled ships pivot almost twice as fast as at full sail, so slowing
             // down is a real choice in a fight. Even dead in the water the crew can warp her round.
@@ -175,6 +187,7 @@ namespace Naval
             if (oiled) turnFactor *= 0.3f;
             float desiredYaw = Rudder * turnRate * turnMultiplier * turnFactor * Mathf.Deg2Rad;
             if (oiled) desiredYaw += Mathf.Sin(Time.time * 1.7f + transform.position.x * 0.1f) * 0.35f;   // spinning on the slick
+            desiredYaw += waterSpin;   // turning water turns the ship with it
             float yawError = desiredYaw - rb.angularVelocity.y;
             rb.AddTorque(up * (yawError * 4f), ForceMode.Acceleration);
 

@@ -262,7 +262,7 @@ namespace Naval
             Label("HAZARDS AHEAD (host / solo)");
             row = Row();
             if (UIKit.Button(Cell(row, 0, 3), "TORNADO", false, 14, Host)) { Tornado.Spawn(ahead, -ship.forward, 60f); Say("Tornado 160 m ahead"); }
-            if (UIKit.Button(Cell(row, 1, 3), "WHIRLPOOL", false, 14, Host)) { Whirlpool.Spawn(ahead, 70f, 12f, 60f); Say("Whirlpool 160 m ahead"); }
+            if (UIKit.Button(Cell(row, 1, 3), "WHIRLPOOL", false, 14, Host)) { Vector3 wp = ship.position + ship.forward * 100f; wp.y = 0f; Whirlpool.Spawn(wp, 70f, 12f, 60f); Say("Whirlpool 100 m ahead: you're in its reach"); }
             if (UIKit.Button(Cell(row, 2, 3), "ROGUE WAVE", false, 14, Host))
             { RogueWave.Spawn(ship.position + ship.forward * 300f, -ship.forward, 9f, 30f); Say("Rogue wave incoming"); }
 

@@ -13,7 +13,7 @@ namespace Naval
     public class DramaticEntry : MonoBehaviour
     {
         public const float Height = 500f;
-        const float MaxTime = 60f, DeepAssistBelow = 45f, DeepRiseSpeed = 26f;
+        const float MaxTime = 60f, DeepAssistBelow = 35f, DeepRiseSpeed = 52f;
 
         bool fromSky;
         float started, surfacedAt = -1f, nextFx;
@@ -71,7 +71,7 @@ namespace Naval
         void FixedUpdate()
         {
             // From deep down the natural rise (about 11 m/s) would take most of a minute: help it up to
-            // ~26 m/s while it's far below, and let its own buoyancy do the last 45 m and the breach.
+            // ~52 m/s while it's far below (about 15 s from 500 m), and let its own buoyancy do the last 35 m and the breach.
             if (rb == null || fromSky) return;
             float sea = OceanWaves.HeightAt(rb.position);
             float vy = rb.linearVelocity.y;

@@ -17,13 +17,11 @@ namespace Naval
         public float growTime = 6f;
         [Tooltip("Pull reaches this many radii out.")]
         public float reach = 1.7f;
-        [Tooltip("Inward pull (m/s²) at the edge of the reach and at the centre.")]
-        public Vector2 pull = new(1f, 4.5f);
-        [Tooltip("Swirl (m/s²) at full strength.")]
-        public float swirl = 4f;
         [Tooltip("Speed (m/s) the water carries a ship round at the core, and inward at the edge / core.")]
-        public float spinSpeed = 15f;
-        public Vector2 inflow = new(2.5f, 9f);
+        public float spinSpeed = 22f;
+        public Vector2 inflow = new(1.2f, 4.5f);
+        [Tooltip("Seconds a ship is ground in the core before the whirlpool spits it out.")]
+        public float spitAfter = 4f;
         [Tooltip("Hull damage per second in the core.")]
         public float coreDamage = 12f;
         public float coreFraction = 0.3f;
@@ -105,38 +103,72 @@ namespace Naval
                 OceanWaves.Whirlpools[slot] = new Vector4(center.x, center.z, radius * Mathf.Lerp(0.4f, 1f, s), depth * s);
         }
 
+        // Time each ship has spent in the core, and ships just spat out (left alone for a moment).
+        readonly System.Collections.Generic.Dictionary<Rigidbody, float> inCore = new();
+        readonly System.Collections.Generic.Dictionary<Rigidbody, float> spatUntil = new();
+
         void FixedUpdate()
         {
             float s = Strength;
             if (s <= 0f) return;
+            float dt = Time.fixedDeltaTime;
             float outer = radius * reach;
             foreach (var h in Health.All)
             {
                 if (h == null || h.IsDead) continue;
                 var rb = h.GetComponent<Rigidbody>();
                 if (rb == null || rb.isKinematic) continue;
+                if (spatUntil.TryGetValue(rb, out float until) && Time.time < until) continue;
                 Vector3 d = rb.position - center;
                 d.y = 0f;
                 float r = d.magnitude;
-                if (r > outer || r < 0.01f) continue;
+                if (r > outer || r < 0.01f) { inCore.Remove(rb); continue; }
                 float f = 1f - r / outer;
                 Vector3 inward = -d / r;
-                Vector3 tangent = Vector3.Cross(Vector3.up, inward); // spins anticlockwise seen from above
-                // The water moves: round at a speed that climbs towards the core, and inward. The ship is
-                // dragged towards the water's motion, so it spirals in unless its sails beat the inflow.
-                Vector3 v = rb.linearVelocity; v.y = 0f;
-                float wantRound = spinSpeed * Mathf.Pow(f, 0.7f);
-                float wantIn = Mathf.Lerp(inflow.x, inflow.y, f * f);
-                float round = Vector3.Dot(v, tangent), inSpeed = Vector3.Dot(v, inward);
-                Vector3 accel = tangent * (wantRound - round) * 0.9f + inward * Mathf.Max(0f, wantIn - inSpeed) * 0.9f;
-                accel += inward * Mathf.Lerp(pull.x, pull.y, f * f) * 0.5f;
-                // Sucked down the funnel's slope, heeling in towards the middle.
-                accel += Vector3.down * 5f * f * f;
-                rb.AddForce(accel * s, ForceMode.Acceleration);
-                rb.AddTorque(Vector3.up * 0.35f * f * s + Vector3.Cross(Vector3.up, inward) * 0.8f * f * s, ForceMode.Acceleration);
+                Vector3 tangent = Vector3.Cross(Vector3.up, inward);   // anticlockwise seen from above
 
-                if (r < radius * coreFraction && Net.IsAuthority)
-                    h.TakeDamage(coreDamage * s * Time.fixedDeltaTime, rb.position, null);
+                // The water itself goes round fast and creeps inward slowly, so a ship caught in it laps the
+                // funnel again and again, each lap a little tighter and lower down the slope.
+                float wantRound = spinSpeed * Mathf.Lerp(0.45f, 1f, Mathf.Pow(f, 0.6f));
+                float wantIn = Mathf.Lerp(inflow.x, inflow.y, f * f);
+                Vector3 water = tangent * wantRound + inward * wantIn;
+                // Ships float in the moving water: their sails and keel push against it, so with sails furled
+                // they go wherever it goes, and at full sail heading out they can still beat the slow inflow
+                // near the rim. The water also turns them, as it turns round the centre.
+                var sc = h.GetComponent<ShipController>();
+                if (sc && !sc.remote)
+                {
+                    sc.AddCurrent(water * s, -wantRound / Mathf.Max(r, 8f) * s);   // anticlockwise = negative yaw in Unity
+                    // Going round needs a pull to the centre (v²/r), or the ship would slide out of the turn.
+                    rb.AddForce(inward * (wantRound * wantRound / Mathf.Max(r, 8f)) * s * s, ForceMode.Acceleration);
+                }
+                else
+                {
+                    Vector3 v = rb.linearVelocity; v.y = 0f;
+                    rb.AddForce((water * s - v) * 1.5f, ForceMode.Acceleration);
+                }
+                // Heel in towards the middle, and get dragged down the slope.
+                rb.AddTorque(Vector3.Cross(Vector3.up, inward) * 1.1f * f * s, ForceMode.Acceleration);
+                rb.AddForce(Vector3.down * 6f * f * f * s, ForceMode.Acceleration);
+
+                if (r < radius * coreFraction)
+                {
+                    // The core: the hull grinds, the ship rides half under, and after a few seconds it's spat out.
+                    if (Net.IsAuthority) h.TakeDamage(coreDamage * s * dt, rb.position, null);
+                    rb.AddForce(Vector3.down * 7f * s, ForceMode.Acceleration);
+                    inCore.TryGetValue(rb, out float t);
+                    t += dt;
+                    inCore[rb] = t;
+                    if (t > spitAfter)
+                    {
+                        rb.linearVelocity = -inward * 22f + tangent * 12f + Vector3.up * 7f;
+                        rb.angularVelocity = new Vector3(Random.Range(-1f, 1f), Random.Range(-1.5f, 1.5f), Random.Range(-1f, 1f));
+                        FX.Splash(rb.position, 3f);
+                        inCore.Remove(rb);
+                        spatUntil[rb] = Time.time + 5f;
+                    }
+                }
+                else inCore.Remove(rb);
             }
         }
     }
