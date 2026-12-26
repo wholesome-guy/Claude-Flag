@@ -31,6 +31,17 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] Whirlpool spirals ships down instead of sucking them straight in
 - [x] Camera shake capped when bombarded
 - [x] Playtest zip: `Builds/Jackdaw_Playtest_Patch5.zip` (patch 4 fixes, Jackdaw rename, generated icons, Steampunk UI)
+
+## Patch 5 feedback (26 Dec)
+
+- [x] Hull damage fills from the stern; new top-down ship silhouette on the hull card
+- [x] HUD text fits its frames (upgrade timer, XP, cargo, sail)
+- [x] No seam lines in buttons; all buttons the same plate with hover and press animation
+- [x] END TUTORIAL returns to where it started (title or haven)
+- [x] Gear level badge, Steampunk hazard warning, pills and bars
+- [x] HUD meters setting: bars (default) or gauges, with screenshots to choose from
+- [x] "TITLE" button
+- [ ] Pick bars or gauges after seeing the screenshots
 - [ ] Playtest patch 4 visually: emblems at range, barrel model, spyglass height on big ships, sail card position
 
 ## Must have before release

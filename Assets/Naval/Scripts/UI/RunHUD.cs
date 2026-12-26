@@ -263,12 +263,12 @@ namespace Naval
                 // The warning: the last seconds count down big and gold while the sea slows.
                 string t = warn ? Mathf.CeilToInt(up.TimeToNext).ToString() : UIKit.Clock(up.TimeToNext);
                 float w = warn ? 210f : 150f;
-                var r = new Rect(W * 0.5f - w * 0.5f, y, w, 46);
+                var r = new Rect(W * 0.5f - w * 0.5f, y, w, 52);
                 float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
                 UIKit.Panel(r, warn ? UIKit.WithAlpha(UIKit.Gold, pulse) : null, 10f, warn ? new Color(0.25f, 0.18f, 0.04f, 0.9f) : UIKit.InkSoft);
-                UIKit.Text(new Rect(r.x, r.y + 5, r.width, 12), warn ? "UPGRADE INCOMING - HOLD FIRE" : "NEXT UPGRADE", 10, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(r.x, r.y + 9, r.width, 12), warn ? "UPGRADE INCOMING - HOLD FIRE" : "NEXT UPGRADE", 9, UIKit.Gold, true, TextAnchor.MiddleCenter);
                 bool soon = up.TimeToNext < 5f;
-                UIKit.Text(new Rect(r.x, r.y + 18, r.width, 24), t, warn ? 22 : 20, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(r.x, r.y + 22, r.width, 22), t, warn ? 20 : 18, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
                 y = r.yMax + 6;
             }
 
@@ -297,28 +297,41 @@ namespace Naval
         /// <summary>Top left: level, XP bar and XP needed.</summary>
         void DrawCaptain(float W)
         {
-            var r = new Rect(16, 16, 240, 46);
+            bool gauges = GameSettings.HudGauges && UIKit.Steam != null;
+            var r = new Rect(16, 16, gauges ? 196f : 240f, gauges ? 96f : 54f);
             UIKit.Panel(r, null, 10f, UIKit.InkSoft);
-            var ink = new Color(0.2f, 0.12f, 0.03f);
-            var badge = new Rect(r.x + 8, r.y + 7, 32, 32);
-            UIKit.Box(badge, UIKit.Gold, 16f);
-            UIKit.Text(badge, me.Level.ToString(), 16, ink, true, TextAnchor.MiddleCenter);
+            // The level gear turns while level-ups are waiting to be picked.
+            if (me.PendingLevels > 0) badgeSpin += Time.unscaledDeltaTime * 40f;
+            float bsz = gauges ? 46f : 40f;
+            var badge = new Rect(r.x + 7, r.y + r.height * 0.5f - bsz * 0.5f, bsz, bsz);
+            UIKit.LevelBadge(badge, me.Level, badgeSpin);
 
-            float x = badge.xMax + 10, w = r.xMax - 12 - x;
-            UIKit.Bar(new Rect(x, r.y + 12, w, 8), shownXP, UIKit.Gold);
-            UIKit.Text(new Rect(x, r.y + 24, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 11, UIKit.Muted);
-            if (me.PendingLevels > 0)
-                UIKit.Text(new Rect(x, r.y + 24, w, 14), $"+{me.PendingLevels} ready", 11, UIKit.Gold, true, TextAnchor.MiddleRight);
+            float x = badge.xMax + 8, w = r.xMax - 10 - x;
+            if (gauges)
+            {
+                float gw = w + 6f, gh = gw * 336f / 499f;
+                UIKit.Gauge(new Rect(x - 4f, r.y + r.height * 0.5f - gh * 0.5f - 4f, gw, gh), shownXP, ref xpNeedle,
+                    $"{Num.Show(Mathf.Floor(me.XP))}", me.PendingLevels > 0 ? $"+{me.PendingLevels} READY" : "XP");
+            }
+            else
+            {
+                UIKit.Bar(new Rect(x, r.y + 15, w, 9), shownXP, UIKit.Gold);
+                UIKit.Text(new Rect(x, r.y + 28, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 10, UIKit.Muted);
+                if (me.PendingLevels > 0)
+                    UIKit.Text(new Rect(x, r.y + 28, w, 14), $"+{me.PendingLevels} ready", 10, UIKit.Gold, true, TextAnchor.MiddleRight);
+            }
 
             // Kill counter beside it: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
             killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
             var k = new Rect(r.xMax + 8, r.y, 84, r.height);
             UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
-            UIKit.Text(new Rect(k.x, k.y + 4, k.width, 14), "KILLS", 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(k.x, k.y + 16, k.width, 28), me.Kills.ToString(), Mathf.RoundToInt(20f + 8f * killPop), UIKit.Gold, true, TextAnchor.MiddleCenter);
+            float ky = k.y + k.height * 0.5f - 22f;
+            UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), Mathf.RoundToInt(18f + 8f * killPop), UIKit.Gold, true, TextAnchor.MiddleCenter);
         }
 
+        float badgeSpin, xpNeedle, cargoNeedle;
         int shownKills;
         float killPop;
 
@@ -326,11 +339,23 @@ namespace Naval
         void DrawCargo(RunDirector run, float W)
         {
             string text = $"CARGO  {me.Cargo} / {me.Capacity}";
-            float w = UIKit.TextWidth(text, 15, true) + 28f;
-            var r = new Rect(W - 16 - w, 16, w, 34);
             bool full = me.Cargo >= me.Capacity;
-            UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
-            UIKit.Text(r, text, 15, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+            Rect r;
+            if (GameSettings.HudGauges && UIKit.Steam != null)
+            {
+                r = new Rect(W - 16 - 132, 16, 132, 96);
+                UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
+                float gw = 128f, gh = gw * 336f / 499f;
+                UIKit.Gauge(new Rect(r.x + 2f, r.y + r.height * 0.5f - gh * 0.5f - 4f, gw, gh), me.Capacity > 0 ? (float)me.Cargo / me.Capacity : 0f, ref cargoNeedle,
+                    $"{me.Cargo}/{me.Capacity}", "CARGO", full ? new Color(0.6f, 0.4f, 0.05f) : (Color?)null);
+            }
+            else
+            {
+                float w = UIKit.TextWidth(text, 14, true) + 36f;
+                r = new Rect(W - 16 - w, 16, w, 40);
+                UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
+                UIKit.Text(r, text, 14, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+            }
 
             // How far off escape is.
             int left = run.TargetsToHaven;
@@ -613,8 +638,12 @@ namespace Naval
 
         /// <summary>The title screen shows once per launch; restarts go straight to the haven.</summary>
         static bool titlePassed;
+
+        /// <summary>The tutorial was started from the title screen, so leaving it goes back there.</summary>
+        public static bool TutorialFromTitle;
+        public static void ShowTitle() => titlePassed = false;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => titlePassed = false;
+        static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; }
 
         enum HavenTab { Equipment, Crew }   // settings live on the title screen
         static HavenTab havenTab;
@@ -652,7 +681,7 @@ namespace Naval
             const float bw = 300f, bh = 50f, gap = 14f;
             if (UIKit.Button(new Rect(x, y, bw, bh + 6), "SET OUT", true, 22)) { titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
             y += bh + 6 + gap;
-            if (UIKit.Button(new Rect(x, y, bw, bh), "TUTORIAL", false, 17)) { titlePassed = true; titleSettings = false; Tutorial.Begin(run); }
+            if (UIKit.Button(new Rect(x, y, bw, bh), "TUTORIAL", false, 17)) { titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
             y += bh + gap;
             if (UIKit.Button(new Rect(x, y, bw, bh), "SETTINGS", titleSettings, 17)) titleSettings = !titleSettings;
             y += bh + gap;
@@ -662,7 +691,7 @@ namespace Naval
 
             if (titleSettings)
             {
-                float pw = Mathf.Min(620f, W - band - 80f), ph = 470f;
+                float pw = Mathf.Min(620f, W - band - 80f), ph = 540f;
                 var r = new Rect(Mathf.Max(band + 40f, W - pw - 60f), H * 0.5f - ph * 0.5f, pw, ph);
                 UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
                 UIKit.Text(new Rect(r.x, r.y + 16, r.width, 36), "SETTINGS", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
@@ -677,7 +706,7 @@ namespace Naval
             var r = new Rect(W * 0.5f - 400, H * 0.5f - ph * 0.5f, 800, ph);
             UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
 
-            if (!Net.Online && UIKit.Button(new Rect(r.x + 18, r.y + 18, 92, 26), "< TITLE", false, 11)) titlePassed = false;
+            if (!Net.Online && UIKit.Button(new Rect(r.x + 18, r.y + 18, 92, 26), "TITLE", false, 11)) titlePassed = false;
             if (UIKit.Button(new Rect(r.xMax - 128, r.y + 18, 110, 26), "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
             UIKit.Text(new Rect(r.x, r.y + 18, r.width, 46), "SAFE HAVEN", 38, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 64, r.width, 18),
@@ -706,7 +735,7 @@ namespace Naval
             // Footer: tutorial on the left, set sail in the middle.
             UIKit.Line(new Rect(r.x + 32, r.yMax - 88, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
             var tut = new Rect(r.x + 32, r.yMax - 70, 170, 44);
-            if (UIKit.Button(tut, "TUTORIAL", false, 14, !Net.Online)) Tutorial.Begin(run);
+            if (UIKit.Button(tut, "TUTORIAL", false, 14, !Net.Online)) { TutorialFromTitle = false; Tutorial.Begin(run); }
             UIKit.Text(new Rect(tut.x, tut.yMax + 2, tut.width, 14), Net.Online ? "single-player only" : "learn the controls", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             var sail = new Rect(r.x + r.width * 0.5f - 150, r.yMax - 74, 300, 54);
@@ -930,7 +959,7 @@ namespace Naval
             }
             else if (Tutorial.Active)
             {
-                if (UIKit.Button(again, "BACK TO THE HAVEN", true, 18)) Tutorial.Quit();
+                if (UIKit.Button(again, TutorialFromTitle ? "BACK TO THE TITLE" : "BACK TO THE HAVEN", true, 18)) Tutorial.Quit();
             }
             else if (UIKit.Button(again, "SAIL AGAIN", true, 18)) run.Restart();
         }

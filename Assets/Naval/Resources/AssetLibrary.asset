@@ -162,3 +162,6 @@ MonoBehaviour:
   uiButton: {fileID: -8021671653886854194, guid: 33b384510e7d3d247906df748fc23190, type: 3}
   uiButtonHover: {fileID: -1923020103155170584, guid: 33b384510e7d3d247906df748fc23190, type: 3}
   uiButtonPrimary: {fileID: -8620180257736979365, guid: 79a7402d737896e4fbd2bf9495d015cc, type: 3}
+  uiBarTrack: {fileID: -5672574732366779016, guid: 5d593e9186bddfa43930dcc3c3be5f84, type: 3}
+  uiBarFill: {fileID: 7518163173404267975, guid: 5d593e9186bddfa43930dcc3c3be5f84, type: 3}
+  uiGear: {fileID: -4374215236208778123, guid: 79a7402d737896e4fbd2bf9495d015cc, type: 3}

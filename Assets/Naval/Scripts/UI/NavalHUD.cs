@@ -12,7 +12,7 @@ namespace Naval
         Health health;
         Camera cam;
         bool showHelp = true;
-        float shownHull = 1f, hurtFlash, needle = 1f;
+        float shownHull = 1f, hurtFlash, needle = 1f, sailNeedle;
 
         void Start()
         {
@@ -81,8 +81,16 @@ namespace Naval
                     float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 8f);
                     float w = UIKit.TextWidth(warn, 15, true) + 40f;
                     var r = new Rect(W * 0.5f - w * 0.5f, H * 0.2f, w, 34f);
-                    UIKit.Box(r, new Color(0.3f, 0.08f, 0.05f, 0.8f), 12f);
-                    UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, pulse), 1.5f, 12f);
+                    if (UIKit.Steam != null)
+                    {
+                        r = new Rect(r.x - 20f, r.y - 3f, r.width + 40f, r.height + 6f);
+                        UIKit.NineSlice(r, UIKit.Steam.uiButton, r.height / 254f, true, Color.Lerp(new Color(1f, 0.55f, 0.45f), Color.white, pulse - 0.65f));
+                    }
+                    else
+                    {
+                        UIKit.Box(r, new Color(0.3f, 0.08f, 0.05f, 0.8f), 12f);
+                        UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, pulse), 1.5f, 12f);
+                    }
                     UIKit.Text(r, warn, 15, UIKit.WithAlpha(UIKit.Cream, pulse + 0.2f), true, TextAnchor.MiddleCenter);
                 }
             }
@@ -186,14 +194,21 @@ namespace Naval
 
         static Texture2D hullTex, hullEdgeTex, lensTex;
 
-        /// <summary>Half the hull's width (0..1) at <paramref name="t"/> from stern (0) to bow (1).</summary>
+        /// <summary>Half the hull's width (0..1) at <paramref name="t"/> from stern (0) to bow (1). The hull runs to
+        /// t = 0.9; the bowsprit beyond it is drawn as a detail. A flat transom, straight sides, a pointed bow.</summary>
         static float HullHalf(float t)
         {
-            if (t > 0.42f) { float u = (t - 0.42f) / 0.58f; return Mathf.Sqrt(Mathf.Max(0f, 1f - u * u * u * 1.0f)) * (1f - 0.15f * u); }
-            return Mathf.Lerp(0.74f, 1f, Mathf.SmoothStep(0f, 1f, t / 0.42f));
+            if (t >= 0.9f) return 0f;
+            if (t < 0.07f) return Mathf.Lerp(0.82f, 0.93f, Mathf.Sqrt(t / 0.07f));
+            if (t < 0.52f) return Mathf.Lerp(0.93f, 1f, Mathf.SmoothStep(0f, 1f, (t - 0.07f) / 0.3f));
+            float u = (t - 0.52f) / 0.38f;
+            return Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(u, 1.7f)), 0.62f);
         }
 
-        /// <summary>White silhouette textures of the hull seen from above (fill, and a thin edge), made once.</summary>
+        /// <summary>
+        /// Top-down ship textures, made once: the hull fill (white, for tinting), and a detail layer — outline,
+        /// inner rail, deck planks, quarterdeck and forecastle breaks, two masts, a hatch grating and the bowsprit.
+        /// </summary>
         static void EnsureHullTextures()
         {
             if (hullTex != null) return;
@@ -202,20 +217,42 @@ namespace Naval
             hullEdgeTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             var fill = new Color32[w * h];
             var edge = new Color32[w * h];
+            float cx = w * 0.5f, maxHalf = w * 0.5f - 3f;
+            float Circle(float x, float y, float px, float py, float r, float width)
+                => Mathf.Clamp01(1f - Mathf.Abs(Mathf.Sqrt((x - px) * (x - px) + (y - py) * (y - py)) - r) / width);
             for (int y = 0; y < h; y++)
             {
-                float t = (y + 0.5f) / h;   // texture rows run bottom (stern) to top (bow)
-                float half = HullHalf(t) * (w * 0.5f - 2f);
+                float t = (y + 0.5f) / h;   // rows run bottom (stern) to top (bow)
+                float half = HullHalf(t) * maxHalf;
                 for (int x = 0; x < w; x++)
                 {
-                    float dx = Mathf.Abs(x + 0.5f - w * 0.5f);
-                    // Soft edges, and fade the very stern/bow rows in.
-                    float inside = Mathf.Clamp01(half - dx + 0.5f);
-                    if (t < 0.01f || t > 0.995f) inside = 0f;
-                    float ring = Mathf.Clamp01(1f - Mathf.Abs(half - 1.6f - dx) / 1.6f) * (half > 2f ? 1f : 0f);
-                    if (y < 3) ring = Mathf.Max(ring, inside);   // the transom
+                    float px = x + 0.5f, dx = Mathf.Abs(px - cx), py = y + 0.5f;
+                    float inside = t < 0.004f ? 0f : Mathf.Clamp01(half - dx + 0.5f);
+                    float a = 0f;
+                    if (inside > 0f)
+                    {
+                        float fromEdge = half - dx;
+                        a = Mathf.Max(a, Mathf.Clamp01(1f - Mathf.Abs(fromEdge - 1.2f) / 1.3f));                  // outline
+                        if (y < 2) a = Mathf.Max(a, inside);                                                          // transom
+                        float rail = half - 5f;
+                        if (rail > 2f && t > 0.03f && t < 0.86f) a = Mathf.Max(a, 0.5f * Mathf.Clamp01(1f - Mathf.Abs(dx - rail) / 0.9f));
+                        if (dx < rail - 1f && t > 0.05f && t < 0.84f && (x % 6) == 0) a = Mathf.Max(a, 0.12f);     // planks
+                        if (dx < rail && Mathf.Abs(t - 0.22f) < 0.004f) a = Mathf.Max(a, 0.55f);                     // quarterdeck break
+                        if (dx < rail && Mathf.Abs(t - 0.72f) < 0.004f) a = Mathf.Max(a, 0.45f);                     // forecastle break
+                        if (t > 0.47f && t < 0.53f && dx < 7f)                                                          // hatch grating
+                            a = Mathf.Max(a, ((x % 3) == 0 || (y % 3) == 0 || dx > 6f || t < 0.475f || t > 0.525f) ? 0.4f : 0.08f);
+                    }
+                    // Masts, with a ring round each.
+                    foreach (float mt in new[] { 0.36f, 0.62f })
+                    {
+                        float my = mt * h;
+                        a = Mathf.Max(a, 0.85f * Circle(px, py, cx, my, 4.2f, 1.2f));
+                        if ((px - cx) * (px - cx) + (py - my) * (py - my) < 9f) a = Mathf.Max(a, 0.55f);
+                    }
+                    // Bowsprit: a thin spar from the bow tip to the top edge.
+                    if (t > 0.86f && dx < Mathf.Lerp(1.8f, 0.6f, (t - 0.86f) / 0.14f)) a = Mathf.Max(a, 0.8f);
                     fill[y * w + x] = new Color32(255, 255, 255, (byte)(inside * 255f));
-                    edge[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Min(inside, ring) * 255f));
+                    edge[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
                 }
             }
             hullTex.SetPixels32(fill); hullTex.Apply();
@@ -242,8 +279,8 @@ namespace Naval
             float n = health.Normalized;
             float settled = Mathf.Max(n, shownHull);
             var dmg = Color.Lerp(new Color(0.62f, 0.2f, 0.17f, 0.55f), new Color(0.85f, 0.4f, 0.32f, 0.7f), hurtFlash * 0.6f);
-            FillHullBand(ship, settled, 1f, dmg);
-            if (shownHull > n) FillHullBand(ship, n, shownHull, new Color(0.9f, 0.5f, 0.4f, 0.5f));
+            FillHullBand(ship, 0f, 1f - settled, dmg);
+            if (shownHull > n) FillHullBand(ship, 1f - shownHull, 1f - n, new Color(0.9f, 0.5f, 0.4f, 0.5f));
             GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(1f, 0.92f, 0.8f, 0.55f), 0f, 0f);
 
             if (weapons) DrawShipGuns(ship);
@@ -260,55 +297,58 @@ namespace Naval
         /// </summary>
         void DrawSteamCard(float H, AssetLibrary lib)
         {
-            const float pw = 156f, ph = 272f, sw = 62f, sh = 142f;
+            bool gauges = GameSettings.HudGauges;
+            const float pw = 156f, sw = 62f, sh = 142f;
+            float ph = gauges ? 272f : 230f;
             var panel = new Rect(16, H - 16 - ph, pw, ph);
             UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
             if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 1f, 1f, 0.9f));
             UIKit.Sprite(panel, lib.uiCardFrame);
 
             var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 22, sw, sh);
-            GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.7f), 0f, 0f);
+            GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.75f), 0f, 0f);
             float n = health.Normalized;
+            // Damage fills up from the stern: the settled loss, then a brighter band for the hit just taken.
             float settled = Mathf.Max(n, shownHull);
-            FillHullBand(ship, settled, 1f, Color.Lerp(new Color(0.62f, 0.2f, 0.17f, 0.6f), new Color(0.85f, 0.4f, 0.32f, 0.75f), hurtFlash * 0.6f));
-            if (shownHull > n) FillHullBand(ship, n, shownHull, new Color(0.9f, 0.5f, 0.4f, 0.55f));
-            GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(0.95f, 0.72f, 0.45f, 0.6f), 0f, 0f);
+            FillHullBand(ship, 0f, 1f - settled, Color.Lerp(new Color(0.62f, 0.2f, 0.17f, 0.6f), new Color(0.85f, 0.4f, 0.32f, 0.75f), hurtFlash * 0.6f));
+            if (shownHull > n) FillHullBand(ship, 1f - shownHull, 1f - n, new Color(0.9f, 0.5f, 0.4f, 0.55f));
+            GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(0.95f, 0.75f, 0.5f, 0.7f), 0f, 0f);
             if (weapons) DrawShipGuns(ship);
 
-            // The gauge. Dial centre and radius measured on the pack's sprite (499 x 336).
-            const float gw = 112f;
-            float gh = gw * 336f / 499f;
-            var gauge = new Rect(panel.center.x - gw * 0.5f - gw * 0.047f, panel.yMax - gh - 8f, gw, gh);
-            UIKit.Sprite(gauge, lib.uiGauge);
-            var hub = new Vector2(gauge.x + gw * 0.547f, gauge.y + gh * 0.417f);
-            float rad = gw * 0.23f;
-
-            needle = Mathf.Lerp(needle, n, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f));
-            float shudder = Mathf.Sin(Time.unscaledTime * 47f) * hurtFlash * 0.035f;
-            float angle = Mathf.Lerp(-125f, 125f, Mathf.Clamp01(needle + shudder));
-
             bool low = n <= 0.25f;
-            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.12f, rad * 2f, 14), Num.Show(Mathf.Ceil(health.Current)), 11,
-                low ? new Color(0.7f, 0.1f, 0.08f) : new Color(0.16f, 0.12f, 0.1f), true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.12f + 12, rad * 2f, 9), "HULL", 7, new Color(0.25f, 0.2f, 0.16f, 0.85f), true, TextAnchor.MiddleCenter);
-
-            // Needle: the sprite points down with its hub at the top; rotate it about the dial centre.
-            float len = rad * 0.92f, nw = len * 32f / 84f;
-            var m = GUI.matrix;
-            GUI.matrix = m * Matrix4x4.TRS(hub, Quaternion.Euler(0f, 0f, 180f + angle), Vector3.one) * Matrix4x4.Translate(-hub);
-            UIKit.Sprite(new Rect(hub.x - nw * 0.5f, hub.y - nw * 0.3f, nw, len), lib.uiNeedle);
-            GUI.matrix = m;
-            UIKit.Box(new Rect(hub.x - 3, hub.y - 3, 6, 6), new Color(0.55f, 0.4f, 0.18f, 1f), 3f);
+            if (gauges)
+            {
+                const float gw = 112f;
+                float gh = gw * 336f / 499f;
+                var gauge = new Rect(panel.center.x - gw * 0.5f - gw * 0.047f, panel.yMax - gh - 8f, gw, gh);
+                UIKit.Gauge(gauge, n, ref needle, Num.Show(Mathf.Ceil(health.Current)), "HULL",
+                    low ? new Color(0.7f, 0.1f, 0.08f) : (Color?)null, hurtFlash * 0.035f);
+            }
+            else
+            {
+                UIKit.Text(new Rect(panel.x, panel.yMax - 48, pw, 16), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 12,
+                    low ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
+                UIKit.Bar(new Rect(panel.x + 20, panel.yMax - 29, pw - 40, 10), n, low ? UIKit.Red : new Color(0.85f, 0.35f, 0.25f));
+            }
         }
 
         /// <summary>Bottom-right: the sail setting and how far the sails are set.</summary>
         void DrawSailCard(float W, float H)
         {
-            var panel = new Rect(W - 16 - 176, H - 16 - 52, 176, 52);
-            UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
-            UIKit.Text(new Rect(panel.x + 14, panel.y + 6, panel.width - 28, 20), sail, 14, UIKit.Gold, true);
-            UIKit.Pips(new Rect(panel.x + 14, panel.y + 32, panel.width - 28, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
+            if (GameSettings.HudGauges && UIKit.Steam != null)
+            {
+                var gp = new Rect(W - 16 - 132, H - 16 - 96, 132, 96);
+                UIKit.Panel(gp, null, 10f, UIKit.InkSoft);
+                float gw = 128f, gh = gw * 336f / 499f;
+                UIKit.Gauge(new Rect(gp.x + 2f, gp.y + gp.height * 0.5f - gh * 0.5f - 4f, gw, gh), player.sailLevel / (float)Mathf.Max(1, player.MaxSailLevel),
+                    ref sailNeedle, sail.Replace(" SAIL", ""), "SAIL");
+                return;
+            }
+            var panel = new Rect(W - 16 - 176, H - 16 - 56, 176, 56);
+            UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
+            UIKit.Text(new Rect(panel.x + 16, panel.y + 9, panel.width - 32, 18), sail, 13, UIKit.Gold, true);
+            UIKit.Pips(new Rect(panel.x + 16, panel.y + 33, panel.width - 32, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
         }
 
         /// <summary>Draw the hull silhouette between <paramref name="from"/> and <paramref name="to"/>

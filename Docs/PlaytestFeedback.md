@@ -2,6 +2,21 @@
 
 Every piece of friend-playtest feedback so far, what was done about it, and where it stands. Newest patch first. "Untested" means it compiles and was built, but nobody has played it in co-op yet.
 
+## Patch 5 (26 Dec 2026)
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | Hull card damage fills from the top | Red now rises from the stern | Done, verified in editor |
+| 2 | Upgrade timer and level text too big, overlapping the frame | Smaller label and time, taller panel; XP panel re-laid out with a gear level badge | Done, verified in editor |
+| 3 | Black cut lines across the buttons | Nine-slice cells now snap to whole screen pixels, so no gaps between slices | Done, verified in editor (2x capture) |
+| 4 | SET SAIL looks preselected, rectangular, no hover or press animation | Every button uses the same Steampunk plate; the main one only has gold text. Buttons grow 5% on hover and shrink 3% when pressed, eased | Done, verified in editor |
+| 5 | END TUTORIAL from the title goes to the set-sail screen | Remembers where the tutorial started; from the title it goes back to the title (button and pause note say so) | Done, verified in editor |
+| 6 | Bright gold level circle and hazard warning don't match the Steampunk look | Level badge is a brass gear; hazard warning, pills and bars use the pack's plates and bars | Done, verified in editor |
+| 8 | Hull card ship silhouette is boring | New top-down ship from the reference: pointed bow, bowsprit, straight sides, square stern, planks, deck breaks, grating, mast rings | Done, verified in editor |
+| 9 | Gauges for everything, or no gauge on the hull | Both: Settings > "HUD meters" BARS (default) or GAUGES. Screenshots in `Docs/Screenshots/hud_bars.png` and `hud_gauges.png` | Done, your pick |
+| 10 | "< TITLE" button | Now "TITLE" | Done |
+| 7 | Graph out the codebase (graphify) | See the notes for this patch | Looked into |
+
 ## Patch 4 (26 Dec 2026)
 
 | # | Feedback | What was done | Status |

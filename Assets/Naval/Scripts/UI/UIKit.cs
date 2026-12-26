@@ -84,8 +84,10 @@ namespace Naval
             float l = b.x * scale, rt = b.z * scale, tp = b.w * scale, bt = b.y * scale;
             float fx = Mathf.Min(1f, r.width / Mathf.Max(1f, l + rt)), fy = Mathf.Min(1f, r.height / Mathf.Max(1f, tp + bt));
             l *= fx; rt *= fx; tp *= fy; bt *= fy;
-            float[] xs = { r.x, r.x + l, r.xMax - rt, r.xMax };
-            float[] ys = { r.y, r.y + tp, r.yMax - bt, r.yMax };
+            // Cell edges on whole screen pixels: at fractional UI scales, unsnapped cells leave hairline
+            // gaps between them that show as dark lines across the plate.
+            float[] xs = { Snap(r.x), Snap(r.x + l), Snap(r.xMax - rt), Snap(r.xMax) };
+            float[] ys = { Snap(r.y), Snap(r.y + tp), Snap(r.yMax - bt), Snap(r.yMax) };
             // UV columns left to right, rows top to bottom (UVs run bottom-up).
             float[] us = { tr.x, tr.x + b.x, tr.xMax - b.z, tr.xMax };
             float[] vs = { tr.yMax, tr.yMax - b.w, tr.y + b.y, tr.y };
@@ -103,8 +105,11 @@ namespace Naval
             GUI.color = old;
         }
 
+        /// <summary>Round a UI coordinate to a whole screen pixel.</summary>
+        public static float Snap(float v) => Mathf.Round(v * Scale) / Scale;
+
         /// <summary>The Steampunk UI pack sprites, when this machine has the pack; null otherwise.</summary>
-        static AssetLibrary Steam
+        public static AssetLibrary Steam
         {
             get
             {
@@ -125,7 +130,7 @@ namespace Naval
             if (steam != null)
             {
                 // Riveted copper frame around our own dark fill, so text stays easy to read.
-                float k = Mathf.Clamp(Mathf.Min(r.width, r.height) / 230f, 0.13f, 0.24f);
+                float k = Mathf.Clamp(Mathf.Min(r.width, r.height) / 420f, 0.09f, 0.2f);
                 float inset = 34f * k;
                 Box(new Rect(r.x + 2, r.y + 4, r.width, r.height), new Color(0f, 0f, 0f, 0.28f), radius + 2);
                 NineSlice(r, steam.uiPanelFrame, k, false);
@@ -142,6 +147,22 @@ namespace Naval
 
         public static void Bar(Rect r, float v, Color fill, float radius = -1f)
         {
+            var steam = Steam;
+            if (steam != null && steam.uiBarTrack != null)
+            {
+                // Dark Steampunk track; the fill in its colour with the pack's copper texture over it.
+                Sprite(new Rect(r.x - 2, r.y - 1, r.width + 4, r.height + 2), steam.uiBarTrack);
+                v = Mathf.Clamp01(v);
+                if (v > 0f)
+                {
+                    float fw = Mathf.Max(r.height, r.width * v);
+                    var f = new Rect(r.x, r.y + 1, fw, r.height - 2);
+                    Box(f, fill, f.height * 0.5f);
+                    if (steam.uiBarFill != null) Sprite(f, steam.uiBarFill, new Color(1f, 1f, 1f, 0.35f));
+                    Box(new Rect(f.x + 2, f.y + 1, f.width - 4, f.height * 0.35f), new Color(1f, 1f, 1f, 0.25f), f.height * 0.3f);
+                }
+                return;
+            }
             if (radius < 0f) radius = r.height * 0.5f;
             Box(r, Track, radius);
             v = Mathf.Clamp01(v);
@@ -255,6 +276,18 @@ namespace Naval
         {
             float w = TextWidth(text, size, true) + 16f, h = size + 10f;
             var r = new Rect(alignRight ? x - w : x, y, w, h);
+            var steam = Steam;
+            if (steam != null)
+            {
+                // A small brass-capped plate tinted with the pill's colour; dark text turns light to stay readable.
+                w += 14f; r = new Rect(alignRight ? x - w : x, y, w, h);
+                var tint = Color.Lerp(Color.white, new Color(fill.r, fill.g, fill.b, 1f), 0.55f);
+                tint.a = Mathf.Max(0.6f, fill.a);
+                NineSlice(r, steam.uiButton, h / 254f, true, tint);
+                float lum = textColor.r * 0.3f + textColor.g * 0.59f + textColor.b * 0.11f;
+                Text(r, text, size, lum < 0.45f ? Cream : textColor, true, TextAnchor.MiddleCenter);
+                return r;
+            }
             Box(r, fill, h * 0.5f);
             Text(r, text, size, textColor, true, TextAnchor.MiddleCenter);
             return r;
@@ -285,19 +318,18 @@ namespace Naval
             var steam = Steam;
             if (steam != null)
             {
-                Box(new Rect(r.x + 1, r.y + 3, r.width, r.height), new Color(0f, 0f, 0f, 0.3f), Mathf.Min(10f, r.height * 0.5f));
-                if (primary && steam.uiButtonPrimary != null)
-                {
-                    NineSlice(r, steam.uiButtonPrimary, r.height / 234f * 0.9f, true, enabled ? Color.white : new Color(0.5f, 0.5f, 0.5f, 0.7f));
-                    if (hover) Box(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), new Color(1f, 0.9f, 0.6f, 0.12f), 4f);
-                }
-                else
-                {
-                    var plate = hover && steam.uiButtonHover != null ? steam.uiButtonHover : steam.uiButton;
-                    NineSlice(r, plate, r.height / 254f, true, enabled ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.6f));
-                }
-                Color stc = primary ? new Color(1f, 0.93f, 0.8f) : !enabled ? Muted : hover ? Gold : Cream;
-                Text(r, text, size, stc, true, TextAnchor.MiddleCenter);
+                // Every button is the same brass-capped plate; the main one only gets gold lettering.
+                // Hovering eases the plate up in size and lights it; pressing pushes it in a little.
+                float t = HoverAnim(r, text, hover);
+                bool pressed = hover && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+                float grow = pressed ? -0.03f : 0.05f * t;
+                var d = new Rect(r.x - r.width * grow * 0.5f, r.y - r.height * grow * 0.5f, r.width * (1f + grow), r.height * (1f + grow));
+                Box(new Rect(d.x + 1, d.y + 3 + 2f * t, d.width, d.height), new Color(0f, 0f, 0f, 0.3f + 0.15f * t), Mathf.Min(10f, d.height * 0.5f));
+                var plate = t > 0.5f && steam.uiButtonHover != null ? steam.uiButtonHover : steam.uiButton;
+                NineSlice(d, plate, d.height / 254f, true, enabled ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.6f));
+                if (primary) Outline(new Rect(d.x + d.height * 0.5f, d.y + 3, d.width - d.height, d.height - 6), WithAlpha(Gold, 0.18f + 0.2f * t), 1f, 3f);
+                Color stc = !enabled ? Muted : primary ? Gold : Color.Lerp(Cream, Gold, t);
+                Text(d, text, Mathf.RoundToInt(size * (1f + grow * 0.6f)), stc, true, TextAnchor.MiddleCenter);
                 return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
             }
             Color fill = primary
@@ -319,6 +351,69 @@ namespace Naval
             }
             else Text(r, text, size, tc, true, TextAnchor.MiddleCenter);
             return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
+        }
+
+        static readonly System.Collections.Generic.Dictionary<int, float> hoverAnims = new();
+
+        /// <summary>0..1 hover amount for a button, eased over a few frames (keyed by its text and place).</summary>
+        static float HoverAnim(Rect r, string text, bool hover)
+        {
+            int key = (text?.GetHashCode() ?? 0) ^ (Mathf.RoundToInt(r.x) * 73856093) ^ (Mathf.RoundToInt(r.y) * 19349663);
+            hoverAnims.TryGetValue(key, out float t);
+            if (Event.current.type == EventType.Repaint)
+            {
+                t = Mathf.MoveTowards(t, hover ? 1f : 0f, Time.unscaledDeltaTime * 9f);
+                if (t <= 0f) hoverAnims.Remove(key); else hoverAnims[key] = t;
+            }
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// A brass pressure gauge (Steampunk pack) reading <paramref name="value"/> 0..1 with an eased needle
+        /// kept in <paramref name="needle"/>. <paramref name="big"/> and <paramref name="small"/> are printed on the dial.
+        /// Returns false (draws nothing) when the pack isn't here.
+        /// </summary>
+        public static bool Gauge(Rect r, float value, ref float needle, string big, string small, Color? bigColor = null, float shudder = 0f)
+        {
+            var lib = Steam;
+            if (lib == null || lib.uiGauge == null || lib.uiNeedle == null) return false;
+            Sprite(r, lib.uiGauge);
+            // Dial centre and radius measured on the pack's sprite (499 x 336).
+            var hub = new Vector2(r.x + r.width * 0.547f, r.y + r.height * 0.417f);
+            float rad = r.width * 0.23f;
+            if (Event.current.type == EventType.Repaint) needle = Mathf.Lerp(needle, value, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f));
+            float angle = Mathf.Lerp(-125f, 125f, Mathf.Clamp01(needle + Mathf.Sin(Time.unscaledTime * 47f) * shudder));
+            int bs = Mathf.Max(8, Mathf.RoundToInt(rad * 0.42f));
+            Text(new Rect(hub.x - rad, hub.y + rad * 0.1f, rad * 2f, bs + 3), big, bs, bigColor ?? new Color(0.16f, 0.12f, 0.1f), true, TextAnchor.MiddleCenter);
+            if (!string.IsNullOrEmpty(small))
+                Text(new Rect(hub.x - rad, hub.y + rad * 0.1f + bs + 1, rad * 2f, bs), small, Mathf.Max(6, bs - 4), new Color(0.25f, 0.2f, 0.16f, 0.85f), true, TextAnchor.MiddleCenter);
+            float len = rad * 0.92f, nw = len * 32f / 84f;
+            var m = GUI.matrix;
+            GUI.matrix = m * Matrix4x4.TRS(hub, Quaternion.Euler(0f, 0f, 180f + angle), Vector3.one) * Matrix4x4.Translate(-hub);
+            Sprite(new Rect(hub.x - nw * 0.5f, hub.y - nw * 0.3f, nw, len), lib.uiNeedle);
+            GUI.matrix = m;
+            float hb = Mathf.Max(4f, rad * 0.18f);
+            Box(new Rect(hub.x - hb * 0.5f, hub.y - hb * 0.5f, hb, hb), new Color(0.55f, 0.4f, 0.18f, 1f), hb * 0.5f);
+            return true;
+        }
+
+        /// <summary>The level badge: a brass gear (Steampunk pack) with the number in it, else a gold disc.
+        /// <paramref name="spin"/> turns the gear (degrees), e.g. while level-ups are waiting.</summary>
+        public static void LevelBadge(Rect r, int level, float spin = 0f)
+        {
+            var lib = Steam;
+            if (lib != null && lib.uiGear != null)
+            {
+                Box(new Rect(r.x + r.width * 0.18f, r.y + r.height * 0.18f, r.width * 0.64f, r.height * 0.64f), new Color(0.1f, 0.07f, 0.04f, 0.95f), r.width * 0.32f);
+                var m = GUI.matrix;
+                if (spin != 0f) GUI.matrix = m * Matrix4x4.TRS(r.center, Quaternion.Euler(0f, 0f, spin), Vector3.one) * Matrix4x4.Translate(-r.center);
+                Sprite(r, lib.uiGear);
+                GUI.matrix = m;
+                Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.42f), Gold, true, TextAnchor.MiddleCenter);
+                return;
+            }
+            Box(r, Gold, r.width * 0.5f);
+            Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.5f), new Color(0.2f, 0.12f, 0.03f), true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Darken the whole screen behind a menu.</summary>

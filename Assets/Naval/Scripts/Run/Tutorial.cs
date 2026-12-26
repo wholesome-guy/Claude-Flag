@@ -49,6 +49,7 @@ namespace Naval
             Active = false;
             UpgradeDirector.ApplyTimeScale(1f);
             RunDirector.Instance?.LocalRestart();
+            if (RunHUD.TutorialFromTitle) { RunHUD.TutorialFromTitle = false; RunHUD.ShowTitle(); }
         }
 
         enum Icon { Keys, Mouse, Space, Target, Hunter, Haven }

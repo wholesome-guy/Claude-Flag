@@ -118,7 +118,7 @@ namespace Naval
             string note;
             if (!Net.Online && Tutorial.Active)
             {
-                note = "back to the haven";
+                note = RunHUD.TutorialFromTitle ? "back to the title screen" : "back to the haven";
                 if (Confirm(b, "end", "END TUTORIAL", note)) { Close(); Tutorial.Quit(); return; }
             }
             else if (!Net.Online)

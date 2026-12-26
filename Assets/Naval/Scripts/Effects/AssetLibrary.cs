@@ -58,6 +58,9 @@ namespace Naval
         [Tooltip("Dark plate with brass end caps: buttons.")] public Sprite uiButton;
         [Tooltip("The same plate, lighter: hovered buttons.")] public Sprite uiButtonHover;
         [Tooltip("Copper plate: the main button on a screen.")] public Sprite uiButtonPrimary;
+        [Tooltip("Dark rounded track for bars.")] public Sprite uiBarTrack;
+        [Tooltip("Copper fill for bars.")] public Sprite uiBarFill;
+        [Tooltip("Brass gear ring: the level badge.")] public Sprite uiGear;
 
         static AssetLibrary instance;
         static bool looked;

@@ -34,6 +34,13 @@ namespace Naval
         /// <summary>Scales the music tracks (see AudioDirector).</summary>
         public static float MusicVolume { get { Load(); return music; } set { Load(); music = Mathf.Clamp01(value); Save("Music", music); } }
         /// <summary>Multiplies the camera's mouse sensitivity (see ShipCamera).</summary>
+        /// <summary>HUD meters (hull, XP, sail, cargo) as brass gauges instead of bars.</summary>
+        public static bool HudGauges
+        {
+            get => PlayerPrefs.GetInt(Prefix + "HudGauges", 0) != 0;
+            set { PlayerPrefs.SetInt(Prefix + "HudGauges", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
         public static float MouseScale { get { Load(); return mouse; } set { Load(); mouse = Mathf.Clamp(value, 0.25f, 2.5f); Save("Mouse", mouse); } }
 
         static void Save(string key, float v)
@@ -105,7 +112,14 @@ namespace Naval
             bool full = Screen.fullScreen;
             if (UIKit.Button(new Rect(ctlX, y, 150, 28), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
             if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
+            y += 44;
 #endif
+            if (UIKit.Steam != null)
+            {
+                Row("HUD meters", HudGauges ? "brass gauges" : "bars");
+                if (UIKit.Button(new Rect(ctlX, y, 150, 28), "BARS", !HudGauges, 12)) HudGauges = false;
+                if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "GAUGES", HudGauges, 12)) HudGauges = true;
+            }
         }
 
         /// <summary>
@@ -115,7 +129,7 @@ namespace Naval
         public static bool Overlay(Vector2 size)
         {
             UIKit.Dim(size, 0.45f);
-            float pw = Mathf.Min(640f, size.x - 40f), ph = Mathf.Min(520f, size.y - 40f);
+            float pw = Mathf.Min(640f, size.x - 40f), ph = Mathf.Min(580f, size.y - 40f);
             var r = new Rect(size.x * 0.5f - pw * 0.5f, size.y * 0.5f - ph * 0.5f, pw, ph);
             UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.97f));
             UIKit.Text(new Rect(r.x, r.y + 16, r.width, 36), "SETTINGS", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
