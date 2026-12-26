@@ -163,7 +163,7 @@ namespace Naval
             if (rdd == null || rdd.Phase == RunPhase.Haven) return;
             float s = UIKit.Scale;
             if (state != State.Ready) return;
-            UIKit.Pill(Screen.width * 0.5f - 40f * s, Screen.height - 34f * s, $"E  {Name}", new Color(0.12f, 0.2f, 0.28f, 0.85f), UIKit.Cream, 12);
+            UIKit.Pill(Screen.width * 0.5f - 46f * s, Screen.height - 34f * s, "E  ABILITY", new Color(0.12f, 0.2f, 0.28f, 0.85f), UIKit.Cream, 12);
         }
     }
 }
