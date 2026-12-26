@@ -274,7 +274,7 @@ namespace Naval
             UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
             var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 10, sw, sh);
 
-            // A black ship; damage fills in red from the bow down, with a brighter band where damage was just taken.
+            // A black ship; damage fills in red from the stern up, with a brighter band where damage was just taken.
             GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.62f), 0f, 0f);
             float n = health.Normalized;
             float settled = Mathf.Max(n, shownHull);
@@ -299,7 +299,7 @@ namespace Naval
         {
             bool gauges = GameSettings.HudGauges;
             const float pw = 156f, sw = 62f, sh = 142f;
-            float ph = gauges ? 272f : 230f;
+            float ph = gauges ? 272f : 220f;
             var panel = new Rect(16, H - 16 - ph, pw, ph);
             UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
             if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 1f, 1f, 0.9f));
@@ -326,9 +326,9 @@ namespace Naval
             }
             else
             {
-                UIKit.Text(new Rect(panel.x, panel.yMax - 48, pw, 16), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 12,
+                // No bar: the red rising through the hull already shows the damage.
+                UIKit.Text(new Rect(panel.x, panel.y + 186, pw, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 13,
                     low ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
-                UIKit.Bar(new Rect(panel.x + 20, panel.yMax - 29, pw - 40, 10), n, low ? UIKit.Red : new Color(0.85f, 0.35f, 0.25f));
             }
         }
 
