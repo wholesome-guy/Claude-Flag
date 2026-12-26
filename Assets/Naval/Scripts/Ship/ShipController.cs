@@ -30,6 +30,8 @@ namespace Naval
         [Header("Ram (needs ShipBuilder.ram)")]
         [Tooltip("Damage per m/s of closing speed when the ram hits.")]
         public float ramDamagePerMps = 13f;
+        /// <summary>A ram landed (on the machine that steers the ship): ship, the one rammed. For ram cards.</summary>
+        public static event System.Action<ShipController, Health> Rammed;
         [Tooltip("Below this closing speed (m/s) a bump does nothing.")]
         public float minRamSpeed = 3f;
 
@@ -235,6 +237,7 @@ namespace Naval
 
             lastRamHit = Time.time;
             other.TakeDamage(closing * ramDamagePerMps, point, health);
+            Rammed?.Invoke(this, other);
             if (health) health.TakeDamage(closing * ramDamagePerMps * 0.05f, point);
             FX.Explosion(point, 1.2f);
             FX.Splash(point, 1.6f);

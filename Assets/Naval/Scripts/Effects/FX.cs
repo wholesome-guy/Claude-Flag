@@ -561,6 +561,28 @@ namespace Naval
             });
         }
 
+        /// <summary>An octopus's ink: a dark cloud that hangs low over the water.</summary>
+        public static void Ink(Vector3 pos, float scale = 1f)
+        {
+            Emit("Ink", pos, Facing(Vector3.up), SmokeMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(26 * scale), life = new Vector2(5f, 8f), speed = new Vector2(2f, 7f) * scale,
+                size = new Vector2(8f, 16f) * scale, c0 = new Color(0.05f, 0.04f, 0.08f, 0.9f), c1 = new Color(0.12f, 0.08f, 0.18f, 0.8f),
+                gravity = 0.02f, coneAngle = 80f, radius = 4f * scale, drag = 1.2f, startScale = 0.4f
+            });
+        }
+
+        /// <summary>A gout of dragon fire along <paramref name="dir"/>.</summary>
+        public static void FireBreath(Vector3 pos, Vector3 dir, float scale = 1f)
+        {
+            Emit("Breath", pos, Facing(dir), FireMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(10 * scale), life = new Vector2(0.5f, 0.9f), speed = new Vector2(28f, 42f) * scale,
+                size = new Vector2(2.5f, 5f) * scale, c0 = new Color(1f, 0.75f, 0.3f), c1 = new Color(1f, 0.35f, 0.08f),
+                gravity = -0.1f, coneAngle = 9f, radius = 0.4f * scale, drag = 1.5f, startScale = 0.4f
+            });
+        }
+
         public static void Explosion(Vector3 pos, float scale = 1f)
         {
             ShipCamera.Shake(pos, 0.22f * Mathf.Clamp(scale, 0.3f, 2.5f));

@@ -73,6 +73,7 @@ namespace Naval
         public ShipController Ship { get; private set; }
         public ShipBuilder Builder { get; private set; }
         public ShipWeapons Weapons { get; private set; }
+        public CaptainPerks Perks { get; private set; }
 
         public event Action<Captain> LeveledUp;
         /// <summary>Any captain gained XP (after multipliers): captain, amount, reason, from sailing skill.</summary>
@@ -90,6 +91,7 @@ namespace Naval
             Ship = GetComponent<ShipController>();
             Builder = GetComponent<ShipBuilder>();
             Weapons = GetComponent<ShipWeapons>();
+            if (!GetComponent<ShipAbility>()) gameObject.AddComponent<ShipAbility>();
             if (Weapons)
             {
                 baseBroadsideReload = Weapons.broadsideReload; baseChaseReload = Weapons.chaseReload;
@@ -103,6 +105,9 @@ namespace Naval
             }
             baseRamDamage = Ship.ramDamagePerMps;
             baseRegen = Health.regenPerSecond;
+            // Conditional card and trinket effects (storms, kills, auras, the helper serpent).
+            Perks = GetComponent<CaptainPerks>();
+            if (Perks == null) Perks = gameObject.AddComponent<CaptainPerks>();
             // Build the starting hull before the builder's own Start runs.
             ApplyLoadout(false, true);
         }
@@ -125,7 +130,7 @@ namespace Naval
             // Cargo never slows the ship: only the loadout and trim boosts set its speed.
             // Wind (weather) adds up to ~12% speed; Running Wind adds speed while chased.
             float chase = Chased ? 1f + loadout.chasedSpeed : 1f;
-            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * chase * (1f + 0.08f * WeatherDirector.Wind);
+            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * chase * (1f + 0.08f * WeatherDirector.Wind) * (Perks ? Perks.SpeedMul : 1f);
             Ship.turnMultiplier = loadout.turnMul;
 
             bool desperate = loadout.lastStand && !IsSunk && Health.Normalized < 0.35f;
@@ -164,14 +169,17 @@ namespace Naval
             Chased = Chaser != null;
         }
 
+        /// <summary>Re-time the guns (CaptainPerks calls this when a reload bonus starts or ends).</summary>
+        public void RefreshWeaponTimings() => ApplyWeaponTimings();
+
         void ApplyWeaponTimings()
         {
             if (!Weapons) return;
-            float m = loadout.reloadMul * (Desperate ? 0.65f : 1f);
+            float m = loadout.reloadMul * (Desperate ? 0.65f : 1f) * (Perks ? Perks.ReloadMul : 1f);
             Weapons.broadsideReload = baseBroadsideReload * m;
             Weapons.chaseReload = baseChaseReload * m;
             Weapons.swivelReload = baseSwivelReload * m;
-            Weapons.mortarReload = baseMortarReload * m;
+            Weapons.mortarReload = baseMortarReload * m * loadout.mortarReloadMul;
             Weapons.barrelReload = baseBarrelReload * m * loadout.barrelReloadMul;
         }
 

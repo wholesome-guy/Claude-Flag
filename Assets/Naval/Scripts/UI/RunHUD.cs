@@ -723,18 +723,22 @@ namespace Naval
             else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22)) run.SetSail();
 
             int worn = Trinkets.Equipped.Count;
-            UIKit.Text(new Rect(r.xMax - 232, r.yMax - 70, 200, 44), $"wearing {worn} / {Trinkets.MaxEquipped}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
+            UIKit.Text(new Rect(r.xMax - 232, r.yMax - 70, 200, 44), $"wearing {worn} / {Trinkets.Slots}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
         }
 
         /// <summary>Equipment tab: the trinkets worn, then the whole collection (unfound ones locked).</summary>
         void DrawEquipment(Rect c)
         {
-            UIKit.Heading(new Rect(c.x, c.y, c.width, 14), "WORN  ·  CLICK TO TAKE OFF");
-            float sy = c.y + 22, sw = (c.width - 2 * 12f) / Trinkets.MaxEquipped;
+            // Bags and chests add slots: past 3 the slots go in two rows of 3.
+            int slots = Trinkets.Slots;
+            UIKit.Heading(new Rect(c.x, c.y, c.width, 14), slots > Trinkets.MaxEquipped ? $"WORN  ·  {slots} SLOTS  ·  CLICK TO TAKE OFF" : "WORN  ·  CLICK TO TAKE OFF");
+            int perRow = Mathf.Min(slots, 3), slotRows = slots > 3 ? 2 : 1;
+            float slotH = slotRows > 1 ? 58f : 70f, iconS = slotRows > 1 ? 44f : 52f;
+            float sy = c.y + 22, sw = (c.width - (perRow - 1) * 12f) / perRow;
             var equipped = Trinkets.Equipped;
-            for (int i = 0; i < Trinkets.MaxEquipped; i++)
+            for (int i = 0; i < slots; i++)
             {
-                var sr = new Rect(c.x + i * (sw + 12f), sy, sw, 70);
+                var sr = new Rect(c.x + (i % perRow) * (sw + 12f), sy + (i / perRow) * (slotH + 8f), sw, slotH);
                 var t = i < equipped.Count ? Trinkets.Get(equipped[i]) : null;
                 if (t == null)
                 {
@@ -746,18 +750,18 @@ namespace Naval
                 bool hover = sr.Contains(Event.current.mousePosition);
                 UIKit.Box(sr, hover ? new Color(0.5f, 0.37f, 0.12f, 0.85f) : new Color(0.42f, 0.31f, 0.1f, 0.75f), 10f);
                 UIKit.Outline(sr, UIKit.WithAlpha(UIKit.Gold, 0.7f), 1.5f, 10f);
-                TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + 9, 52, 52), t);
+                TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + (slotH - iconS) * 0.5f, iconS, iconS), t);
                 // Name and effect as one block, centred on the slot's height beside the icon.
-                float tw = sw - 82f;
-                float descH = Mathf.Min(UIKit.TextHeight(t.description, 11, tw), 32f);
+                float tx = sr.x + iconS + 20f, tw = sw - iconS - 30f;
+                float descH = Mathf.Min(UIKit.TextHeight(t.description, 11, tw), slotH - 38f);
                 float blockH = 18f + 2f + descH;
                 float by = sr.y + (sr.height - blockH) * 0.5f;
-                UIKit.Text(new Rect(sr.x + 72, by, tw, 18), t.title, 14, UIKit.Gold, true);
-                UIKit.Text(new Rect(sr.x + 72, by + 20, tw, descH + 2), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                UIKit.Text(new Rect(tx, by, tw, 18), t.title, 14, UIKit.Gold, true);
+                UIKit.Text(new Rect(tx, by + 20, tw, descH + 2), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
                 if (GUI.Button(sr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
             }
 
-            float y = sy + 88;
+            float y = sy + slotRows * (slotH + 8f) + 10f;
             var owned = Trinkets.Owned;
             int found = 0;
             foreach (var t in Trinkets.Catalog) if (owned.Contains(t.id)) found++;
@@ -799,7 +803,7 @@ namespace Naval
                 }
             }
             havenRow = Mathf.Clamp(havenRow, 0, maxFirst);
-            bool full = equipped.Count >= Trinkets.MaxEquipped;
+            bool full = equipped.Count >= slots;
             for (int i = havenRow * cols; i < Trinkets.Catalog.Count && i < (havenRow + vis) * cols; i++)
             {
                 var t = Trinkets.Catalog[i];
@@ -831,7 +835,7 @@ namespace Naval
                 ty += 14f;
                 UIKit.Text(new Rect(cr.x + 8, ty, tw, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
                 if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
-                string state = !have ? "" : on ? (copies > 1 ? $"WORN ×{Mathf.Min(copies, Trinkets.MaxStack)}" : "WORN") : full ? "slots full" : hover ? "CLICK TO WEAR" : "";
+                string state = !have ? "" : on ? (copies > 1 ? $"WORN ×{Mathf.Min(copies, Trinkets.MaxStack)}" : "WORN") : full && (t.slots == 0 || equipped.Count >= Trinkets.MaxSlots) ? "slots full" : hover ? "CLICK TO WEAR" : "";
                 if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 20, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
                 if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
             }

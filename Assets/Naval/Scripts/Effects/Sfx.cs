@@ -12,7 +12,10 @@ namespace Naval
             LevelUp, CardPick, CardFly, Loot, Sparkle, Sink, WaveRoar, SailFill, Creak,
             /// <summary>A bright rising arpeggio for a level up (always synthesised). New kinds go last:
             /// the asset library stores kinds by number.</summary>
-            Fanfare }
+            Fanfare,
+            /// <summary>Something huge hitting the sea (a ship dropped from the sky), and the deep boom under it.</summary>
+            HeavySplash, DeepImpact,
+            FlyLaunch, DiveSubmerge, CreatureRoar, CreatureSurface, GhostMoan, TurtleGroan }
 
         /// <summary>Looping sounds that things hold on to (fire on a burning ship, water along the hull).</summary>
         public enum Loop { Fire, Wash }
@@ -25,7 +28,7 @@ namespace Naval
         }
 
         /// <summary>Kinds heard the same wherever the camera is (interface and big events).</summary>
-        static bool Flat(Kind k) => k is Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.Fanfare or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill;
+        static bool Flat(Kind k) => k is Kind.DeepImpact or Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.Fanfare or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill;
 
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;
@@ -141,6 +144,12 @@ namespace Naval
                     Kind.Sink => Make("sink", 3f, 1.2f, 200f, 700f, 30f, 0.6f, seed),
                     Kind.SailFill => Make("sail", 0.5f, 8f, 700f, 1600f, 0f, 0f, seed),
                     Kind.CardFly => Make("whoosh", 0.8f, 4f, 2500f, 600f, 0f, 0f, seed),
+                    Kind.HeavySplash => Make("heavysplash", 2.4f, 1.4f, 700f, 1600f, 28f, 0.7f, seed),
+                    Kind.DeepImpact => Make("boom", 2.2f, 1.6f, 120f, 400f, 30f, 1f, seed),
+                    Kind.FlyLaunch => Make("whoosh", 1.6f, 1.5f, 900f, 300f, 0f, 0f, seed),
+                    Kind.DiveSubmerge => Make("sink", 2f, 1.2f, 300f, 700f, 20f, 0.4f, seed),
+                    Kind.CreatureRoar or Kind.CreatureSurface or Kind.TurtleGroan => Make("roar", 3f, 0.9f, 140f, 500f, 45f, 0.8f, seed),
+                    Kind.GhostMoan => Make("roar", 3f, 0.7f, 600f, 900f, 220f, 0.5f, seed),
                     Kind.LevelUp or Kind.CardPick or Kind.Sparkle => Make("chime", 0.6f, 6f, 5000f, 7000f, 880f, 0.6f, seed),
                     Kind.Loot or Kind.Creak => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),
                     _ => Make("wood", 0.45f, 14f, 1800f, 4000f, 160f, 0.25f, seed),

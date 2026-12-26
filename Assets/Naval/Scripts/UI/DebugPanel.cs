@@ -42,6 +42,7 @@ namespace Naval
         public static float Filter(Health target, float amount, Health source)
         {
             if (DramaticEntry.Protects(target)) return 0f;   // ships making a sky/deep entrance can't be hurt
+            if (ShipAbility.Protected(target)) return 0f;    // diving (or leaping) with an ability card
             if (God && target.team == 0)
             {
                 var me = Captain.Local;
@@ -281,7 +282,7 @@ namespace Naval
                 spawnNavy = navies[((int)spawnNavy + 1) % navies.Length];
             }
             if (UIKit.Button(Cell(row, 1, 3), spawnSize.ToString().ToUpper() + "  >", false, 13))
-                spawnSize = (ShipSize)(((int)spawnSize + 1) % 3);
+                spawnSize = (ShipSize)(((int)spawnSize + 1) % 4);
             if (UIKit.Button(Cell(row, 2, 3), "SPAWN AHEAD", true, 13, Host))
             {
                 Vector3 p = ship.position + ship.forward * 220f; p.y = 0f;

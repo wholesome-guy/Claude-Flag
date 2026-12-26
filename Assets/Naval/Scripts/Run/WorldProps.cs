@@ -9,8 +9,10 @@ namespace Naval
         static Material Mat(Color c, float smooth = 0.1f) => ShipMaterials.Lit(c, smooth);
 
         /// <summary>Colours for the world kit's material slots.</summary>
-        static Material WorldSlot(string slot) => slot switch
+        internal static Material WorldSlot(string slot) => slot switch
         {
+            "leafLight" => ShipMaterials.Lit(new Color(0.46f, 0.7f, 0.26f), 0.1f, true),
+            "pine" => Mat(new Color(0.15f, 0.38f, 0.24f), 0.05f),
             "rock" => Mat(new Color(0.36f, 0.35f, 0.37f), 0.1f),
             "rockLight" => Mat(new Color(0.56f, 0.53f, 0.5f), 0.05f),
             "moss" => Mat(new Color(0.34f, 0.5f, 0.24f), 0.05f),
@@ -130,8 +132,13 @@ namespace Naval
             return rock;
         }
 
-        /// <summary>A sandy island with grass and a few trees. The beach is solid.</summary>
-        public static GameObject Island(Vector3 pos, float radius, Transform parent, string name = "Island", bool plants = true, string kind = null)
+        /// <summary>A forested island of a random shape (long, hooked, lobed, a chain of islets or
+        /// cliffs) that fits inside <paramref name="radius"/>. Its Obstacle follows the real shape.</summary>
+        public static GameObject Island(Vector3 pos, float radius, Transform parent, string name = "Island")
+            => IslandBuilder.Build(pos, radius, parent, name);
+
+        /// <summary>A round kit island with grass and a few trees, for the haven and forts. The beach is solid.</summary>
+        static GameObject KitIsland(Vector3 pos, float radius, Transform parent, string name = "Island", bool plants = true, string kind = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -189,7 +196,7 @@ namespace Naval
         /// buoys marking the safe water around <paramref name="zoneCenter"/>.</summary>
         public static void Haven(Vector3 islandPos, Vector3 zoneCenter, float zoneRadius, Transform parent)
         {
-            var island = Island(islandPos, 55f, parent, "Haven Island");
+            var island = KitIsland(islandPos, 55f, parent, "Haven Island");
             var t = island.transform;
             var wood = Mat(new Color(0.45f, 0.32f, 0.2f));
             // Dock reaching out towards the safe water.
@@ -229,7 +236,7 @@ namespace Naval
         public static Fort FortIsland(Vector3 pos, Transform parent)
         {
             // Gentle island (no palms) so the walls sit flat inside it.
-            Island(pos, 42f, parent, "Fort Island", plants: false, kind: "IslandC");
+            KitIsland(pos, 42f, parent, "Fort Island", plants: false, kind: "IslandC");
             var go = new GameObject("Naval Fort");
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(pos.x, OceanWaves.SeaLevel, pos.z);

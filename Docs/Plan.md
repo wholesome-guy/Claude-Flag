@@ -77,14 +77,23 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - Leviathan: a sea creature you can only hit when it surfaces; a rare boss for later runs
 - Ghost ship at night: visible only up close or in lightning
 
-### Flying and diving ships
-A rare relic with one use and a cooldown of at least 60 s:
-- Fly: lift about 20 m for 4 s with no firing, then land with a splash that shoves nearby ships
-- Dive: go under for 3 s where nobody can hit you
 
 ### Other
 - Lobby browser to see open rooms (today you share a room code)
 - More crew outfits from the pirate pack (deckhand, shirtless) for crew on deck
+
+## Overnight 26-27 Dec (big task)
+
+- [x] 12 new animal nations, each with its own hull shape, carved ornaments, sail cut, mast count, emblem and tactic: Scorpion, Peacock, Crab, Shark, Dragon, Penguin, Whale, Dolphin, Narwhal, Sabertooth, Octopus, Pufferfish (26 nations in all)
+- [x] Nation tricks: dragon fire breath, whale spout, octopus ink, pufferfish puff, peacock swivel burst, crab and scorpion pincers
+- [x] A flagship (great galleon) for every nation: leads fleets from mission 3, rarely hunts you late
+- [x] Islands: six shapes (blob, long, crescent, lobed, chain, cliff), dense procedural forest, enemies steer round each lobe
+- [x] Kite Rig (leap) and Diving Bell (dive) ability cards: tap F, once a voyage
+- [x] 54 trinkets (bags and chests add slots, up to 6) and 80 cards, including Helper Leviathan
+- [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
+- [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show)
+- [ ] New targets (storm galleon, fort siege, smuggler's cove, escort, ghost ship, Tortuga, Leviathan)
+- [ ] Watch every new nation in a real fight; tune numbers
 
 ## Done
 

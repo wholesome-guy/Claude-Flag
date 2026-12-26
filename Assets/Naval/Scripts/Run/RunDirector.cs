@@ -429,8 +429,8 @@ namespace Naval
             foreach (var o in Obstacle.All)
             {
                 if (o == null) continue;
-                Vector3 to = o.Center - c; to.y = 0f;
-                if (to.magnitude - o.radius - footprint < gap) return false;
+                // Measured to the real shape, so long islands don't block a whole stretch of sea.
+                if (o.SignedDistance(c) - footprint < gap) return false;
             }
             return true;
         }
@@ -481,14 +481,15 @@ namespace Naval
                 Vector3 w = from + dir * d + perp * Random.Range(-routeHalfWidth, routeHalfWidth);
                 if (OpenWater(w, 22f, 35f)) NetWorld.Wreck(w, world);
             }
-            // A couple of islands off to the sides.
-            for (int i = 0; i < 2; i++)
+            // Islands off to the sides, from small cays to long or chained ones (radius is the bounding circle).
+            for (int i = 0; i < 3; i++)
             {
-                float d = distance * Random.Range(0.25f, 0.75f);
-                float side = (i == 0 ? 1f : -1f) * Random.Range(320f, 480f);
-                float radius = Random.Range(35f, 60f);
+                float d = distance * (i < 2 ? Random.Range(0.25f, 0.75f) : Random.Range(0.1f, 0.9f));
+                float radius = Random.value < 0.35f ? Random.Range(28f, 45f) : Random.Range(45f, 95f);
+                float side = (i % 2 == 0 ? 1f : -1f) * (Random.Range(320f, 480f) + radius * 0.5f);
                 Vector3 at = from + dir * d + perp * side;
-                if (OpenWater(at, radius, 35f)) NetWorld.Island(at, radius, world);
+                // The bounding circle keeps a wide channel to everything already placed.
+                if (OpenWater(at, radius, 45f)) NetWorld.Island(at, radius, world);
             }
             // Patrols along the way (none in the tutorial: it gets exactly the enemies it asks for).
             if (!gentle)
@@ -523,7 +524,8 @@ namespace Naval
                     SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(-80f, 0f, -60f), t, 160f, 1, true);
                     break;
                 case Encounter.Fleet:
-                    SpawnShip(EnemyNavy, ShipSize.Large, t, t, 150f, 5, true);
+                    // Later on the fleet is led by its nation's great galleon.
+                    SpawnShip(EnemyNavy, Mission >= 4 || (Mission >= 3 && Random.value < 0.5f) ? ShipSize.Flagship : ShipSize.Large, t, t, 150f, 5, true);
                     SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(70f, 0f, -40f), t, 150f, 2, true);
                     SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(-70f, 0f, -40f), t, 150f, 2, true);
                     SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -110f), t, 150f, 1, true);
@@ -631,7 +633,7 @@ namespace Naval
             if (encounter) encounterShips.Add(h);
             // Tougher ships are worth more: XP follows the hull they spawn with (mission and infamy) and
             // how many guns they carry, so late-game kills keep levels coming.
-            float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 95f, _ => 170f };
+            float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 95f, ShipSize.Large => 170f, _ => 420f };
             if (navy == Navy.Merchant) xp *= 0.7f;
             xp *= hp / (gentle ? 0.6f : 1f);
             xp *= 1f + 0.12f * ai.ExtraWeapons;
@@ -664,6 +666,8 @@ namespace Naval
             float mediumChance = Mathf.Clamp01(minutes / 10f);
 
             var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            // Penguins and dolphins come in flocks and pods; smaller ships, but more of them.
+            if (navy == Navy.Penguin || navy == Navy.Dolphin) { count = Mathf.Min(count + 2, maxEnemiesAlive - alive + 1); mediumChance *= 0.4f; }
             // From off to one side or astern, never straight ahead into the route.
             Vector3 back = -Ballistics.Flat(lead.transform.forward);
             Vector3 dir = Quaternion.Euler(0f, Random.Range(-110f, 110f), 0f) * back;
@@ -688,7 +692,7 @@ namespace Naval
             if (gentle) sizes.Add(ShipSize.Small);
             else if (m <= 1) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Small); }
             else if (m == 2) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Medium); }
-            else { sizes.Add(ShipSize.Medium); sizes.Add(ShipSize.Medium); if (m >= 4) sizes.Add(ShipSize.Large); }
+            else { sizes.Add(ShipSize.Medium); sizes.Add(ShipSize.Medium); if (m >= 4) sizes.Add(m >= 6 && Random.value < 0.35f ? ShipSize.Flagship : ShipSize.Large); }
             int room = Mathf.Max(0, maxPursuers - alive);
             if (room == 0) return;
 

@@ -10,16 +10,20 @@ namespace Naval
     {
         public string id, title, description;
         public TrinketTier tier = TrinketTier.Common;
+        /// <summary>Extra trinket slots while this one is worn (it takes a slot itself).</summary>
+        public int slots;
         public Action<ShipLoadout> apply = _ => { };
     }
 
     /// <summary>
-    /// Permanent captain upgrades found on runs. Up to <see cref="MaxEquipped"/> are worn at a time.
-    /// Saved in PlayerPrefs, which also works in web builds.
+    /// Permanent captain upgrades found on runs. <see cref="Slots"/> can be worn at a time: 3, more with
+    /// bags and chests (up to <see cref="MaxSlots"/>). Saved in PlayerPrefs, which also works in web builds.
     /// </summary>
     public static class Trinkets
     {
+        /// <summary>Slots everyone has, before bags and chests.</summary>
         public const int MaxEquipped = 3;
+        public const int MaxSlots = 6;
         const string SaveKey = "PirateRun.Trinkets";
 
         public static readonly List<Trinket> Catalog = new()
@@ -52,6 +56,42 @@ namespace Naval
             new Trinket { id = "trident", title = "Poseidon's Trident", tier = TrinketTier.Legendary, description = "+25% gun damage and reload 10% faster.", apply = L => { L.damageMul *= 1.25f; L.reloadMul *= 0.9f; } },
             new Trinket { id = "heart", title = "Davy Jones' Heart", tier = TrinketTier.Legendary, description = "+30% hull strength and +40 hull repaired per second.", apply = L => { L.healthMul *= 1.3f; L.regen += 4f; } },
             new Trinket { id = "crown", title = "Pirate King's Crown", tier = TrinketTier.Legendary, description = "+40% XP from everything and +20 luck.", apply = L => { L.xpMul *= 1.4f; L.luck += 20f; } },
+
+            // ---- patch 6 ----
+            // Common
+            new Trinket { id = "dittybag", title = "Ditty Bag", slots = 2, description = "Adds 2 trinket slots, but 10% less hull strength.", apply = L => L.healthMul *= 0.9f },
+            new Trinket { id = "stormglass", title = "Storm Glass", description = "In rain or storm: +10% top speed.", apply = L => L.stormSpeed += 0.1f },
+            new Trinket { id = "lantern", title = "Ghost Lantern", description = "At night, take 15% less damage.", apply = L => L.nightTakenMul *= 0.85f },
+            new Trinket { id = "patch", title = "Sailcloth Patch", description = "Below half hull: +15 hull repaired per second.", apply = L => L.lowHullRegen += 1.5f },
+            new Trinket { id = "flint", title = "Flint and Steel", description = "+15% damage to burning ships.", apply = L => L.burningDamageMul *= 1.15f },
+            new Trinket { id = "chum", title = "Chum Bucket", description = "After a kill: +15% top speed for 6 s.", apply = L => { L.frenzyTime = Mathf.Max(L.frenzyTime, 6f); L.frenzySpeed += 0.15f; } },
+            new Trinket { id = "conch", title = "Conch Horn", description = "You and crewmates within 150 m deal 5% more damage.", apply = L => L.warDrums += 0.05f },
+            new Trinket { id = "gullfeather", title = "Gull Feather", description = "Gun crews fire at ships 20% further away.", apply = L => L.autoRangeMul *= 1.2f },
+            new Trinket { id = "dice", title = "Bone Dice", description = "4% chance for a hit to deal triple damage.", apply = L => L.critChance += 0.04f },
+            // Rare
+            new Trinket { id = "bandolier", title = "Bandolier", tier = TrinketTier.Rare, slots = 2, description = "Adds 2 trinket slots." },
+            new Trinket { id = "blackspot", title = "The Black Spot", tier = TrinketTier.Rare, description = "Cursed: +30% gun damage, but take 20% more damage.", apply = L => { L.damageMul *= 1.3f; L.damageTakenMul *= 1.2f; } },
+            new Trinket { id = "sharktooth", title = "Shark Tooth Necklace", tier = TrinketTier.Rare, description = "+40% damage to ships below 30% hull.", apply = L => L.executeMul *= 1.4f },
+            new Trinket { id = "eyepatch", title = "Lucky Eyepatch", tier = TrinketTier.Rare, description = "8% chance for a hit to deal triple damage.", apply = L => L.critChance += 0.08f },
+            new Trinket { id = "urchin", title = "Urchin Spines", tier = TrinketTier.Rare, description = "Enemies that hit you take 15% of that damage back.", apply = L => L.thorns += 0.15f },
+            new Trinket { id = "leechjar", title = "Leech Jar", tier = TrinketTier.Rare, description = "Repair hull equal to 4% of the damage you deal.", apply = L => L.lifesteal += 0.04f },
+            new Trinket { id = "pipe", title = "Captain's Pipe", tier = TrinketTier.Rare, description = "While chased, take 20% less damage.", apply = L => L.chasedTakenMul *= 0.8f },
+            new Trinket { id = "barometer", title = "Barometer", tier = TrinketTier.Rare, description = "In rain or storm: +15% damage and +10 hull repaired per second.", apply = L => { L.stormDamageMul *= 1.15f; L.stormRegen += 1f; } },
+            new Trinket { id = "purse", title = "Heavy Purse", tier = TrinketTier.Rare, description = "Every ship you sink adds 5 cargo to your hold.", apply = L => L.cargoOnKill += 5 },
+            new Trinket { id = "slowmatch", title = "Slow Match", tier = TrinketTier.Rare, description = "Barrels reload 25% faster and deal 15% more damage.", apply = L => { L.barrelReloadMul *= 0.75f; L.barrelMul *= 1.15f; } },
+            new Trinket { id = "quadrant", title = "Bombardier's Quadrant", tier = TrinketTier.Rare, description = "The mortar fires 1 more shell, and blasts are 15% wider.", apply = L => { L.extraShells += 1; L.mortarRadiusMul *= 1.15f; } },
+            // Epic
+            new Trinket { id = "seachest", title = "Captain's Sea Chest", tier = TrinketTier.Epic, slots = 3, description = "Adds 3 trinket slots and +10% hull strength.", apply = L => L.healthMul *= 1.1f },
+            new Trinket { id = "selkie", title = "Selkie Pelt", tier = TrinketTier.Epic, description = "Every 25 s, the next hit on you is blocked.", apply = L => L.wardInterval = L.wardInterval > 0f ? L.wardInterval * 0.75f : 25f },
+            new Trinket { id = "phoenix", title = "Phoenix Feather", tier = TrinketTier.Epic, description = "Once a voyage, a killing blow leaves you at 40% hull instead.", apply = L => L.secondWind = Mathf.Max(L.secondWind, 0.4f) },
+            new Trinket { id = "witchknot", title = "Witch's Knot", tier = TrinketTier.Epic, description = "Cursed: +20% top speed and turn 15% faster, but 25% less hull.", apply = L => { L.speedMul *= 1.2f; L.turnMul *= 1.15f; L.healthMul *= 0.75f; } },
+            new Trinket { id = "moonpearl", title = "Moon Pearl", tier = TrinketTier.Epic, description = "At night: +25% damage and +20 hull repaired per second.", apply = L => { L.nightDamageMul *= 1.25f; L.nightRegen += 2f; } },
+            new Trinket { id = "serpentegg", title = "Serpent Egg", tier = TrinketTier.Epic, description = "A young sea serpent hunts beside you, striking an enemy every 10 s.", apply = L => L.leviathan += 0.5f },
+            // Legendary
+            new Trinket { id = "magpie", title = "Magpie's Hoard", tier = TrinketTier.Legendary, slots = 2, description = "Adds 2 trinket slots, and +4% damage for every trinket worn.", apply = L => L.damagePerTrinket += 0.04f },
+            new Trinket { id = "leviathanpearl", title = "Leviathan Pearl", tier = TrinketTier.Legendary, description = "Your sea serpent strikes twice as often. If you have none, a young one joins you.", apply = L => { L.leviathanRate *= 2f; L.leviathan = Mathf.Max(L.leviathan, 0.5f); } },
+            new Trinket { id = "blackbeard", title = "Blackbeard's Fuse", tier = TrinketTier.Legendary, description = "Barrels deal 40% more damage, fly twice as far and reload 30% faster.", apply = L => { L.barrelMul *= 1.4f; L.barrelThrow *= 2f; L.barrelReloadMul *= 0.7f; } },
+            new Trinket { id = "chronometer", title = "Golden Chronometer", tier = TrinketTier.Legendary, description = "Reload 15% faster. After a kill, reload 30% faster for 8 s.", apply = L => { L.reloadMul *= 0.85f; L.frenzyTime = Mathf.Max(L.frenzyTime, 8f); L.frenzyReloadMul *= 0.7f; } },
         };
 
         /// <summary>Wearing a trinket you own several copies of applies it once per copy, up to this many.</summary>
@@ -112,10 +152,31 @@ namespace Naval
         public static IReadOnlyList<string> Equipped => Data.equipped;
         public static bool IsEquipped(string id) => Data.equipped.Contains(id);
 
+        /// <summary>How many trinkets can be worn with these on: 3, plus slots from bags and chests, up to <see cref="MaxSlots"/>.</summary>
+        public static int SlotsFor(IEnumerable<string> worn)
+        {
+            int n = MaxEquipped;
+            foreach (var id in worn) n += Get(id)?.slots ?? 0;
+            return Mathf.Clamp(n, MaxEquipped, MaxSlots);
+        }
+
+        /// <summary>Slots open right now, with what is worn.</summary>
+        public static int Slots => SlotsFor(Data.equipped);
+
         public static void ToggleEquip(string id)
         {
-            if (Data.equipped.Remove(id)) { Save(); return; }
-            if (Data.equipped.Count >= MaxEquipped || !Data.owned.Contains(id)) return;
+            if (Data.equipped.Remove(id))
+            {
+                // Taking off a bag can leave more worn than fits: the last ones put on come off too.
+                while (Data.equipped.Count > Slots) Data.equipped.RemoveAt(Data.equipped.Count - 1);
+                Save();
+                return;
+            }
+            if (!Data.owned.Contains(id)) return;
+            // A bag always fits: it brings its own room.
+            var t = Get(id);
+            bool room = Data.equipped.Count < Slots || (t != null && t.slots > 0 && Data.equipped.Count < MaxSlots);
+            if (!room) return;
             Data.equipped.Add(id);
             Save();
         }
@@ -157,8 +218,10 @@ namespace Naval
         public static List<string> Effective()
         {
             var list = new List<string>();
+            int slots = Slots, worn = 0;
             foreach (var id in Data.equipped)
             {
+                if (worn++ >= slots) break;   // only as many as fit (older saves, catalog changes)
                 int n = Mathf.Clamp(Copies(id), 1, MaxStack);
                 for (int i = 0; i < n; i++) list.Add(id);
             }
@@ -170,6 +233,9 @@ namespace Naval
         /// <summary>Apply a list of trinket ids, e.g. the ones another player is wearing.</summary>
         public static void ApplyList(IEnumerable<string> ids, ShipLoadout loadout)
         {
+            var distinct = new HashSet<string>();
+            foreach (var id in ids) if (Get(id) != null) distinct.Add(id);
+            loadout.trinketsWorn = distinct.Count;
             foreach (var id in ids) Get(id)?.apply(loadout);
         }
 

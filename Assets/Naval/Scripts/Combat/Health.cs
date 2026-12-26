@@ -44,6 +44,9 @@ namespace Naval
         /// <summary>Incoming damage is multiplied by this (armour cards and trinkets).</summary>
         public float damageTakenMul = 1f;
 
+        /// <summary>Host: changes a hit before armour (conditional card and trinket effects, see CaptainPerks).</summary>
+        public static Func<Health, float, Vector3, Health, float> Modify;
+
         /// <summary>Host: repair some hull (Plunderer, Salvager).</summary>
         public void Heal(float amount)
         {
@@ -57,6 +60,7 @@ namespace Naval
             // Clients don't decide damage: report what concerns their own ship to the host.
             if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
             if (source != null && source != this) LastAttacker = source;
+            if (Modify != null) { amount = Modify(this, amount, point, source); if (amount <= 0f || IsDead) return; }
             amount = DebugPanel.Filter(this, amount * damageTakenMul, source);
             if (amount <= 0f) return;
             Current -= amount;

@@ -16,6 +16,7 @@ namespace Naval.EditorTools
         const string Nature = "Assets/ThirdParty/Nature Sound FX/";
         const string FreePack = "Assets/ThirdParty/Free Pack/";
         const string Kit = "Assets/ThirdParty/Small Sound Kit/";
+        const string Cc0 = "Assets/Naval/Audio/CC0/";
         const string Cfxr = "Assets/ThirdParty/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/";
         const string Pirate = "Assets/ThirdParty/Pirate/";
         const string LowPoly = "Assets/ThirdParty/LowPolyPirate/Character/";
@@ -67,6 +68,15 @@ namespace Naval.EditorTools
                 Set(Sfx.Kind.WaveRoar, 0.9f, 0.85f, 0.95f, Nature + "Beach/Beach (8) Loop.wav"),
                 Set(Sfx.Kind.SailFill, 0.6f, 0.85f, 1.1f, Kit + "Clothes/Shirt_RUN_01.wav", Kit + "Clothes/Shirt_RUN_02.wav", Kit + "Clothes/Pants_RUN_01.wav"),
                 Set(Sfx.Kind.Creak, 0.5f, 0.6f, 0.8f, Kit + "Doors/Drs_Wood_Door_Open_01.wav", Kit + "Doors/Drs_Wood_DoubleDoor_Open_01.wav"),
+                // CC0 recordings from Freesound (see Assets/Naval/Audio/CC0/LICENSES.md). Pitched down for weight.
+                Set(Sfx.Kind.HeavySplash, 1f, 0.72f, 0.82f, Cc0 + "heavy_splash/big_splash_long.mp3", Cc0 + "heavy_splash/big_splash.mp3"),
+                Set(Sfx.Kind.DeepImpact, 1f, 0.75f, 0.85f, Cc0 + "heavy_splash/deep_impact_layer.mp3"),
+                Set(Sfx.Kind.FlyLaunch, 0.9f, 0.9f, 1.05f, Cc0 + "fly_launch/whoosh_deep_heavy.mp3", Cc0 + "fly_launch/bass_rumble_whoosh.mp3"),
+                Set(Sfx.Kind.DiveSubmerge, 1f, 0.85f, 1f, Cc0 + "dive_submerge/submerge_deep.mp3", Cc0 + "dive_submerge/submerge_short.mp3"),
+                Set(Sfx.Kind.CreatureRoar, 1f, 0.85f, 1f, Cc0 + "creature_roar/deep_sea_monster.mp3", Cc0 + "creature_roar/sea_creature_roar.mp3"),
+                Set(Sfx.Kind.CreatureSurface, 1f, 0.9f, 1f, Cc0 + "creature_surface/giant_water_creature.mp3"),
+                Set(Sfx.Kind.GhostMoan, 0.8f, 0.9f, 1.05f, Cc0 + "ghost_ambience/ghost_moan.mp3", Cc0 + "ghost_ambience/spectral_whoosh.mp3"),
+                Set(Sfx.Kind.TurtleGroan, 0.9f, 0.8f, 0.9f, Cc0 + "turtle/deep_beast_groan.mp3"),
             };
 
             // The Namu water effects read as magic (blue orbs and swirls), so splashes use Cartoon FX's

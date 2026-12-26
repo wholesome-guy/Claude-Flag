@@ -94,6 +94,8 @@ namespace Naval
                 FX.Splash(at, hard);
                 FX.Splash(at + transform.forward * 8f, hard * 0.7f);
                 FX.Splash(at - transform.forward * 8f, hard * 0.7f);
+                // A whole ship falling hundreds of metres into the sea: a deep, heavy crash, not a pebble's plop.
+                if (below && Mathf.Abs(vy) > 25f) { Sfx.Play(Sfx.Kind.HeavySplash, at, 1f); Sfx.Play(Sfx.Kind.DeepImpact, at, 0.9f); ShipCamera.Shake(at, 0.6f); }
                 if (!below && surfacedAt < 0f && !fromSky) surfacedAt = Time.time;
                 if (!below && fromSky && wasBelow && surfacedAt < 0f) surfacedAt = Time.time;   // bobbed back up after the plunge
                 wasBelow = below;

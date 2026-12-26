@@ -230,6 +230,226 @@ namespace Naval
                 id = "luckycoin", title = "Lucky Coin", description = "+15 luck. Fortune turns your way.", weight = 0.8f,
                 canOffer = L => L.luck < 40f, apply = L => L.luck += 15f,
             },
+            // ---------- patch 6 ----------
+            // Guns.
+            new UpgradeCard
+            {
+                id = "longswivels", title = "Long Swivels", description = "Swivel guns reach 40% further.", minLevel = 2,
+                canOffer = L => L.HasSwivels && L.swivelRangeMul < 1.9f, apply = L => L.swivelRangeMul *= 1.4f,
+            },
+            new UpgradeCard
+            {
+                id = "doubleload", title = "Double Load", description = "Each cannon has a 20% chance to fire a second ball.", minLevel = 2,
+                canOffer = L => L.doubleShot < 0.6f, apply = L => L.doubleShot += 0.2f,
+            },
+            new UpgradeCard
+            {
+                id = "longbarrels", title = "Long Barrels", description = "Cannonballs fly 20% faster, so they reach further.",
+                canOffer = L => L.shotSpeedMul < 1.4f, apply = L => L.shotSpeedMul *= 1.2f,
+            },
+            new UpgradeCard
+            {
+                id = "heatedshot", title = "Heated Shot", description = "+35% damage to burning ships.", minLevel = 3,
+                canOffer = L => L.fireShot && L.burningDamageMul < 1.5f, apply = L => L.burningDamageMul *= 1.35f,
+            },
+            new UpgradeCard
+            {
+                id = "marksman", title = "Marksman", description = "+30% damage to ships over 150 m away.", minLevel = 2,
+                canOffer = L => L.farDamageMul < 1.5f, apply = L => L.farDamageMul *= 1.3f,
+            },
+            new UpgradeCard
+            {
+                id = "pointblank", title = "Point Blank", description = "+30% damage to ships within 60 m.",
+                canOffer = L => L.nearDamageMul < 1.5f, apply = L => L.nearDamageMul *= 1.3f,
+            },
+            new UpgradeCard
+            {
+                id = "coupdegrace", title = "Coup de Grace", description = "+50% damage to ships below 30% hull.", minLevel = 3,
+                canOffer = L => L.executeMul < 1.6f, apply = L => L.executeMul *= 1.5f,
+            },
+            new UpgradeCard
+            {
+                id = "luckyshot", title = "Lucky Shot", description = "10% chance for a hit to deal triple damage.", minLevel = 2,
+                canOffer = L => L.critChance < 0.25f, apply = L => L.critChance += 0.1f,
+            },
+            new UpgradeCard
+            {
+                id = "crowsnest", title = "Crow's Nest", description = "Gun crews fire at ships 30% further away.", weight = 0.8f,
+                canOffer = L => (L.autoBroadside || L.autoChase) && L.autoRangeMul < 1.6f, apply = L => L.autoRangeMul *= 1.3f,
+            },
+            // Mortar.
+            new UpgradeCard
+            {
+                id = "bigshells", title = "Big Shells", description = "Mortar blasts are 40% wider.", minLevel = 4,
+                canOffer = L => L.HasMortar && L.mortarRadiusMul < 1.8f, apply = L => L.mortarRadiusMul *= 1.4f,
+            },
+            new UpgradeCard
+            {
+                id = "extrashell", title = "Extra Shell", description = "The mortar fires one more shell every salvo.", minLevel = 5, weight = 0.8f,
+                canOffer = L => L.HasMortar && L.extraShells < 2, apply = L => L.extraShells++,
+            },
+            new UpgradeCard
+            {
+                id = "mortardrill", title = "Mortar Drill", description = "The mortar reloads 30% faster.", minLevel = 4,
+                canOffer = L => L.HasMortar && L.mortarReloadMul > 0.55f, apply = L => L.mortarReloadMul *= 0.7f,
+            },
+            // Ram and barrels.
+            new UpgradeCard
+            {
+                id = "fireram", title = "Fire Ram", description = "Ramming a ship sets it on fire.", minLevel = 2,
+                canOffer = L => L.ram && !L.ramFire, apply = L => L.ramFire = true,
+            },
+            new UpgradeCard
+            {
+                id = "ramreload", title = "Ram and Reload", description = "Ramming a ship reloads every gun at once.", minLevel = 2,
+                canOffer = L => L.ram && !L.ramReload, apply = L => L.ramReload = true,
+            },
+            new UpgradeCard
+            {
+                id = "casktoss", title = "Cask Toss", description = "Barrels are thrown twice as far astern.",
+                canOffer = L => L.barrelThrow < 1.9f, apply = L => L.barrelThrow *= 2f,
+            },
+            // Weather, night, hull.
+            new UpgradeCard
+            {
+                id = "stormrider", title = "Storm Rider", description = "In rain or storm: +15% top speed and +20% damage.",
+                canOffer = L => L.stormDamageMul < 1.3f, apply = L => { L.stormSpeed += 0.15f; L.stormDamageMul *= 1.2f; },
+            },
+            new UpgradeCard
+            {
+                id = "raincatchers", title = "Rain Catchers", description = "In rain or storm: +30 hull repaired per second.",
+                canOffer = L => L.stormRegen < 3f, apply = L => L.stormRegen += 3f,
+            },
+            new UpgradeCard
+            {
+                id = "nightraiders", title = "Night Raiders", description = "At night: +25% damage and take 10% less damage.",
+                canOffer = L => L.nightDamageMul < 1.3f, apply = L => { L.nightDamageMul *= 1.25f; L.nightTakenMul *= 0.9f; },
+            },
+            new UpgradeCard
+            {
+                id = "proudcolours", title = "Proud Colours", description = "+20% damage while your hull is above 90%.",
+                canOffer = L => L.fullHullDamageMul < 1.3f, apply = L => L.fullHullDamageMul *= 1.2f,
+            },
+            new UpgradeCard
+            {
+                id = "ballast", title = "Ballast Stones", description = "Take 15% less damage, but 6% slower.",
+                canOffer = L => L.damageTakenMul > 0.7f, apply = L => { L.damageTakenMul *= 0.85f; L.speedMul *= 0.94f; },
+            },
+            new UpgradeCard
+            {
+                id = "glasscannon", title = "Glass Cannon", description = "+35% gun damage, but 20% less hull.", minLevel = 4, weight = 0.8f,
+                canOffer = L => L.healthMul > 0.7f && L.damageMul < 2.2f, apply = L => { L.damageMul *= 1.35f; L.healthMul *= 0.8f; },
+            },
+            new UpgradeCard
+            {
+                id = "studdingsails", title = "Studding Sails", description = "+12% top speed, but turn 8% slower.",
+                canOffer = L => L.speedMul < 1.6f, apply = L => { L.speedMul *= 1.12f; L.turnMul *= 0.92f; },
+            },
+            // Being chased.
+            new UpgradeCard
+            {
+                id = "cornered", title = "Cornered", description = "While chased, take 25% less damage.",
+                canOffer = L => L.chasedTakenMul > 0.7f, apply = L => L.chasedTakenMul *= 0.75f,
+            },
+            new UpgradeCard
+            {
+                id = "sterngunners", title = "Stern Gunners", description = "While chased, reload 25% faster.", minLevel = 2,
+                canOffer = L => L.chasedReloadMul > 0.7f, apply = L => L.chasedReloadMul *= 0.75f,
+            },
+            // Kills and plunder.
+            new UpgradeCard
+            {
+                id = "bloodlust", title = "Bloodlust", description = "After a kill: reload 30% faster and +15% top speed for 8 s.", minLevel = 2,
+                canOffer = L => L.frenzyReloadMul > 0.6f, apply = L => { L.frenzyTime = Mathf.Max(L.frenzyTime, 8f); L.frenzyReloadMul *= 0.7f; L.frenzySpeed += 0.15f; },
+            },
+            new UpgradeCard
+            {
+                id = "cargonet", title = "Cargo Net", description = "Every ship you sink adds 8 cargo to your hold.",
+                canOffer = L => L.cargoOnKill < 16, apply = L => L.cargoOnKill += 8,
+            },
+            new UpgradeCard
+            {
+                id = "warchest", title = "War Chest", description = "+10% damage for every 25 cargo in your hold (up to +60%).", minLevel = 3,
+                canOffer = L => L.warChest <= 0f, apply = L => L.warChest += 0.1f,
+            },
+            // Defence.
+            new UpgradeCard
+            {
+                id = "spikedhull", title = "Spiked Hull", description = "Enemies that hit you take 25% of that damage back.", minLevel = 3,
+                canOffer = L => L.thorns < 0.5f, apply = L => L.thorns += 0.25f,
+            },
+            new UpgradeCard
+            {
+                id = "leeches", title = "Bilge Leeches", description = "Repair hull equal to 5% of the damage you deal.", minLevel = 3,
+                canOffer = L => L.lifesteal < 0.12f, apply = L => L.lifesteal += 0.05f,
+            },
+            new UpgradeCard
+            {
+                id = "weathereye", title = "Weather Eye", description = "12% chance to dodge a hit completely.", minLevel = 2,
+                canOffer = L => L.dodge < 0.3f, apply = L => L.dodge += 0.12f,
+            },
+            new UpgradeCard
+            {
+                id = "seaward", title = "Sea Ward", description = "Every 20 s, the next hit on you is blocked.", minLevel = 4, weight = 0.8f,
+                canOffer = L => L.wardInterval <= 0f || L.wardInterval > 20f, apply = L => L.wardInterval = L.wardInterval > 0f ? Mathf.Min(L.wardInterval, 20f) * 0.75f : 20f,
+            },
+            new UpgradeCard
+            {
+                id = "deadmanschest", title = "Dead Man's Chest", description = "If your ship sinks, it blows up: 1,500 damage to ships within 45 m.", minLevel = 3, weight = 0.7f,
+                canOffer = L => L.deathBlast <= 0f, apply = L => L.deathBlast = 150f,
+            },
+            new UpgradeCard
+            {
+                id = "secondwind", title = "Second Wind", description = "Once a voyage, a killing blow leaves you at 25% hull instead.", minLevel = 6, weight = 0.8f,
+                canOffer = L => L.secondWind <= 0f, apply = L => L.secondWind = 0.25f,
+            },
+            // Sailing skill.
+            new UpgradeCard
+            {
+                id = "gustgunners", title = "Gust Gunners", description = "A perfect sail trim reloads your broadsides at once.",
+                canOffer = L => !L.trimReload, apply = L => L.trimReload = true,
+            },
+            new UpgradeCard
+            {
+                id = "powderwind", title = "Powder Wind", description = "+20% damage while a sail-trim boost is on.",
+                canOffer = L => L.trimDamageMul < 1.3f, apply = L => L.trimDamageMul *= 1.2f,
+            },
+            // Crew (co-op): auras that also work alone.
+            new UpgradeCard
+            {
+                id = "wardrums", title = "War Drums", description = "You and crewmates within 150 m deal 10% more damage.",
+                canOffer = L => L.warDrums < 0.2f, apply = L => L.warDrums += 0.1f,
+            },
+            new UpgradeCard
+            {
+                id = "surgeon", title = "Ship's Surgeon", description = "You and crewmates within 120 m repair 15 hull per second.", minLevel = 2,
+                canOffer = L => L.surgeon < 3f, apply = L => L.surgeon += 1.5f,
+            },
+            // The helper serpent.
+            // Abilities: once a voyage, tap F.
+            new UpgradeCard
+            {
+                id = "fly", title = "Kite Rig", description = "Once a voyage, tap F: your ship leaps 20 m into the air for 4 s, then lands with a crash that shoves and batters nearby ships.",
+                minLevel = 2, weight = 1.1f,
+                canOffer = L => !L.fly, apply = L => L.fly = true,
+            },
+            new UpgradeCard
+            {
+                id = "dive", title = "Diving Bell", description = "Once a voyage, tap F: your ship dives under the sea for 5 s, where nothing can hit it.",
+                minLevel = 2, weight = 1.1f,
+                canOffer = L => !L.dive, apply = L => L.dive = true,
+            },
+            new UpgradeCard
+            {
+                id = "leviathan", title = "Helper Leviathan", description = "A sea serpent joins you. Every 10 s it bursts up under the nearest enemy: 500 damage and a hard knock.",
+                minLevel = 5, weight = 0.9f,
+                canOffer = L => L.leviathan < 1f, apply = L => L.leviathan += 1f,
+            },
+            new UpgradeCard
+            {
+                id = "leviathanhunger", title = "Leviathan's Hunger", description = "Your sea serpent strikes 50% more often and 50% harder.", minLevel = 6,
+                canOffer = L => L.leviathan > 0f && L.leviathanHunger < 2, apply = L => { L.leviathanHunger++; L.leviathanRate *= 1.5f; L.leviathan *= 1.5f; },
+            },
         };
 
         /// <summary>Up to <paramref name="count"/> different cards this captain can take, picked by weight.</summary>
@@ -298,6 +518,7 @@ namespace Naval
             if (hp < 0.4f)
             {
                 yield return ("planks", "Your hull is breaking");
+                yield return ("surgeon", "Your hull is breaking");
                 yield return ("carpenter", "Your hull is breaking");
                 yield return ("ironbands", "Your hull is breaking");
             }
@@ -307,17 +528,21 @@ namespace Naval
                 string why = ai && ai.tactic == Tactic.Ram ? "A ram is on your stern" : "Enemies on your stern";
                 yield return ("runningwind", why);
                 yield return ("winds", why);
+                yield return ("cornered", why);
             }
             if (near >= 3)
             {
                 yield return ("autobroadside", "You are outnumbered");
                 yield return ("automortar", "You are outnumbered");
                 yield return ("fire", "You are outnumbered");
+                yield return ("leviathan", "You are outnumbered");
                 yield return ("ironbands", "You are outnumbered");
             }
             if (c.Capacity > 0 && c.Cargo >= c.Capacity * 0.8f) yield return ("hold", "Your hold is nearly full");
+            if (CaptainPerks.Stormy) { yield return ("stormrider", "A storm is on you"); yield return ("raincatchers", "A storm is on you"); }
+            if (CaptainPerks.Night) yield return ("nightraiders", "Night has fallen");
             foreach (var o in Obstacle.All)
-                if (o != null && Ballistics.FlatDistance(o.Center, p) - o.radius < 60f) { yield return ("copper", "Rocks all around"); break; }
+                if (o != null && o.SignedDistance(p) < 60f) { yield return ("copper", "Rocks all around"); break; }
             if (!L.autoBroadside) yield return ("autobroadside", "Too many guns to aim alone");
         }
 

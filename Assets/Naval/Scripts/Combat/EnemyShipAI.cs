@@ -15,6 +15,18 @@ namespace Naval
     /// - Snipe (Tortoise, Crane, Giraffe): holds off at long range with mortars and chase guns.
     /// - Circle (Cat): circles you at middling range, swivels blazing.
     /// - Trap (Spider): runs ahead of you dropping barrels in your path.
+    /// - Sting (Scorpion): keeps its stern to you and lobs shells from its tail.
+    /// - Dazzle (Peacock): circles, and bursts swivel fire all round when hit (NavyTraits).
+    /// - Pinch (Crab): comes right alongside; the claws bite (NavyTraits).
+    /// - Hunt (Shark): picks the weakest pirate from far off, circles in, rams when they're bleeding.
+    /// - Burn (Dragon): brawls with fire shot; breathes fire up close (NavyTraits).
+    /// - Pack (Penguin): follows its flock in line and fires on the same beat.
+    /// - Breach (Whale): rams; its spout throws you aside (NavyTraits).
+    /// - Skirmish (Dolphin): zigzags at swivel range.
+    /// - Lance (Narwhal): backs off, lines up and charges at a sprint with its tusk.
+    /// - Pounce (Sabertooth): lies low until it's behind you, then springs.
+    /// - Ink (Octopus): squirts ink when hurt (NavyTraits) and slips away for a while.
+    /// - Puff (Pufferfish): brawls close; puffs up when hurt (NavyTraits).
     /// Every ship also uses whatever extra guns it rolled (swivels, mortar, chase guns, barrels), and
     /// its gunners get sharper as the pirates' infamy grows (RunDirector.ApplyInfamy).
     /// Sinks when destroyed.
@@ -65,9 +77,22 @@ namespace Naval
         [HideInInspector] public bool dummy;
 
         public static int Sunk { get; private set; }
+        public static readonly List<EnemyShipAI> All = new();
+        static int nextUid;
+        readonly int uid = ++nextUid;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Sunk = 0;
+        static void ResetStatics() { Sunk = 0; All.Clear(); }
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>Broadside shots set ships on fire (Dragon).</summary>
+        [HideInInspector] public bool fireShot;
+        /// <summary>True while charging or pouncing (others steer round us less).</summary>
+        public bool Charging => Time.time < lanceUntil || Time.time < pounceUntil || ramming;
+        /// <summary>Lying in wait: no shooting yet (Sabertooth).</summary>
+        public bool Lurking => tactic == Tactic.Pounce && !pounced;
 
         ShipController ship;
         ShipBuilder builder;
@@ -79,6 +104,9 @@ namespace Naval
         bool sprung;   // Ambush: has lunged
         // Rhino state
         float breakAwayUntil, lastRamCheck;
+        // Lance, Pounce, Ink, Hunt state
+        float lanceUntil, pounceUntil, inkUntil, lastHealth = 1f;
+        bool pounced, ramming;
 
         void Start()
         {
@@ -120,11 +148,18 @@ namespace Naval
         {
             Captain best = null;
             float bestD = engageRange;
+            // Sharks smell blood: they go for the most damaged pirate in range, not the nearest.
+            float bestHurt = 2f;
             foreach (var c in Captain.All)
             {
                 if (c.IsSunk) continue;
                 float d = Vector3.Distance(c.transform.position, transform.position);
-                if (d < bestD) { bestD = d; best = c; }
+                if (tactic == Tactic.Hunt)
+                {
+                    float hurt = c.Health ? c.Health.Normalized : 1f;
+                    if (d < engageRange && hurt < bestHurt) { bestHurt = hurt; best = c; }
+                }
+                else if (d < bestD) { bestD = d; best = c; }
             }
             return best;
         }
@@ -168,10 +203,19 @@ namespace Naval
                     case Tactic.Snipe: Snipe(dirP, dist, right, out desired, out sail); break;
                     case Tactic.Circle: desired = Circle(dirP, dist, right, preferredRange); sail = dist > preferredRange * 2f ? 2 : 1; break;
                     case Tactic.Trap: Trap(pos, dirP, dist, out desired, out sail); break;
-                    default: Lion(dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Sting: Sting(dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Dazzle: desired = Circle(dirP, dist, right, preferredRange); sail = dist > preferredRange * 2f ? 2 : 1; break;
+                    case Tactic.Hunt: Hunt(pos, dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Pack: Pack(pos, dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Breach: Rhino(pos, dirP, dist, out desired, out sail); break;
+                    case Tactic.Skirmish: Skirmish(dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Lance: Lance(pos, dirP, dist, right, fwd, out desired, out sail); break;
+                    case Tactic.Pounce: Pounce(pos, dirP, dist, right, out desired, out sail); break;
+                    case Tactic.Ink: Ink(dirP, dist, right, out desired, out sail); break;
+                    default: Lion(dirP, dist, right, out desired, out sail); break;   // Duel, Pinch, Burn, Puff
                 }
-                TryFire(dist, dirP, right);
-                TryExtraWeapons(dist, dirP, fwd);
+                if (!Lurking) TryFire(dist, dirP, right);
+                if (!Lurking) TryExtraWeapons(dist, dirP, fwd);
             }
             else
             {
@@ -180,6 +224,8 @@ namespace Naval
                 sail = 1;
             }
 
+            // Sprints: the narwhal's charge and the sabertooth's pounce.
+            ship.speedMultiplier = Time.time < lanceUntil ? 1.45f : Time.time < pounceUntil ? 1.35f : 1f;
             desired = Avoid(pos, fwd, desired);
             float ang = Vector3.SignedAngle(fwd, desired, Vector3.up);
             ship.steerInput = Mathf.Clamp(ang / 25f, -1f, 1f);
@@ -274,13 +320,109 @@ namespace Naval
             }
         }
 
+        void Sting(Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Stern to the enemy at middling range, so the tail mortar has a clear shot and the pincers stay out of reach.
+            if (dist > preferredRange * 1.6f) { desired = dirP; sail = 2; }
+            else if (dist < preferredRange * 0.7f) { desired = Ballistics.Flat(-dirP + right * 0.3f); sail = 2; }
+            else { desired = Ballistics.Flat(-dirP + right * 0.9f); sail = 1; }
+        }
+
+        void Hunt(Vector3 pos, Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Circle closer and closer; once the prey is badly hurt, go in for the kill with a ram.
+            ramming = target.Health && target.Health.Normalized < 0.5f;
+            if (ramming) { Rhino(pos, dirP, dist, out desired, out sail); return; }
+            float range = preferredRange + 70f * (0.5f + 0.5f * Mathf.Sin(Time.time * 0.21f + uid));
+            desired = Circle(dirP, dist, right, range);
+            sail = 2;
+        }
+
+        void Pack(Vector3 pos, Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Follow the flock leader in line until close, then everyone turns broadside together.
+            EnemyShipAI leader = null;
+            float best = 180f;
+            foreach (var o in All)
+            {
+                if (o == this || o.navy != navy || o.health.IsDead || o.uid > uid) continue;
+                float d = Vector3.Distance(o.transform.position, pos);
+                if (d < best) { best = d; leader = o; }
+            }
+            if (leader != null && dist > preferredRange * 1.4f)
+            {
+                var lt = leader.transform;
+                Vector3 slot = lt.position - Ballistics.Flat(lt.forward) * 22f + Vector3.Cross(Vector3.up, Ballistics.Flat(lt.forward)) * ((uid & 1) == 0 ? 14f : -14f);
+                desired = Ballistics.Flat(slot - pos);
+                sail = Ballistics.FlatDistance(slot, pos) > 30f ? 2 : 1;
+                return;
+            }
+            Lion(dirP, dist, right, out desired, out sail);
+        }
+
+        void Skirmish(Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // In and out at swivel range, weaving so broadsides struggle to land.
+            float t = Time.time + uid * 0.37f;
+            float range = preferredRange + 35f * Mathf.Sin(t * 0.55f);
+            desired = Quaternion.AngleAxis(Mathf.Sin(t * 1.4f) * 28f, Vector3.up) * Circle(dirP, dist, right, range);
+            sail = 2;
+        }
+
+        void Lance(Vector3 pos, Vector3 dirP, float dist, Vector3 right, Vector3 fwd, out Vector3 desired, out int sail)
+        {
+            sail = 2;
+            if (Time.time < lanceUntil)
+            {
+                // Charging: aim where they'll be. A pass (or a hit) ends it.
+                var rb = target.GetComponent<Rigidbody>();
+                float closing = Mathf.Max(6f, ship.ForwardSpeed + 2f);
+                Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 5f) : Vector3.zero;
+                desired = Ballistics.Flat(target.transform.position + lead - pos);
+                if (dist < builder.length * 0.6f + 6f) lanceUntil = 0f;
+                return;
+            }
+            if (dist < preferredRange * 0.75f) { desired = Ballistics.Flat(-dirP + right * 0.35f); return; }
+            // Far enough: come round to face them, then charge.
+            desired = dirP;
+            if (Vector3.Angle(fwd, dirP) < 18f) lanceUntil = Time.time + Mathf.Clamp(dist / 18f, 6f, 16f);
+        }
+
+        void Pounce(Vector3 pos, Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            if (!pounced)
+            {
+                // Lie still, sails furled, until the prey is close and looking the other way.
+                Vector3 tFwd = Ballistics.Flat(target.transform.forward);
+                bool behind = Vector3.Angle(tFwd, -dirP) > 110f;
+                bool hit = health.Normalized < lastHealth - 0.01f;
+                if ((dist < 220f && behind) || dist < 70f || hit)
+                {
+                    pounced = true;
+                    pounceUntil = Time.time + 9f;
+                }
+                else { desired = Ballistics.Flat(Vector3.Cross(Vector3.up, dirP)); sail = 0; lastHealth = health.Normalized; return; }
+            }
+            if (Time.time < pounceUntil && dist > preferredRange) { desired = dirP; sail = 2; return; }
+            Lion(dirP, dist, right, out desired, out sail);
+        }
+
+        void Ink(Vector3 dirP, float dist, Vector3 right, out Vector3 desired, out int sail)
+        {
+            // Hurt badly enough and it squirts ink (NavyTraits) and slips away behind it for a while.
+            float h = health.Normalized;
+            if (h < lastHealth - 0.12f) { inkUntil = Time.time + 6f; lastHealth = h; }
+            if (Time.time < inkUntil) { desired = Ballistics.Flat(-dirP + right * 0.6f); sail = 2; return; }
+            Snipe(dirP, dist, right, out desired, out sail);
+        }
+
         /// <summary>Steer round other ships, rocks and islands.</summary>
         Vector3 Avoid(Vector3 pos, Vector3 fwd, Vector3 desired)
         {
             foreach (var h in Health.All)
             {
                 if (h == null || h == health || h.IsDead) continue;
-                if (tactic == Tactic.Ram && target && h == target.Health) continue; // that's the point
+                if ((tactic == Tactic.Ram || tactic == Tactic.Breach || Charging) && target && h == target.Health) continue; // that's the point
                 Vector3 away = pos - h.transform.position;
                 away.y = 0f;
                 float d = away.magnitude;
@@ -289,19 +431,25 @@ namespace Naval
             float look = builder.length * 0.5f + 60f;
             foreach (var o in Obstacle.All)
             {
-                Vector3 to = o.Center - pos;
-                to.y = 0f;
-                float d = to.magnitude;
-                float clear = o.radius + builder.beam + 12f;
-                if (d - o.radius > look) continue;
-                float ahead = Vector3.Dot(to, fwd);
-                if (ahead < -o.radius) continue;
-                float side = Vector3.Dot(to, Vector3.Cross(Vector3.up, fwd));
-                if (Mathf.Abs(side) > clear) continue;
-                // Turn away from the side the obstacle is on, harder the closer it is.
-                float urgency = Mathf.Clamp01(1f - (d - o.radius) / look) * 2.5f;
-                Vector3 sideDir = Vector3.Cross(Vector3.up, fwd) * (side > 0f ? -1f : 1f);
-                desired += sideDir * urgency;
+                // Long and hooked islands are several overlapping circles: steer round each one.
+                if (Ballistics.FlatDistance(o.Center, pos) - o.radius > look) continue;
+                for (int k = 0; k < o.LobeCount; k++)
+                {
+                    o.Lobe(k, out var oc, out float orad);
+                    Vector3 to = oc - pos;
+                    to.y = 0f;
+                    float d = to.magnitude;
+                    float clear = orad + builder.beam + 12f;
+                    if (d - orad > look) continue;
+                    float ahead = Vector3.Dot(to, fwd);
+                    if (ahead < -orad) continue;
+                    float side = Vector3.Dot(to, Vector3.Cross(Vector3.up, fwd));
+                    if (Mathf.Abs(side) > clear) continue;
+                    // Turn away from the side the obstacle is on, harder the closer it is.
+                    float urgency = Mathf.Clamp01(1f - (d - orad) / look) * 2.5f;
+                    Vector3 sideDir = Vector3.Cross(Vector3.up, fwd) * (side > 0f ? -1f : 1f);
+                    desired += sideDir * urgency;
+                }
             }
             return Ballistics.Flat(desired);
         }
@@ -309,6 +457,8 @@ namespace Naval
         void TryFire(float dist, Vector3 dirP, Vector3 right)
         {
             if (dist < fireRangeMin || dist > fireRangeMax) return;
+            // The flock fires on a shared beat, so its broadsides arrive together.
+            if (tactic == Tactic.Pack && Mathf.Repeat(Time.time, broadsideReload) > 0.6f) return;
             if (Time.time >= nextRight && Vector3.Angle(right, dirP) < fireArc)
             {
                 nextRight = Time.time + broadsideReload * Random.Range(0.9f, 1.2f);
@@ -408,7 +558,9 @@ namespace Naval
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, cannonSpeed);
                 v = Quaternion.Euler(Random.Range(-spread, spread) * 0.5f, Random.Range(-spread, spread), 0f) * v;
                 FX.MuzzleFlash(m.position, v.normalized, 1f);
-                Projectile.Launch(m.position, v, damagePerBall, health.team, Projectile.Kind.Cannonball).Owner = health;
+                var shot = Projectile.Launch(m.position, v, damagePerBall, health.team, Projectile.Kind.Cannonball);
+                shot.Owner = health;
+                if (fireShot) shot.Incendiary = true;
                 yield return new WaitForSeconds(Random.Range(0.06f, 0.14f));
             }
         }

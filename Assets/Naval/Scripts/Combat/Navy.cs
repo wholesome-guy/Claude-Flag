@@ -34,12 +34,39 @@ namespace Naval
         Elephant,
         /// <summary>Tall-masted lookouts with long chase guns.</summary>
         Giraffe,
+        // Added in patch 6: more animal nations, each with its own ship design (ShipDesign, ShipOrnaments)
+        // and trick (NavyTraits). New navies go last: the number is sent over the network.
+        /// <summary>Keeps its stern to you and stings with a tail mortar; pincers bite up close.</summary>
+        Scorpion,
+        /// <summary>Fragile show-offs that dazzle: when hit, the fan flares and swivels fire all round.</summary>
+        Peacock,
+        /// <summary>Wide armoured hulls that come alongside and pinch with their claws.</summary>
+        Crab,
+        /// <summary>Hunters that go for the weakest pirate, circling closer, and ram when you're bleeding.</summary>
+        Shark,
+        /// <summary>Fire-shot broadsides and fire breathed from the bow at close range.</summary>
+        Dragon,
+        /// <summary>Little ships in big flocks that fire together.</summary>
+        Penguin,
+        /// <summary>Huge, slow and tough; rams, and blasts you aside with its spout.</summary>
+        Whale,
+        /// <summary>Very fast skirmishers that zigzag at swivel range.</summary>
+        Dolphin,
+        /// <summary>Charges from far off with a huge tusk at a sprint.</summary>
+        Narwhal,
+        /// <summary>Lurks unseen, then pounces on you from behind.</summary>
+        Sabertooth,
+        /// <summary>Squirts ink clouds when hurt and slips away; drops barrels.</summary>
+        Octopus,
+        /// <summary>Puffs up when hurt: tougher, slower, and its spikes hurt anyone who rams it.</summary>
+        Pufferfish,
     }
 
     /// <summary>How a navy fights (see EnemyShipAI).</summary>
-    public enum Tactic { Stern, Duel, Ram, Flee, Ambush, Snipe, Circle, Trap }
+    public enum Tactic { Stern, Duel, Ram, Flee, Ambush, Snipe, Circle, Trap, Sting, Dazzle, Pinch, Hunt, Burn, Pack, Breach, Skirmish, Lance, Pounce, Ink, Puff }
 
-    public enum ShipSize { Small, Medium, Large }
+    /// <summary>Flagship: each nation's massive galleon, a rare elite in later voyages.</summary>
+    public enum ShipSize { Small, Medium, Large, Flagship }
 
     public struct NavyStyle
     {
@@ -63,7 +90,12 @@ namespace Naval
         {
             Navy.Eagle, Navy.Lion, Navy.Rhino, Navy.Crocodile, Navy.Bear, Navy.Deer, Navy.Tortoise,
             Navy.Cat, Navy.Crane, Navy.Leopard, Navy.Spider, Navy.Elephant, Navy.Giraffe,
+            Navy.Scorpion, Navy.Peacock, Navy.Crab, Navy.Shark, Navy.Dragon, Navy.Penguin, Navy.Whale,
+            Navy.Dolphin, Navy.Narwhal, Navy.Sabertooth, Navy.Octopus, Navy.Pufferfish,
         };
+
+        /// <summary>The animal a navy is named for ("Merchant" for merchants).</summary>
+        public static string Animal(Navy n) => n.ToString();
 
         static NavyStyle Make(string name, Tactic tactic, Color hull, Color trim, Color sail, Color flag, string emblem, Color emblemColor,
             float hp = 1f, float speed = 1f, float turn = 1f, float swivel = 0.3f, float mortar = 0.2f, float chase = 0.3f, float barrel = 0.15f,
@@ -113,6 +145,30 @@ namespace Naval
                 new Color(0.55f, 0.55f, 0.6f), "Elephant", new Color(0.25f, 0.25f, 0.28f), hp: 1.4f, speed: 0.9f, turn: 0.8f, length: 1.15f, beam: 1.2f, chase: 0.1f),
             Navy.Giraffe => Make("Giraffe Navy", Tactic.Snipe, new Color(0.55f, 0.3f, 0.1f), new Color(0.95f, 0.75f, 0.35f), new Color(0.98f, 0.85f, 0.55f),
                 new Color(0.9f, 0.55f, 0.15f), "Giraffe", new Color(0.45f, 0.22f, 0.06f), hp: 1f, speed: 0.95f, mast: 1.4f, chase: 0.95f, mortar: 0.3f),
+            Navy.Scorpion => Make("Scorpion Navy", Tactic.Sting, new Color(0.2f, 0.13f, 0.08f), new Color(0.85f, 0.55f, 0.15f), new Color(0.86f, 0.74f, 0.52f),
+                new Color(0.75f, 0.35f, 0.05f), "Scorpion", new Color(0.35f, 0.12f, 0.05f), hp: 1.1f, speed: 1f, turn: 1.05f, mortar: 1f, swivel: 0.3f),
+            Navy.Peacock => Make("Peacock Navy", Tactic.Dazzle, new Color(0.06f, 0.2f, 0.45f), new Color(0.9f, 0.72f, 0.25f), new Color(0.88f, 0.96f, 0.93f),
+                new Color(0.1f, 0.6f, 0.55f), "Peacock", new Color(0.08f, 0.35f, 0.55f), hp: 0.85f, speed: 1.05f, turn: 1.1f, swivel: 1f, chase: 0.4f),
+            Navy.Crab => Make("Crab Navy", Tactic.Pinch, new Color(0.62f, 0.16f, 0.08f), new Color(0.95f, 0.85f, 0.7f), new Color(0.9f, 0.8f, 0.65f),
+                new Color(0.85f, 0.2f, 0.1f), "Crab", new Color(0.6f, 0.1f, 0.05f), hp: 1.6f, speed: 0.8f, turn: 1.25f, length: 0.85f, beam: 1.4f, mast: 0.85f, mortar: 0.1f),
+            Navy.Shark => Make("Shark Navy", Tactic.Hunt, new Color(0.3f, 0.36f, 0.42f), new Color(0.92f, 0.92f, 0.9f), new Color(0.55f, 0.6f, 0.65f),
+                new Color(0.75f, 0.1f, 0.1f), "Shark", new Color(0.18f, 0.22f, 0.27f), hp: 1f, speed: 1.18f, turn: 1.1f, length: 1.15f, beam: 0.85f, swivel: 0.4f, mortar: 0.05f),
+            Navy.Dragon => Make("Dragon Navy", Tactic.Burn, new Color(0.22f, 0.05f, 0.05f), new Color(0.85f, 0.6f, 0.15f), new Color(0.55f, 0.1f, 0.08f),
+                new Color(0.95f, 0.45f, 0.05f), "Dragon", new Color(0.95f, 0.75f, 0.2f), hp: 1.3f, speed: 0.95f, chase: 0.8f, mortar: 0.3f),
+            Navy.Penguin => Make("Penguin Navy", Tactic.Pack, new Color(0.06f, 0.07f, 0.09f), new Color(0.95f, 0.95f, 0.97f), new Color(0.95f, 0.96f, 0.98f),
+                new Color(0.95f, 0.55f, 0.1f), "Penguin", new Color(0.06f, 0.07f, 0.09f), hp: 0.7f, speed: 1.08f, turn: 1.15f, length: 0.75f, beam: 1.05f, mast: 0.85f, mortar: 0f, swivel: 0.3f),
+            Navy.Whale => Make("Whale Navy", Tactic.Breach, new Color(0.2f, 0.26f, 0.34f), new Color(0.75f, 0.78f, 0.8f), new Color(0.7f, 0.75f, 0.8f),
+                new Color(0.25f, 0.45f, 0.75f), "Whale", new Color(0.15f, 0.2f, 0.3f), hp: 2.2f, speed: 0.75f, turn: 0.7f, length: 1.35f, beam: 1.3f, chase: 0.1f, mortar: 0.15f),
+            Navy.Dolphin => Make("Dolphin Navy", Tactic.Skirmish, new Color(0.42f, 0.55f, 0.66f), new Color(0.9f, 0.93f, 0.95f), new Color(0.85f, 0.92f, 0.97f),
+                new Color(0.2f, 0.7f, 0.85f), "Dolphin", new Color(0.25f, 0.4f, 0.55f), hp: 0.75f, speed: 1.3f, turn: 1.4f, length: 1.05f, beam: 0.8f, swivel: 0.9f, mortar: 0f),
+            Navy.Narwhal => Make("Narwhal Navy", Tactic.Lance, new Color(0.36f, 0.38f, 0.42f), new Color(0.2f, 0.22f, 0.26f), new Color(0.8f, 0.82f, 0.85f),
+                new Color(0.4f, 0.6f, 0.8f), "Narwhal", new Color(0.22f, 0.25f, 0.3f), hp: 1.15f, speed: 1.05f, turn: 0.95f, chase: 0.3f),
+            Navy.Sabertooth => Make("Sabertooth Navy", Tactic.Pounce, new Color(0.3f, 0.2f, 0.12f), new Color(0.9f, 0.85f, 0.72f), new Color(0.55f, 0.48f, 0.38f),
+                new Color(0.6f, 0.4f, 0.15f), "Sabertooth", new Color(0.25f, 0.15f, 0.08f), hp: 1.2f, speed: 1.1f, turn: 1.1f, swivel: 0.6f),
+            Navy.Octopus => Make("Octopus Navy", Tactic.Ink, new Color(0.32f, 0.12f, 0.35f), new Color(0.85f, 0.45f, 0.6f), new Color(0.45f, 0.3f, 0.5f),
+                new Color(0.7f, 0.25f, 0.75f), "Octopus", new Color(0.9f, 0.6f, 0.85f), hp: 1.1f, turn: 1.1f, barrel: 0.7f, swivel: 0.4f),
+            Navy.Pufferfish => Make("Pufferfish Navy", Tactic.Puff, new Color(0.85f, 0.7f, 0.25f), new Color(0.4f, 0.3f, 0.15f), new Color(0.95f, 0.9f, 0.7f),
+                new Color(0.9f, 0.65f, 0.1f), "Pufferfish", new Color(0.45f, 0.32f, 0.1f), hp: 1.3f, speed: 0.85f, length: 0.8f, beam: 1.3f, swivel: 0.6f),
             Navy.Eagle => new NavyStyle
             {
                 name = "Eagle Navy",

@@ -62,6 +62,10 @@ namespace Naval
         [Tooltip("Spotter card: aim at a ship within this range to mark it; crews fire at it first. 0 = no spotter.")]
         public float spotRange;
 
+        /// <summary>Set by CaptainPerks: damage multiplier on every shot, chance of a second cannonball,
+        /// and how far barrels are thrown.</summary>
+        [System.NonSerialized] public float damageBoost = 1f, extraShotChance, barrelThrow = 1f;
+
         /// <summary>The ship you've marked for your crews (Spotter card), or null.</summary>
         public Health MarkedTarget { get; private set; }
 
@@ -286,8 +290,8 @@ namespace Naval
                 Vector3 from = builder.BarrelDrop.position;
                 // Tossed over the stern, a little to either side when several go at once.
                 Vector3 side = transform.right * (barrelsPerDrop > 1 ? (i - (barrelsPerDrop - 1) * 0.5f) * 2.5f : 0f);
-                Vector3 v = Ballistics.Flat(-transform.forward) * 5f + Vector3.up * 3.5f + side + ShipFlatVelocity() * 0.4f;
-                var p = Projectile.Launch(from, v, barrelDamage * barrelDamageMul, health.team, kind);
+                Vector3 v = Ballistics.Flat(-transform.forward) * 5f * barrelThrow + Vector3.up * (3.5f + 2.5f * (barrelThrow - 1f)) + side + ShipFlatVelocity() * 0.4f;
+                var p = Projectile.Launch(from, v, barrelDamage * barrelDamageMul * damageBoost, health.team, kind);
                 p.Owner = health;
                 Sfx.Play(Sfx.Kind.Mortar, from, 0.35f);
                 yield return new WaitForSeconds(0.25f);
@@ -468,7 +472,7 @@ namespace Naval
                 Vector3 v = Ballistics.VelocityForTime(from, p, flight * Random.Range(0.97f, 1.03f));
                 FX.MuzzleFlash(from, v.normalized, 1.3f);
                 Sfx.Play(Sfx.Kind.Mortar, from, 1f);
-                var shell = Projectile.Launch(from, v, mortarDamage, health.team, Projectile.Kind.Mortar, mortarRadius);
+                var shell = Projectile.Launch(from, v, mortarDamage * damageBoost, health.team, Projectile.Kind.Mortar, mortarRadius);
                 shell.Owner = health;
                 shell.Cluster = clusterMortar;
                 shell.Incendiary = fireShot;
@@ -651,14 +655,32 @@ namespace Naval
             }
         }
 
+        /// <summary>Ram and Reload card: every gun loaded at once.</summary>
+        public void ReloadAll()
+        {
+            nextLeft = nextRight = nextChase = nextSwivel = nextMortar = nextBarrel = Time.time;
+        }
+
+        /// <summary>Gust Gunners card: both broadsides loaded at once.</summary>
+        public void ReloadBroadsides() => nextLeft = nextRight = Time.time;
+
         // ---------- shared ----------
 
         void Shoot(Vector3 from, Vector3 velocity, float damage, Projectile.Kind kind, float fxScale, float splash, float recoil)
         {
             FX.MuzzleFlash(from, velocity.normalized, fxScale);
+            damage *= damageBoost;
             var p = Projectile.Launch(from, velocity, damage, health.team, kind, splash);
             p.Owner = health;
             p.Incendiary = fireShot && kind == Projectile.Kind.Cannonball;
+            // Double Load: now and then a cannon has a second ball in it.
+            if (kind == Projectile.Kind.Cannonball && extraShotChance > 0f && Random.value < extraShotChance)
+            {
+                var v2 = Quaternion.Euler(Random.Range(-0.6f, 0.6f), Random.Range(-1.5f, 1.5f), 0f) * velocity;
+                var p2 = Projectile.Launch(from, v2 * Random.Range(0.96f, 1.02f), damage, health.team, kind, splash);
+                p2.Owner = health;
+                p2.Incendiary = p.Incendiary;
+            }
             if (recoil > 0f && ship.Body)
                 ship.Body.AddForceAtPosition(-velocity.normalized * ship.Body.mass * recoil, from, ForceMode.Impulse);
         }

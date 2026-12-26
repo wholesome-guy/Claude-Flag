@@ -1,0 +1,285 @@
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>
+    /// The conditional card and trinket effects of one captain: storms, night, low hull, being chased,
+    /// kills, auras, gun tweaks and the helper serpent. Every machine runs one per captain from the same
+    /// loadout (cards and trinkets reach every copy of a ship already).
+    /// Damage changes are worked out on the host (<see cref="ModifyDamage"/>, called by Health), where every
+    /// hit is applied; speed, reload and gun tweaks matter where the ship is steered.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public class CaptainPerks : MonoBehaviour
+    {
+        Captain captain;
+        ShipWeapons weapons;
+
+        /// <summary>Folded into the ship's speed and the gun reloads by the Captain.</summary>
+        public float SpeedMul { get; private set; } = 1f;
+        public float ReloadMul { get; private set; } = 1f;
+        public bool Frenzied => Time.time < frenzyUntil;
+
+        float frenzyUntil = -99f;
+        int lastKills;
+        float nextWard;
+        bool secondWindUsed;
+        bool wasBoosted;
+        HelperLeviathan serpent;
+
+        // Gun numbers before perks.
+        bool gotBase;
+        float baseSwivelRange, baseCannonSpeed, baseChaseSpeed, baseMortarRadius, baseAutoBroadside, baseAutoChase;
+        int baseShells;
+
+        public static bool Stormy => WeatherDirector.Instance && WeatherDirector.Instance.Current >= Weather.Rain;
+        public static bool Night => WeatherDirector.Instance && WeatherDirector.Instance.IsNight;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Hook()
+        {
+            Health.Modify = ModifyDamage;
+            Health.AnyDamaged -= AfterHit;
+            Health.AnyDamaged += AfterHit;
+        }
+
+        void Awake()
+        {
+            captain = GetComponent<Captain>();
+            weapons = GetComponent<ShipWeapons>();
+            Hook();
+        }
+
+        void OnEnable() => ShipController.Rammed += OnRammed;
+        void OnDisable() => ShipController.Rammed -= OnRammed;
+
+        void Start()
+        {
+            if (captain && captain.Health) captain.Health.Died += OnDied;
+            lastKills = captain ? captain.Kills : 0;
+        }
+
+        void OnDestroy()
+        {
+            if (captain && captain.Health) captain.Health.Died -= OnDied;
+        }
+
+        void Update()
+        {
+            if (!captain) return;
+            var L = captain.loadout;
+
+            int kills = captain.Kills;
+            if (kills > lastKills) OnKill(kills - lastKills);
+            lastKills = kills;
+
+            float speed = 1f;
+            if (Stormy) speed += L.stormSpeed;
+            if (Frenzied) speed += L.frenzySpeed;
+            SpeedMul = speed;
+
+            float reload = 1f;
+            if (Frenzied) reload *= L.frenzyReloadMul;
+            if (captain.Chased) reload *= L.chasedReloadMul;
+            if (Mathf.Abs(reload - ReloadMul) > 0.001f)
+            {
+                ReloadMul = reload;
+                captain.RefreshWeaponTimings();
+            }
+
+            if (weapons) TuneGuns(L);
+
+            // Host: hull repaired by weather, night, low hull and surgeons nearby.
+            if (Net.IsAuthority && !captain.IsSunk)
+            {
+                float r = Regen(L);
+                if (r > 0f) captain.Health.Heal(r * Time.deltaTime);
+            }
+
+            if (L.leviathan > 0f && serpent == null) serpent = gameObject.AddComponent<HelperLeviathan>();
+        }
+
+        void TuneGuns(ShipLoadout L)
+        {
+            if (!gotBase)
+            {
+                gotBase = true;
+                baseSwivelRange = weapons.swivelRange; baseCannonSpeed = weapons.cannonSpeed; baseChaseSpeed = weapons.chaseSpeed;
+                baseMortarRadius = weapons.mortarRadius; baseShells = weapons.mortarShells;
+                baseAutoBroadside = weapons.autoBroadsideRange; baseAutoChase = weapons.autoChaseRange;
+            }
+            weapons.swivelRange = baseSwivelRange * L.swivelRangeMul;
+            weapons.cannonSpeed = baseCannonSpeed * L.shotSpeedMul;
+            weapons.chaseSpeed = baseChaseSpeed * L.shotSpeedMul;
+            weapons.mortarRadius = baseMortarRadius * L.mortarRadiusMul;
+            weapons.mortarShells = baseShells + Mathf.Clamp(L.extraShells, 0, 4);
+            weapons.autoBroadsideRange = baseAutoBroadside * L.autoRangeMul;
+            weapons.autoChaseRange = baseAutoChase * L.autoRangeMul;
+            weapons.extraShotChance = Mathf.Min(L.doubleShot, 0.8f);
+            weapons.barrelThrow = Mathf.Min(L.barrelThrow, 3f);
+
+            // A perfect trim (a big boost starting) reloads the broadsides; any trim boost can add damage.
+            bool boosted = captain.BoostMultiplier >= 1.25f;
+            if (boosted && !wasBoosted && L.trimReload && captain.IsLocal)
+            {
+                weapons.ReloadBroadsides();
+                RunLog.PostLocal("Gust Gunners: broadsides reloaded", new Color(0.6f, 0.9f, 1f));
+            }
+            wasBoosted = boosted;
+            weapons.damageBoost = captain.BoostMultiplier > 1.01f ? L.trimDamageMul : 1f;
+        }
+
+        float Regen(ShipLoadout L)
+        {
+            float r = 0f;
+            if (Stormy) r += L.stormRegen;
+            if (Night) r += L.nightRegen;
+            if (captain.Health.Normalized < 0.5f) r += L.lowHullRegen;
+            Vector3 p = transform.position;
+            foreach (var c in Captain.All)
+                if (c && !c.IsSunk && c.loadout.surgeon > 0f && (c == captain || Ballistics.FlatDistance(c.transform.position, p) < 120f))
+                    r += c.loadout.surgeon;
+            return r;
+        }
+
+        void OnKill(int count)
+        {
+            var L = captain.loadout;
+            if (L.frenzyTime > 0f)
+            {
+                frenzyUntil = Time.time + L.frenzyTime;
+                if (captain.IsLocal) RunLog.PostLocal("Bloodlust! Faster for a few seconds", new Color(1f, 0.45f, 0.35f));
+            }
+            if (Net.IsAuthority && L.cargoOnKill > 0)
+            {
+                int took = captain.AddCargo(L.cargoOnKill * count);
+                if (took > 0) RunLog.PostFor(captain, $"+{took} cargo from the wreck", new Color(1f, 0.85f, 0.35f));
+            }
+        }
+
+        void OnRammed(ShipController ship, Health other)
+        {
+            if (!captain || ship != captain.Ship || other == null) return;
+            var L = captain.loadout;
+            if (L.ramFire) Burning.Ignite(other, captain.Health);
+            if (L.ramReload && weapons)
+            {
+                weapons.ReloadAll();
+                if (captain.IsLocal) RunLog.PostLocal("Ram and Reload: every gun loaded", new Color(0.6f, 0.9f, 1f));
+            }
+        }
+
+        /// <summary>Dead Man's Chest: the sinking ship blows up. Everyone sees it; the host does the damage.</summary>
+        void OnDied(Health h)
+        {
+            float dmg = captain ? captain.loadout.deathBlast : 0f;
+            if (dmg <= 0f) return;
+            Vector3 p = transform.position;
+            FX.Explosion(p + Vector3.up * 2f, 3.2f);
+            FX.Splash(p, 3f);
+            Sfx.Play(Sfx.Kind.Explosion, p, 1f);
+            if (!Net.IsAuthority) return;
+            const float radius = 45f;
+            var hit = new System.Collections.Generic.List<Health>();
+            foreach (var col in Physics.OverlapSphere(p, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                var t = col.GetComponentInParent<Health>();
+                if (t == null || t == h || t.IsDead || t.team == h.team || hit.Contains(t)) continue;
+                hit.Add(t);
+                float d = Vector3.Distance(p, col.ClosestPoint(p));
+                t.TakeDamage(dmg * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(1f - d / radius)), p, h);
+            }
+        }
+
+        // ---------- damage (host) ----------
+
+        /// <summary>
+        /// Host: every hit passes through here before armour. Hits dealt by a captain get that captain's
+        /// conditional bonuses; hits taken by a captain get its dodges, wards, thorns and Second Wind.
+        /// </summary>
+        public static float ModifyDamage(Health victim, float amount, Vector3 point, Health source)
+        {
+            if (victim == null || amount <= 0f) return amount;
+
+            var sp = source != null && source != victim && source.team != victim.team ? source.GetComponent<CaptainPerks>() : null;
+            if (sp != null && sp.captain != null) amount *= sp.OutgoingMul(victim, source);
+
+            var vp = victim.GetComponent<CaptainPerks>();
+            if (vp == null || vp.captain == null) return amount;
+            var L = vp.captain.loadout;
+            bool attack = source != null && source != victim && source.team != victim.team;
+
+            if (attack && L.dodge > 0f && Random.value < Mathf.Min(L.dodge, 0.5f))
+            {
+                FX.Splash(victim.transform.position, 0.8f, true);
+                return 0f;
+            }
+            if (attack && L.wardInterval > 0f && Time.time >= vp.nextWard)
+            {
+                vp.nextWard = Time.time + Mathf.Max(5f, L.wardInterval);
+                FX.Sparkle(point, 1.5f);
+                return 0f;
+            }
+
+            if (Night) amount *= L.nightTakenMul;
+            if (vp.captain.Chased) amount *= L.chasedTakenMul;
+
+            if (attack && L.thorns > 0f && !source.IsDead)
+                source.TakeDamage(amount * L.thorns, source.transform.position + Vector3.up * 3f, victim);
+
+            // Second Wind: once a voyage, a blow that would sink us leaves some hull instead.
+            if (L.secondWind > 0f && !vp.secondWindUsed && amount * victim.damageTakenMul >= victim.Current)
+            {
+                vp.secondWindUsed = true;
+                float target = victim.maxHealth * L.secondWind;
+                if (target > victim.Current) victim.Heal(target - victim.Current);
+                FX.LevelUp(vp.transform, 6f, false);
+                RunLog.PostFor(vp.captain, "Second Wind! Still afloat", new Color(1f, 0.85f, 0.35f));
+                return 0f;
+            }
+            return amount;
+        }
+
+        float OutgoingMul(Health victim, Health source)
+        {
+            var L = captain.loadout;
+            float m = 1f;
+            if (L.burningDamageMul != 1f && victim.GetComponent<Burning>()) m *= L.burningDamageMul;
+            if (Stormy) m *= L.stormDamageMul;
+            if (Night) m *= L.nightDamageMul;
+            if (victim.Normalized < 0.3f) m *= L.executeMul;
+            if (source.Normalized > 0.9f) m *= L.fullHullDamageMul;
+            float d = Ballistics.FlatDistance(victim.transform.position, source.transform.position);
+            if (d > 150f) m *= L.farDamageMul;
+            else if (d < 60f) m *= L.nearDamageMul;
+            m *= 1f + L.damagePerTrinket * L.trinketsWorn;
+            if (L.warChest > 0f) m *= 1f + Mathf.Min(0.6f, L.warChest * Mathf.Floor(captain.Cargo / 25f));
+            m *= 1f + Drums(source.transform.position);
+            if (L.critChance > 0f && Random.value < L.critChance)
+            {
+                m *= 3f;
+                FX.Sparkle(victim.transform.position + Vector3.up * 4f, 2f);
+            }
+            return m;
+        }
+
+        /// <summary>War Drums: the beat of every captain within 150 m (this one too), up to +30%.</summary>
+        static float Drums(Vector3 p)
+        {
+            float sum = 0f;
+            foreach (var c in Captain.All)
+                if (c && !c.IsSunk && c.loadout.warDrums > 0f && Ballistics.FlatDistance(c.transform.position, p) < 150f)
+                    sum += c.loadout.warDrums;
+            return Mathf.Min(sum, 0.3f);
+        }
+
+        /// <summary>Host, after a hit this captain dealt: Bilge Leeches repair a share of it.</summary>
+        static void AfterHit(Health victim, float dealt, Vector3 point, Health source)
+        {
+            if (!Net.IsAuthority || victim == null || source == null || source == victim || dealt <= 0f || source.team == victim.team) return;
+            var sp = source.GetComponent<CaptainPerks>();
+            if (sp == null || sp.captain == null || sp.captain.loadout.lifesteal <= 0f) return;
+            source.Heal(dealt * sp.captain.loadout.lifesteal);
+        }
+    }
+}
