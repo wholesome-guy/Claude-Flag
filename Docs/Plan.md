@@ -16,6 +16,11 @@ Features first, then one balance pass over everything, then performance. Co-op p
 | Wed 30 | Balance pass over everything, performance and optimisation run, fix crashes and blockers |
 | Thu 31 | Final build and zip, the end-of-project report |
 
+## PRIORITY (you)
+
+1. [ ] **Balance pass** over the whole game: enemy counts and fire rates (too many ships attack at once, from Playtest 11), boss health and damage, card and trinket numbers, XP curve, the too-easy late game, and the new nation tactics in real fights
+2. [ ] **"Number go up" feeling, polish and game juice**: rewards that visibly count up (XP, level, loot, goods), satisfying hit and sink feedback, screen shake, hit-stop, sound stings and UI pops, so every gain feels big
+
 ## Features to build now
 
 - [x] Damage and XP numbers: bigger, stylised, with game juice (pop, punch, colour by size, crits in gold). Bebas Neue with outline and bevel, arc and tilt, gold/orange/red by size, CRIT and SUNK! tags, LEVEL burst with rays
@@ -39,7 +44,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 ## Release
 
 - [ ] Co-op playtest of everything marked "untested" (waits for your friends): patch 3 items, the bug-review fixes, new bosses and towing
-- [ ] Balance pass, once every feature is in (one pass, not two). The late game was too easy in bot runs
+- [ ] Balance pass: now item 1 under PRIORITY at the top
 - [x] Performance and optimisation run (26 Dec): `Naval/Stress Test`, 24-ship battle went from 80 to about 150-158 fps and from 9,290 to 1,200-2,050 draw calls. Not yet measured: 4 real players, storm with tornadoes
 - [x] Joining and quitting: by design there are no late joiners. If a crewmate fails to connect after the host sets sail, the run goes on without them. If the host quits, everyone is sent back
 - [x] Patch 4 visual check: done, everything looks good (you, 27 Dec)
@@ -60,7 +65,6 @@ Features first, then one balance pass over everything, then performance. Co-op p
 ### New targets
 - Treasure galleon in a storm: catch it before it sails out of the storm, so the weather is the timer
 - Bounty hunt: a named rival captain with a trait (fireproof, fast, or rams) who runs and calls for help when hurt
-- Mortar fort siege: only mortars really hurt the fort, which makes the spyglass the main tool
 - Smuggler's cove: ambushes among rocks, where barrels and oil are strongest
 - Escort a prize: one player tows a captured merchant ship while the others guard it
 - Leviathan: a sea creature you can only hit when it surfaces; a rare boss for later runs
@@ -109,7 +113,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
 - [x] Icons for the new trinkets and cards: 68 generated on your Workers Paid plan and imported. The conch is still missing (Cloudflare's filter wrongly calls every conch prompt NSFW); its fallback shows
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
-- [ ] Cut for now, to discuss: mortar fort siege (needs per-weapon damage on the host). Escort and Tortuga are built
+- [x] ~~Mortar fort siege~~: cut, off the table (you). Escort and Tortuga are built
 - [ ] Watch every new nation in a real fight; tune numbers
 - [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
 - [x] Patch 7 feedback: heavy splash approved; wind chimes drop to a third in a fight and swell back after; dragon fire only burns where the flames reach (~30 m, was 70); burning ships catch fire in 2-4 spots across the deck; PLAYGROUND on the title screen (F3 panel anywhere, only in the playground) with a TARGETS tab: pick the target type, the warships' nation and the mission, then sail or swap the current target
