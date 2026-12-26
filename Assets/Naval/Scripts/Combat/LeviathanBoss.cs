@@ -1,0 +1,168 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>
+    /// The Leviathan boss. Under the hood it is an enemy ship with no guns, its hull hidden: that way
+    /// it moves, rams, takes damage and sinks over the network like any ship. On top sits a huge sea
+    /// serpent whose body follows the path the "ship" has swum.
+    /// The host makes it dive (no damage gets through below 5 m, see ShipAbility.Protected), chase
+    /// the nearest pirate under water, then surface beside them with a bite. Every machine reads
+    /// how deep it is from its synced position, so the serpent rises and sinks the same everywhere.
+    /// </summary>
+    public class LeviathanBoss : MonoBehaviour
+    {
+        const float UnderTime = 9f, UpTime = 8f, Depth = 14f, BiteRange = 45f, BiteDamage = 240f;
+        const float Scale = 2.6f, Spacing = 6f;
+
+        Health health;
+        Rigidbody rb;
+        ShipBuoyancy buoy;
+        ShipBuilder builder;
+        EnemyShipAI ai;
+        Transform rig;
+        List<Transform> segments;
+        readonly List<Vector3> path = new();
+        bool hidden, under, bitThisRise, wasUp;
+        float phaseStart, surfaced;
+
+        void Start()
+        {
+            health = GetComponent<Health>();
+            rb = GetComponent<Rigidbody>();
+            buoy = GetComponent<ShipBuoyancy>();
+            builder = GetComponent<ShipBuilder>();
+            ai = GetComponent<EnemyShipAI>();
+            phaseStart = Time.time + 3f;   // surfaced for a moment first, so you see what you're up against
+
+            rig = new GameObject("Leviathan Body").transform;
+            rig.localScale = Vector3.one * Scale;
+            segments = HelperLeviathan.BuildSerpentVisual(rig);
+            rig.gameObject.SetActive(true);
+            path.Add(Head());
+            Sfx.Play(Sfx.Kind.CreatureRoar, transform.position, 1f);
+        }
+
+        void OnDestroy() { if (rig) Destroy(rig.gameObject); }
+
+        Vector3 Head() => transform.position + Ballistics.Flat(transform.forward) * (builder ? builder.length * 0.45f : 20f);
+
+        void Update()
+        {
+            // The ship model is built in its own Start: hide it once it exists (the colliders stay).
+            if (!hidden && builder && builder.Sails.Count > 0) HideHull();
+
+            float sea = OceanWaves.HeightAt(transform.position);
+            float y = transform.position.y - sea;
+            float up = health && health.IsDead ? 0f : Mathf.Clamp01(Mathf.InverseLerp(-9f, -2f, y));
+            surfaced = Mathf.MoveTowards(surfaced, up, Time.deltaTime * 0.8f);
+
+            // Breaching: a roar and a wall of water, heard by everyone.
+            bool isUp = surfaced > 0.5f;
+            if (isUp && !wasUp)
+            {
+                var at = Head(); at.y = sea;
+                FX.Splash(at, 4f);
+                FX.Spout(at, 2.5f);
+                Sfx.Play(Sfx.Kind.CreatureSurface, at, 1f);
+                Sfx.Play(Sfx.Kind.CreatureRoar, at, 1f);
+                ShipCamera.Shake(at, 0.4f, 250f);
+            }
+            if (!isUp && wasUp) { var at = Head(); at.y = sea; FX.Splash(at, 3f); Sfx.Play(Sfx.Kind.DiveSubmerge, at, 0.9f); }
+            wasUp = isUp;
+
+            UpdatePath();
+            Pose(sea);
+        }
+
+        void HideHull()
+        {
+            hidden = true;
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                if (r is not ParticleSystemRenderer && !r.transform.IsChildOf(rig)) r.enabled = false;
+        }
+
+        void UpdatePath()
+        {
+            Vector3 h = Head(); h.y = 0f;
+            if (Ballistics.FlatDistance(h, path[0]) > 1f) path.Insert(0, h);
+            else path[0] = h;
+            int keep = Mathf.CeilToInt(segments.Count * Spacing) + 4;
+            if (path.Count > keep * 2) path.RemoveRange(keep * 2, path.Count - keep * 2);
+        }
+
+        /// <summary>A point <paramref name="dist"/> metres back along the swum path.</summary>
+        Vector3 Along(float dist)
+        {
+            float acc = 0f;
+            for (int i = 0; i + 1 < path.Count; i++)
+            {
+                float seg = Ballistics.FlatDistance(path[i], path[i + 1]);
+                if (acc + seg >= dist) return Vector3.Lerp(path[i], path[i + 1], (dist - acc) / Mathf.Max(0.001f, seg));
+                acc += seg;
+            }
+            // Not swum that far yet: stretch out straight behind.
+            Vector3 last = path[path.Count - 1];
+            return last - Ballistics.Flat(transform.forward) * (dist - acc);
+        }
+
+        void Pose(float sea)
+        {
+            float t = Time.time;
+            int n = segments.Count;
+            for (int i = 0; i < n; i++)
+            {
+                float d = i * Spacing;
+                Vector3 p = Along(d);
+                // Surfaced, the back rolls through the waves in humps; dived, the whole body is deep down.
+                float hump = 1.2f + 2.6f * Mathf.Sin(i * 0.55f - t * 2.2f) + (i == 0 ? 4f : i == 1 ? 2f : 0f);
+                p.y = sea + Mathf.Lerp(-Depth - 6f, hump, surfaced);
+                var seg = segments[i];
+                seg.position = p;
+                Vector3 ahead = i == 0 ? p + Ballistics.Flat(transform.forward) : segments[i - 1].position;
+                Vector3 dir = ahead - p;
+                if (dir.sqrMagnitude > 1e-3f) seg.rotation = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(0f, 0f, Mathf.Sin(t * 3f + i) * 5f);
+            }
+        }
+
+        void FixedUpdate()
+        {
+            // The dive cycle runs on the host; clients follow its position.
+            if (!Net.IsAuthority || rb == null || health == null || health.IsDead) return;
+            float since = Time.time - phaseStart;
+            if (since < 0f) return;
+            if (under && since > UnderTime) { under = false; phaseStart = Time.time; bitThisRise = false; if (buoy) buoy.enabled = true; }
+            else if (!under && since > UpTime) { under = true; phaseStart = Time.time; if (buoy) buoy.enabled = false; }
+
+            float sea = OceanWaves.HeightAt(rb.position);
+            if (under)
+            {
+                Vector3 v = rb.linearVelocity;
+                v.y = Mathf.Clamp((sea - Depth - rb.position.y) * 2f, -12f, 8f);
+                rb.linearVelocity = v;
+                if (ai) ai.speedBoost = 1.5f;   // it closes the distance fast while you can't hit it
+            }
+            else
+            {
+                if (ai) ai.speedBoost = 0.8f;
+                if (!bitThisRise && rb.position.y > sea - 4f) Bite();
+            }
+        }
+
+        /// <summary>Breaching beside a pirate: a bite and a shove.</summary>
+        void Bite()
+        {
+            bitThisRise = true;
+            Vector3 head = Head();
+            foreach (var c in Captain.All)
+            {
+                if (c.IsSunk || Ballistics.FlatDistance(c.transform.position, head) > BiteRange) continue;
+                c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health);
+                var crb = c.GetComponent<Rigidbody>();
+                Vector3 away = Ballistics.Flat(c.transform.position - head);
+                if (crb) crb.AddForce((away * 9f + Vector3.up * 3f) * crb.mass, ForceMode.Impulse);
+            }
+        }
+    }
+}

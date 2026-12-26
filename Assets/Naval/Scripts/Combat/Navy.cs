@@ -62,6 +62,8 @@ namespace Naval
         Pufferfish,
         /// <summary>A target, not a nation: drowned crews that sail at night and can only be seen up close or in lightning.</summary>
         Ghost,
+        /// <summary>A boss, not a nation: a sea serpent that can only be hurt when it surfaces.</summary>
+        Leviathan,
     }
 
     /// <summary>How a navy fights (see EnemyShipAI).</summary>
@@ -173,6 +175,8 @@ namespace Naval
                 new Color(0.9f, 0.65f, 0.1f), "Pufferfish", new Color(0.45f, 0.32f, 0.1f), hp: 1.3f, speed: 0.85f, length: 0.8f, beam: 1.3f, swivel: 0.6f),
             Navy.Ghost => Make("Ghost Fleet", Tactic.Circle, new Color(0.28f, 0.36f, 0.34f), new Color(0.55f, 0.95f, 0.75f), new Color(0.6f, 0.75f, 0.7f),
                 new Color(0.35f, 0.95f, 0.65f), "Skull", new Color(0.2f, 0.9f, 0.6f), hp: 1.3f, speed: 1.05f, turn: 1.1f, swivel: 0.5f, mortar: 0f, barrel: 0f),
+            Navy.Leviathan => Make("The Leviathan", Tactic.Ram, new Color(0.08f, 0.36f, 0.38f), new Color(0.75f, 0.68f, 0.42f), new Color(0.1f, 0.3f, 0.3f),
+                new Color(0.85f, 0.3f, 0.18f), "Skull", new Color(0.85f, 0.3f, 0.18f), hp: 4.5f, speed: 1.3f, turn: 1.25f, swivel: 0f, mortar: 0f, chase: 0f, barrel: 0f),
             Navy.Eagle => new NavyStyle
             {
                 name = "Eagle Navy",

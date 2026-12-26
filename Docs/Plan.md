@@ -92,7 +92,8 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] 54 trinkets (bags and chests add slots, up to 6) and 80 cards, including Helper Leviathan
 - [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
 - [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show)
-- [ ] New targets (storm galleon, fort siege, smuggler's cove, escort, ghost ship, Tortuga, Leviathan)
+- [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
+- [ ] Cut for now, to discuss: escort a prize (needs towing), mortar fort siege (needs per-weapon damage on the host), Tortuga the turtle (new creature with its own AI)
 - [ ] Watch every new nation in a real fight; tune numbers
 
 ## Done

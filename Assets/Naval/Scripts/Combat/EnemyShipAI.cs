@@ -89,6 +89,8 @@ namespace Naval
 
         /// <summary>Broadside shots set ships on fire (Dragon).</summary>
         [HideInInspector] public bool fireShot;
+        /// <summary>Extra speed set by something else (the Leviathan swims faster under water).</summary>
+        [HideInInspector] public float speedBoost = 1f;
         /// <summary>True while charging or pouncing (others steer round us less).</summary>
         public bool Charging => Time.time < lanceUntil || Time.time < pounceUntil || ramming;
         /// <summary>Lying in wait: no shooting yet (Sabertooth).</summary>
@@ -225,7 +227,7 @@ namespace Naval
             }
 
             // Sprints: the narwhal's charge and the sabertooth's pounce.
-            ship.speedMultiplier = Time.time < lanceUntil ? 1.45f : Time.time < pounceUntil ? 1.35f : 1f;
+            ship.speedMultiplier = (Time.time < lanceUntil ? 1.45f : Time.time < pounceUntil ? 1.35f : 1f) * speedBoost;
             desired = Avoid(pos, fwd, desired);
             float ang = Vector3.SignedAngle(fwd, desired, Vector3.up);
             ship.steerInput = Mathf.Clamp(ang / 25f, -1f, 1f);

@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Naval
 {
     public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
-    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost }
+    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan }
 
     /// <summary>
     /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
@@ -132,6 +132,7 @@ namespace Naval
             Encounter.Treasure => "treasure galleon",
             Encounter.Cove => "smuggler's cove",
             Encounter.Ghost => "ghost fleet",
+            Encounter.Leviathan => "Leviathan",
             _ => Navies.Style(EnemyNavy).name + " fort",
         };
 
@@ -255,6 +256,8 @@ namespace Naval
             TargetPoint = from + dir * distance;
             // Ghost fleets only from the second target on.
             EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
+            // The Leviathan: a rare boss, only deep into a voyage.
+            if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.18f) EncounterType = Encounter.Leviathan;
             EnemyNavy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
             encounterShips.Clear();
             encounterCleared = false;
@@ -378,6 +381,7 @@ namespace Naval
                 Encounter.Treasure => "Sink the treasure galleon",
                 Encounter.Cove => "Clear out the smugglers. Barrels and oil work best among the rocks",
                 Encounter.Ghost => "Sink the ghost fleet. You'll only see them close up, or in the lightning",
+                Encounter.Leviathan => "Slay the Leviathan. It can only be hurt when it surfaces",
                 _ => "Destroy the fort and take its treasure",
             };
             SetObjective(what, TargetPoint, true);
@@ -595,6 +599,9 @@ namespace Naval
                     LootCrate.Scatter(t, 6, 25f);
                     break;
                 }
+                case Encounter.Leviathan:
+                    SpawnShip(Navy.Leviathan, ShipSize.Flagship, t, t, 320f, 20, true).GetComponent<EnemyShipAI>().engageRange = 600f;
+                    break;
                 case Encounter.Ghost:
                     SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
                     SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
