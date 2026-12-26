@@ -371,7 +371,7 @@ namespace Naval
             foreach (var c in Captain.All) if (!c.IsSunk && !returned.Contains(c)) stillOut = true;
             if (returned.Count > 0 && !stillOut) { End(true); return; }
 
-            if (Time.time >= nextWaveAt && lead != null)
+            if (Time.time >= nextWaveAt && lead != null && !QuietSite(lead))
             {
                 nextWaveAt = Time.time + waveInterval;
                 SpawnWave(lead);
@@ -433,7 +433,7 @@ namespace Naval
                 Encounter.Leviathan => "Slay the Leviathan. It can only be hurt when it surfaces",
                 Encounter.GiantWhale => "Slay the giant whale. Keep moving when it dives: it breaches under you",
                 Encounter.Kraken => "Slay the kraken. Only its head can be hurt; its tentacles hold ships fast",
-                Encounter.Tortuga => "Defend Tortuga from the navies",
+                Encounter.Tortuga => "Follow Tortuga and defend it from the navies",
                 _ => "Destroy the fort and take its treasure",
             };
             SetObjective(what, TargetPoint, true);
@@ -654,14 +654,16 @@ namespace Naval
                     break;
                 }
                 case Encounter.Leviathan:
-                    SpawnShip(Navy.Leviathan, ShipSize.Flagship, t, t, 320f, 20, true).GetComponent<EnemyShipAI>().engageRange = 600f;
-                    break;
                 case Encounter.GiantWhale:
-                    SpawnShip(Navy.GiantWhale, ShipSize.Flagship, t, t, 320f, 22, true).GetComponent<EnemyShipAI>().engageRange = 600f;
-                    break;
                 case Encounter.Kraken:
-                    SpawnShip(Navy.Kraken, ShipSize.Flagship, t, t, 320f, 22, true).GetComponent<EnemyShipAI>().engageRange = 600f;
+                {
+                    var beast = EncounterType == Encounter.Leviathan ? Navy.Leviathan : EncounterType == Encounter.GiantWhale ? Navy.GiantWhale : Navy.Kraken;
+                    var m = SpawnShip(beast, ShipSize.Flagship, t, t, 320f, EncounterType == Encounter.Leviathan ? 20 : 22, true);
+                    m.GetComponent<EnemyShipAI>().engageRange = 600f;
+                    // Two navy ships are already fighting it when the pirates arrive (playtest 10).
+                    Rivals(m.transform, t, null);
                     break;
+                }
                 case Encounter.Escort:
                 {
                     // A merchant prize taken by another crew, adrift with its captors still guarding it.
@@ -695,10 +697,13 @@ namespace Naval
                     break;
                 }
                 case Encounter.Ghost:
-                    SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
-                    SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
-                    SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(-80f, 0f, -50f), t, 220f, 3, true);
+                {
+                    var lead = SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
+                    var g1 = SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
+                    var g2 = SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(-80f, 0f, -50f), t, 220f, 3, true);
+                    Rivals(lead.transform, t, new[] { g1, g2 });
                     break;
+                }
                 default:
                     var fort = NetWorld.Fort(t, world);
                     var fh = fort.GetComponent<Health>();
@@ -716,6 +721,35 @@ namespace Naval
                     SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(90f, 0f, -80f), t, 180f, 1, true);
                     break;
             }
+        }
+
+        /// <summary>Monster and ghost targets: two navy ships already locked in a fight with <paramref name="foe"/>
+        /// at the site. They don't have to be sunk to clear the target. Ghost ships in <paramref name="hunters"/>
+        /// turn on the navy ships in return (until a pirate comes close).</summary>
+        void Rivals(Transform foe, Vector3 t, GameObject[] hunters)
+        {
+            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            var sizes = new[] { Mission >= 3 ? ShipSize.Large : ShipSize.Medium, ShipSize.Medium };
+            for (int i = 0; i < 2; i++)
+            {
+                float a = Random.Range(0f, 360f) + i * 180f;
+                Vector3 p = t + Quaternion.Euler(0f, a, 0f) * Vector3.forward * 110f;
+                var go = SpawnShip(navy, sizes[i], p, t, 200f, 2, false);
+                var ai = go.GetComponent<EnemyShipAI>();
+                ai.siegeTarget = foe;
+                ai.engageRange = 300f;
+                if (hunters != null && i < hunters.Length && hunters[i] != null)
+                    hunters[i].GetComponent<EnemyShipAI>().siegeTarget = go.transform;
+            }
+        }
+
+        /// <summary>No reinforcement waves while the pirates fight a sea monster or the ghost fleet:
+        /// the enemies are on the way there and at the site, not piling in mid-fight.</summary>
+        bool QuietSite(Captain lead)
+        {
+            if (encounterCleared || lead == null) return false;
+            if (EncounterType is not (Encounter.Ghost or Encounter.Leviathan or Encounter.GiantWhale or Encounter.Kraken)) return false;
+            return Ballistics.FlatDistance(lead.transform.position, TargetPoint) < 700f;
         }
 
         /// <summary>Tutorial: bring the held target's ships in now, a short sail ahead of <paramref name="near"/>.</summary>
@@ -991,6 +1025,9 @@ namespace Naval
             if (Phase != RunPhase.Raid) return false;   // "Sail to Tortuga" until you're there
             if (!tortuga.Defending && !tortuga.Diving)
             {
+                // It swims on the way the voyage is heading; the pirates escort it.
+                Vector3 on = Flat(TargetPoint - lastTargetFrom);
+                tortuga.heading = on.sqrMagnitude > 1f ? on.normalized : Ballistics.Flat(tortuga.transform.forward);
                 tortuga.BeginDefence(TortugaDefendTime);
                 nextSiegeWaveAt = Time.time + 22f;
             }
@@ -1004,7 +1041,7 @@ namespace Naval
                 nextSiegeWaveAt = Time.time + 24f;
                 SpawnBesiegers(at, Mission >= 3 ? 3 : 2, 320f);
             }
-            SetObjective($"Defend Tortuga until it dives: {Mathf.CeilToInt(tortuga.SecondsLeft)} s, Tortuga hull {Mathf.RoundToInt(tortuga.Health.Normalized * 100f)}%", at, true);
+            SetObjective($"Escort Tortuga until it dives: {Mathf.CeilToInt(tortuga.SecondsLeft)} s, Tortuga hull {Mathf.RoundToInt(tortuga.Health.Normalized * 100f)}%", at, true);
             return true;
         }
 

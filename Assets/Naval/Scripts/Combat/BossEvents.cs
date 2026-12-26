@@ -71,6 +71,32 @@ namespace Naval
                 if (d > range) continue;
                 c.Health.TakeDamage(damage * Mathf.Lerp(minShare, 1f, 1f - d / range), c.transform.position + Vector3.up * 2f, source);
             }
+            // Monsters (team 2) don't spare the navies either (playtest 10).
+            if (source == null || source.team != 2) return;
+            navyScratch.Clear();
+            foreach (var h in Health.All) if (h != null && !h.IsDead && h.team == 1) navyScratch.Add(h);
+            foreach (var h in navyScratch)
+            {
+                float d = Ballistics.HullDistance(h, at);
+                if (d > range) continue;
+                h.TakeDamage(damage * Mathf.Lerp(minShare, 1f, 1f - d / range), h.transform.position + Vector3.up * 2f, source);
+            }
+        }
+
+        static readonly System.Collections.Generic.List<Health> navyScratch = new();
+
+        /// <summary>The living navy ship (team 1) nearest a point, within range (null if none).</summary>
+        public static Health NearestNavy(Vector3 from, float range)
+        {
+            Health best = null;
+            float bd = range;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h.team != 1) continue;
+                float d = Ballistics.FlatDistance(h.transform.position, from);
+                if (d < bd) { bd = d; best = h; }
+            }
+            return best;
         }
 
         /// <summary>The living pirate nearest a point, within range (null if none).</summary>

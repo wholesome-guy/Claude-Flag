@@ -137,7 +137,9 @@ namespace Naval
             if (navy == Navy.Rhino) hp *= 1.15f;
             if (merchant) hp *= 0.75f;
             var h = go.AddComponent<Health>();
-            h.team = 1; h.maxHealth = hp;
+            // Sea monsters and the ghost fleet are nobody's allies: team 2, so they and the navies hurt each other.
+            h.team = navy is Navy.Ghost or Navy.Leviathan or Navy.GiantWhale or Navy.Kraken ? 2 : 1;
+            h.maxHealth = hp;
             h.ResetHealth();
 
             var c = go.AddComponent<ShipController>();
@@ -147,6 +149,7 @@ namespace Naval
             c.ramDamagePerMps = navy switch { Navy.Elephant or Navy.Whale => 15f, Navy.Narwhal => 19f, _ => 11f };
 
             var ai = go.AddComponent<EnemyShipAI>();
+            go.AddComponent<ShipTelegraph>();   // red warnings on the water before it fires or rams
             ai.navy = navy;
             ai.size = size;
             ai.tactic = style.tactic;

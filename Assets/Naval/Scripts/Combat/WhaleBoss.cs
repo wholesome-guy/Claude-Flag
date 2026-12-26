@@ -15,7 +15,16 @@ namespace Naval
     {
         const float CruiseTime = 11f, SoundTime = 7f, Depth = 16f;
         const float SpoutRange = 30f, SlamRange = 30f, SlamDamage = 220f;
-        const byte EvSpout = 1;
+        const byte EvSpout = 1, EvLeap = 2;
+        /// <summary>The leap's own gravity: heavier than the world's so it arcs high and comes down hard, like a mortar shell.</summary>
+        const float LeapGravity = 24f, LeapRange = 170f;
+        Vector3 leapV0;
+        float leapTime;
+        // In the air and just after landing it passes through ships (playtest 10: it landed on a hull and
+        // the two locked together, dragging the ship along under it). Solid again once it's clear of them.
+        Collider[] solids;
+        bool ghosted;
+        float landedAt = -99f;
 
         Health health;
         Rigidbody rb;
@@ -45,18 +54,44 @@ namespace Naval
             Sfx.Play(Sfx.Kind.CreatureRoar, transform.position, 1f);
         }
 
-        void OnDestroy() { if (rig) Destroy(rig.gameObject); }
+        void OnDestroy()
+        {
+            if (rig == null) return;
+            // The merged detail meshes are made for this whale alone.
+            foreach (var mf in rig.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.sharedMesh && mf.sharedMesh.name == DetailName) Destroy(mf.sharedMesh);
+            Destroy(rig.gameObject);
+        }
 
         // ---------- the model ----------
 
+        const string DetailName = "Whale Detail";
+        // The head: a huge blunt block (a squared-off blob) over the front of the body, in Spine 0's space.
+        static readonly Vector3 HeadC = new(0f, 1.2f, -3.5f), HeadS = new(12.4f, 12f, 17f);
+        const float HeadP = 3.6f, HeadTX = 0.9f, HeadTY = 0.95f;
+
+        /// <summary>
+        /// Moby Dick: an old pale bull sperm whale, grey-white and battered. A massive square head scored with
+        /// scars and squid-sucker rings and crusted with barnacles, a long narrow lower jaw hanging open over rows
+        /// of teeth, a small red-rimmed eye low on the head, a corrugated hide, a jagged hump and knuckles along
+        /// the back, old harpoons and trailing rope in its back and tattered flukes. The body is one tube over the
+        /// spine (animated by Update); every detail is merged into one mesh per spine segment and rides on it, the
+        /// lower jaw on its own "Jaw" pivot under Spine 0.
+        /// </summary>
         void BuildWhale()
         {
             rig = new GameObject("Giant Whale").transform;
-            var skin = ShipMaterials.Lit(new Color(0.2f, 0.25f, 0.31f), 0.35f);
-            var belly = ShipMaterials.Lit(new Color(0.72f, 0.7f, 0.66f), 0.25f);
-            var pale = ShipMaterials.Lit(new Color(0.84f, 0.8f, 0.7f), 0.15f);
-            var scar = ShipMaterials.Lit(new Color(0.78f, 0.8f, 0.8f), 0.1f);
-            var dark = ShipMaterials.Lit(new Color(0.05f, 0.05f, 0.06f), 0.6f);
+            var skin = ShipMaterials.Lit(new Color(0.55f, 0.57f, 0.55f), 0.3f);
+            var belly = ShipMaterials.Lit(new Color(0.8f, 0.79f, 0.74f), 0.25f);
+            var hide = ShipMaterials.Lit(new Color(0.46f, 0.49f, 0.48f), 0.3f);
+            var scar = ShipMaterials.Lit(new Color(0.78f, 0.78f, 0.75f), 0.1f);
+            var gum = ShipMaterials.Lit(new Color(0.45f, 0.13f, 0.14f), 0.5f);
+            var tooth = ShipMaterials.Lit(new Color(0.93f, 0.89f, 0.77f), 0.35f);
+            var dark = ShipMaterials.Lit(new Color(0.04f, 0.04f, 0.05f), 0.7f);
+            var barn = ShipMaterials.Lit(new Color(0.66f, 0.63f, 0.55f), 0.15f);
+            var iron = ShipMaterials.Lit(new Color(0.24f, 0.16f, 0.12f), 0.35f);
+            var wood = ShipMaterials.Lit(new Color(0.36f, 0.26f, 0.17f), 0.2f);
+            var rope = ShipMaterials.Lit(new Color(0.55f, 0.46f, 0.32f), 0.1f);
 
             // A spine of 11 points from the blunt head back to the tail stock, and a tube over it.
             float[] z = { 27f, 22f, 16f, 10f, 4f, -2f, -8f, -14f, -19f, -23f, -26f };
@@ -69,53 +104,306 @@ namespace Naval
             }
             SerpentBody.Create(rig, spine, radii, skin, belly);
 
-            // The great square-ish head: a blunt cap over the front of the tube.
-            BossEvents.Ball(spine[0], skin, new Vector3(0f, 0.4f, 1.4f), new Vector3(9.4f, 9.2f, 6.4f));
-            // The mouth line: a dark crease along each side of the head.
-            foreach (float s in new[] { -1f, 1f })
-                BossEvents.Ball(spine[1], dark, new Vector3(s * 3.9f, -2.6f, -1f), new Vector3(0.3f, 0.35f, 14f), new Vector3(-4f, s * 6f, 0f));
-            // Long narrow lower jaw with a row of teeth.
-            var jaw = BossEvents.Ball(spine[1], belly, new Vector3(0f, -3.7f, 0f), new Vector3(3.4f, 1.5f, 15f));
-            for (int i = 0; i < 7; i++)
-                foreach (float s in new[] { -1f, 1f })
-                    BossEvents.Ball(spine[1], pale, new Vector3(s * 0.95f, -2.9f, 5.5f - i * 1.4f), new Vector3(0.45f, 0.9f, 0.45f));
-            // Small eyes far back on the head, with a pale rim.
-            foreach (float s in new[] { -1f, 1f })
-            {
-                BossEvents.Ball(spine[2], pale, new Vector3(s * 4.55f, -1.4f, 0f), new Vector3(1.1f, 1f, 1.3f));
-                BossEvents.Ball(spine[2], dark, new Vector3(s * 4.8f, -1.4f, 0.1f), new Vector3(0.75f, 0.7f, 0.85f));
-                // Pectoral fins.
-                BossEvents.Ball(spine[3], skin, new Vector3(s * 6.2f, -3.2f, -1f), new Vector3(6.5f, 0.6f, 2.6f), new Vector3(0f, s * -25f, s * -22f));
-            }
-            // Blowhole at the front left of the head (sperm whales blow forward and to the left).
-            BossEvents.Ball(spine[0], dark, new Vector3(-1.4f, 4.6f, -0.5f), new Vector3(1.1f, 0.4f, 0.7f));
-            spout = BossEvents.Empty(spine[0], "Spout", new Vector3(-1.4f, 5f, -0.5f));
-            // A low dorsal hump and the knuckles along the back towards the tail.
-            BossEvents.Ball(spine[6], skin, new Vector3(0f, 3.6f, 0f), new Vector3(2.6f, 2.2f, 4.5f));
-            for (int i = 7; i < 10; i++) BossEvents.Ball(spine[i], skin, new Vector3(0f, radii[i] * 0.85f, 0f), new Vector3(1.2f, 1f, 1.6f));
-            // Flukes: two broad flat lobes on the tail stock.
-            foreach (float s in new[] { -1f, 1f })
-            {
-                BossEvents.Ball(spine[10], skin, new Vector3(s * 5f, 0.3f, -2.4f), new Vector3(11f, 0.8f, 4.6f), new Vector3(0f, s * 28f, s * 6f));
-                BossEvents.Ball(spine[10], belly, new Vector3(s * 5f, 0.1f, -2.4f), new Vector3(10.4f, 0.7f, 4.2f), new Vector3(0f, s * 28f, s * 6f));
-            }
-            // Old battles: white scars across the head and barnacle crusts.
+            var kit = new MeshKit[spine.Count];
+            for (int i = 0; i < kit.Length; i++) kit[i] = new MeshKit();
             var rnd = new System.Random(7);
-            for (int i = 0; i < 6; i++)
+            float R() => (float)rnd.NextDouble();
+            float Rr(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+
+            // The body tube's radius at length z (as the tube mesh lerps it between spine points).
+            float RadiusAt(float zz)
             {
-                int seg = rnd.Next(0, 4);
-                float side = rnd.Next(0, 2) == 0 ? -1f : 1f;
-                BossEvents.Ball(spine[seg], scar, new Vector3(side * (3.4f + (float)rnd.NextDouble()), 1f + (float)rnd.NextDouble() * 2f, (float)rnd.NextDouble() * 3f - 1.5f),
-                    new Vector3(0.25f, 0.35f, 4f + (float)rnd.NextDouble() * 3f), new Vector3((float)rnd.NextDouble() * 40f - 20f, side * 70f, 0f));
+                for (int i = 0; i + 1 < z.Length; i++)
+                    if (zz >= z[i + 1]) return Mathf.Lerp(radii[i + 1], radii[i], Mathf.InverseLerp(z[i + 1], z[i], zz));
+                return radii[radii.Length - 1];
             }
-            for (int i = 0; i < 26; i++)
+            // A point on the body around spine i (deg 90 is the top, 0 the right flank), lifted off the skin.
+            Vector3 Body(int i, float deg, float dz, float lift, out Vector3 n)
             {
-                int seg = rnd.Next(0, 6);
-                float a = (float)rnd.NextDouble() * 2.6f - 1.3f;
-                float r = radii[seg] * 0.96f;
-                BossEvents.Ball(spine[seg], pale, new Vector3(Mathf.Sin(a) * r, Mathf.Cos(a) * r * 0.88f, (float)rnd.NextDouble() * 4f - 2f),
-                    Vector3.one * (0.35f + (float)rnd.NextDouble() * 0.5f));
+                float r = RadiusAt(z[i] + dz), a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                n = new Vector3(c / r, s / (0.88f * r), 0f).normalized;
+                return new Vector3(c * r, s * r * 0.88f, dz) + n * lift;
             }
+            // A point on the head block in the direction d from its centre (blob space), lifted off the skin.
+            Vector3 Head(Vector3 d, float lift, out Vector3 n)
+            {
+                d.Normalize();
+                float s = Mathf.Pow(Mathf.Pow(Mathf.Abs(d.x), HeadP) + Mathf.Pow(Mathf.Abs(d.y), HeadP) + Mathf.Pow(Mathf.Abs(d.z), HeadP), -1f / HeadP);
+                Vector3 u = d * s * 0.5f;
+                n = new Vector3(Mathf.Sign(u.x) * Mathf.Pow(Mathf.Abs(u.x) * 2f, HeadP - 1f) / HeadS.x,
+                    Mathf.Sign(u.y) * Mathf.Pow(Mathf.Abs(u.y) * 2f, HeadP - 1f) / HeadS.y,
+                    Mathf.Sign(u.z) * Mathf.Pow(Mathf.Abs(u.z) * 2f, HeadP - 1f) / HeadS.z).normalized;
+                float f = Mathf.InverseLerp(-0.5f, 0.5f, u.z);
+                u.x *= Mathf.Lerp(1f, HeadTX, f); u.y *= Mathf.Lerp(1f, HeadTY, f);
+                return HeadC + Vector3.Scale(u, HeadS) + n * lift;
+            }
+            System.Func<float, float> Thin(float r) => f => r * (0.25f + 0.75f * Mathf.Sin(f * Mathf.PI));
+            void Barnacle(MeshKit k, Vector3 p, Vector3 n, float r)
+            {
+                k.Tube(barn, new[] { p - n * r * 0.3f, p + n * r * 0.75f }, f => Mathf.Lerp(r, r * 0.45f, f), 6);
+                if (r > 0.35f) k.Tube(dark, new[] { p + n * r * 0.6f, p + n * r * 0.78f }, r * 0.28f, r * 0.28f, 5);
+            }
+            // A ring scar left by a giant squid's sucker.
+            void SuckerScar(MeshKit k, Vector3 p, Vector3 n, float r)
+            {
+                Vector3 t1 = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized, t2 = Vector3.Cross(n, t1);
+                var ring = new Vector3[10];
+                for (int j = 0; j < ring.Length; j++)
+                {
+                    float a = j / (ring.Length - 1f) * Mathf.PI * 2f;
+                    ring[j] = p + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * r;
+                }
+                k.Tube(scar, ring, 0.06f, 0.06f, 4);
+            }
+
+            // ---- The great square head ----
+            var hk = kit[0];
+            hk.Blob(skin, HeadC, HeadS, Quaternion.identity, HeadP, HeadTX, HeadTY);
+            // A battered brow: long low folds of healed-over hide across the blunt front and over the top.
+            for (int j = 0; j < 7; j++)
+            {
+                var p = Head(new Vector3(Rr(-0.6f, 0.6f), Rr(-0.05f, 0.85f), j < 4 ? 1f : Rr(0.3f, 0.7f)), -0.3f, out var n);
+                hk.Blob(skin, p, new Vector3(Rr(3.4f, 5f), Rr(1f, 1.5f), 0.8f), Quaternion.LookRotation(n, Vector3.up) * Quaternion.Euler(0f, 0f, Rr(-12f, 12f)), 2.4f, 1f, 1f, true);
+            }
+            // Scars: long pale scores running back along the head (harpoon lines and squid beaks), often in rakes.
+            for (int i = 0; i < 8; i++)
+            {
+                float side = i % 2 == 0 ? 1f : -1f;
+                var d0 = new Vector3(side, Rr(-0.35f, 0.75f), Rr(0.2f, 0.95f));
+                float len = Rr(0.6f, 1.3f), drop = Rr(-0.25f, 0.25f);
+                int rake = 1 + rnd.Next(0, 3);
+                for (int r = 0; r < rake; r++)
+                {
+                    var pts = new Vector3[8];
+                    for (int q = 0; q < pts.Length; q++)
+                    {
+                        float u = q / (pts.Length - 1f);
+                        pts[q] = Head(d0 + new Vector3(0f, drop * u + r * 0.06f + Mathf.Sin(u * 6f + i) * 0.015f, -len * u), 0.03f, out _);
+                    }
+                    hk.Tube(scar, pts, Thin(0.11f), 4);
+                }
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var d0 = new Vector3(Rr(-0.2f, 0.2f), Rr(0.2f, 0.7f), Rr(0.3f, 1f));
+                var pts = new Vector3[6];
+                for (int q = 0; q < pts.Length; q++) pts[q] = Head(d0 + new Vector3(q * 0.09f - 0.22f, -q * 0.03f, 0f), 0.03f, out _);
+                hk.Tube(scar, pts, Thin(0.09f), 4);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var p = Head(new Vector3((i % 2 == 0 ? 1f : -1f) * Rr(0.7f, 1f), Rr(-0.5f, 0.5f), Rr(-0.5f, 0.6f)), 0.03f, out var n);
+                SuckerScar(hk, p, n, Rr(0.4f, 0.8f));
+            }
+            // Barnacle crusts on the snout and around the head.
+            Vector3[] crusts = { new(0.55f, 0.75f, 1f), new(-0.5f, 0.6f, 1f), new(0.1f, 1f, 0.7f), new(0.95f, -0.3f, 0.95f), new(-0.95f, -0.45f, 0.9f), new(1f, 0.4f, 0.1f), new(-1f, 0.2f, -0.3f), new(-0.3f, 0.2f, 1f) };
+            foreach (var c0 in crusts)
+                for (int j = 0, nb = 4 + rnd.Next(0, 4); j < nb; j++)
+                {
+                    var p = Head(c0 + new Vector3(Rr(-0.12f, 0.12f), Rr(-0.12f, 0.12f), Rr(-0.12f, 0.12f)), 0f, out var n);
+                    Barnacle(hk, p, n, Rr(0.2f, 0.55f));
+                }
+            // Blowhole at the front left of the head (sperm whales blow forward and to the left).
+            {
+                var p = Head(new Vector3(-0.18f, 1f, 0.75f), 0f, out var n);
+                hk.Blob(hide, p, new Vector3(2.3f, 0.6f, 1.3f), Quaternion.Euler(0f, -20f, 0f), 2.4f, 1f, 1f, true);
+                hk.Blob(dark, p + n * 0.22f, new Vector3(1.5f, 0.3f, 0.55f), Quaternion.Euler(0f, -20f, 0f), 2.4f, 1f, 1f, true);
+                spout = BossEvents.Empty(spine[0], "Spout", p + Vector3.up * 0.6f);
+            }
+            // The roof of the mouth, red where the jaw hangs open.
+            hk.Blob(gum, new Vector3(0f, -4.4f, -2.8f), new Vector3(5.2f, 0.8f, 10f), Quaternion.identity, 2.4f, 0.6f, 1f);
+            // Small eyes low and far back on the head, red-rimmed and scarred, under wrinkled brows.
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var d = new Vector3(s, -0.3f, -0.42f);
+                var p = Head(d, 0f, out var n);
+                var rot = Quaternion.LookRotation(n, Vector3.up);
+                hk.Blob(hide, p, new Vector3(1.8f, 1.4f, 0.9f), rot, 2.2f, 1f, 1f, true);
+                hk.Blob(gum, p + n * 0.25f, new Vector3(1.15f, 0.9f, 0.6f), rot, 2.2f, 1f, 1f, true);
+                hk.Blob(dark, p + n * 0.42f, new Vector3(0.8f, 0.62f, 0.5f), rot, 2.2f, 1f, 1f, true);
+                hk.Blob(scar, p + n * 0.66f + Vector3.up * 0.14f + Vector3.forward * 0.12f, Vector3.one * 0.17f, rot, 2f, 1f, 1f, true);
+                for (int j = 0; j < 3; j++)
+                {
+                    var pts = new Vector3[6];
+                    for (int q = 0; q < pts.Length; q++)
+                    {
+                        float u = q / (pts.Length - 1f);
+                        pts[q] = Head(d + new Vector3(0f, 0.08f + j * 0.05f + Mathf.Sin(u * Mathf.PI) * 0.035f, Mathf.Lerp(0.12f, -0.14f, u) - j * 0.02f), 0.02f, out _);
+                    }
+                    hk.Tube(hide, pts, Thin(0.2f - j * 0.03f), 5);
+                }
+                // An old wound straight through the eye.
+                var sc = new Vector3[5];
+                for (int q = 0; q < sc.Length; q++) sc[q] = Head(d + Vector3.Lerp(new Vector3(0f, 0.2f, 0.17f), new Vector3(0f, -0.2f, -0.15f), q / 4f), q == 2 ? 0.75f : 0.04f, out _);
+                hk.Tube(scar, sc, Thin(0.14f), 4);
+            }
+
+            // ---- The long narrow lower jaw, hanging open on its hinge ----
+            var jaw = BossEvents.Empty(spine[0], "Jaw", new Vector3(0f, -4.3f, -10f));
+            jaw.localRotation = Quaternion.Euler(8f, 0f, 0f);
+            var jk = new MeshKit();
+            const float JawP = 2.4f, JawTX = 0.5f, JawTY = 0.7f;
+            Vector3 jc = new(0f, -0.5f, 7.2f), js = new(3.8f, 1.9f, 15.5f);
+            jk.Blob(belly, jc, js, Quaternion.identity, JawP, JawTX, JawTY);
+            // The top of the jaw at fraction xr of its half-width.
+            float JawTop(float xr, float zj, out float halfW)
+            {
+                float zr = Mathf.Clamp((zj - jc.z) / (js.z * 0.5f), -1f, 1f), f = (zr + 1f) * 0.5f;
+                float edge = Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(zr), JawP)), 1f / JawP);
+                halfW = js.x * 0.5f * Mathf.Lerp(1f, JawTX, f) * edge;
+                float rest = Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(zr), JawP) - Mathf.Pow(xr, JawP)), 1f / JawP);
+                return jc.y + js.y * 0.5f * Mathf.Lerp(1f, JawTY, f) * rest;
+            }
+            jk.Blob(gum, new Vector3(0f, JawTop(0f, 8.2f, out _) - 0.12f, 8.2f), new Vector3(2.1f, 0.45f, 12.5f), Quaternion.identity, 2.2f, 0.55f, 1f);
+            for (int i = 0; i < 11; i++)
+            {
+                float u = i / 10f, zj = Mathf.Lerp(3f, 13.6f, u);
+                float top = JawTop(0.55f, zj, out float hw);
+                float len = 0.75f + 0.35f * Mathf.Sin(u * Mathf.PI);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    float x = s * hw * 0.55f;
+                    jk.Cone(tooth, new Vector3(x, top - 0.2f, zj), new Vector3(x * 0.9f, top + len, zj + 0.15f), 0.26f, 6);
+                }
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                float zj = Rr(9f, 14f), s = i % 2 == 0 ? 1f : -1f;
+                float top = JawTop(0.85f, zj, out float hw);
+                var p = new Vector3(s * hw * 0.92f, top - 0.35f, zj);
+                Barnacle(jk, p, new Vector3(s, 0.3f, 0f).normalized, Rr(0.2f, 0.4f));
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float zj = Rr(2f, 10f), s = i % 2 == 0 ? 1f : -1f;
+                JawTop(0.9f, zj, out float hw);
+                var a = new Vector3(s * hw * 1.0f, jc.y, zj);
+                jk.Tube(scar, new[] { a, a + new Vector3(0f, -0.2f, 1.4f), a + new Vector3(-s * 0.1f, -0.35f, 2.8f) }, Thin(0.12f), 4);
+            }
+
+            // ---- The body: a corrugated hide, scars and barnacles ----
+            // Short, irregular folds all over the flanks: the prune-skin corrugation of an old sperm whale.
+            for (int w = 0; w < 46; w++)
+            {
+                int seg = 2 + rnd.Next(0, 8);
+                float deg = Rr(10f, 170f), span = Rr(14f, 30f), dz = Rr(-2.5f, 2.5f), slant = Rr(-0.8f, 0.8f);
+                var pts = new Vector3[4];
+                for (int q = 0; q < pts.Length; q++)
+                {
+                    float u = q / (pts.Length - 1f);
+                    pts[q] = Body(seg, deg + (u - 0.5f) * span, dz + (u - 0.5f) * slant + Mathf.Sin(u * 4f + w) * 0.2f, 0.02f, out _);
+                }
+                kit[seg].Tube(hide, pts, Thin(0.2f * Mathf.Clamp(radii[seg] / 4f, 0.5f, 1.1f)), 4);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                int seg = 2 + rnd.Next(0, 6);
+                float deg = Rr(25f, 155f), drift = Rr(-4f, 4f), dz0 = Rr(-1f, 2f);
+                int rake = 1 + rnd.Next(0, 3);
+                for (int r = 0; r < rake; r++)
+                {
+                    var pts = new Vector3[6];
+                    for (int q = 0; q < pts.Length; q++) pts[q] = Body(seg, deg + q * drift + r * 2.2f, dz0 - q * 0.9f, 0.04f, out _);
+                    kit[seg].Tube(scar, pts, Thin(0.1f), 4);
+                }
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                int seg = 2 + rnd.Next(0, 5);
+                var p = Body(seg, Rr(20f, 160f), Rr(-2f, 2f), 0.03f, out var n);
+                SuckerScar(kit[seg], p, n, Rr(0.35f, 0.7f));
+            }
+            for (int c = 0; c < 7; c++)
+            {
+                int seg = 1 + rnd.Next(0, 6);
+                float deg = Rr(30f, 150f), dz = Rr(-1.5f, 1.5f);
+                for (int j = 0, nb = 3 + rnd.Next(0, 4); j < nb; j++)
+                {
+                    var p = Body(seg, deg + Rr(-7f, 7f), dz + Rr(-0.8f, 0.8f), 0f, out var n);
+                    Barnacle(kit[seg], p, n, Rr(0.18f, 0.45f));
+                }
+            }
+            // A ridge of low lumps down the back behind the head.
+            for (int i = 3; i <= 5; i++)
+                for (int j = 0; j < 2; j++)
+                {
+                    float dz = -j * 2.8f;
+                    var p = Body(i, 90f, dz, -0.15f, out _);
+                    kit[i].Blob(skin, p, new Vector3(1.8f, 1f, 2.8f), Quaternion.identity, 2.2f, 1f, 1f, true);
+                }
+            // The hump: a jagged, broken dorsal ridge, then knuckles down to the tail.
+            {
+                var p = Body(6, 90f, 0f, 0f, out _);
+                kit[6].Blob(skin, p + new Vector3(0f, 0.9f, -0.4f), new Vector3(3f, 4.4f, 6.4f), Quaternion.Euler(-8f, 0f, 0f), 2.3f, 0.55f, 0.6f);
+                kit[6].Cone(hide, p + new Vector3(0f, 2f, 0.9f), p + new Vector3(0.15f, 4.6f, -0.9f), 0.9f);
+                kit[6].Cone(hide, p + new Vector3(0f, 1.6f, -1f), p + new Vector3(-0.1f, 3.6f, -2.8f), 0.75f);
+                kit[6].Cone(scar, p + new Vector3(0f, 1.1f, 2.2f), p + new Vector3(0f, 2.1f, 1.4f), 0.5f);
+            }
+            for (int i = 7; i <= 9; i++)
+            {
+                var p = Body(i, 90f, 0f, -0.1f, out _);
+                float k = radii[i] / 3f;
+                kit[i].Blob(skin, p + Vector3.up * 0.3f * k, new Vector3(1.8f, 2f, 2.4f) * k, Quaternion.Euler(-10f, 0f, 0f), 2.3f, 0.6f, 0.7f, true);
+                kit[i].Cone(hide, p + Vector3.up * 0.9f * k, p + new Vector3(0f, 2.3f, -1.2f) * k, 0.6f * k);
+            }
+            // Old harpoons from the ships that hunted it, some snapped off, trailing their lines.
+            (int seg, float deg, float dz, bool broken)[] harpoons = { (3, 72f, 1f, false), (4, 108f, -1.5f, true), (4, 62f, 2.2f, false), (5, 120f, 0.5f, false), (6, 74f, -2f, true), (2, 112f, -1f, false), (7, 100f, 0.6f, true) };
+            foreach (var h in harpoons)
+            {
+                var p = Body(h.seg, h.deg, h.dz, 0f, out var n);
+                float side = h.deg < 90f ? 1f : -1f;
+                var dir = (n + Vector3.back * Rr(0.5f, 0.9f) + Vector3.right * side * Rr(0f, 0.25f)).normalized;
+                var k = kit[h.seg];
+                var collar = p + dir * 2.3f;
+                k.Tube(iron, new[] { p - n * 0.6f, collar }, 0.1f, 0.1f, 5);
+                k.Blob(iron, collar, new Vector3(0.36f, 0.36f, 0.55f), Quaternion.LookRotation(dir), 2.2f, 1f, 1f, true);
+                float len = h.broken ? Rr(0.9f, 1.6f) : Rr(3.6f, 4.8f);
+                var end = collar + dir * len;
+                k.Tube(wood, new[] { collar, end }, 0.17f, 0.14f, 6);
+                if (h.broken)
+                {
+                    // Splintered stump.
+                    var perp = Vector3.Cross(dir, Vector3.up).normalized;
+                    k.Cone(wood, end - dir * 0.1f, end + dir * 0.55f + perp * 0.08f, 0.09f, 4);
+                    k.Cone(wood, end - dir * 0.1f + perp * 0.07f, end + dir * 0.35f - perp * 0.1f, 0.07f, 4);
+                }
+                // The line, wrapped at the collar, sagging down the flank and trailing into the sea.
+                var low = Body(h.seg, side > 0f ? 12f : 168f, h.dz - 3.2f, 0.15f, out var nl);
+                var rp = new List<Vector3>();
+                rp.AddRange(ShipOrnaments.Bez(collar, collar + new Vector3(side * 1.4f, -0.4f, -0.8f), low + nl * 1.3f + new Vector3(0f, 0.6f, 1.2f), low, 9));
+                var tail = ShipOrnaments.Bez(low, low + new Vector3(side * 0.4f, -0.8f, -1.2f), low + new Vector3(side * 0.9f, -2.2f, -2.6f), low + new Vector3(side * 0.6f, -3.6f, -4.4f), 5);
+                for (int q = 1; q < tail.Length; q++) rp.Add(tail[q]);
+                k.Tube(rope, rp, 0.085f, 0.07f, 5);
+            }
+
+            // ---- Pectoral fins ----
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var d = new Vector3(s, -0.5f, -0.35f).normalized;
+                kit[3].Blob(skin, new Vector3(s * 4.6f, -3.1f, 0f) + d * 3f, new Vector3(2.8f, 0.6f, 6.6f), Quaternion.LookRotation(d, Vector3.up), 2.2f, 0.55f, 0.6f);
+            }
+
+            // ---- The tail stock keel and the tattered flukes ----
+            kit[9].Blob(skin, new Vector3(0f, 0f, -1f), new Vector3(1.6f, 2.8f, 5f), Quaternion.identity, 2.3f, 1f, 1f, true);
+            kit[10].Blob(skin, new Vector3(0f, 0f, -0.8f), new Vector3(1.4f, 1.9f, 3.4f), Quaternion.identity, 2.3f, 1f, 1f, true);
+            Vector2[] lobe =
+            {
+                new(0f, 1.3f), new(3f, 1.5f), new(6.5f, 0.8f), new(9.5f, -0.6f), new(11.5f, -3.2f), new(9.6f, -2.7f),
+                new(8.2f, -3.05f), new(6.4f, -2.2f), new(4.6f, -2.65f), new(2.6f, -1.9f), new(0f, -1.6f)
+            };
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var right = new Vector3(s, 0f, -0.3f).normalized;
+                var o = new Vector3(0f, 0.1f, -2f);
+                kit[10].Plate(skin, o, right, Vector3.forward, lobe, 0.8f);
+                // Scars and a crust of barnacles along the leading edge.
+                kit[10].Tube(scar, new[] { o + right * 3f + Vector3.up * 0.42f, o + right * 5.5f + new Vector3(0f, 0.42f, -1.2f), o + right * 8f + new Vector3(0f, 0.42f, -1.5f) }, Thin(0.12f), 4);
+                for (int j = 0; j < 4; j++)
+                    Barnacle(kit[10], o + right * Rr(2f, 7f) + new Vector3(0f, 0.35f, Rr(0f, 0.9f)), Vector3.up, Rr(0.15f, 0.3f));
+            }
+
+            for (int i = 0; i < kit.Length; i++) kit[i].Build(spine[i], DetailName);
+            jk.Build(jaw, DetailName);
         }
 
         // ---------- every frame, on every machine ----------
@@ -160,7 +448,39 @@ namespace Naval
             else if (airborne && y < 1.5f)
             {
                 airborne = false;
+                landedAt = Time.time;
                 Slam(new Vector3(transform.position.x, sea, transform.position.z));
+            }
+            UpdateGhost(y);
+        }
+
+        /// <summary>Every machine: no collisions while airborne, and after landing until no ship is under it.</summary>
+        void UpdateGhost(float y)
+        {
+            if (solids == null)
+            {
+                var all = GetComponentsInChildren<Collider>(true);
+                var list = new List<Collider>();
+                foreach (var c in all) if (!c.isTrigger) list.Add(c);
+                solids = list.ToArray();
+            }
+            bool want = y > 2f || phase == Phase.Breach || Time.time - landedAt < 1.5f;
+            if (!want && ghosted)
+            {
+                // Stay ghosted while any ship still overlaps the hull, or the push-out would fling it.
+                float reach = (builder ? builder.length * 0.55f : 25f) + 6f;
+                foreach (var h in Health.All)
+                    if (h != null && h != health && !h.IsDead && Ballistics.FlatDistance(h.transform.position, transform.position) < reach) { want = true; break; }
+            }
+            if (want == ghosted) return;
+            ghosted = want;
+            // Ignore collisions with every other ship rather than switching our colliders off
+            // (the buoyancy needs them: with them off it shot the whale into the sky).
+            foreach (var h in Health.All)
+            {
+                if (h == null || h == health) continue;
+                foreach (var other in h.GetComponentsInChildren<Collider>())
+                    foreach (var c in solids) if (c && other && !other.isTrigger) Physics.IgnoreCollision(c, other, want);
             }
         }
 
@@ -187,6 +507,17 @@ namespace Naval
 
         public void OnBossEvent(byte kind, Health target, Vector3 pos)
         {
+            if (kind == EvLeap)
+            {
+                // Where it will come down: a red circle on the water for the whole flight (pos.y carries the flight time).
+                Vector3 at = new Vector3(pos.x, 0f, pos.z);
+                Telegraph.Disc(at, null, SlamRange, pos.y);
+                Vector3 from = transform.position; from.y = OceanWaves.HeightAt(from);
+                FX.Splash(from, 4.5f);
+                Sfx.Play(Sfx.Kind.CreatureRoar, from, 1f);
+                Sfx.Play(Sfx.Kind.HeavySplash, from, 0.9f);
+                return;
+            }
             if (kind != EvSpout) return;
             FX.Spout(pos, 3.2f);
             FX.Splash(new Vector3(pos.x, OceanWaves.HeightAt(pos), pos.z), 3f);
@@ -195,6 +526,24 @@ namespace Naval
             ShipCamera.Shake(pos, 0.25f, 150f);
             BossEvents.ShoveLocal(pos, SpoutRange, 22f, 5f);
             BossEvents.HurtNear(pos, 14f, 50f, health);
+        }
+
+        /// <summary>Host: launch at <paramref name="prey"/>, leading it, and tell everyone where it lands.</summary>
+        void Leap(Component prey, Health preyHealth, float sea)
+        {
+            Vector3 p0 = rb.position;
+            float dist = Ballistics.FlatDistance(prey.transform.position, p0);
+            leapTime = Mathf.Clamp(dist / 48f, 2.6f, 3.8f);
+            var prb = prey.GetComponent<Rigidbody>();
+            Vector3 lead = prb ? Ballistics.FlatVec(prb.linearVelocity) * leapTime * 0.85f : Vector3.zero;
+            Vector3 target = prey.transform.position + lead;
+            target.y = sea;
+            // p(t) = p0 + v0 t - g t^2 / 2 lands on the target at leapTime.
+            leapV0 = (target - p0) / leapTime + Vector3.up * (0.5f * LeapGravity * leapTime);
+            phase = Phase.Breach; phaseStart = Time.time;
+            if (buoy) buoy.enabled = false;
+            rb.linearVelocity = leapV0;
+            BossEvents.Send(this, health, EvLeap, preyHealth, new Vector3(target.x, leapTime, target.z));
         }
 
         // ---------- the host's cycle ----------
@@ -221,26 +570,39 @@ namespace Naval
                     Vector3 v = rb.linearVelocity;
                     v.y = Mathf.Clamp((sea - Depth - rb.position.y) * 2f, -12f, 8f);
                     rb.linearVelocity = v;
-                    // Breach once it's under a pirate (or when it has waited long enough).
-                    var prey = BossEvents.NearestPirate(rb.position, 400f);
-                    bool close = prey && Ballistics.FlatDistance(prey.transform.position, rb.position) < 45f;
-                    if (since > SoundTime || (since > 3f && close))
+                    // Playtest 10: it leaps out at a ship like a mortar shell, aimed where the ship will be when it
+                    // lands, whether that ship is sailing or lying still with sails furled. Pirates first, else a navy ship.
+                    Component prey = BossEvents.NearestPirate(rb.position, 400f);
+                    Health preyHealth = prey ? ((Captain)prey).Health : null;
+                    if (prey == null) { preyHealth = BossEvents.NearestNavy(rb.position, 400f); prey = preyHealth; }
+                    float dist = prey ? Ballistics.FlatDistance(prey.transform.position, rb.position) : 1e9f;
+                    if (prey && ((since > 2.5f && dist < LeapRange) || (since > SoundTime && dist < LeapRange * 1.8f)))
+                        Leap(prey, preyHealth, sea);
+                    else if (since > SoundTime * 2f)
                     {
-                        phase = Phase.Breach; phaseStart = Time.time;
-                        v = rb.linearVelocity; v.y = 26f;
-                        rb.linearVelocity = v;
+                        // Nobody near: come back up and cruise.
+                        if (buoy) buoy.enabled = true;
+                        phase = Phase.Cruise; phaseStart = Time.time;
                     }
                     break;
                 }
                 case Phase.Breach:
-                    // It flies on its own momentum; buoyancy back on once it has come down.
-                    if (since > 1.2f && rb.position.y < sea + 1f)
+                    // A set arc (the velocity is written every step so nothing knocks it off course).
+                    if (since < leapTime)
+                    {
+                        rb.linearVelocity = leapV0 + Vector3.down * LeapGravity * since;
+                        // Nose along the flight; the AI's steering doesn't turn it in mid-air.
+                        Vector3 f = Ballistics.Flat(leapV0);
+                        if (f.sqrMagnitude > 0.01f) rb.MoveRotation(Quaternion.LookRotation(f, Vector3.up));
+                        rb.angularVelocity = Vector3.zero;
+                    }
+                    else if (rb.position.y < sea + 1f || since > leapTime + 2f)
                     {
                         if (buoy) buoy.enabled = true;
+                        Vector3 lv = rb.linearVelocity; lv.y = Mathf.Max(lv.y, -4f); lv.x *= 0.3f; lv.z *= 0.3f;
+                        rb.linearVelocity = lv;
                         phase = Phase.Cruise; phaseStart = Time.time; nextSpout = Time.time + 3f;
                     }
-                    else if (since > 1.2f && rb.linearVelocity.y > -30f)
-                        rb.AddForce(Vector3.down * 10f, ForceMode.Acceleration);   // a heavier fall than a ship's
                     break;
             }
         }

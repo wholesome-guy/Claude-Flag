@@ -2,6 +2,20 @@
 
 Every piece of friend-playtest feedback so far, what was done about it, and where it stands. Newest patch first. "Untested" means it compiles and was built, but nobody has played it in co-op yet.
 
+## Patch 10 feedback (27 Dec 2026, solo)
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | Monster and ghost targets: no enemies spawning at the site; enemies on the way and two navy ships at the site; monsters and ghosts hurt navy ships too | No reinforcement waves within 700 m of a monster or ghost target; two navy ships are already fighting the monster (or the ghosts) when you arrive. Monsters and ghosts are their own team, so shots go both ways; the whale's leap, the Leviathan's bite and the kraken's tentacles go for navy ships too | Done, seen in editor; co-op untested |
+| 2 | Tortuga should sail forward while you escort it, and dive slowly while moving | Swims on the voyage's heading at about 5.5 m/s with a lazy meander, turning away from land; the dive takes 26 s, nose down, still swimming | Done, seen in editor |
+| 3 | Giant whale ignored me with sails furled | Its ram AI turned away when close, and its breach overshot a still ship. Replaced by an aimed leap (item 4) that leads moving ships and lands on still ones | Done, seen in editor |
+| 4 | Kraken attack looks like tickling: grab from all sides and pull under, tentacle slams; whale leaps at you like a mortar shell | Kraken grab: four tentacles rise round the hull, wrap it and drag it down for 4 s (damage over time), then let go. Slam: rears 30 m and whips down. Whale: a high arc onto where your ship will be, with a red circle for the whole flight; it passes through ships in the air so it can't lock onto a hull | Done, seen in editor; co-op untested |
+| 5 | Damage, XP and SUNK text too cartoonish: no outline, flatter colours | Outline, bevel and tilt removed; soft shadow only; muted parchment, rust and slate colours. Font still to come from you | Done, not yet seen in game |
+| 6 | Settings: can't see which option is on (push to talk / open mic, windowed / fullscreen) | The active option has a gold frame, the other is dimmed (also the quality buttons) | Done, not yet seen in game |
+| 7 | Telegraph enemy attacks: red lanes for broadsides and chase guns, a growing red circle round barrels, the ram path, monster attacks | Red lanes on the water 1 s before a broadside and 0.7 s before chase guns; ram path while a ship charges; blast-sized disc round enemy barrels that brightens as a ship nears or the fuse runs out; discs for the Leviathan's bite, the kraken's slam and grab, and the whale's landing. Sent to every crewmate | Lanes, barrel and kraken discs seen in editor; co-op untested |
+| 8 | Aim lines: one thin, transparent curved sheet instead of tubes; same for chase guns | Every gun's flight path joined into one feathered sheet; a single gun or the mortar gets a thin ribbon. Its own commit, easy to revert | Done, seen in editor |
+| 9 | New models first: Moby Dick whale, dangerous kraken, wise old Tortuga with an ancient citadel, wooden crates | Two helper agents from your references: scarred pale whale with jaw, teeth and harpoons; armoured spiked kraken with glowing eyes and beak; mossy stone turtle with a mountain, a pale domed citadel and waterfalls; plank crates with battens and nails | Done, seen in editor |
+
 ## Patch 5 (26 Dec 2026)
 
 | # | Feedback | What was done | Status |

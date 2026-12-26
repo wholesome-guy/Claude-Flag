@@ -28,22 +28,138 @@ namespace Naval
             var crate = go.AddComponent<LootCrate>();
             crate.amount = amount;
 
-            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(box.GetComponent<Collider>());
-            box.name = "Crate";
-            box.transform.SetParent(go.transform, false);
-            box.transform.localScale = new Vector3(1.6f, 1.1f, 1.2f);
-            box.GetComponent<MeshRenderer>().sharedMaterial = ShipMaterials.Lit(new Color(0.55f, 0.38f, 0.18f), 0.2f);
-            // Gold glint on top so it reads from far away.
-            var glint = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(glint.GetComponent<Collider>());
-            glint.transform.SetParent(box.transform, false);
-            glint.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-            glint.transform.localScale = new Vector3(0.5f, 0.35f, 0.6f);
-            glint.GetComponent<MeshRenderer>().sharedMaterial = ShipMaterials.Emissive(new Color(1f, 0.8f, 0.25f), 3f);
-            crate.visual = box.transform;
+            crate.visual = BuildVisual(go.transform).transform;
             if (Net.IsServing) NetSession.Instance.HostSpawnedCrate(crate);
             return crate;
+        }
+
+        // ---------- the model ----------
+
+        static Mesh crateMesh;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => crateMesh = null;
+
+        /// <summary>A worn plank crate, 1.6 x 1.1 x 1.2 m: one shared mesh, one renderer.</summary>
+        internal static GameObject BuildVisual(Transform parent)
+        {
+            var box = new GameObject("Crate");
+            box.transform.SetParent(parent, false);
+            box.AddComponent<MeshFilter>().sharedMesh = CrateMesh;
+            box.AddComponent<MeshRenderer>().sharedMaterials = new[]
+            {
+                ShipMaterials.Lit(new Color(0.46f, 0.34f, 0.21f), 0.12f),   // planks
+                ShipMaterials.Lit(new Color(0.37f, 0.27f, 0.17f), 0.12f),   // darker planks
+                ShipMaterials.Lit(new Color(0.58f, 0.49f, 0.35f), 0.1f),    // sun-bleached planks
+                ShipMaterials.Lit(new Color(0.25f, 0.17f, 0.1f), 0.15f),    // corner battens
+                ShipMaterials.Lit(new Color(0.07f, 0.06f, 0.06f), 0.45f),   // nails, and the dark between the boards
+                ShipMaterials.Emissive(new Color(1f, 0.8f, 0.25f), 3f),     // gold label on the lid, so it reads from far away
+            };
+            return box;
+        }
+
+        static Mesh CrateMesh
+        {
+            get
+            {
+                if (crateMesh != null) return crateMesh;
+                const float W = 1.6f, H = 1.1f, D = 1.2f, e = 0.13f, proud = 0.03f, gap = 0.028f, thick = 0.05f;
+                var v = new System.Collections.Generic.List<Vector3>();
+                var n = new System.Collections.Generic.List<Vector3>();
+                var subs = new System.Collections.Generic.List<int>[6];
+                for (int i = 0; i < subs.Length; i++) subs[i] = new System.Collections.Generic.List<int>();
+                var rnd = new System.Random(11);
+                float R(float s) => ((float)rnd.NextDouble() - 0.5f) * 2f * s;
+
+                void Box(int sub, Vector3 c, Vector3 s, Quaternion r)
+                {
+                    Vector3 h = s * 0.5f;
+                    Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
+                    for (int ax = 0; ax < 3; ax++)
+                        foreach (float sg in new[] { -1f, 1f })
+                        {
+                            Vector3 N = axes[ax] * sg, U = axes[(ax + 1) % 3], V = axes[(ax + 2) % 3];
+                            float hn = h[ax], hu = h[(ax + 1) % 3], hv = h[(ax + 2) % 3];
+                            int b = v.Count;
+                            v.Add(c + r * (N * hn - U * hu - V * hv));
+                            v.Add(c + r * (N * hn + U * hu - V * hv));
+                            v.Add(c + r * (N * hn + U * hu + V * hv));
+                            v.Add(c + r * (N * hn - U * hu + V * hv));
+                            Vector3 wn = r * N;
+                            for (int k = 0; k < 4; k++) n.Add(wn);
+                            bool flip = Vector3.Dot(Vector3.Cross(v[b + 1] - v[b], v[b + 2] - v[b]), wn) < 0f;
+                            if (flip) subs[sub].AddRange(new[] { b, b + 2, b + 1, b, b + 3, b + 2 });
+                            else subs[sub].AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+                        }
+                }
+
+                // A dark core: what you see in the gaps between the boards.
+                Box(4, Vector3.zero, new Vector3(W - 0.1f, H - 0.1f, D - 0.1f), Quaternion.identity);
+
+                // Boards on every face, inside the corner battens, each a little crooked and its own shade.
+                Vector3 size = new Vector3(W, H, D);
+                for (int ax = 0; ax < 3; ax++)
+                    foreach (float sg in new[] { -1f, 1f })
+                    {
+                        // Boards run along `run`, stacked across `across`.
+                        int run = ax == 0 ? 2 : 0, across = ax == 1 ? 2 : 1;
+                        int count = ax == 1 ? 5 : 4;
+                        float runLen = size[run] - e * 2f + 0.02f, span = size[across] - e * 2f;
+                        float w = span / count;
+                        for (int i = 0; i < count; i++)
+                        {
+                            Vector3 c = Vector3.zero, s = Vector3.zero;
+                            c[ax] = sg * (size[ax] * 0.5f - thick * 0.5f + R(0.006f));
+                            c[across] = -span * 0.5f + w * (i + 0.5f) + R(0.008f);
+                            c[run] = R(0.01f);
+                            s[ax] = thick;
+                            s[across] = w - gap;
+                            s[run] = runLen - Mathf.Abs(R(0.02f));
+                            Vector3 tiltAxis = Vector3.zero; tiltAxis[ax] = 1f;
+                            var r = Quaternion.AngleAxis(R(1.6f), tiltAxis);
+                            double pick = rnd.NextDouble();
+                            Box(pick < 0.45 ? 0 : pick < 0.8 ? 1 : 2, c, s, r);
+                        }
+                    }
+
+                // Square battens along all twelve edges, standing proud of the boards.
+                for (int ax = 0; ax < 3; ax++)
+                    foreach (float s1 in new[] { -1f, 1f })
+                        foreach (float s2 in new[] { -1f, 1f })
+                        {
+                            int a1 = (ax + 1) % 3, a2 = (ax + 2) % 3;
+                            Vector3 c = Vector3.zero, s = Vector3.zero;
+                            c[a1] = s1 * (size[a1] * 0.5f - e * 0.5f + proud);
+                            c[a2] = s2 * (size[a2] * 0.5f - e * 0.5f + proud);
+                            s[ax] = size[ax] + proud * 2f - (ax == 1 ? e * 0.4f : 0f);
+                            s[a1] = e; s[a2] = e;
+                            Box(3, c, s, Quaternion.identity);
+                        }
+
+                // Nail heads at each face's corners, on the battens.
+                for (int ax = 0; ax < 3; ax++)
+                    foreach (float sg in new[] { -1f, 1f })
+                        foreach (float s1 in new[] { -1f, 1f })
+                            foreach (float s2 in new[] { -1f, 1f })
+                            {
+                                int a1 = (ax + 1) % 3, a2 = (ax + 2) % 3;
+                                Vector3 c = Vector3.zero;
+                                c[ax] = sg * (size[ax] * 0.5f + proud + 0.008f);
+                                c[a1] = s1 * (size[a1] * 0.5f - e * 0.5f + proud);
+                                c[a2] = s2 * (size[a2] * 0.5f - e * 1.6f);
+                                Box(4, c, Vector3.one * 0.04f, Quaternion.identity);
+                            }
+
+                // A gold shipping label tacked to the lid.
+                Box(5, new Vector3(0.06f, H * 0.5f + 0.015f, -0.04f), new Vector3(0.6f, 0.04f, 0.42f), Quaternion.Euler(0f, 6f, 0f));
+
+                crateMesh = new Mesh { name = "Loot Crate" };
+                crateMesh.SetVertices(v);
+                crateMesh.SetNormals(n);
+                crateMesh.subMeshCount = subs.Length;
+                for (int i = 0; i < subs.Length; i++) crateMesh.SetTriangles(subs[i], i);
+                crateMesh.RecalculateBounds();
+                return crateMesh;
+            }
         }
 
         void Start()

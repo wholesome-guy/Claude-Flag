@@ -997,7 +997,15 @@ namespace Naval
                     var target = NetId.HealthOf(r.ReadInt32());
                     Vector3 pos = NetIO.ReadV3(r);
                     if (!boss) break;
-                    var events = boss.GetComponent<IBossEvents>();
+                    // Attack warnings go to the ship's telegraph, not to any boss on it.
+                    bool warning = kind >= ShipTelegraph.First && kind <= ShipTelegraph.Last;
+                    IBossEvents events = null;
+                    if (warning)
+                    {
+                        var tele = boss.GetComponent<ShipTelegraph>();
+                        events = tele != null ? tele : boss.gameObject.AddComponent<ShipTelegraph>();
+                    }
+                    else foreach (var e in boss.GetComponents<IBossEvents>()) if (!(e is ShipTelegraph)) { events = e; break; }
                     // The escort's prize is an ordinary merchant until the host says otherwise.
                     if (events == null && kind >= TowedPrize.EvPrize) events = boss.gameObject.AddComponent<TowedPrize>();
                     events?.OnBossEvent(kind, target, pos);

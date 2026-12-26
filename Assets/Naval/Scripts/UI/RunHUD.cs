@@ -99,11 +99,11 @@ namespace Naval
                         GUI.matrix = m;
                         GUIUtility.RotateAroundPivot(k * 30f + Time.unscaledTime * 25f, c);
                         float len = 90f + 22f * Mathf.Sin(Time.unscaledTime * 6f + k);
-                        UIKit.Box(new Rect(c.x - 3f, c.y - len, 6f, len - 24f), new Color(1f, 0.85f, 0.3f, 0.32f * rays), 3f);
+                        UIKit.Box(new Rect(c.x - 3f, c.y - len, 6f, len - 24f), new Color(0.95f, 0.85f, 0.6f, 0.18f * rays), 3f);
                     }
                     GUI.matrix = m;
                     float wob = Mathf.Sin(age * 9f) * 4f * Mathf.Clamp01(1.5f - age);
-                    UIKit.Juicy(c, p.text, size, new Color(0.45f, 1f, 0.5f), a, wob);
+                    UIKit.Juicy(c, p.text, size, new Color(0.7f, 0.86f, 0.62f), a, wob);
                     UIKit.Juicy(c + new Vector2(0f, size * 0.75f), "UPGRADE READY", 20f * Mathf.Min(punch, 1.15f), UIKit.Cream, a, -wob * 0.5f);
                 }
                 else
@@ -111,7 +111,7 @@ namespace Naval
                     float up = 80f * age - 30f * age * age;
                     Vector2 c = new Vector2(sp.x + p.drift * age, sp.y - 24f - up);
                     float size = Mathf.Clamp(24f + Mathf.Sqrt(p.value) * 1.6f, 26f, 44f) * punch * (t > 0.72f ? Mathf.Lerp(1f, 0.65f, (t - 0.72f) / 0.28f) : 1f);
-                    UIKit.Juicy(c, $"+{Num.Show(p.value)} XP", size, new Color(0.4f, 0.92f, 1f), a, p.drift * 0.12f * Mathf.Clamp01(age * 4f));
+                    UIKit.Juicy(c, $"+{Num.Show(p.value)} XP", size, new Color(0.62f, 0.8f, 0.86f), a, p.drift * 0.12f * Mathf.Clamp01(age * 4f));
                 }
             }
         }

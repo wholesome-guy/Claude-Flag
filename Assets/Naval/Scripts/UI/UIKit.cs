@@ -253,23 +253,12 @@ namespace Naval
             juicy.fontSize = Mathf.RoundToInt(size);
             float w = size * (text.Length * 0.75f + 2f), h = size * 1.5f;
             var r = new Rect(c.x - w * 0.5f, c.y - h * 0.5f, w, h);
-            var m = GUI.matrix;
-            if (Mathf.Abs(angle) > 0.1f) GUIUtility.RotateAroundPivot(angle, c);
-            Color o = outline ?? new Color(0.13f, 0.06f, 0.03f);
-            o.a = alpha;
-            float t = Mathf.Max(1.2f, size * 0.075f);
-            CrispLabel(new Rect(r.x + t * 0.4f, r.y + t * 2f, w, h), text, juicy, new Color(0f, 0f, 0f, 0.45f * alpha));
-            for (int i = 0; i < 8; i++)
-            {
-                float a = i * Mathf.PI * 0.25f;
-                CrispLabel(new Rect(r.x + Mathf.Cos(a) * t, r.y + Mathf.Sin(a) * t, w, h), text, juicy, o);
-            }
-            // A lighter copy peeking out above the fill reads as a bevel catching the light.
-            Color hi = Color.Lerp(fill, Color.white, 0.55f); hi.a = alpha;
-            CrispLabel(new Rect(r.x, r.y - t * 0.55f, w, h), text, juicy, hi);
+            // Playtest 10: flat text, no outline, bevel or tilt (it read as too cartoonish).
+            // A soft offset shadow is all that keeps it readable over bright sea and sails.
+            float t = Mathf.Max(1f, size * 0.05f);
+            CrispLabel(new Rect(r.x + t, r.y + t * 1.4f, w, h), text, juicy, new Color(0f, 0f, 0f, 0.5f * alpha));
             Color f = fill; f.a = alpha;
-            CrispLabel(new Rect(r.x, r.y + t * 0.15f, w, h), text, juicy, f);
-            GUI.matrix = m;
+            CrispLabel(r, text, juicy, f);
         }
 
         /// <summary>Text with a drop shadow so it reads on sea, sky and sails.</summary>
@@ -349,6 +338,21 @@ namespace Naval
         // ---------- buttons ----------
 
         /// <summary>A themed button. Primary buttons are gold.</summary>
+        /// <summary>One option of a set (push-to-talk/open mic, windowed/fullscreen, quality):
+        /// the active one gets a lit gold frame, the others are dimmed, so you can see what's on.</summary>
+        public static bool Choice(Rect r, string text, bool selected, int size = 12)
+        {
+            float radius = Mathf.Min(10f, r.height * 0.5f);
+            if (selected)
+            {
+                float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 3f);
+                Box(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), new Color(Gold.r, Gold.g, Gold.b, 0.9f * pulse), radius + 4f);
+            }
+            bool clicked = Button(r, text, selected, size);
+            if (!selected) Box(r, new Color(0f, 0f, 0f, 0.42f), radius);
+            return clicked;
+        }
+
         public static bool Button(Rect r, string text, bool primary = false, int size = 16, bool enabled = true)
         {
             bool hover = enabled && r.Contains(Event.current.mousePosition);

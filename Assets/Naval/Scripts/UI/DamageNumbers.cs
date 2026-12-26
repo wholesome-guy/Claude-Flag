@@ -72,11 +72,11 @@ namespace Naval
         /// <summary>Colour by how hard the hit was: gold, then orange, then hot red. Crits are white-gold.</summary>
         static Color Tier(Pop p)
         {
-            if (!p.mine) return new Color(1f, 0.25f, 0.2f);
-            if (p.crit) return new Color(1f, 0.93f, 0.45f);
-            if (p.amount >= 150f) return new Color(1f, 0.32f, 0.16f);
-            if (p.amount >= 60f) return new Color(1f, 0.58f, 0.18f);
-            return new Color(1f, 0.82f, 0.32f);
+            if (!p.mine) return new Color(0.86f, 0.36f, 0.3f);
+            if (p.crit) return new Color(0.96f, 0.88f, 0.62f);
+            if (p.amount >= 150f) return new Color(0.9f, 0.5f, 0.34f);
+            if (p.amount >= 60f) return new Color(0.92f, 0.68f, 0.44f);
+            return new Color(0.93f, 0.86f, 0.7f);
         }
 
         /// <summary>Scale over time: punches in past full size, then settles with a springy wobble.</summary>
@@ -130,9 +130,9 @@ namespace Naval
 
                 float tagSize = Mathf.Max(14f, baseSize * 0.42f) * Mathf.Min(scale, 1.2f);
                 if (p.crit)
-                    UIKit.Juicy(c + new Vector2(0f, -baseSize * 0.85f), "CRIT", tagSize, new Color(1f, 1f, 0.8f), a, angle * 0.5f);
+                    UIKit.Juicy(c + new Vector2(0f, -baseSize * 0.85f), "CRIT", tagSize, new Color(0.96f, 0.88f, 0.62f), a, angle * 0.5f);
                 if (p.sunk)
-                    UIKit.Juicy(c + new Vector2(0f, baseSize * 0.8f), "SUNK!", tagSize * 1.15f, new Color(0.55f, 0.9f, 1f), a, -angle * 0.5f);
+                    UIKit.Juicy(c + new Vector2(0f, baseSize * 0.8f), "SUNK", tagSize * 1.15f, new Color(0.72f, 0.82f, 0.86f), a, -angle * 0.5f);
             }
         }
     }

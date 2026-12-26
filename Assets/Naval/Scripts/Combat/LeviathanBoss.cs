@@ -25,6 +25,9 @@ namespace Naval
         List<Transform> segments;
         readonly List<Vector3> path = new();
         bool hidden, under, wasUp;
+        Telegraph biteMark;   // the red disc over its jaws as it rises to bite
+        Transform jaws;
+        float prevDepth;
         bool bitThisRise = true;   // it starts surfaced to show itself, not mid-bite: the first bite comes after a dive
         float phaseStart, surfaced;
 
@@ -45,7 +48,7 @@ namespace Naval
             Sfx.Play(Sfx.Kind.CreatureRoar, transform.position, 1f);
         }
 
-        void OnDestroy() { if (rig) Destroy(rig.gameObject); }
+        void OnDestroy() { if (rig) Destroy(rig.gameObject); if (biteMark) biteMark.Stop(); }
 
         Vector3 Head() => transform.position + Ballistics.Flat(transform.forward) * (builder ? builder.length * 0.45f : 20f);
 
@@ -79,6 +82,18 @@ namespace Naval
                     if (mrb) mrb.AddForce((away * 9f + Vector3.up * 3f) * mrb.mass, ForceMode.Impulse);
                 }
             }
+            // Rising from the deep to bite: paint the bite on the water first (playtest 10).
+            bool ascending = y > prevDepth + 0.005f;
+            prevDepth = y;
+            bool rising = !isUp && up > 0.05f && (ascending || biteMark != null) && !(health && health.IsDead);
+            if (rising)
+            {
+                if (jaws == null) { jaws = new GameObject("Leviathan Jaws").transform; jaws.SetParent(transform, false); jaws.localPosition = Vector3.forward * (builder ? builder.length * 0.45f : 20f); }
+                if (biteMark == null) biteMark = Telegraph.Disc(jaws.position, jaws, BiteRange + 4f, 30f);
+                biteMark.Intensity = Mathf.Max(up, surfaced * 2f);
+                biteMark.Extend(1f);
+            }
+            else if (biteMark) { biteMark.Stop(); biteMark = null; }
             if (!isUp && wasUp) { var at = Head(); at.y = sea; FX.Splash(at, 3f); Sfx.Play(Sfx.Kind.DiveSubmerge, at, 0.9f); }
             wasUp = isUp;
 
@@ -173,6 +188,9 @@ namespace Naval
                 if (c.IsSunk || Ballistics.HullDistance(c, head) > BiteRange) continue;
                 c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health);   // the shove is local, on breach
             }
+            // Navy ships in reach are bitten too (playtest 10: monsters attack everyone).
+            var navy = BossEvents.NearestNavy(head, BiteRange + 30f);
+            if (navy && Ballistics.HullDistance(navy, head) <= BiteRange) navy.TakeDamage(BiteDamage, navy.transform.position + Vector3.up * 2f, health);
         }
     }
 }

@@ -73,8 +73,8 @@ namespace Naval
             VoiceChat.Volume = v01 * VoiceChat.MaxVolume;
             y += 36;
             Row("Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
-            if (UIKit.Button(new Rect(ctlX, y, 150, 28), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
-            if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 28), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
             y += 46;
 
             UIKit.Heading(new Rect(x, y, w, 14), "CONTROLS");
@@ -95,7 +95,7 @@ namespace Naval
                 int q = QualitySettings.GetQualityLevel();
                 float bw = Mathf.Min(150f, (ctlW + 70f - 10f * (names.Length - 1)) / names.Length);
                 for (int i = 0; i < names.Length; i++)
-                    if (UIKit.Button(new Rect(ctlX + i * (bw + 10f), y, bw, 28), names[i].ToUpperInvariant(), i == q, 11) && i != q)
+                    if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 28), names[i].ToUpperInvariant(), i == q, 11) && i != q)
                         QualitySettings.SetQualityLevel(i, true);
                 y += 44;
             }
@@ -103,8 +103,8 @@ namespace Naval
 #if !UNITY_WEBGL
             Row("Window", null);
             bool full = Screen.fullScreen;
-            if (UIKit.Button(new Rect(ctlX, y, 150, 28), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
-            if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 28), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
             y += 44;
 #endif
         }

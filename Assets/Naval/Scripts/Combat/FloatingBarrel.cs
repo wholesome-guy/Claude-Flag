@@ -23,6 +23,7 @@ namespace Naval
         Health owner;
         bool visualOnly;
         Vector3 drift;
+        Telegraph ring;   // enemy barrels: a red disc the size of the blast, brightening as it's about to go
 
         static readonly List<Health> scratch = new();
 
@@ -35,7 +36,17 @@ namespace Naval
             b.kind = kind; b.damage = damage; b.team = team; b.owner = owner; b.visualOnly = visualOnly;
             b.born = Time.time;
             b.drift = new Vector3(Random.Range(-0.4f, 0.4f), 0f, Random.Range(-0.4f, 0.4f));
+            if (team != 0) b.ring = Telegraph.Disc(at, go.transform, BlastRadius(kind), Life + 1f);
         }
+
+        static float BlastRadius(Projectile.Kind kind) => kind switch
+        {
+            Projectile.Kind.BarrelFire => 12f,
+            Projectile.Kind.BarrelOil => 17f,
+            _ => 14f,
+        };
+
+        void OnDestroy() { if (ring) ring.Stop(); }
 
         void Update()
         {
@@ -45,6 +56,7 @@ namespace Naval
             transform.Rotate(0f, 0f, 25f * Time.deltaTime, Space.Self);
 
             bool go = Time.time - born > Life;
+            float nearest = float.MaxValue;
             if (!go)
                 foreach (var h in Health.All)
                 {
@@ -52,8 +64,17 @@ namespace Naval
                     var col = h.GetComponent<Collider>();
                     Vector3 c = col ? col.ClosestPoint(p) : h.transform.position;
                     c.y = p.y;
-                    if ((c - p).sqrMagnitude < TriggerRadius * TriggerRadius) { go = true; break; }
+                    float d2 = (c - p).sqrMagnitude;
+                    if (d2 < nearest) nearest = d2;
+                    if (d2 < TriggerRadius * TriggerRadius) { go = true; break; }
                 }
+            // The ring grows hotter as a ship closes on it, or as its fuse runs out.
+            if (ring)
+            {
+                float near = 1f - Mathf.Clamp01((Mathf.Sqrt(nearest) - TriggerRadius) / 45f);
+                float fuse = Mathf.InverseLerp(Life - 6f, Life, Time.time - born);
+                ring.Intensity = Mathf.Max(near, fuse);
+            }
             if (go)
             {
                 Detonate(kind, p, damage, team, owner, visualOnly);

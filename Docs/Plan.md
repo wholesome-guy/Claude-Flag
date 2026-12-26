@@ -71,6 +71,19 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - Lobby browser to see open rooms (today you share a room code)
 - More crew outfits from the pirate pack (deckhand, shirtless) for crew on deck
 
+## Playtest 10 feedback (27 Dec)
+
+- [x] Monster and ghost targets: no waves at the site, two navy ships already fighting there, monsters and ghosts hurt navies (team 2)
+- [x] Tortuga swims forward while you escort it, and dives slowly while still swimming
+- [x] Giant whale: aimed mortar-style leap (also fixes it ignoring a ship with sails furled)
+- [x] Kraken: four-tentacle grab that drags the ship under, and a harder slam
+- [x] Flat damage, XP and SUNK text (no outline, muted colours). Waiting on your font
+- [x] Settings: the active option is framed in gold
+- [x] Attack telegraphs on the water: broadsides, chase guns, rams, barrels, Leviathan, kraken and whale
+- [x] Aim preview as one see-through sheet (its own commit, to revert if you don't like it)
+- [x] New models: Moby Dick whale, dangerous kraken, wise Tortuga with an ancient citadel, wooden crates
+- [ ] Co-op check of all of the above
+
 ## Overnight 26-27 Dec (big task)
 
 - [x] 12 new animal nations, each with its own hull shape, carved ornaments, sail cut, mast count, emblem and tactic: Scorpion, Peacock, Crab, Shark, Dragon, Penguin, Whale, Dolphin, Narwhal, Sabertooth, Octopus, Pufferfish (26 nations in all)
@@ -80,7 +93,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Kite Rig (leap) and Diving Bell (dive) ability cards: press E, once a voyage (moved off F on 27 Dec; F stays the swivel gun)
 - [x] 54 trinkets (bags and chests add slots, up to 6) and 80 cards, including Helper Leviathan
 - [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
-- [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show). Running tonight, 27-28 Dec
+- [x] Icons for the new trinkets and cards: 68 generated on your Workers Paid plan and imported. The conch is still missing (Cloudflare's filter wrongly calls every conch prompt NSFW); its fallback shows
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
 - [ ] Cut for now, to discuss: mortar fort siege (needs per-weapon damage on the host). Escort and Tortuga are built
 - [ ] Watch every new nation in a real fight; tune numbers

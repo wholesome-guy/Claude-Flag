@@ -106,6 +106,9 @@ namespace Naval
 
         ShipController ship;
         ShipBuilder builder;
+        ShipTelegraph tele;
+        bool ramWarned;
+        float ramWarnAt;
         Health health;
         ShipBuoyancy buoyancy;
         Captain target;
@@ -122,6 +125,7 @@ namespace Naval
         {
             ship = GetComponent<ShipController>();
             builder = GetComponent<ShipBuilder>();
+            tele = GetComponent<ShipTelegraph>();
             health = GetComponent<Health>();
             buoyancy = GetComponent<ShipBuoyancy>();
             builder.EnsureBuilt();
@@ -256,6 +260,7 @@ namespace Naval
 
             // Besiegers pound their target, turning on a pirate only when one comes close.
             sieging = false;
+            if (siegeTarget != null && siegeTarget.TryGetComponent(out Health sh) && sh.IsDead) siegeTarget = null;   // their foe is sunk
             if (siegeTarget != null)
             {
                 bool pirateNear = target != null && !target.IsSunk && Vector3.Distance(target.transform.position, pos) < 130f;
@@ -350,6 +355,7 @@ namespace Naval
             sail = 2;
             if (Time.time < breakAwayUntil)
             {
+                if (ramWarned) { ramWarned = false; if (tele) tele.Warn(ShipTelegraph.EvRamEnd, null); }
                 // Peel off, then come round for another run.
                 desired = Quaternion.AngleAxis(50f, Vector3.up) * -dirP;
                 return;
@@ -359,6 +365,12 @@ namespace Naval
             float closing = Mathf.Max(4f, ship.ForwardSpeed + 2f);
             Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 6f) : Vector3.zero;
             desired = Ballistics.Flat(target.transform.position + lead - pos);
+            // Close in: paint the ram run on the water (renewed while the charge lasts).
+            if (tele && dist < 170f && (!ramWarned || Time.time - ramWarnAt > 5.5f))
+            {
+                ramWarned = true; ramWarnAt = Time.time;
+                tele.Warn(ShipTelegraph.EvRam, target.Health);
+            }
             // After a hit, or after a near pass, break away for a bit.
             if (dist < builder.length * 0.6f + 6f && Time.time - lastRamCheck > 1f)
             {
@@ -509,11 +521,13 @@ namespace Naval
             if (Time.time >= nextRight && Vector3.Angle(right, dirP) < fireArc)
             {
                 nextRight = Time.time + broadsideReload * Random.Range(0.9f, 1.2f);
+                if (builder.RightCannons.Count > 0) WarnTarget(ShipTelegraph.EvBroadsideRight);
                 StartCoroutine(Volley(builder.RightCannons));
             }
             else if (Time.time >= nextLeft && Vector3.Angle(-right, dirP) < fireArc)
             {
                 nextLeft = Time.time + broadsideReload * Random.Range(0.9f, 1.2f);
+                if (builder.LeftCannons.Count > 0) WarnTarget(ShipTelegraph.EvBroadsideLeft);
                 StartCoroutine(Volley(builder.LeftCannons));
             }
         }
@@ -543,6 +557,7 @@ namespace Naval
             if (builder.ChaseCannons.Count > 0 && Time.time >= nextChase && dist < chaseRange && Vector3.Angle(fwd, dirP) < 25f)
             {
                 nextChase = Time.time + chaseReload * Random.Range(0.9f, 1.2f);
+                WarnTarget(ShipTelegraph.EvChase);
                 StartCoroutine(ChaseVolley());
             }
 
@@ -571,8 +586,17 @@ namespace Naval
             }
         }
 
+        /// <summary>Show the coming shot on the water, at the pirate or the ship under siege.</summary>
+        void WarnTarget(byte kind)
+        {
+            if (!tele) return;
+            Health h = sieging && siegeTarget != null ? siegeTarget.GetComponent<Health>() : target != null ? target.Health : null;
+            tele.Warn(kind, h);
+        }
+
         IEnumerator ChaseVolley()
         {
+            yield return new WaitForSeconds(ShipTelegraph.ChaseWindup);
             foreach (var m in builder.ChaseCannons)
             {
                 if (health.IsDead || target == null || target.IsSunk) yield break;
@@ -589,7 +613,8 @@ namespace Naval
 
         IEnumerator Volley(List<Transform> cannons)
         {
-            yield return new WaitForSeconds(Random.Range(0.2f, 0.6f));
+            // The red lane on the water gives this long to turn away or duck behind something.
+            yield return new WaitForSeconds(ShipTelegraph.BroadsideWindup);
             // Gun crews misjudge: the lead is rarely perfect, and some volleys go well wide.
             bool wild = Random.value < wildVolleyChance;
             float spread = inaccuracyDeg * (wild ? 3f : 1f);

@@ -171,14 +171,16 @@ namespace Naval
             return go;
         }
 
-        static readonly Dictionary<Vector3, Mesh> blobCache = new();
+        static readonly Dictionary<(Vector3, int), Mesh> blobCache = new();
 
         /// <summary>A unit (1 across) superellipsoid, shared between every ship that uses the same shape.</summary>
-        internal static Mesh BlobMesh(float power, float taperX = 1f, float taperY = 1f)
+        internal static Mesh BlobMesh(float power, float taperX = 1f, float taperY = 1f) => BlobMesh(power, taperX, taperY, 18, 12);
+
+        /// <summary>As <see cref="BlobMesh(float, float, float)"/> with a chosen resolution (lon x lat), for cheap small details.</summary>
+        internal static Mesh BlobMesh(float power, float taperX, float taperY, int lon, int lat)
         {
-            var key = new Vector3(power, taperX, taperY);
+            var key = (new Vector3(power, taperX, taperY), lon * 1000 + lat);
             if (blobCache.TryGetValue(key, out var cached) && cached != null) return cached;
-            const int lon = 18, lat = 12;
             var v = new List<Vector3>();
             var t = new List<int>();
             Vector3 P(Vector3 d)
@@ -301,6 +303,10 @@ namespace Naval
         /// <summary>A flat shape: the 2D <paramref name="outline"/> (convex, around its centre) laid out on the
         /// plane through <paramref name="origin"/> spanned by <paramref name="right"/> and <paramref name="up"/>, with thickness.</summary>
         static GameObject Plate(Ctx c, Vector3 origin, Vector3 right, Vector3 up, IList<Vector2> outline, float thick, Material m, string name = "Plate", Transform parent = null)
+            => Mesh(c, PlateMesh(origin, right, up, outline, thick), m, name, parent);
+
+        /// <summary>The mesh of <see cref="Plate"/>: a 2D outline (star-shaped around its centre) on a plane, with thickness.</summary>
+        internal static Mesh PlateMesh(Vector3 origin, Vector3 right, Vector3 up, IList<Vector2> outline, float thick)
         {
             right = right.normalized; up = up.normalized;
             Vector3 n = Vector3.Cross(right, up).normalized * thick * 0.5f;
@@ -331,7 +337,7 @@ namespace Naval
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            return Mesh(c, mesh, m, name, parent);
+            return mesh;
         }
 
         /// <summary>A pointed leaf/feather outline from (0,0) to (len,0).</summary>
@@ -1507,6 +1513,99 @@ namespace Naval
             var tail = Pivot(c, "Tail Fin", new Vector3(0f, 1.2f * k, c.SternZ + 0.3f), Quaternion.identity);
             Plate(c, Vector3.zero, Vector3.back, Vector3.up, new[] { new Vector2(0f, 0f), new Vector2(3.5f, 2.2f), new Vector2(2.8f, 0f), new Vector2(3.5f, -2.2f) }.Scaled(k), 0.2f, c.trim, "Tail Fin", tail);
             c.anim.Add(tail, Vector3.up, 25f, 3f, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Collects the static pieces of a creature (blobs, tubes, horns, plates) placed in one transform's space
+    /// and merges them into a single mesh with one submesh per material, so a boss's barnacles, scars, suckers
+    /// and spines cost one renderer per moving part. Throwaway tube and plate meshes are freed after merging;
+    /// the shared blob meshes are kept.
+    /// </summary>
+    internal sealed class MeshKit
+    {
+        readonly List<Material> mats = new();
+        readonly List<List<CombineInstance>> parts = new();
+        readonly List<Mesh> temps = new();
+
+        public bool IsEmpty => mats.Count == 0;
+
+        public void Add(Mesh mesh, Material mat, Matrix4x4 m, bool temp = false)
+        {
+            int i = mats.IndexOf(mat);
+            if (i < 0) { mats.Add(mat); parts.Add(new List<CombineInstance>()); i = mats.Count - 1; }
+            parts[i].Add(new CombineInstance { mesh = mesh, transform = m });
+            if (temp) temps.Add(mesh);
+        }
+
+        /// <summary>A rounded lump (see <see cref="ShipOrnaments.BlobMesh(float, float, float)"/>); low = a cheap 10 x 7 version for small bits.</summary>
+        public void Blob(Material mat, Vector3 pos, Vector3 size, Quaternion rot, float power = 2.4f, float taperX = 1f, float taperY = 1f, bool low = false)
+            => Add(low ? ShipOrnaments.BlobMesh(power, taperX, taperY, 10, 7) : ShipOrnaments.BlobMesh(power, taperX, taperY), mat, Matrix4x4.TRS(pos, rot, size));
+
+        public void Blob(Material mat, Vector3 pos, Vector3 size, float power = 2.4f, float taperX = 1f, float taperY = 1f, bool low = false)
+            => Blob(mat, pos, size, Quaternion.identity, power, taperX, taperY, low);
+
+        public void Tube(Material mat, IList<Vector3> pts, System.Func<float, float> radius, int sides = 6)
+            => Add(ShipOrnaments.TubeMesh(pts, radius, sides), mat, Matrix4x4.identity, true);
+
+        public void Tube(Material mat, IList<Vector3> pts, float r0, float r1, int sides = 6)
+            => Tube(mat, pts, f => Mathf.Lerp(r0, r1, f), sides);
+
+        /// <summary>A pointed cone from a to b (teeth, spines).</summary>
+        public void Cone(Material mat, Vector3 a, Vector3 b, float r, int sides = 6) => Tube(mat, new[] { a, b }, r, 0.001f, sides);
+
+        /// <summary>A curved pointed horn from a, bulging towards bend, to tip.</summary>
+        public void Horn(Material mat, Vector3 a, Vector3 bend, Vector3 tip, float r, int sides = 6, int steps = 7)
+            => Tube(mat, ShipOrnaments.Bez(a, Vector3.Lerp(a, bend, 0.7f), Vector3.Lerp(bend, tip, 0.3f), tip, steps), r, 0.001f, sides);
+
+        public void Plate(Material mat, Vector3 origin, Vector3 right, Vector3 up, IList<Vector2> outline, float thick)
+            => Add(ShipOrnaments.PlateMesh(origin, right, up, outline, thick), mat, Matrix4x4.identity, true);
+
+        /// <summary>Merge everything into one mesh (a submesh per material) and clear the kit.</summary>
+        public Mesh Bake(out Material[] materials, string name = "Creature Detail")
+        {
+            var subs = new CombineInstance[mats.Count];
+            var merged = new List<Mesh>();
+            int total = 0;
+            for (int i = 0; i < mats.Count; i++)
+            {
+                int verts = 0;
+                foreach (var ci in parts[i]) verts += ci.mesh.vertexCount;
+                total += verts;
+                var m = new Mesh();
+                if (verts > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                m.CombineMeshes(parts[i].ToArray(), true, true);
+                merged.Add(m);
+                subs[i] = new CombineInstance { mesh = m, transform = Matrix4x4.identity };
+            }
+            var mesh = new Mesh { name = name };
+            if (total > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.CombineMeshes(subs, false, true);
+            mesh.RecalculateBounds();
+            materials = mats.ToArray();
+            foreach (var m in merged) Kill(m);
+            foreach (var m in temps) Kill(m);
+            mats.Clear(); parts.Clear(); temps.Clear();
+            return mesh;
+        }
+
+        /// <summary>Bake into a new child of <paramref name="parent"/> (its pieces were placed in parent space). Null if empty.</summary>
+        public MeshRenderer Build(Transform parent, string name = "Detail")
+        {
+            if (IsEmpty) return null;
+            var mesh = Bake(out var materials, name);
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = materials;
+            return r;
+        }
+
+        static void Kill(Object o)
+        {
+            if (Application.isPlaying) Object.Destroy(o);
+            else Object.DestroyImmediate(o);
         }
     }
 
