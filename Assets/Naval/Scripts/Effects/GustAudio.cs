@@ -59,7 +59,9 @@ namespace Naval
             float dt = Time.unscaledDeltaTime;
             windVol = Mathf.MoveTowards(windVol, wantVol, dt * 0.9f);
             windPitch = Mathf.Lerp(windPitch, wantPitch, 1f - Mathf.Exp(-6f * dt));
-            chimeVol = Mathf.MoveTowards(chimeVol, golden ? 0.55f : 0f, dt * (golden ? 3f : 1.2f));
+            // In a fight the chimes drop back so they don't ring over the guns; they swell again after.
+            float chimeWant = golden ? (AudioDirector.InBattle ? 0.18f : 0.55f) : 0f;
+            chimeVol = Mathf.MoveTowards(chimeVol, chimeWant, dt * (chimeWant > chimeVol ? 3f : 1.2f));
 
             wind.volume = windVol;
             wind.pitch = windPitch;

@@ -10,7 +10,9 @@ namespace Naval
 
         Health health;
         Health source;
-        ParticleSystem fire;
+        readonly System.Collections.Generic.List<ParticleSystem> fires = new();
+        ShipBuilder builder;
+        const int MaxFires = 4;
         AudioSource crackle;
         float endTime;
 
@@ -19,16 +21,30 @@ namespace Naval
             if (target == null || target.IsDead) return;
             var b = target.GetComponent<Burning>();
             if (b == null) b = target.gameObject.AddComponent<Burning>();
+            else b.AddFire();   // hit again while burning: the fire spreads to another spot
             b.source = source;
             b.endTime = Time.time + b.duration;
+        }
+
+        /// <summary>A new fire at a random spot on deck, anywhere from bow to stern.</summary>
+        void AddFire()
+        {
+            if (fires.Count >= MaxFires) return;
+            if (builder == null) builder = GetComponent<ShipBuilder>();
+            float len = builder ? builder.length : 20f, beam = builder ? builder.beam : 6f;
+            float y = builder ? builder.freeboard + 0.5f : 2f;
+            var at = new Vector3(Random.Range(-0.32f, 0.32f) * beam, y, Random.Range(-0.4f, 0.4f) * len);
+            var f = FX.CreateFire(transform, at, Random.Range(0.8f, 1.15f));
+            if (f) fires.Add(f);
         }
 
         void Start()
         {
             health = GetComponent<Health>();
-            var builder = GetComponent<ShipBuilder>();
-            float y = builder ? builder.freeboard + 0.5f : 2f;
-            fire = FX.CreateFire(transform, new Vector3(Random.Range(-1.5f, 1.5f), y, Random.Range(-4f, 4f)));
+            builder = GetComponent<ShipBuilder>();
+            // Two fires to start (three on a big ship), spread out over the deck rather than one bonfire.
+            int start = builder && builder.length > 40f ? 3 : 2;
+            for (int i = 0; i < start; i++) AddFire();
             if (endTime <= 0f) endTime = Time.time + duration;
             var clip = Sfx.LoopClip(Sfx.Loop.Fire);
             if (clip)
@@ -60,8 +76,9 @@ namespace Naval
         void OnDestroy()
         {
             if (crackle) Destroy(crackle);
-            if (fire)
+            foreach (var fire in fires)
             {
+                if (!fire) continue;
                 fire.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 Destroy(fire.gameObject, 1.5f);
             }

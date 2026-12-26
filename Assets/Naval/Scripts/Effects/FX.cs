@@ -577,9 +577,10 @@ namespace Naval
         {
             Emit("Breath", pos, Facing(dir), FireMaterial, new Burst
             {
-                count = Mathf.RoundToInt(10 * scale), life = new Vector2(0.5f, 0.9f), speed = new Vector2(28f, 42f) * scale,
+                // Carries about 25-33 m at scale 1 (NavyTraits.BreathReach): what you see is what burns.
+                count = Mathf.RoundToInt(10 * scale), life = new Vector2(0.7f, 1f), speed = new Vector2(32f, 44f) * scale,
                 size = new Vector2(2.5f, 5f) * scale, c0 = new Color(1f, 0.75f, 0.3f), c1 = new Color(1f, 0.35f, 0.08f),
-                gravity = -0.1f, coneAngle = 9f, radius = 0.4f * scale, drag = 1.5f, startScale = 0.4f
+                gravity = -0.1f, coneAngle = 9f, radius = 0.4f * scale, drag = 0.6f, startScale = 0.4f
             });
         }
 

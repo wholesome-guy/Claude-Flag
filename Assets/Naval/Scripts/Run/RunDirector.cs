@@ -58,6 +58,8 @@ namespace Naval
 
         /// <summary>The tutorial always raids a convoy; -1 picks at random.</summary>
         [HideInInspector] public int forcedEncounter = -1;
+        /// <summary>Playground: the nation every target's warships come from (-1 = random).</summary>
+        [HideInInspector] public int forcedNavy = -1;
         /// <summary>Tutorial: a smaller target, a single hunter, softer hulls and worse gunners.</summary>
         [HideInInspector] public bool gentle;
         /// <summary>Tutorial: the first target's ships wait for <see cref="ReleaseEncounter"/>.</summary>
@@ -249,6 +251,20 @@ namespace Naval
             if (entry != StartEntry.Normal) DramaticEntry.Begin(c, entry == StartEntry.Sky);
         }
 
+        /// <summary>Playground: which mission the voyage is on (bigger escorts, flagships from 3).</summary>
+        public void PlaygroundSetMission(int mission) { if (Net.IsAuthority) Mission = Mathf.Max(1, mission); }
+
+        /// <summary>Playground: scrap the current target and put a fresh one (the forced type) ahead of the ship.</summary>
+        public void PlaygroundRetarget(Vector3 from, Vector3 dir, float distance)
+        {
+            if (!Net.IsAuthority || Phase == RunPhase.Haven || Phase == RunPhase.Won || Phase == RunPhase.Lost) return;
+            foreach (var h in encounterShips) if (h && !h.IsDead) Destroy(h.gameObject);
+            encounterShips.Clear();
+            nextMissionAt = -1f;
+            from.y = 0f; dir.y = 0f;
+            StartMission(from, dir.normalized, distance);
+        }
+
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
         void StartMission(Vector3 from, Vector3 dir, float distance)
         {
@@ -258,7 +274,7 @@ namespace Naval
             EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
             // The Leviathan: a rare boss, only deep into a voyage.
             if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.18f) EncounterType = Encounter.Leviathan;
-            EnemyNavy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            EnemyNavy = forcedNavy >= 0 ? (Navy)forcedNavy : Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
             encounterShips.Clear();
             encounterCleared = false;
             treasureShip = null; treasureEscapeAt = -1f; treasureLost = false;

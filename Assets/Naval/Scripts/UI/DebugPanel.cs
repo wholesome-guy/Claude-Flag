@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 namespace Naval
 {
     /// <summary>
-    /// Playtest cheats, opened with F3: invincibility, one-shot kills, levels, any card, any weapon, any
+    /// Playground mode (from the title screen) and its cheats, opened with F3 anywhere once the playground
+    /// is on, even on the title screen: pick the next target, invincibility, one-shot kills, levels, any card, any weapon, any
     /// trinket, weather and hazards on demand, enemy spawns, teleports and game speed.
     /// Rules run on the host, so anything that changes the world is host or solo only.
     /// </summary>
@@ -15,6 +16,8 @@ namespace Naval
         public static bool God;
         /// <summary>The crew's shots sink anything they hit (host or solo).</summary>
         public static bool OneShot;
+        /// <summary>Playground mode: the debug panel opens with F3 anywhere. Off in a normal game.</summary>
+        public static bool Playground;
 
         static DebugPanel instance;
         bool open;
@@ -24,10 +27,39 @@ namespace Naval
         string note = "";
         float noteUntil;
 
-        static readonly string[] Tabs = { "CHEATS", "WEAPONS", "CARDS", "TRINKETS", "WORLD" };
+        static readonly string[] Tabs = { "TARGETS", "CHEATS", "WEAPONS", "CARDS", "TRINKETS", "WORLD" };
+        int pickEncounter = (int)Encounter.Treasure;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { God = false; OneShot = false; instance = null; }
+        static void ResetStatics() { God = false; OneShot = false; Playground = false; instance = null; }
+
+        /// <summary>Turn the playground on and open the panel on its TARGETS tab.</summary>
+        public static void EnterPlayground()
+        {
+            Playground = true;
+            if (instance == null) return;
+            instance.tab = 0;
+            instance.SetOpen(true);
+        }
+
+        public static void Close() { if (instance) instance.SetOpen(false); }
+
+        void SetOpen(bool on)
+        {
+            if (on == open) return;
+            open = on;
+            if (open) GameUI.OpenMenus++;
+            else GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+        }
+
+        void LeavePlayground()
+        {
+            Playground = false; God = false; OneShot = false;
+            var run = RunDirector.Instance;
+            if (run) { run.forcedEncounter = -1; run.forcedNavy = -1; }
+            Time.timeScale = 1f;
+            SetOpen(false);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -55,10 +87,9 @@ namespace Naval
         void Update()
         {
             var kb = Keyboard.current;
+            if (!Playground) { if (open) SetOpen(false); return; }
             if (kb == null || !kb.f3Key.wasPressedThisFrame) return;
-            open = !open;
-            if (open) GameUI.OpenMenus++;
-            else GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            SetOpen(!open);
         }
 
         void OnDisable()
@@ -72,28 +103,36 @@ namespace Naval
         void OnGUI()
         {
             GUI.depth = -100;
-            if (!open) return;
+            if (!Playground) return;
             UIKit.Begin();
-            var r = new Rect(20, 90, 580, 640);
+            if (!open)
+            {
+                UIKit.Pill(14f, 14f, "PLAYGROUND  ·  F3", new Color(0.1f, 0.25f, 0.15f, 0.85f), UIKit.Cream, 12);
+                return;
+            }
+            // On the title screen the menu sits on the left, so the panel goes to the right.
+            float sw = Screen.width / UIKit.Scale;
+            var r = new Rect(RunHUD.OnTitle ? sw - 600f : 20f, 90, 580, 640);
             UIKit.Panel(r, UIKit.Gold, 12f, new Color(0.05f, 0.05f, 0.06f, 0.95f));
             UIKit.Text(new Rect(r.x + 16, r.y + 10, 300, 26), "DEBUG PANEL", 18, UIKit.Gold, true);
             UIKit.Text(new Rect(r.x, r.y + 10, r.width - 16, 26), "F3 to close", 12, UIKit.Muted, false, TextAnchor.MiddleRight);
 
-            float tw = (r.width - 32 - 4 * 6) / Tabs.Length;
+            float tw = (r.width - 32 - (Tabs.Length - 1) * 6) / Tabs.Length;
             for (int i = 0; i < Tabs.Length; i++)
                 if (UIKit.Button(new Rect(r.x + 16 + i * (tw + 6), r.y + 42, tw, 30), Tabs[i], tab == i, 13)) { tab = i; page = 0; }
 
             var body = new Rect(r.x + 16, r.y + 86, r.width - 32, r.height - 130);
             var me = Captain.Local;
-            if (me == null && tab != 3) UIKit.Text(body, "Start a voyage first: there is no ship yet.", 14, UIKit.Muted, false, TextAnchor.UpperLeft);
+            if (me == null && tab != 0 && tab != 4) UIKit.Text(body, "Start a voyage first: there is no ship yet.", 14, UIKit.Muted, false, TextAnchor.UpperLeft);
             else
                 switch (tab)
                 {
-                    case 0: DrawCheats(body, me); break;
-                    case 1: DrawWeapons(body, me); break;
-                    case 2: DrawCards(body, me); break;
-                    case 3: DrawTrinkets(body); break;
-                    case 4: DrawWorld(body, me); break;
+                    case 0: DrawTargets(body, me); break;
+                    case 1: DrawCheats(body, me); break;
+                    case 2: DrawWeapons(body, me); break;
+                    case 3: DrawCards(body, me); break;
+                    case 4: DrawTrinkets(body); break;
+                    case 5: DrawWorld(body, me); break;
                 }
 
             string foot = Net.IsClient ? "You are a client: world cheats only work for the host." : Time.unscaledTime < noteUntil ? note : "";
@@ -112,6 +151,71 @@ namespace Naval
         static bool Host => Net.IsAuthority;
 
         // ---------- tabs ----------
+
+        static readonly string[] EncounterLabels = { "CONVOY", "FLEET", "FORT", "TREASURE", "COVE", "GHOSTS", "LEVIATHAN" };
+
+        void DrawTargets(Rect b, Captain me)
+        {
+            Begin(b);
+            var run = RunDirector.Instance;
+            if (run == null) { UIKit.Text(Row(), "No voyage director in this scene.", 14, UIKit.Muted); return; }
+            if (Net.IsClient) { UIKit.Text(Row(), "Only the host can choose targets.", 14, UIKit.Muted); return; }
+
+            Label("TARGET (every target this voyage is this kind until you change it)");
+            for (int line = 0; line < 2; line++)
+            {
+                var row = Row(36f);
+                for (int i = 0; i < 4; i++)
+                {
+                    int e = line * 4 + i;
+                    if (e > EncounterLabels.Length) break;
+                    bool random = e == EncounterLabels.Length;
+                    string text = random ? "RANDOM" : EncounterLabels[e];
+                    int value = random ? -1 : e;
+                    // The steel buttons look alike selected or not, so the chosen one is marked in the text.
+                    if (UIKit.Button(Cell(row, i, 4), pickEncounter == value ? "» " + text + " «" : text, pickEncounter == value, 13)) { pickEncounter = value; run.forcedEncounter = value; Say(random ? "Targets: random" : "Targets: " + text.ToLower()); }
+                }
+            }
+
+            Label("WARSHIPS' NATION");
+            var r2 = Row();
+            var war = Navies.Warlike;
+            string navyName = run.forcedNavy < 0 ? "RANDOM" : ((Navy)run.forcedNavy).ToString().ToUpper();
+            if (UIKit.Button(Cell(r2, 0, 2), navyName + "  >", run.forcedNavy >= 0, 13))
+            {
+                int idx = run.forcedNavy < 0 ? -1 : System.Array.IndexOf(war, (Navy)run.forcedNavy);
+                idx++;
+                run.forcedNavy = idx >= war.Length ? -1 : (int)war[idx];
+            }
+            if (UIKit.Button(Cell(r2, 1, 2), $"MISSION {run.Mission}  >", false, 13))
+            {
+                run.PlaygroundSetMission(run.Mission % 6 + 1);
+                Say($"Mission {run.Mission}: escorts grow with it, flagships lead fleets from 3");
+            }
+
+            Label("GO");
+            var r3 = Row(44f);
+            run.forcedEncounter = pickEncounter;
+            if (run.Phase == RunPhase.Haven)
+            {
+                if (UIKit.Button(r3, RunHUD.OnTitle ? "SAIL NOW" : "SET SAIL TO IT", true, 16, me != null))
+                {
+                    RunHUD.PassTitle();
+                    SetOpen(false);
+                    run.SetSail();
+                    Say("Setting sail");
+                }
+            }
+            else if (me != null && UIKit.Button(r3, "NEW TARGET 650 m AHEAD (scraps the current one)", true, 14))
+            {
+                run.PlaygroundRetarget(me.transform.position, me.transform.forward, 650f);
+                Say("New target: " + run.EncounterName);
+            }
+            UIKit.Text(Row(40f), "Tip: CHEATS has god mode; WORLD has weather (try the storm and the night with the ghosts).", 11, UIKit.Muted, false, TextAnchor.UpperLeft, true);
+
+            var nav = new Rect(body.x, body.yMax - 34, body.width, 32);
+            if (UIKit.Button(nav, "LEAVE PLAYGROUND", false, 13)) { LeavePlayground(); Say("Playground off"); }
+        }
 
         void DrawCheats(Rect b, Captain me)
         {

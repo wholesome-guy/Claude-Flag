@@ -38,6 +38,14 @@ namespace Naval
         void Update()
         {
             if (health == null || health.IsDead) return;
+            // The carvings may be built after our Start: look again until they are there.
+            if ((!feat || !anim) && Time.frameCount % 30 == 0)
+            {
+                if (!anim) anim = GetComponentInChildren<OrnamentAnimator>();
+                feat = GetComponentInChildren<ShipFeatures>();
+                if (feat && feat.fan) fanRest = feat.fan.localScale;
+                if (feat && feat.inflate) inflateRest = feat.inflate.localScale;
+            }
             var me = Captain.Local;
             float dist = me && !me.IsSunk ? Vector3.Distance(me.transform.position, transform.position) : 1e9f;
             float h = health.Normalized;
@@ -59,12 +67,17 @@ namespace Naval
 
         float lastInk = 1f;
 
+        /// <summary>How far the fire jet carries at Power 1 (matches the particles in FX.FireBreath).</summary>
+        const float BreathReach = 30f;
+        Collider[] myColliders;
+        Captain myCollidersOf;
+
         void Dragon(Captain me, float dist)
         {
             if (!feat || !feat.mouth) return;
             // Breathes in bursts: three seconds of fire, then a pause to draw breath.
             float cycle = Mathf.Repeat(Time.time + phase, 8f);
-            bool inRange = dist < 75f * Power;
+            bool inRange = dist < 75f * Power;   // it starts breathing a little before the flames can reach
             breathing = cycle < 3f && inRange;
             if (!breathing) return;
             Vector3 mouth = feat.mouth.position;
@@ -72,9 +85,20 @@ namespace Naval
             if (me && Vector3.Angle(dir, Ballistics.Flat(me.transform.position - mouth)) < 45f)
                 dir = (me.transform.position + Vector3.up * 3f - mouth).normalized;
             if (Time.frameCount % 3 == 0) FX.FireBreath(mouth, dir, Power);
-            if (me == null) return;
-            Vector3 to = me.transform.position - mouth;
-            if (to.magnitude < 70f * Power && Vector3.Angle(dir, to) < 16f && Time.time > nextBite)
+            if (me == null || Time.time < nextBite) return;
+            // Burn only what the flames actually touch: walk along the jet (as far as FX.FireBreath carries
+            // it) and test each point against the hull of our ship, with the cone widening as it goes.
+            float reach = BreathReach * Power;
+            bool hit = false;
+            if (myColliders == null || myCollidersOf != me) { myColliders = me.GetComponentsInChildren<Collider>(); myCollidersOf = me; }
+            for (float s = 2f; s <= reach && !hit; s += 3f)
+            {
+                Vector3 p = mouth + dir * s;
+                float r = 1.5f * Power + s * 0.16f;
+                foreach (var col in myColliders)
+                    if (col && col.enabled && !col.isTrigger && (col.ClosestPoint(p) - p).sqrMagnitude < r * r) { hit = true; break; }
+            }
+            if (hit)
             {
                 nextBite = Time.time + 0.5f;
                 me.Health.TakeDamage(28f * Power, me.transform.position, health);

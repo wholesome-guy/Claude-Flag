@@ -113,10 +113,15 @@ namespace Naval
             if (other.volume <= 0f && other.isPlaying) other.Stop();
         }
 
+        /// <summary>A fight is on near our ship (or just ended): the battle music is playing.</summary>
+        public static bool InBattle { get; private set; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetBattle() => InBattle = false;
+
         Mood PickMood()
         {
             var run = RunDirector.Instance;
-            if (run == null || run.Phase == RunPhase.Haven) return Mood.Haven;
+            if (run == null || run.Phase == RunPhase.Haven) { InBattle = false; return Mood.Haven; }
             var me = Captain.Local;
             if (me)
             {
@@ -127,7 +132,8 @@ namespace Naval
                     if ((h.transform.position - p).sqrMagnitude < battleRange * battleRange) { lastBattle = Time.time; break; }
                 }
             }
-            if (Time.time - lastBattle < 8f) return Mood.Battle;   // linger a little after the fight
+            InBattle = Time.time - lastBattle < 8f;
+            if (InBattle) return Mood.Battle;   // linger a little after the fight
             var wd = WeatherDirector.Instance;
             if (wd && wd.Current >= Weather.Storm) return Mood.Storm;
             return Mood.Calm;

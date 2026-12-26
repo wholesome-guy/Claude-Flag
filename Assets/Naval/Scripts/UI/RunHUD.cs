@@ -624,6 +624,10 @@ namespace Naval
         /// <summary>The tutorial was started from the title screen, so leaving it goes back there.</summary>
         public static bool TutorialFromTitle;
         public static void ShowTitle() => titlePassed = false;
+        /// <summary>The title screen is up.</summary>
+        public static bool OnTitle => !titlePassed && !Net.Online;
+        /// <summary>Leave the title screen for the haven (the playground's SAIL NOW does this).</summary>
+        public static void PassTitle() => titlePassed = true;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; }
 
@@ -665,7 +669,9 @@ namespace Naval
             y += bh + 6 + gap;
             if (UIKit.Button(new Rect(x, y, bw, bh), "TUTORIAL", false, 17)) { titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
             y += bh + gap;
-            if (UIKit.Button(new Rect(x, y, bw, bh), "SETTINGS", titleSettings, 17)) titleSettings = !titleSettings;
+            if (UIKit.Button(new Rect(x, y, bw, bh), "PLAYGROUND", DebugPanel.Playground, 17)) { titleSettings = false; DebugPanel.EnterPlayground(); }
+            y += bh + gap;
+            if (UIKit.Button(new Rect(x, y, bw, bh), "SETTINGS", titleSettings, 17)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
             y += bh + gap;
 #if !UNITY_WEBGL
             if (UIKit.Button(new Rect(x, y, bw, bh), "QUIT", false, 17)) Application.Quit();
