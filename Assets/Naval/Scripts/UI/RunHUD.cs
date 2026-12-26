@@ -369,7 +369,7 @@ namespace Naval
             bool objectiveIsHaven = (run.ObjectivePoint - run.HavenPoint).sqrMagnitude < 1f;
             if (run.HasObjectivePoint)
             {
-                string name = objectiveIsHaven ? (run.HavenLocked ? "HAVEN (LOCKED)" : "HAVEN") : run.BetweenMissions ? "LOOT" : run.EncounterType switch
+                string name = objectiveIsHaven ? (run.HavenLocked ? "HAVEN (LOCKED)" : "HAVEN") : run.BetweenMissions ? "LOOT" : run.Phase != RunPhase.Raid ? "TARGET" : run.EncounterType switch
                 {
                     Encounter.Convoy => "CONVOY",
                     Encounter.Fleet => "FLEET",

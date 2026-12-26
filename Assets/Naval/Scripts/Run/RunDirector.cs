@@ -326,7 +326,7 @@ namespace Naval
             if (!encounterHeld) UpdateTargetBeacon();
 
             Phase = RunPhase.Outbound;
-            RunLog.Post($"Mission {Mission}: raid the {EncounterName}!", new Color(1f, 0.85f, 0.4f));
+            RunLog.Post($"Mission {Mission}: a new target is marked!", new Color(1f, 0.85f, 0.4f));
         }
 
         void Update()
@@ -433,7 +433,8 @@ namespace Naval
             }
             if (EncounterType == Encounter.Escort && UpdateEscort()) return;
             if (EncounterType == Encounter.Tortuga && UpdateTortuga()) return;
-            string what = Phase != RunPhase.Raid ? $"Sail to the {EncounterName}" : EncounterType switch
+            // No spoilers: until someone is in range it's just "the target"; the real job shows on arrival.
+            string what = Phase != RunPhase.Raid ? "Sail to the target" : EncounterType switch
             {
                 Encounter.Convoy => "Sink the merchant ships and grab their cargo",
                 Encounter.Fleet => "Defeat the fleet and take its pay chests",
@@ -1022,6 +1023,7 @@ namespace Naval
                 nextRaidersAt = Time.time + 30f;
                 SpawnRaiders(at);
             }
+            if (!escortStarted && Phase != RunPhase.Raid) return false;   // "Sail to the target" until you're there
             if (!prize.Hooked)
             {
                 SetObjective(escortStarted ? "The chain is cut! Sail alongside the prize's bow to hook it again"
