@@ -12,11 +12,16 @@ namespace Naval
     {
         static readonly Dictionary<string, Texture2D> cache = new();
 
-        public static Texture2D Get(string id)
+        public static Texture2D Get(string id) => Load("TrinketIcons", id);
+
+        /// <summary>A generated icon from Resources/&lt;folder&gt;/&lt;id&gt; (TrinketIcons, GunIcons, CardIcons), or null.</summary>
+        public static Texture2D Load(string folder, string id)
         {
-            if (cache.TryGetValue(id, out var t)) return t;
-            t = Resources.Load<Texture2D>("TrinketIcons/" + id);
-            cache[id] = t;
+            if (string.IsNullOrEmpty(id)) return null;
+            string key = folder + "/" + id;
+            if (cache.TryGetValue(key, out var t)) return t;
+            t = Resources.Load<Texture2D>(key);
+            cache[key] = t;
             return t;
         }
 

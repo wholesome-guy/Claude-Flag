@@ -59,6 +59,19 @@ namespace Naval
             GUI.DrawTexture(r, white, ScaleMode.StretchToFill, true, 0f, c, 0f, radius);
         }
 
+        /// <summary>Draw a sprite (from an atlas) stretched over <paramref name="r"/>, tinted by <paramref name="tint"/>.</summary>
+        public static void Sprite(Rect r, UnityEngine.Sprite s, Color? tint = null)
+        {
+            if (s == null) return;
+            var t = s.texture;
+            var tr = s.textureRect;
+            var uv = new Rect(tr.x / t.width, tr.y / t.height, tr.width / t.width, tr.height / t.height);
+            var old = GUI.color;
+            GUI.color = tint ?? Color.white;
+            GUI.DrawTextureWithTexCoords(r, t, uv, true);
+            GUI.color = old;
+        }
+
         public static void Outline(Rect r, Color c, float width, float radius)
         {
             GUI.DrawTexture(r, white, ScaleMode.StretchToFill, true, 0f, c, width, radius);

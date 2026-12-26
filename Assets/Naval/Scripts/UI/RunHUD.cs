@@ -475,7 +475,7 @@ namespace Naval
 
         static void CardLayout(int n, Vector2 size, out float cw, out float ch, out float gap, out float x0, out float y)
         {
-            cw = n > 3 ? 220f : 250f; ch = 290f; gap = n > 3 ? 20f : 28f;
+            cw = n > 3 ? 220f : 250f; ch = 360f; gap = n > 3 ? 20f : 28f;
             y = size.y * 0.5f - ch * 0.5f + 30f;
             x0 = size.x * 0.5f - (n * cw + (n - 1) * gap) * 0.5f;
         }
@@ -512,18 +512,24 @@ namespace Naval
             // Inner border, like a printed card.
             UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), new Color(UIKit.Edge.r, UIKit.Edge.g, UIKit.Edge.b, 0.25f), 1f, 9f);
 
-            UIKit.Key(new Rect(r.x + r.width * 0.5f - 14, r.y + 20, 28, 28), (i + 1).ToString());
+            UIKit.Key(new Rect(r.x + 16, r.y + 16, 28, 28), (i + 1).ToString());
+            // Card art (generated), or a soft gold disc when there's none yet.
+            var art = TrinketIcons.Load("CardIcons", card.id);
+            var ar = new Rect(r.center.x - 70, r.y + 14, 140, 140);
+            UIKit.Box(new Rect(ar.x + 8, ar.y + 8, ar.width - 16, ar.height - 16), UIKit.WithAlpha(UIKit.Gold, lit ? 0.16f : 0.09f), (ar.width - 16) * 0.5f);
+            if (art != null) GUI.DrawTexture(ar, art, ScaleMode.ScaleToFit, true);
+            float top = 100f;
             if (card.rebuild)
             {
                 // Tag cards that change the ship itself.
                 bool hull = card.id == "hull";
                 string tag = hull ? "NEW HULL" : "NEW GEAR";
                 float pw = UIKit.TextWidth(tag, 10, true) + 16f;
-                UIKit.Pill(r.x + (r.width - pw) * 0.5f, r.y + 58, tag,
+                UIKit.Pill(r.x + (r.width - pw) * 0.5f, r.y + 58 + top, tag,
                     hull ? UIKit.WithAlpha(UIKit.Sea, 0.85f) : new Color(0.55f, 0.4f, 0.18f, 0.9f),
                     hull ? new Color(0.03f, 0.1f, 0.18f) : UIKit.Cream, 10);
             }
-            float ty = r.y + (card.rebuild ? 86 : 66);
+            float ty = r.y + top + (card.rebuild ? 86 : 66);
             UIKit.Text(new Rect(r.x + 18, ty, r.width - 36, 50), card.title, 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
             UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
             UIKit.Text(new Rect(r.x + 22, ty + 68, r.width - 44, r.yMax - ty - 84), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
@@ -598,6 +604,7 @@ namespace Naval
         int havenRow;
         bool titleSettings;
         Texture2D titleArt;
+        static Texture2D fadeTex;
         bool titleArtLoaded;
 
         void DrawTitle(RunDirector run, float W, float H)
@@ -608,8 +615,14 @@ namespace Naval
             // Darken the left side for the menu; the harbour (or the art) shows on the right.
             float band = Mathf.Max(460f, W * 0.42f);
             UIKit.Box(new Rect(0, 0, band, H), new Color(0.01f, 0.02f, 0.04f, 0.72f));
-            for (int i = 0; i < 48; i++)
-                UIKit.Box(new Rect(band + i * 4f, 0, 4f, H), new Color(0.01f, 0.02f, 0.04f, 0.72f * Mathf.SmoothStep(1f, 0f, (i + 1) / 49f)));
+            if (fadeTex == null)
+            {
+                // One smooth horizontal fade, drawn stretched: no seams between strips.
+                fadeTex = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                for (int i = 0; i < 64; i++) fadeTex.SetPixel(i, 0, new Color(1f, 1f, 1f, Mathf.SmoothStep(1f, 0f, i / 63f)));
+                fadeTex.Apply();
+            }
+            GUI.DrawTexture(new Rect(band, 0, 192f, H), fadeTex, ScaleMode.StretchToFill, true, 0f, new Color(0.01f, 0.02f, 0.04f, 0.72f), 0f, 0f);
 
             float x = Mathf.Max(48f, W * 0.07f), y = H * 0.2f;
             // Title with a drop shadow.

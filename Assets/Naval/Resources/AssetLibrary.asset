@@ -154,3 +154,7 @@ MonoBehaviour:
   - {fileID: 6847493923143034935, guid: ffe3ad23be052d84c83952a08a0f52c7, type: 3}
   toonCaptains:
   - {fileID: 4242895547879546205, guid: 9aedc6f9a77afdc478dbdd5a48746df1, type: 3}
+  uiCardBacking: {fileID: -2792329284325773317, guid: 4160c3bb83fad2f4796e13ee3984c2ec, type: 3}
+  uiCardFrame: {fileID: -3553372581009413532, guid: 4160c3bb83fad2f4796e13ee3984c2ec, type: 3}
+  uiGauge: {fileID: 4970123726238727204, guid: f4db965472ca48f42a3f81acd2d684cc, type: 3}
+  uiNeedle: {fileID: 1952343433761082409, guid: f4db965472ca48f42a3f81acd2d684cc, type: 3}

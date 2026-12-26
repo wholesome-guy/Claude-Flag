@@ -12,7 +12,7 @@ namespace Naval
         Health health;
         Camera cam;
         bool showHelp = true;
-        float shownHull = 1f, hurtFlash;
+        float shownHull = 1f, hurtFlash, needle = 1f;
 
         void Start()
         {
@@ -230,6 +230,8 @@ namespace Naval
         void DrawShipCard(float H)
         {
             EnsureHullTextures();
+            var lib = AssetLibrary.I;
+            if (lib != null && lib.uiCardFrame != null && lib.uiGauge != null && lib.uiNeedle != null) { DrawSteamCard(H, lib); return; }
             const float sw = 92f, sh = 210f;
             var panel = new Rect(16, H - 16 - sh - 40, sw + 96, sh + 40);
             UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
@@ -249,6 +251,54 @@ namespace Naval
             float ty = ship.yMax + 6;
             UIKit.Text(new Rect(panel.x, ty, panel.width, 20), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 14,
                 n > 0.25f ? UIKit.Cream : UIKit.Red, true, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>
+        /// The ship card dressed in the Steampunk UI pack: a riveted copper frame on dark rust, the black hull
+        /// (red where it's damaged) with its guns, and a brass pressure gauge whose needle reads the hull.
+        /// The needle eases to the value and shudders when you're hit.
+        /// </summary>
+        void DrawSteamCard(float H, AssetLibrary lib)
+        {
+            const float pw = 196f, ph = 352f, sw = 78f, sh = 178f;
+            var panel = new Rect(16, H - 16 - ph, pw, ph);
+            UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
+            if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 1f, 1f, 0.9f));
+            UIKit.Sprite(panel, lib.uiCardFrame);
+
+            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 30, sw, sh);
+            GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.7f), 0f, 0f);
+            float n = health.Normalized;
+            float settled = Mathf.Max(n, shownHull);
+            FillHullBand(ship, settled, 1f, Color.Lerp(new Color(0.62f, 0.2f, 0.17f, 0.6f), new Color(0.85f, 0.4f, 0.32f, 0.75f), hurtFlash * 0.6f));
+            if (shownHull > n) FillHullBand(ship, n, shownHull, new Color(0.9f, 0.5f, 0.4f, 0.55f));
+            GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(0.95f, 0.72f, 0.45f, 0.6f), 0f, 0f);
+            if (weapons) DrawShipGuns(ship);
+
+            // The gauge. Dial centre and radius measured on the pack's sprite (499 x 336).
+            const float gw = 168f;
+            float gh = gw * 336f / 499f;
+            var gauge = new Rect(panel.center.x - gw * 0.5f - gw * 0.047f, panel.y + 230, gw, gh);
+            UIKit.Sprite(gauge, lib.uiGauge);
+            var hub = new Vector2(gauge.x + gw * 0.547f, gauge.y + gh * 0.417f);
+            float rad = gw * 0.23f;
+
+            needle = Mathf.Lerp(needle, n, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f));
+            float shudder = Mathf.Sin(Time.unscaledTime * 47f) * hurtFlash * 0.035f;
+            float angle = Mathf.Lerp(-125f, 125f, Mathf.Clamp01(needle + shudder));
+
+            bool low = n <= 0.25f;
+            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.2f, rad * 2f, 16), Num.Show(Mathf.Ceil(health.Current)), 13,
+                low ? new Color(0.7f, 0.1f, 0.08f) : new Color(0.16f, 0.12f, 0.1f), true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(hub.x - rad, hub.y + rad * 0.2f + 14, rad * 2f, 10), "HULL", 8, new Color(0.25f, 0.2f, 0.16f, 0.85f), true, TextAnchor.MiddleCenter);
+
+            // Needle: the sprite points down with its hub at the top; rotate it about the dial centre.
+            float len = rad * 0.92f, nw = len * 32f / 84f;
+            var m = GUI.matrix;
+            GUI.matrix = m * Matrix4x4.TRS(hub, Quaternion.Euler(0f, 0f, 180f + angle), Vector3.one) * Matrix4x4.Translate(-hub);
+            UIKit.Sprite(new Rect(hub.x - nw * 0.5f, hub.y - nw * 0.3f, nw, len), lib.uiNeedle);
+            GUI.matrix = m;
+            UIKit.Box(new Rect(hub.x - 4, hub.y - 4, 8, 8), new Color(0.55f, 0.4f, 0.18f, 1f), 4f);
         }
 
         /// <summary>Bottom-right: the sail setting and how far the sails are set.</summary>
@@ -279,28 +329,30 @@ namespace Naval
             var b = player.GetComponent<ShipBuilder>();
             if (b == null) return;
             Gun current = CurrentGun(out _);
-            const float s = 24f;
+            const float s = 28f;
             float cx = ship.center.x;
             Rect At(float x01, float t) => new Rect(cx + x01 * ship.width * 0.5f - s * 0.5f, ship.yMax - t * ship.height - s * 0.5f, s, s);
 
-            if (b.LeftCannons.Count > 0) MiniGun(At(-0.98f, 0.45f), Gun.Port, weapons.LeftReady01, current == Gun.Port, b.LeftCannons.Count);
-            if (b.RightCannons.Count > 0) MiniGun(At(0.98f, 0.45f), Gun.Starboard, weapons.RightReady01, current == Gun.Starboard, b.RightCannons.Count);
-            if (b.ChaseCannons.Count > 0) MiniGun(At(0f, 0.9f), Gun.Chase, weapons.ChaseReady01, current == Gun.Chase, 0);
-            if (b.Mortar != null) MiniGun(At(0f, 0.5f), Gun.Mortar, weapons.MortarReady01, current == Gun.Mortar, 0);
+            if (b.LeftCannons.Count > 0) MiniGun(At(-0.98f, 0.45f), Gun.Port, weapons.LeftReady01, current == Gun.Port, b.LeftCannons.Count, 1f, "broadside");
+            if (b.RightCannons.Count > 0) MiniGun(At(0.98f, 0.45f), Gun.Starboard, weapons.RightReady01, current == Gun.Starboard, b.RightCannons.Count, 1f, "broadside");
+            if (b.ChaseCannons.Count > 0) MiniGun(At(0f, 0.9f), Gun.Chase, weapons.ChaseReady01, current == Gun.Chase, 0, 1f, "chase");
+            if (b.Mortar != null) MiniGun(At(0f, 0.5f), Gun.Mortar, weapons.MortarReady01, current == Gun.Mortar, 0, 1f, "mortar");
             if (b.Swivels.Count > 0)
             {
                 bool on = current == Gun.Swivel;
                 foreach (var (x, t) in new[] { (-0.62f, 0.76f), (0.62f, 0.76f), (-0.7f, 0.14f), (0.7f, 0.14f) })
-                    MiniGun(At(x, t), Gun.Swivel, weapons.SwivelReady01, on, 0, 0.8f);
+                    MiniGun(At(x, t), Gun.Swivel, weapons.SwivelReady01, on, 0, 0.8f, "swivel");
             }
             if (weapons.HasBarrelRack)
             {
                 var r = At(0f, 0.06f);
-                MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0);
+                MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0, 1f, BarrelIcons[Mathf.Clamp(weapons.BarrelChoice, 0, 2)]);
                 UIKit.Text(new Rect(r.x - 40, r.yMax + 1, r.width + 80, 12), ShipWeapons.BarrelNames[weapons.BarrelChoice] + (CarriesSeveralBarrels() ? "  ·  R" : ""), 9,
                     UIKit.WithAlpha(UIKit.Cream, 0.85f), true, TextAnchor.MiddleCenter);
             }
         }
+
+        static readonly string[] BarrelIcons = { "barrel", "nails", "oil" };
 
         bool CarriesSeveralBarrels()
         {
@@ -310,7 +362,7 @@ namespace Naval
 
         /// <summary>A round gun badge: dark while reloading (filling up from the bottom), bright when ready,
         /// ringed gold when it's the gun LMB would fire.</summary>
-        static void MiniGun(Rect r, Gun gun, float ready, bool selected, int count, float scale = 1f)
+        static void MiniGun(Rect r, Gun gun, float ready, bool selected, int count, float scale = 1f, string icon = null)
         {
             if (scale != 1f) r = new Rect(r.center.x - r.width * scale * 0.5f, r.center.y - r.height * scale * 0.5f, r.width * scale, r.height * scale);
             bool up = ready >= 1f;
@@ -324,6 +376,18 @@ namespace Naval
             }
             Color c = up ? UIKit.Cream : UIKit.WithAlpha(UIKit.Muted, 0.8f);
             float cx = r.center.x, cy = r.center.y, k = r.width / 24f;
+            var art = TrinketIcons.Load("GunIcons", icon);
+            if (art != null)
+            {
+                // Generated gun picture, a little larger than the badge so it reads; grey while reloading.
+                float g = r.width * 1.15f;
+                var old = GUI.color;
+                GUI.color = up ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.85f);
+                GUI.DrawTexture(new Rect(cx - g * 0.5f, cy - g * 0.5f, g, g), art, ScaleMode.ScaleToFit, true);
+                GUI.color = old;
+                if (count > 0) UIKit.Text(new Rect(r.xMax - 8, r.yMax - 10, 16, 12), count.ToString(), 9, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                return;
+            }
             switch (gun)
             {
                 case Gun.Port:

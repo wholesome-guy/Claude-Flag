@@ -97,9 +97,25 @@ namespace Naval.EditorTools
             var toon = Prefab(LowPoly + "Prefabs/Captain_Male.prefab");
             lib.toonCaptains = toon ? new[] { toon } : new GameObject[0];
 
+            // HUD art from the "Steampunk UI" pack (Gentleland), copied to Assets/ThirdParty/SteampunkUI.
+            lib.uiCardBacking = Sprite(SteamArt + "Steampunk_UI_Frames_2.png", "Steampunk_UI_Frames_2_1");
+            lib.uiCardFrame = Sprite(SteamArt + "Steampunk_UI_Frames_2.png", "Steampunk_UI_Frames_2_0");
+            lib.uiGauge = Sprite(SteamArt + "Steampunk_UI_Loading_Bars.png", "Steampunk_UI_Loading_Bars_3");
+            lib.uiNeedle = Sprite(SteamArt + "Steampunk_UI_Loading_Bars.png", "Steampunk_UI_Loading_Bars_10");
+
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();
             Debug.Log($"Asset library rebuilt: {lib.musicCalm.Length + lib.musicBattle.Length + lib.musicStorm.Length + lib.musicHaven.Length} music slots, {lib.sfx.Length} sound sets.");
+        }
+
+        const string SteamArt = "Assets/ThirdParty/SteampunkUI/Art/";
+
+        static Sprite Sprite(string sheet, string name)
+        {
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(sheet))
+                if (o is Sprite s && s.name == name) return s;
+            Debug.LogWarning($"Asset library: no sprite {name} in {sheet} (pack not imported?)");
+            return null;
         }
 
         static AudioClip Clip(string path)

@@ -49,6 +49,12 @@ namespace Naval
         [Tooltip("Captains for the toon look: low-poly pirates with humanoid rigs.")]
         public GameObject[] toonCaptains = Array.Empty<GameObject>();
 
+        [Header("UI (Steampunk UI pack)")]
+        [Tooltip("Dark rust backing behind the ship card.")] public Sprite uiCardBacking;
+        [Tooltip("Riveted copper frame around the ship card.")] public Sprite uiCardFrame;
+        [Tooltip("Brass pressure gauge: the hull dial.")] public Sprite uiGauge;
+        [Tooltip("Gauge needle, pointing down, hub at the top.")] public Sprite uiNeedle;
+
         static AssetLibrary instance;
         static bool looked;
 

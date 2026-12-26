@@ -1,5 +1,5 @@
 """
-Generate the title art and trinket icons with Cloudflare Workers AI (free tier: 10,000 Neurons a day).
+Generate the title art, trinket icons, gun icons and card art with Cloudflare Workers AI (free tier: 10,000 Neurons a day).
 
 Needs two environment variables, set by you (never commit them):
     CF_ACCOUNT_ID   your Cloudflare account id (dashboard sidebar)
@@ -9,11 +9,13 @@ Usage (from the project folder):
     python Tools/ImageGen/cf_generate.py              # everything missing from Tools/ImageGen/out
     python Tools/ImageGen/cf_generate.py compass rum  # just these (re-generates them)
     python Tools/ImageGen/cf_generate.py title        # just the title art
+    python Tools/ImageGen/cf_generate.py guns cards   # whole groups: trinkets, guns, cards
+    python Tools/ImageGen/cf_generate.py card_fire    # one gun or card (gun_<id>, card_<id>)
     python Tools/ImageGen/cf_generate.py --force      # everything again
 
 Raw images land in Tools/ImageGen/out (not in git). Then in Unity run
 Naval > Import Generated Art: icons get their background cut out and go to
-Resources/TrinketIcons, the title goes to Resources/UI/TitleArt.
+Resources/TrinketIcons, Resources/GunIcons and Resources/CardIcons; the title goes to Resources/UI/TitleArt.
 
 Prompts live in Tools/ImageGen/art.json. Standard library only.
 """
@@ -65,7 +67,7 @@ def post(url, body, content_type):
 
 
 def schnell(prompt, seed):
-    body = json.dumps({"prompt": prompt, "steps": 8, "seed": seed}).encode()
+    body = json.dumps({"prompt": prompt, "steps": 8}).encode()   # schnell takes no seed
     return post(api(ICON_MODEL), body, "application/json")
 
 
@@ -104,19 +106,30 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv or bool(args)
 
-    jobs = [("TitleArt", None)] + [(k, v) for k, v in spec["icons"].items()]
+    groups = {
+        "trinkets": [(k, v) for k, v in spec["icons"].items()],
+        "guns": [("gun_" + k, v) for k, v in spec.get("guns", {}).items()],
+        "cards": [("card_" + k, v) for k, v in spec.get("cards", {}).items()],
+    }
+    jobs = [("TitleArt", None)] + groups["trinkets"] + groups["guns"] + groups["cards"]
     if args:
-        wanted = {"TitleArt" if a.lower() == "title" else a for a in args}
+        wanted = set()
+        for a in args:
+            if a.lower() in groups:
+                wanted |= {n for n, _ in groups[a.lower()]}
+            else:
+                wanted.add("TitleArt" if a.lower() == "title" else a)
         unknown = wanted - {n for n, _ in jobs}
         if unknown:
             sys.exit("unknown: " + ", ".join(sorted(unknown)))
         jobs = [j for j in jobs if j[0] in wanted]
+        force = "--force" in sys.argv or not any(a.lower() in groups for a in args)
 
     for i, (name, subject) in enumerate(jobs):
         if exists(name) and not force:
             print(f"{name}: already there, skipped")
             continue
-        seed = 1000 + i
+        seed = 1000 + sum(map(ord, name)) * 7 + (int(time.time()) % 997 if force else 0)
         print(f"{name}: generating...")
         try:
             if subject is None:
