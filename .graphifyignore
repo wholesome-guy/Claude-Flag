@@ -1,0 +1,17 @@
+# Graph only the game's own code: Assets/Naval, plus the art tools.
+Library/
+Temp/
+Logs/
+UserSettings/
+Builds/
+Packages/
+ProjectSettings/
+.vs/
+graphify-out/
+Assets/ThirdParty/
+Assets/Scenes/
+Assets/Settings/
+Docs/
+*.csproj
+*.slnx
+*.meta

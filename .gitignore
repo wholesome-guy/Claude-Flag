@@ -126,3 +126,6 @@ __pycache__/
 
 # Raw images from Tools/ImageGen/cf_generate.py (imported into Resources by Naval/Import Generated Art)
 /Tools/ImageGen/out/
+
+# graphify output (rebuild with: graphify update .)
+graphify-out/
