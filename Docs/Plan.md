@@ -97,7 +97,16 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [ ] Watch every new nation in a real fight; tune numbers
 - [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
 - [x] Patch 7 feedback: heavy splash approved; wind chimes drop to a third in a fight and swell back after; dragon fire only burns where the flames reach (~30 m, was 70); burning ships catch fire in 2-4 spots across the deck; PLAYGROUND on the title screen (F3 panel anywhere, only in the playground) with a TARGETS tab: pick the target type, the warships' nation and the mission, then sail or swap the current target
-- [ ] Redesigns if wanted after more play: whale bow (reads as one big oval), the young sea serpent (looks like spheres in stills)
+- [x] Patch 8 feedback: whale spout shoves twice as hard (and further) and throws a tall column of water; deck fires sit on the deck; Kite Rig / Diving Bell are used up after one use (the card can come again); target ships carry a gold TARGET marker; both Leviathans have one continuous serpent body instead of spheres
+- [ ] Whale bow redesign (reads as one big oval)
+
+## Next: more sea monsters and targets (your list, 27 Dec)
+
+Ghost fleet and Leviathan played well; these build on them. Not started; after the freeze they are stretch goals.
+- [ ] Giant whale: a sea-monster boss like the Leviathan (rams, breaches, spouts that throw ships)
+- [ ] Kraken: tentacles that rise around and grab ships, an ink cloud, only the head can be hurt
+- [ ] Towing system, and an escort target: tow a captured merchant prize home while enemies try to cut it loose
+- [ ] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away
 - [x] Sheets of every nation at every size: `Docs/Screenshots/nations/`
 - [x] Patch 6 playtest zip built (`Builds/Jackdaw_Playtest_Patch6.zip`, 118 MB)
 

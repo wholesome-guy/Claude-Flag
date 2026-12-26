@@ -31,9 +31,12 @@ namespace Naval
         {
             if (fires.Count >= MaxFires) return;
             if (builder == null) builder = GetComponent<ShipBuilder>();
-            float len = builder ? builder.length : 20f, beam = builder ? builder.beam : 6f;
-            float y = builder ? builder.freeboard + 0.5f : 2f;
-            var at = new Vector3(Random.Range(-0.32f, 0.32f) * beam, y, Random.Range(-0.4f, 0.4f) * len);
+            // Somewhere on the open deck between the castles, sitting on the planks.
+            float zn = Random.Range(-0.5f, 0.45f);
+            float beam = builder ? builder.beam : 6f;
+            float y = builder ? builder.DeckY(zn) - 0.15f : 1.5f;
+            float z = builder ? builder.ZOf(zn) : zn * 10f;
+            var at = new Vector3(Random.Range(-0.28f, 0.28f) * beam, y, z);
             var f = FX.CreateFire(transform, at, Random.Range(0.8f, 1.15f));
             if (f) fires.Add(f);
         }

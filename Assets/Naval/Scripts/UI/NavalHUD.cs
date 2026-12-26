@@ -112,12 +112,29 @@ namespace Naval
                 if (!foe && h.Normalized > 0.99f) continue;
                 if (GhostVeil.Hidden(h)) continue;
                 var p = UIKit.WorldToUI(cam, h.transform.position + Vector3.up * BarHeight(h));
+                bool target = foe && TargetShip.Is(h);
+                // Target ships carry a gold marker, seen from much further than the bars.
+                if (target && p.z > 0f && p.z < 1600f) DrawTargetMarker(p);
                 if (p.z <= 0f || p.z > 650f) continue;
                 float bw = Mathf.Lerp(120f, 54f, p.z / 650f), bh = Mathf.Lerp(10f, 6f, p.z / 650f);
                 var r = new Rect(p.x - bw * 0.5f, p.y, bw, bh);
                 UIKit.Box(new Rect(r.x - 2, r.y - 2, r.width + 4, r.height + 4), new Color(0f, 0f, 0f, 0.45f), bh);
                 UIKit.Bar(r, h.Normalized, foe ? UIKit.Red : UIKit.Green);
             }
+        }
+
+        /// <summary>A bobbing gold chevron over a ship that belongs to the target.</summary>
+        static void DrawTargetMarker(Vector3 p)
+        {
+            float s = Mathf.Lerp(1f, 0.6f, p.z / 1600f);
+            float bob = Mathf.Sin(Time.time * 4f) * 2f;
+            float y = p.y - 22f * s + bob;
+            var old = GUI.matrix;
+            GUI.matrix = old * Matrix4x4.TRS(new Vector3(p.x, y, 0f), Quaternion.Euler(0, 0, 45f), Vector3.one * s);
+            UIKit.Box(new Rect(-9, -9, 18, 18), new Color(0f, 0f, 0f, 0.55f), 3f);
+            UIKit.Box(new Rect(-6.5f, -6.5f, 13, 13), UIKit.Gold, 2f);
+            GUI.matrix = old;
+            if (p.z < 900f) UIKit.Text(new Rect(p.x - 40, y - 26 * s, 80, 14), "TARGET", Mathf.RoundToInt(11 * s), UIKit.Gold, true, TextAnchor.MiddleCenter);
         }
 
         readonly System.Collections.Generic.Dictionary<Health, float> barHeights = new();

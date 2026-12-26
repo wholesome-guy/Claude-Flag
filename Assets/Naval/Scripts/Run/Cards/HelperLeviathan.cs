@@ -177,6 +177,7 @@ namespace Naval
 
             var list = new List<Transform>();
             const int count = 18;
+            var radii = new float[count];
             for (int i = 0; i < count; i++)
             {
                 var seg = new GameObject(i == 0 ? "Head" : "Segment " + i).transform;
@@ -184,7 +185,10 @@ namespace Naval
                 list.Add(seg);
                 float k = i / (float)(count - 1);
                 // Thick behind the head, tapering to a thin tail.
-                float r = i == 0 ? 2.1f : Mathf.Lerp(2.3f, 0.45f, k) * (1f + 0.15f * Mathf.Sin(k * Mathf.PI));
+                float r = i == 0 ? 1.25f : Mathf.Lerp(2.3f, 0.3f, k) * (1f + 0.15f * Mathf.Sin(k * Mathf.PI));
+                if (i == 1) r *= 0.72f;   // a neck that swells into the body
+                else if (i == 2) r *= 0.9f;
+                radii[i] = r;
                 if (i == 0)
                 {
                     Part(seg, PrimitiveType.Sphere, skin, new Vector3(0f, 0.2f, 0.6f), new Vector3(2.6f, 2.2f, 4.2f));
@@ -210,8 +214,8 @@ namespace Naval
                     }
                     continue;
                 }
-                Part(seg, PrimitiveType.Sphere, skin, Vector3.zero, new Vector3(r * 2f, r * 2f, r * 2.6f));
-                Part(seg, PrimitiveType.Sphere, belly, new Vector3(0f, -r * 0.45f, 0f), new Vector3(r * 1.5f, r * 1.2f, r * 2.3f));
+                // The body itself is one smooth tube through all the segments (SerpentBody); a segment only
+                // carries what sticks out of it.
                 // A dorsal fin on every other segment, and a forked tail at the end.
                 if (i % 2 == 1 && i < count - 1)
                 {
@@ -225,6 +229,7 @@ namespace Naval
                         tail.localRotation = Quaternion.Euler(0f, side * 35f, 0f);
                     }
             }
+            SerpentBody.Create(parent, list, radii, skin, belly);
             parent.gameObject.SetActive(false);
             return list;
         }

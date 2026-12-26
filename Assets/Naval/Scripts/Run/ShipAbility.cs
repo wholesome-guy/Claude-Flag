@@ -20,8 +20,6 @@ namespace Naval
         ShipBuoyancy buoy;
         State state;
         float started;
-        bool used;
-        RunPhase lastPhase;
 
         /// <summary>Ships under the sea (diving) can't be hurt; neither can a ship high in the air.</summary>
         public static bool Protected(Health h)
@@ -46,12 +44,6 @@ namespace Naval
         {
             if (captain == null || !captain.IsLocal) return;
             var rd = RunDirector.Instance;
-            if (rd != null)
-            {
-                // A fresh charge every voyage.
-                if (rd.Phase == RunPhase.Haven && lastPhase != RunPhase.Haven) used = false;
-                lastPhase = rd.Phase;
-            }
             if (!Has || captain.IsSunk || DramaticEntry.Active) return;
 
             var kb = Keyboard.current;
@@ -62,12 +54,14 @@ namespace Naval
         void Use()
         {
             if (Busy) return;
-            if (used) { RunLog.PostLocal("Already used this voyage", new Color(1f, 0.6f, 0.4f)); return; }
             if (rd == null || rd.Phase == RunPhase.Haven) return;
-            used = true;
             started = Time.time;
             if (buoy) buoy.enabled = false;
-            if (captain.loadout.fly)
+            // One use, then the card is spent: it can turn up again as an upgrade card.
+            bool fly = captain.loadout.fly;
+            if (fly) captain.loadout.fly = false; else captain.loadout.dive = false;
+            RunLog.PostLocal((fly ? "Kite Rig" : "Diving Bell") + " used up: pick the card again to use it again", new Color(0.8f, 0.8f, 0.7f));
+            if (fly)
             {
                 state = State.Flying;
                 Sfx.Play(Sfx.Kind.FlyLaunch, transform.position, 1f);
@@ -162,9 +156,8 @@ namespace Naval
             var rdd = rd;
             if (rdd == null || rdd.Phase == RunPhase.Haven) return;
             float s = UIKit.Scale;
-            string label = used ? $"{Name} USED" : $"E  {Name}";
-            UIKit.Pill(Screen.width * 0.5f - 40f * s, Screen.height - 34f * s, label,
-                used ? new Color(0.15f, 0.12f, 0.1f, 0.6f) : new Color(0.12f, 0.2f, 0.28f, 0.85f), used ? new Color(0.7f, 0.65f, 0.6f) : UIKit.Cream, 12);
+            if (state != State.Ready) return;
+            UIKit.Pill(Screen.width * 0.5f - 40f * s, Screen.height - 34f * s, $"E  {Name}", new Color(0.12f, 0.2f, 0.28f, 0.85f), UIKit.Cream, 12);
         }
     }
 }

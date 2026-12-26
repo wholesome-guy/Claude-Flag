@@ -112,13 +112,16 @@ namespace Naval
             nextSpout = Time.time + 6f + Mathf.Repeat(phase, 3f);
             Vector3 at = feat && feat.spout ? feat.spout.position : transform.position + Vector3.up * 6f;
             FX.Spout(at, 1.6f * Power);
-            Sfx.Play(Sfx.Kind.Splash, at, 0.7f);
-            // Too close and the blow throws you clear.
-            float reach = (builder ? builder.beam * 0.5f : 8f) + 22f * Power;
+            FX.Splash(new Vector3(at.x, OceanWaves.HeightAt(at), at.z), 2.2f * Power);
+            Sfx.Play(Sfx.Kind.Splash, at, 1f);
+            // Too close and the blow throws you clear: a real shove, not a nudge.
+            float reach = (builder ? builder.beam * 0.5f : 8f) + 30f * Power;
             if (me && dist < reach)
             {
                 var rb = me.Ship ? me.Ship.GetComponent<Rigidbody>() : null;
-                if (rb) rb.AddForce(Ballistics.Flat(me.transform.position - transform.position) * 14f * Power + Vector3.up * 3f, ForceMode.VelocityChange);
+                float k = 1f - 0.5f * Mathf.Clamp01(dist / reach);   // harder the closer you are
+                if (rb) rb.AddForce(Ballistics.Flat(me.transform.position - transform.position).normalized * 30f * k * Power + Vector3.up * 5f, ForceMode.VelocityChange);
+                ShipCamera.Shake(me.transform.position, 0.35f);
                 me.Health.TakeDamage(60f * Power, me.transform.position, health);
             }
         }

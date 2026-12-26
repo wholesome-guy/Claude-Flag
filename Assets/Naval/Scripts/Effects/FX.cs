@@ -553,11 +553,26 @@ namespace Naval
         /// <summary>A whale's blow: a tall, misty column that drifts away.</summary>
         public static void Spout(Vector3 pos, float scale = 1f)
         {
+            // A tall, thick column of spray (25-40 m at scale 1.6) with a mist that drifts down off the top.
+            float up = Mathf.Sqrt(scale);
             Emit("Spout", pos, Facing(Vector3.up), SmokeMaterial, new Burst
             {
-                count = Mathf.RoundToInt(40 * scale), life = new Vector2(1.2f, 2.2f), speed = new Vector2(7f, 12f) * scale,
-                size = new Vector2(0.8f, 2f) * scale, c0 = new Color(1f, 1f, 1f, 0.7f), c1 = new Color(0.85f, 0.92f, 0.96f, 0.5f),
-                gravity = 0.35f, coneAngle = 7f, radius = 0.3f * scale, drag = 0.8f, startScale = 0.5f
+                count = Mathf.RoundToInt(70 * scale), life = new Vector2(1.6f, 2.6f), speed = new Vector2(20f, 32f) * up,
+                size = new Vector2(2f, 4.5f) * scale, c0 = new Color(1f, 1f, 1f, 0.8f), c1 = new Color(0.85f, 0.92f, 0.96f, 0.6f),
+                gravity = 0.55f, coneAngle = 5f, radius = 1.1f * scale, drag = 0.5f, startScale = 0.5f
+            });
+            // A dense core of water droplets so the column reads as water, not smoke, and is thick at the base.
+            Emit("Spout Core", pos, Facing(Vector3.up), SprayMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(90 * scale), life = new Vector2(1.2f, 2f), speed = new Vector2(16f, 28f) * up,
+                size = new Vector2(0.9f, 2f) * scale, c0 = new Color(1f, 1f, 1f, 1f), c1 = new Color(0.8f, 0.9f, 0.95f, 0.9f),
+                gravity = 0.9f, coneAngle = 4f, radius = 1.4f * scale, drag = 0.35f, startScale = 1f, stretch = 0.06f
+            });
+            Emit("Spout Mist", pos + Vector3.up * 14f * up, Facing(Vector3.up), SmokeMaterial, new Burst
+            {
+                count = Mathf.RoundToInt(24 * scale), life = new Vector2(2.5f, 4f), speed = new Vector2(4f, 10f) * up,
+                size = new Vector2(5f, 9f) * scale, c0 = new Color(1f, 1f, 1f, 0.45f), c1 = new Color(0.9f, 0.95f, 1f, 0.3f),
+                gravity = 0.2f, coneAngle = 55f, radius = 2f * scale, drag = 1f, startScale = 0.4f
             });
         }
 

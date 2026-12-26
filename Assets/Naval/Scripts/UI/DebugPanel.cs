@@ -107,7 +107,8 @@ namespace Naval
             UIKit.Begin();
             if (!open)
             {
-                UIKit.Pill(14f, 14f, "PLAYGROUND  ·  F3", new Color(0.1f, 0.25f, 0.15f, 0.85f), UIKit.Cream, 12);
+                // Under the level and kills cards, so it never covers them.
+                UIKit.Pill(14f, RunHUD.OnTitle ? 14f : 64f, "PLAYGROUND  ·  F3", new Color(0.1f, 0.25f, 0.15f, 0.85f), UIKit.Cream, 12);
                 return;
             }
             // On the title screen the menu sits on the left, so the panel goes to the right.

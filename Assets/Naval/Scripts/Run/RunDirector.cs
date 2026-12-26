@@ -711,7 +711,7 @@ namespace Naval
         GameObject SpawnShip(Navy navy, ShipSize size, Vector3 pos, Vector3 guard, float guardRadius, int loot, bool encounter)
         {
             var rot = Quaternion.Euler(0f, Random.value * 360f, 0f);
-            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, navy, size);
+            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, navy, size, encounter);
             go.transform.SetParent(world, true);
             var ai = go.GetComponent<EnemyShipAI>();
             ai.guardPoint = guard;
