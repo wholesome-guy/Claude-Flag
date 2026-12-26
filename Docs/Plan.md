@@ -1,4 +1,4 @@
-# SALT & SHOT: plan to 31 December 2026
+# JACKDAW: plan to 31 December 2026
 
 **Deadline: Thursday 31 Dec 2026.** The goal is a complete, stable, production-quality co-op build with minimal bugs.
 
@@ -23,6 +23,14 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] Thrown barrels look like barrels, not capsules
 - [x] Every ship has a sail emblem (some had none)
 - [x] Debug panel (F3): god mode, one-shot, repair, levels and XP, upgrade moment now, any card, weapons and hull, any trinket, weather, hazards, enemy spawns, sink nearby, teleport, game speed
+- [x] Sail card trimmed: no knots, no control hints, no turn multiplier
+- [x] Kill counter top-left
+- [x] BUG: barrels hurt every ship on the map (direction used as a distance in 8 places)
+- [x] Tornado catches, lifts and throws ships
+- [x] Sky and deep entries back to real physics; deep rise in about 15 s; debug buttons to test them
+- [x] Whirlpool spirals ships down instead of sucking them straight in
+- [x] Camera shake capped when bombarded
+- [ ] Build a patch 4 playtest zip (the latest zip is still patch 3)
 - [ ] Playtest patch 4 visually: emblems at range, barrel model, spyglass height on big ships, sail card position
 
 ## Must have before release
@@ -31,7 +39,7 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [ ] Balance pass after level 20: the late game was too easy in bot runs (ships stop being a threat once infamy maxes out). Keep enemies scaling after 45 kills, or send bigger packs
 - [ ] Late-joiner and host-quit edge cases checked again with 3–4 players
 - [ ] Performance check with 4 players in a storm with tornadoes (frame time, no garbage spikes)
-- [ ] Final name and title screen (SALT & SHOT is a placeholder)
+- [x] Final name: JACKDAW, after the ship that inspired the game. Title screen tidied (no trinket count or tutorial hint)
 - [ ] README for testers: controls, how to host or join, known issues
 - [ ] Final build and zip, tested on a clean PC
 

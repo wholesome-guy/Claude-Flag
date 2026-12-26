@@ -584,8 +584,8 @@ namespace Naval
 
         // ---------- title, haven and results ----------
 
-        /// <summary>Placeholder name, shown on the title screen.</summary>
-        public const string GameTitle = "SALT & SHOT";
+        /// <summary>The game's name, shown on the title screen.</summary>
+        public const string GameTitle = "JACKDAW";
 
         /// <summary>The title screen shows once per launch; restarts go straight to the haven.</summary>
         static bool titlePassed;
@@ -610,7 +610,6 @@ namespace Naval
             UIKit.Box(new Rect(0, 0, band, H), new Color(0.01f, 0.02f, 0.04f, 0.72f));
             for (int i = 0; i < 48; i++)
                 UIKit.Box(new Rect(band + i * 4f, 0, 4f, H), new Color(0.01f, 0.02f, 0.04f, 0.72f * Mathf.SmoothStep(1f, 0f, (i + 1) / 49f)));
-            UIKit.Box(new Rect(0, H - 120, W, 120), new Color(0.01f, 0.02f, 0.04f, 0.35f));
 
             float x = Mathf.Max(48f, W * 0.07f), y = H * 0.2f;
             // Title with a drop shadow.
@@ -630,9 +629,6 @@ namespace Naval
 #if !UNITY_WEBGL
             if (UIKit.Button(new Rect(x, y, bw, bh), "QUIT", false, 17)) Application.Quit();
 #endif
-            int found = 0;
-            foreach (var t in Trinkets.Catalog) if (Trinkets.Owned.Contains(t.id)) found++;
-            UIKit.Text(new Rect(x, H - 52, band, 18), $"Trinkets found  {found} / {Trinkets.Catalog.Count}    ·    first time? try the tutorial", 12, UIKit.Muted);
 
             if (titleSettings)
             {
@@ -819,8 +815,13 @@ namespace Naval
             y += 24;
             var vc = VoiceChat.Instance;
             string voice = vc != null ? PirateVoice.Names[(int)VoiceChat.Preset] : "-";
-            UIKit.Key(new Rect(c.x, y, 22, 20), "V");
-            UIKit.Text(new Rect(c.x + 30, y, 300, 20), "hold to talk to nearby crew", 13, UIKit.Cream);
+            if (VoiceChat.OpenMic)
+                UIKit.Text(new Rect(c.x, y, 400, 20), "Open mic: just talk to nearby crew", 13, UIKit.Cream);
+            else
+            {
+                UIKit.Key(new Rect(c.x, y, 22, 20), "V");
+                UIKit.Text(new Rect(c.x + 30, y, 300, 20), "hold to talk to nearby crew", 13, UIKit.Cream);
+            }
             y += 28;
             UIKit.Key(new Rect(c.x, y, 22, 20), "B");
             UIKit.Text(new Rect(c.x + 30, y, 400, 20), $"change your pirate voice  ·  now: {voice}", 13, UIKit.Cream);

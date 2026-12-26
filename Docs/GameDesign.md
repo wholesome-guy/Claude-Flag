@@ -272,7 +272,7 @@ Feedback history is in `PlaytestFeedback.md`.
 
 ## Menus and tutorial
 
-- Title screen (`RunHUD.DrawTitle`): shows once per launch over the live harbour. Set Out, Tutorial, Settings and Quit (no Quit in web builds). The name "SALT & SHOT" is a placeholder (`RunHUD.GameTitle`). If `Resources/UI/TitleArt` exists it is drawn behind the menu.
+- Title screen (`RunHUD.DrawTitle`): shows once per launch over the live harbour. Set Out, Tutorial, Settings and Quit (no Quit in web builds). The game is called "JACKDAW" (`RunHUD.GameTitle`), after the ship that inspired it. No trinket count or tutorial hint at the bottom. If `Resources/UI/TitleArt` exists it is drawn behind the menu.
 - Settings are reachable everywhere: the title screen, a Settings button at the top of the haven, and the Esc menu at sea (`GameSettings.Overlay`). They hold master and music volume, mouse sensitivity, push to talk or open mic, quality level and windowed or fullscreen (`GameSettings`, PlayerPrefs `PirateRun.Settings.*`).
 - Safe haven: two tabs. **Equipment** has the three worn slots, then the whole trinket collection as cards with picture, name and effect (unfound ones locked, copies counted). **Crew** has room hosting, LAN and voice keys. Tutorial and Set Sail sit at the bottom. The haven no longer lists controls.
 - Chain length (`RunDirector.chainLength`): the most targets in one run. After the last one no new target is marked, the haven opens and the objective points there. 0 means endless (the normal run).

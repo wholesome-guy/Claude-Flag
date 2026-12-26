@@ -182,7 +182,7 @@ namespace Naval
             if (note.Length > 0) UIKit.Text(new Rect(c.x - 100, c.y + 18, 200, 18), note, 12, UIKit.Muted, true, TextAnchor.MiddleCenter);
         }
 
-        // ---------- the ship card: a top-down hull that fills with red as health, with every gun on it ----------
+        // ---------- the ship card: a black top-down hull that fills with red as it takes damage, with every gun on it ----------
 
         static Texture2D hullTex, hullEdgeTex, lensTex;
 
@@ -223,8 +223,7 @@ namespace Naval
         }
 
         /// <summary>
-        /// Bottom-left: the ship from above in see-through black, filled from the stern up with see-through red
-        /// as its hull health. Each gun sits where it is aboard (broadsides at the sides, chase guns at the bow,
+        /// Bottom-left: the ship from above in see-through black; lost hull fills in soft red from the bow down. Each gun sits where it is aboard (broadsides at the sides, chase guns at the bow,
         /// the mortar amidships, swivels at the four corners, barrels at the stern), and fills up as it reloads;
         /// the one you'd fire now is ringed in gold. Hull numbers and sail setting underneath.
         /// </summary>
@@ -236,11 +235,13 @@ namespace Naval
             UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
             var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 10, sw, sh);
 
-            // Silhouette, the red trail where damage was just taken, then the health fill from the stern.
-            GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.5f), 0f, 0f);
+            // A black ship; damage fills in red from the bow down, with a brighter band where damage was just taken.
+            GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.62f), 0f, 0f);
             float n = health.Normalized;
-            if (shownHull > n) FillHull(ship, shownHull, new Color(1f, 0.55f, 0.45f, 0.45f));
-            FillHull(ship, n, Color.Lerp(new Color(0.9f, 0.12f, 0.08f, 0.6f), new Color(1f, 0.8f, 0.75f, 0.8f), hurtFlash * 0.6f));
+            float settled = Mathf.Max(n, shownHull);
+            var dmg = Color.Lerp(new Color(0.62f, 0.2f, 0.17f, 0.55f), new Color(0.85f, 0.4f, 0.32f, 0.7f), hurtFlash * 0.6f);
+            FillHullBand(ship, settled, 1f, dmg);
+            if (shownHull > n) FillHullBand(ship, n, shownHull, new Color(0.9f, 0.5f, 0.4f, 0.5f));
             GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(1f, 0.92f, 0.8f, 0.55f), 0f, 0f);
 
             if (weapons) DrawShipGuns(ship);
@@ -260,15 +261,16 @@ namespace Naval
             UIKit.Pips(new Rect(panel.x + 14, panel.y + 32, panel.width - 28, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
         }
 
-        /// <summary>Draw the lower <paramref name="frac"/> of the hull silhouette (stern first) in <paramref name="c"/>.</summary>
-        static void FillHull(Rect ship, float frac, Color c)
+        /// <summary>Draw the hull silhouette between <paramref name="from"/> and <paramref name="to"/>
+        /// (0 = stern, 1 = bow) in <paramref name="c"/>.</summary>
+        static void FillHullBand(Rect ship, float from, float to, Color c)
         {
-            frac = Mathf.Clamp01(frac);
-            if (frac <= 0f) return;
-            var r = new Rect(ship.x, ship.yMax - ship.height * frac, ship.width, ship.height * frac);
+            from = Mathf.Clamp01(from); to = Mathf.Clamp01(to);
+            if (to <= from) return;
+            var r = new Rect(ship.x, ship.yMax - ship.height * to, ship.width, ship.height * (to - from));
             var old = GUI.color;
             GUI.color = c;
-            GUI.DrawTextureWithTexCoords(r, hullTex, new Rect(0f, 0f, 1f, frac), true);
+            GUI.DrawTextureWithTexCoords(r, hullTex, new Rect(0f, from, 1f, to - from), true);
             GUI.color = old;
         }
 
