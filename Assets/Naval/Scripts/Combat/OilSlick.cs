@@ -77,18 +77,21 @@ namespace Naval
             float fade = Mathf.Clamp01((life - age) / 2f);
             transform.localScale = new Vector3(radius * 2f * grow, 0.02f, radius * 2f * grow) * Mathf.Lerp(0.6f, 1f, fade);
 
-            float r = radius * grow;
+            float r = radius * grow * Mathf.Lerp(0.6f, 1f, fade);   // the size you see
             bool burnTick = burning && Time.time >= nextBurn;
             if (burnTick) nextBurn = Time.time + 0.5f;
             foreach (var h in Health.All)
             {
                 if (h == null || h.IsDead) continue;
-                if (Ballistics.FlatDistance(h.transform.position, c) > r + 4f) continue;
+                // Measured to the hull: a long ship with its bow in the flames is in them.
+                if (Ballistics.FlatDistance(h.transform.position, c) > r + 80f) continue;
+                if (Ballistics.HullDistance(h, c) > r) continue;
                 var ship = h.GetComponent<ShipController>();
                 if (ship && !ship.remote && !burning) ship.Oil(0.7f);
                 if (burnTick && !visualOnly && h.CanBeHurtBy(team, owner))
                 {
-                    h.TakeDamage(3f, c, owner);
+                    Burning.Ticking = true;
+                    try { h.TakeDamage(3f, c, owner); } finally { Burning.Ticking = false; }
                     Burning.Ignite(h, owner);
                 }
             }

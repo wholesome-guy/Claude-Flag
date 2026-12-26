@@ -51,5 +51,20 @@ namespace Naval
 
         /// <summary>Distance between two points measured across the water (heights ignored).</summary>
         public static float FlatDistance(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
+
+        /// <summary>Distance from point p to the nearest solid collider of a ship (its hull), not to its
+        /// middle: a long ship can be touched at the bow while its centre is far away. Infinity if none.</summary>
+        public static float HullDistance(Component ship, Vector3 p)
+        {
+            float best = float.PositiveInfinity;
+            if (!ship) return best;
+            foreach (var col in ship.GetComponentsInChildren<Collider>())
+            {
+                if (!col.enabled || col.isTrigger) continue;
+                float d = (col.ClosestPoint(p) - p).magnitude;
+                if (d < best) best = d;
+            }
+            return best;
+        }
     }
 }

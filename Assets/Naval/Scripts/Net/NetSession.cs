@@ -35,6 +35,8 @@ namespace Naval
             Views,
             /// <summary>Client to host: shove a ship the host owns (a velocity change).</summary>
             Shove,
+            /// <summary>Either way: a ship caught fire (the host passes it on to everyone else).</summary>
+            Ignite,
         }
 
         public static NetSession Instance { get; private set; }
@@ -604,6 +606,23 @@ namespace Naval
             Instance.SendToHost(Pack(Msg.Shove, w => { w.Write(targetId); NetIO.Write(w, velocityChange); }));
         }
 
+        /// <summary>A ship caught fire here: tell the others so they see it (and the host burns it).</summary>
+        public static void SendIgnite(Health target, Health source)
+        {
+            if (Instance == null) return;
+            int targetId = NetId.IdOf(target);
+            if (targetId == 0) return;
+            var data = Pack(Msg.Ignite, w => { w.Write(targetId); w.Write(NetId.IdOf(source)); });
+            if (Net.IsHost) Instance.SendToClients(data); else Instance.SendToHost(data);
+        }
+
+        static void ReadIgnite(System.IO.BinaryReader r)
+        {
+            var target = NetId.HealthOf(r.ReadInt32());
+            var source = NetId.HealthOf(r.ReadInt32());
+            if (target) Burning.IgniteFromNetwork(target, source);
+        }
+
         public static void ClientXP(float amount, string reason, bool skill)
         {
             if (Instance == null) return;
@@ -806,6 +825,10 @@ namespace Naval
                     if (trb && !trb.isKinematic && target.GetComponent<Captain>() == null) trb.AddForce(dv, ForceMode.VelocityChange);
                     break;
                 }
+                case Msg.Ignite:
+                    ReadIgnite(r);
+                    SendToClients(raw, true, sender);
+                    break;
                 case Msg.Xp:
                 {
                     float amount = Mathf.Min(r.ReadSingle(), 500f);
@@ -953,6 +976,9 @@ namespace Naval
                     RunLog.PostLocal(text, NetIO.ReadColor(r));
                     break;
                 }
+                case Msg.Ignite:
+                    ReadIgnite(r);
+                    break;
                 case Msg.Moment:
                     if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetMoment();
                     break;

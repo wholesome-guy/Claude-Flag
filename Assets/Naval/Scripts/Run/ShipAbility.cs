@@ -82,6 +82,7 @@ namespace Naval
         void FixedUpdate()
         {
             if (rb == null || state == State.Ready) return;
+            if (captain.IsSunk) { state = State.Ready; return; }   // sunk mid-leap: no landing from a wreck
             float t = Time.time - started;
             float sea = OceanWaves.HeightAt(rb.position);
             float y = rb.position.y;
@@ -123,6 +124,8 @@ namespace Naval
             }
         }
 
+        const float LandReach = 32f;
+
         void Land(float vy)
         {
             state = State.Ready;
@@ -139,10 +142,13 @@ namespace Naval
             {
                 if (h == null || h.IsDead || h == captain.Health || h.team == captain.Health.team) continue;
                 Vector3 d = h.transform.position - at; d.y = 0f;
-                float dist = d.magnitude;
-                if (dist > 55f) continue;
-                float k = 1f - dist / 55f;
-                h.TakeDamage(80f + 220f * k, h.transform.position, captain.Health);
+                if (d.magnitude > 120f) continue;
+                // Measured to their hull, and fading to nothing at the edge of the ring of water
+                // (it used to hit for 80 or more anything within 55 m of our centre).
+                float dist = Ballistics.HullDistance(h, at);
+                if (dist > LandReach) continue;
+                float k = 1f - dist / LandReach;
+                h.TakeDamage(300f * k, h.transform.position, captain.Health);
                 var orb = h.GetComponent<Rigidbody>();
                 Vector3 dv = (d.sqrMagnitude > 0.01f ? d.normalized : transform.right) * (10f + 14f * k) + Vector3.up * 2f;
                 if (orb && !orb.isKinematic && Net.IsAuthority) orb.AddForce(dv, ForceMode.VelocityChange);

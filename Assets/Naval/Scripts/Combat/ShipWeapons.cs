@@ -179,7 +179,8 @@ namespace Naval
             var mouse = Mouse.current;
             var kb = Keyboard.current;
             bool locked = Cursor.lockState == CursorLockMode.Locked;
-            bool canFire = locked && wasLocked && !health.IsDead && cam != null;
+            // Not while dived under (the shot would burst on the surface right above us).
+            bool canFire = locked && wasLocked && !health.IsDead && cam != null && !Submerged;
             wasLocked = locked;
 
             if (mouse == null || kb == null || cam == null || health.IsDead || GameUI.Blocking)
@@ -400,7 +401,7 @@ namespace Naval
             Vector3 camPos = cam.transform.position, camFwd = cam.transform.forward;
             foreach (var h in Health.All)
             {
-                if (h == null || h.IsDead || h.team == health.team) continue;
+                if (!IsFoe(h)) continue;
                 Vector3 c = TargetCenter(h);
                 // Also pick ships a little out of range, so the HUD can show them greyed out.
                 if (SwivelDistance(h) > swivelRange * 2f) continue;
@@ -487,7 +488,7 @@ namespace Naval
         /// They share the reload with your own shots.</summary>
         void AutoFire()
         {
-            if (!(autoBroadside || autoChase || autoSwivel || autoMortar)) return;
+            if (!(autoBroadside || autoChase || autoSwivel || autoMortar) || Submerged) return;
             Vector3 pos = transform.position;
             Vector3 fwd = Ballistics.Flat(transform.forward);
 
@@ -572,7 +573,11 @@ namespace Naval
             return m;
         }
 
-        bool IsFoe(Health h) => h != null && h != health && !h.IsDead && h.team != health.team;
+        // Not ships that can't be hit right now (dived, mid-entrance) or that are hidden from us (a ghost's veil).
+        bool IsFoe(Health h) => h != null && h != health && !h.IsDead && h.team != health.team
+            && !ShipAbility.Protected(h) && !DramaticEntry.Protects(h) && !GhostVeil.Hidden(h);
+
+        bool Submerged => transform.position.y < -3f;
 
         /// <summary>The nearest enemy within <paramref name="range"/>, and within <paramref name="arc"/> degrees of
         /// <paramref name="dir"/> (pass a zero dir for any bearing).</summary>

@@ -60,6 +60,8 @@ namespace Naval
             // Clients don't decide damage: report what concerns their own ship to the host.
             if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
             if (source != null && source != this) LastAttacker = source;
+            // Can't be touched right now (dived, leaping, mid-entrance): no ward spent, no thorns either.
+            if (ShipAbility.Protected(this) || DramaticEntry.Protects(this)) return;
             if (Modify != null) { amount = Modify(this, amount, point, source); if (amount <= 0f || IsDead) return; }
             amount = DebugPanel.Filter(this, amount * damageTakenMul, source);
             if (amount <= 0f) return;

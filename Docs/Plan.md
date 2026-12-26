@@ -110,6 +110,21 @@ Ghost fleet and Leviathan played well; these build on them. Not started; after t
 - [x] Sheets of every nation at every size: `Docs/Screenshots/nations/`
 - [x] Patch 6 playtest zip built (`Builds/Jackdaw_Playtest_Patch6.zip`, 118 MB)
 
+## Bug review: damage that doesn't match what you see (27 Dec)
+
+You found the crab biting from far away; three review agents then swept every damage source.
+- [x] Crab and scorpion claws measured to your ship's centre (14 m, 22 m on flagships): now to your hull (3.5 m)
+- [x] Leviathan bite: 45 m from the centre, before the breach was visible, and a bite on spawn. Now 14 m to the hull, on the breach
+- [x] Whale spout damage at about 36-54 m and pufferfish spikes with an 8 m gap: hull-to-hull now (the whale's long shove stays)
+- [x] Kite Rig landing hit enemies 55 m away for 80+: now 32 m to the hull, fading to 0
+- [x] Dropped barrels hit twice; splash used the first collider found, not the nearest; oil fire measured to centres and didn't shrink with the flames
+- [x] Co-op: fire now synced (new Ignite message) and burns only on the host, in half-second ticks; shrapnel falls the same on every machine; a client's ram shoves the enemy
+- [x] Fire ticks no longer use up the ward, dodge, thorns or crits; diving or leaping ships can't trigger them
+- [x] Guns don't fire while dived; crews, the swivel lock and the helper serpent skip dived, entering or hidden (ghost) ships
+- [x] A ship sinking mid-leap no longer lands; dragon and crab keep finding your hull after a refit
+- [ ] Not changed (by design or low value): enemy balls pass through other enemies' hulls; the host trusts co-op clients' damage numbers
+- [ ] Play-tested: crab claws only. Everything else is compiled, not tested, and co-op is untested
+
 ## Done
 
 - [x] Patch 1 feedback (10 items): commit `591cb40`

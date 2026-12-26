@@ -16,9 +16,24 @@ namespace Naval
         AudioSource crackle;
         float endTime;
 
+        /// <summary>True while fire (or another damage over time) is dealing its tick: perks that answer
+        /// a blow (dodge, ward, thorns, crits) ignore it.</summary>
+        public static bool Ticking;
+        float pending, nextTick;
+        static bool fromNetwork;
+
+        /// <summary>A ship caught fire on another machine.</summary>
+        public static void IgniteFromNetwork(Health target, Health source)
+        {
+            fromNetwork = true;
+            try { Ignite(target, source); } finally { fromNetwork = false; }
+        }
+
         public static void Ignite(Health target, Health source)
         {
             if (target == null || target.IsDead) return;
+            // Every machine shows the fire; only the host's copy burns the hull.
+            if (Net.Online && !fromNetwork) NetSession.SendIgnite(target, source);
             var b = target.GetComponent<Burning>();
             if (b == null) b = target.gameObject.AddComponent<Burning>();
             else b.AddFire();   // hit again while burning: the fire spreads to another spot
@@ -73,7 +88,14 @@ namespace Naval
                 Destroy(this);
                 return;
             }
-            health.TakeDamage(damagePerSecond * Time.deltaTime, transform.position, source);
+            if (!Net.IsAuthority) return;
+            // Burn in half-second ticks rather than a sliver every frame.
+            pending += damagePerSecond * Time.deltaTime;
+            if (Time.time < nextTick) return;
+            nextTick = Time.time + 0.5f;
+            float amount = pending; pending = 0f;
+            Ticking = true;
+            try { health.TakeDamage(amount, transform.position, source); } finally { Ticking = false; }
         }
 
         void OnDestroy()

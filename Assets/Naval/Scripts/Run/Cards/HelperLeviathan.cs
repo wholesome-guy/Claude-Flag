@@ -63,6 +63,7 @@ namespace Naval
             foreach (var h in Health.All)
             {
                 if (h == null || h.IsDead || h.team == captain.Health.team || h.GetComponent<Captain>()) continue;
+                if (ShipAbility.Protected(h) || DramaticEntry.Protects(h)) continue;   // dived or mid-entrance: nothing to bite
                 float d = Ballistics.FlatDistance(h.transform.position, p);
                 if (d < bestD) { bestD = d; best = h; }
             }

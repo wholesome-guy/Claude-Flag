@@ -37,7 +37,7 @@ namespace Naval
         public float SplashRadius => splashRadius;
         bool sendOnStart;
 
-        static readonly List<Health> scratch = new();
+        static readonly Dictionary<Health, float> nearest = new();
 
         public static Projectile Launch(Vector3 position, Vector3 velocity, float damage, int team, Kind kind, float splashRadius = 0f)
         {
@@ -162,7 +162,8 @@ namespace Naval
 
         void HitSolid(Vector3 point, Vector3 normal, Health target)
         {
-            if (!VisualOnly && target != null && !target.IsDead)
+            // A barrel's blast (Detonate, below) already hurts the ship it lands on: no second hit.
+            if (!VisualOnly && target != null && !target.IsDead && !IsBarrel(kind))
             {
                 target.TakeDamage(damage, point, Owner);
                 if (Incendiary) Burning.Ignite(target, Owner);
@@ -210,13 +211,21 @@ namespace Naval
         void AreaDamage(Vector3 point, Health alreadyHit)
         {
             if (splashRadius <= 0f || VisualOnly) return;
-            scratch.Clear();
+            // Nearest part of each ship's hull, whichever of its colliders that is.
+            nearest.Clear();
             foreach (var col in Physics.OverlapSphere(point, splashRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 var h = col.GetComponentInParent<Health>();
-                if (h == null || h == alreadyHit || !h.CanBeHurtBy(team, Owner) || h.IsDead || scratch.Contains(h)) continue;
-                scratch.Add(h);
-                float d = Vector3.Distance(point, col.ClosestPoint(point));
+                if (h == null || h == alreadyHit || !h.CanBeHurtBy(team, Owner) || h.IsDead) continue;
+                float dist = Vector3.Distance(point, col.ClosestPoint(point));
+                if (!nearest.TryGetValue(h, out float had) || dist < had) nearest[h] = dist;
+            }
+            // A copy: a ship sinking here can set off another blast that reuses the dictionary.
+            foreach (var kv in new List<KeyValuePair<Health, float>>(nearest))
+            {
+                var h = kv.Key;
+                if (h == null || h.IsDead) continue;
+                float d = kv.Value;
                 float falloff = Mathf.Clamp01(1f - d / splashRadius);
                 h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner);
                 if (Incendiary) Burning.Ignite(h, Owner);
@@ -231,15 +240,18 @@ namespace Naval
             Sfx.Play(Sfx.Kind.Mortar, pos, 0.8f);
             const int n = 9;
             Vector3 drift = new Vector3(velocity.x, 0f, velocity.z) * 0.35f;
+            // Seeded from the launch, which every machine shares, so the fragments fall in the same places.
+            var rng = new System.Random(LaunchPosition.GetHashCode() ^ (LaunchVelocity.GetHashCode() * 31));
+            float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             bool was = FromNetwork;
             FromNetwork = true;   // not sent on: everyone makes their own
             try
             {
                 for (int i = 0; i < n; i++)
                 {
-                    float a = (i + Random.value * 0.6f) / n * Mathf.PI * 2f;
-                    float spread = Random.Range(5f, 11f);
-                    Vector3 v = drift + new Vector3(Mathf.Cos(a) * spread, Random.Range(-14f, -6f), Mathf.Sin(a) * spread);
+                    float a = (i + Rand(0f, 0.6f)) / n * Mathf.PI * 2f;
+                    float spread = Rand(5f, 11f);
+                    Vector3 v = drift + new Vector3(Mathf.Cos(a) * spread, Rand(-14f, -6f), Mathf.Sin(a) * spread);
                     var f = Launch(pos, v, damage * 0.4f, team, Kind.Fragment, Mathf.Max(4f, splashRadius * 0.5f));
                     f.Owner = Owner;
                     f.Incendiary = Incendiary;

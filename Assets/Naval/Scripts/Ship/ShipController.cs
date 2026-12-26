@@ -243,7 +243,9 @@ namespace Naval
             FX.Splash(point, 1.6f);
 
             var otherRb = c.rigidbody;
-            if (otherRb) otherRb.AddForceAtPosition(fwd * (otherRb.mass * closing * 0.5f), point, ForceMode.Impulse);
+            // On a client the enemy is the host's ship (our copy only follows it): ask the host to push it.
+            if (Net.IsClient) NetSession.ClientShove(other, fwd * closing * 0.5f);
+            else if (otherRb) otherRb.AddForceAtPosition(fwd * (otherRb.mass * closing * 0.5f), point, ForceMode.Impulse);
             rb.AddForce(-fwd * (rb.mass * closing * 0.35f), ForceMode.Impulse);
         }
     }

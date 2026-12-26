@@ -13,7 +13,7 @@ namespace Naval
     /// </summary>
     public class LeviathanBoss : MonoBehaviour
     {
-        const float UnderTime = 9f, UpTime = 8f, Depth = 14f, BiteRange = 45f, BiteDamage = 240f;
+        const float UnderTime = 9f, UpTime = 8f, Depth = 14f, BiteRange = 14f, ShoveRange = 26f, BiteDamage = 240f;
         const float Scale = 2.6f, Spacing = 6f;
 
         Health health;
@@ -24,7 +24,8 @@ namespace Naval
         Transform rig;
         List<Transform> segments;
         readonly List<Vector3> path = new();
-        bool hidden, under, bitThisRise, wasUp;
+        bool hidden, under, wasUp;
+        bool bitThisRise = true;   // it starts surfaced to show itself, not mid-bite: the first bite comes after a dive
         float phaseStart, surfaced;
 
         void Start()
@@ -71,7 +72,7 @@ namespace Naval
                 // Each machine shoves its own ship: a player's ship is simulated by that player, so a
                 // shove from the host would be overwritten by the owner's next update.
                 var me = Captain.Local;
-                if (me && !me.IsSunk && Ballistics.FlatDistance(me.transform.position, at) <= BiteRange)
+                if (me && !me.IsSunk && Ballistics.HullDistance(me, at) <= ShoveRange)
                 {
                     var mrb = me.GetComponent<Rigidbody>();
                     Vector3 away = Ballistics.Flat(me.transform.position - at);
@@ -155,7 +156,7 @@ namespace Naval
             else
             {
                 if (ai) ai.speedBoost = 0.8f;
-                if (!bitThisRise && rb.position.y > sea - 4f) Bite();
+                if (!bitThisRise && surfaced > 0.5f) Bite();   // on the same moment the breach is seen
             }
         }
 
@@ -164,9 +165,12 @@ namespace Naval
         {
             bitThisRise = true;
             Vector3 head = Head();
+            head.y = OceanWaves.HeightAt(head);
+            // Measured from the jaws to the hull of each ship, not to its middle (45 m from the centre
+            // used to bite ships the head never came near).
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk || Ballistics.FlatDistance(c.transform.position, head) > BiteRange) continue;
+                if (c.IsSunk || Ballistics.HullDistance(c, head) > BiteRange) continue;
                 c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health);   // the shove is local, on breach
             }
         }

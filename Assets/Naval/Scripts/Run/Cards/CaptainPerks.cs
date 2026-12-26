@@ -186,7 +186,7 @@ namespace Naval
                 var t = col.GetComponentInParent<Health>();
                 if (t == null || t == h || t.IsDead || t.team == h.team || hit.Contains(t)) continue;
                 hit.Add(t);
-                float d = Vector3.Distance(p, col.ClosestPoint(p));
+                float d = Mathf.Min(Ballistics.HullDistance(t, p), radius);   // nearest part of the hull
                 t.TakeDamage(dmg * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(1f - d / radius)), p, h);
             }
         }
@@ -207,7 +207,8 @@ namespace Naval
             var vp = victim.GetComponent<CaptainPerks>();
             if (vp == null || vp.captain == null) return amount;
             var L = vp.captain.loadout;
-            bool attack = source != null && source != victim && source.team != victim.team;
+            // Fire ticks aren't blows: they don't trip the ward, dodge or thorns.
+            bool attack = source != null && source != victim && source.team != victim.team && !Burning.Ticking;
 
             if (attack && L.dodge > 0f && Random.value < Mathf.Min(L.dodge, 0.5f))
             {
@@ -255,7 +256,7 @@ namespace Naval
             m *= 1f + L.damagePerTrinket * L.trinketsWorn;
             if (L.warChest > 0f) m *= 1f + Mathf.Min(0.6f, L.warChest * Mathf.Floor(captain.Cargo / 25f));
             m *= 1f + Drums(source.transform.position);
-            if (L.critChance > 0f && Random.value < L.critChance)
+            if (L.critChance > 0f && !Burning.Ticking && Random.value < L.critChance)
             {
                 m *= 3f;
                 FX.Sparkle(victim.transform.position + Vector3.up * 4f, 2f);

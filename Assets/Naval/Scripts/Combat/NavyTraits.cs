@@ -90,14 +90,8 @@ namespace Naval
             // it) and test each point against the hull of our ship, with the cone widening as it goes.
             float reach = BreathReach * Power;
             bool hit = false;
-            if (myColliders == null || myCollidersOf != me) { myColliders = me.GetComponentsInChildren<Collider>(); myCollidersOf = me; }
             for (float s = 2f; s <= reach && !hit; s += 3f)
-            {
-                Vector3 p = mouth + dir * s;
-                float r = 1.5f * Power + s * 0.16f;
-                foreach (var col in myColliders)
-                    if (col && col.enabled && !col.isTrigger && (col.ClosestPoint(p) - p).sqrMagnitude < r * r) { hit = true; break; }
-            }
+                hit = Touches(me, mouth + dir * s, 1.5f * Power + s * 0.16f);
             if (hit)
             {
                 nextBite = Time.time + 0.5f;
@@ -122,7 +116,9 @@ namespace Naval
                 float k = 1f - 0.5f * Mathf.Clamp01(dist / reach);   // harder the closer you are
                 if (rb) rb.AddForce(Ballistics.Flat(me.transform.position - transform.position).normalized * 30f * k * Power + Vector3.up * 5f, ForceMode.VelocityChange);
                 ShipCamera.Shake(me.transform.position, 0.35f);
-                me.Health.TakeDamage(60f * Power, me.transform.position, health);
+                // The shove reaches far, but only a ship the falling water actually lands on is hurt.
+                if (Touches(me, EdgeToward(me.transform.position), 12f * Power))
+                    me.Health.TakeDamage(60f * Power, me.transform.position, health);
             }
         }
 
@@ -141,7 +137,8 @@ namespace Naval
             if (feat) foreach (var s in feat.spikes) if (s) s.localScale = Vector3.one * Mathf.Lerp(0.6f, 1.6f, puff);
             // Only the host's copy owns the hull; puffed up, it shrugs off a third of the damage.
             if (Net.IsAuthority) health.damageTakenMul = Mathf.Lerp(1f, 0.67f, puff);
-            if (puff > 0.5f && me && dist < (builder ? builder.beam * 0.5f : 8f) + 12f && Time.time > nextBite)
+            // The spikes stick out about 3 m: they hurt a hull that touches them, measured hull to hull.
+            if (puff > 0.5f && me && dist < 150f && Time.time > nextBite && Touches(me, EdgeToward(me.transform.position), 4f * Power))
             {
                 nextBite = Time.time + 1f;
                 me.Health.TakeDamage(35f * Power, me.transform.position, health);
@@ -170,14 +167,53 @@ namespace Naval
             }
         }
 
+        /// <summary>How far past the finger's hinge a pinch reaches (the finger is about 3 m long).</summary>
+        const float ClawReach = 3.5f;
+
+        /// <summary>True when point p is within r metres of the hull of ship me (its solid colliders).</summary>
+        bool Touches(Captain me, Vector3 p, float r)
+        {
+            bool stale = myColliders == null || myCollidersOf != me || Time.time > collidersAt + 3f;
+            if (!stale) foreach (var col in myColliders) if (!col) { stale = true; break; }
+            if (stale) { myColliders = me.GetComponentsInChildren<Collider>(); myCollidersOf = me; collidersAt = Time.time; }
+            foreach (var col in myColliders)
+                if (col && col.enabled && !col.isTrigger && (col.ClosestPoint(p) - p).sqrMagnitude < r * r) return true;
+            return false;
+        }
+
+        float collidersAt;
+        Collider[] ownColliders;
+
+        /// <summary>The point on our own hull nearest to p (our centre if we have no colliders).</summary>
+        Vector3 EdgeToward(Vector3 p)
+        {
+            if (ownColliders == null) ownColliders = GetComponentsInChildren<Collider>();
+            Vector3 best = transform.position; float bd = float.PositiveInfinity;
+            foreach (var col in ownColliders)
+            {
+                if (!col || !col.enabled || col.isTrigger) continue;
+                Vector3 q = col.ClosestPoint(p); float d = (q - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = q; }
+            }
+            return best;
+        }
+
         void Pinch(Captain me, float dist)
         {
-            if (me == null || feat == null || feat.claws.Count == 0) return;
-            if (Time.time < nextBite) return;
+            if (me == null || feat == null) return;
+            // Safety net: a ship spawned on the first frame of play was seen with its claws built but
+            // not listed. Find them on the model (the finger hinges, which hold the finger mesh).
+            if (feat.claws.Count == 0 && Time.frameCount % 30 == 0)
+                foreach (var t in GetComponentsInChildren<Transform>())
+                    if (t.name == "Finger" && t.childCount > 0) feat.claws.Add(t);
+            if (feat.claws.Count == 0) return;
+            if (Time.time < nextBite || dist > 150f) return;
+            // The claw has to actually reach our hull: test the pincer against our colliders, not the
+            // distance to the middle of our ship (which let a flagship bite from over 20 m away).
             foreach (var claw in feat.claws)
             {
                 if (claw == null) continue;
-                if (Vector3.Distance(claw.position, me.transform.position) > 14f * Power) continue;
+                if (!Touches(me, claw.position, ClawReach * Power)) continue;
                 nextBite = Time.time + 1.4f;
                 me.Health.TakeDamage(45f * Power, claw.position, health);
                 FX.Splinters(claw.position, Vector3.up, 0.8f);
