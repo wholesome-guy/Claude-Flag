@@ -3,23 +3,54 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// Shared look for the IMGUI screens: ink panels with gold edges, rounded bars, pills and buttons,
-    /// text with a drop shadow, and a scale so the UI is the same size on any screen.
-    /// Call <see cref="Begin"/> at the top of OnGUI and lay out in the size it returns.
+    /// Shared look for the IMGUI screens, taken from the JACKDAW title logo: warm wine-black panels with a
+    /// gold bevel, crimson for the main action and anything selected, gold for headings and highlights,
+    /// cream for text. Rounded bars, pills and buttons, text with a drop shadow, and a scale so the UI is
+    /// the same size on any screen. Call <see cref="Begin"/> at the top of OnGUI and lay out in the size it returns.
+    /// Spacing follows an 8-unit grid (<see cref="Gap"/>, <see cref="Pad"/>, <see cref="Section"/>).
+    ///
+    /// Colour meaning comes before the theme: <b>yellow</b> (<see cref="Gold"/>) is where the player's eye should
+    /// go (a key to press, the level number), <b>green</b> (<see cref="Green"/>) says "you did it". Only what does
+    /// neither takes the theme's wine, crimson and brass.
     /// </summary>
     public static class UIKit
     {
-        // Theme
-        public static readonly Color Ink = new(0.06f, 0.07f, 0.09f, 0.86f);
-        public static readonly Color InkSoft = new(0.06f, 0.07f, 0.09f, 0.6f);
-        public static readonly Color Edge = new(0.86f, 0.68f, 0.33f, 0.55f);
+        // Theme: the title logo's colours.
+        /// <summary>Panel fill: a warm, red-tinted near-black.</summary>
+        public static readonly Color Ink = new(0.075f, 0.035f, 0.04f, 0.9f);
+        /// <summary>Lighter-weight HUD panels that sit over the sea.</summary>
+        public static readonly Color InkSoft = new(0.075f, 0.035f, 0.04f, 0.84f);
+        /// <summary>Full windows (haven, settings, pause, results): nearly opaque.</summary>
+        public static readonly Color InkDeep = new(0.06f, 0.028f, 0.032f, 0.96f);
+        /// <summary>The thin gold bevel on panels and secondary buttons.</summary>
+        public static readonly Color Edge = new(0.78f, 0.56f, 0.22f, 0.75f);
         public static readonly Color Gold = new(1f, 0.79f, 0.32f);
+        public static readonly Color GoldDeep = new(0.66f, 0.46f, 0.16f);
+        /// <summary>The logo's lettering: main actions, selected tabs and options.</summary>
+        public static readonly Color Crimson = new(0.56f, 0.09f, 0.11f);
+        public static readonly Color CrimsonBright = new(0.74f, 0.15f, 0.16f);
+        public static readonly Color CrimsonDeep = new(0.3f, 0.045f, 0.06f);
+        /// <summary>Inside of a brass button: the main action and the selected option (the logo's crimson). The project
+        /// renders in linear colour, so these tints show brighter than their numbers suggest.</summary>
+        public static readonly Color FaceCrimson = new(0.5f, 0.085f, 0.095f);
+        public static readonly Color FaceCrimsonHover = new(0.66f, 0.14f, 0.14f);
+        /// <summary>Inside of every other brass button: wine-black, warming toward wine on hover.</summary>
+        public static readonly Color FaceWine = new(0.21f, 0.075f, 0.08f);
+        public static readonly Color FaceWineHover = new(0.4f, 0.11f, 0.12f);
         public static readonly Color Cream = new(0.97f, 0.93f, 0.83f);
-        public static readonly Color Muted = new(0.72f, 0.69f, 0.62f);
-        public static readonly Color Red = new(0.92f, 0.32f, 0.26f);
+        public static readonly Color Muted = new(0.76f, 0.68f, 0.6f);
+        public static readonly Color Red = new(0.95f, 0.33f, 0.26f);
         public static readonly Color Green = new(0.38f, 0.85f, 0.48f);
         public static readonly Color Sea = new(0.45f, 0.78f, 1f);
-        public static readonly Color Track = new(0f, 0f, 0f, 0.5f);
+        public static readonly Color Track = new(0.03f, 0.01f, 0.015f, 0.6f);
+
+        // Spacing: an 8-unit grid.
+        /// <summary>Between related items (a button and its note, rows in a list).</summary>
+        public const float Gap = 8f;
+        /// <summary>Inside a panel, from its edge to its content; also the screen margin for the HUD.</summary>
+        public const float Pad = 16f;
+        /// <summary>Between groups (a heading and the group above it).</summary>
+        public const float Section = 24f;
 
         /// <summary>UI scale factor: 1 at 900 px tall.</summary>
         public static float Scale { get; private set; } = 1f;
@@ -80,7 +111,14 @@ namespace Naval
         public static void NineSlice(Rect r, UnityEngine.Sprite s, float scale, bool center = true, Color? tint = null)
         {
             if (s == null) return;
-            var t = s.texture; var tr = s.textureRect; var b = s.border;   // x left, y bottom, z right, w top (pixels)
+            NineSlice(r, s.texture, s.textureRect, s.border, scale, center, tint ?? Color.white);
+        }
+
+        /// <summary>Nine-slice the <paramref name="tr"/> region of a texture, with border b (x left, y bottom,
+        /// z right, w top, in pixels).</summary>
+        public static void NineSlice(Rect r, Texture2D t, Rect tr, Vector4 b, float scale, bool center, Color tint)
+        {
+            if (t == null) return;
             float l = b.x * scale, rt = b.z * scale, tp = b.w * scale, bt = b.y * scale;
             float fx = Mathf.Min(1f, r.width / Mathf.Max(1f, l + rt)), fy = Mathf.Min(1f, r.height / Mathf.Max(1f, tp + bt));
             l *= fx; rt *= fx; tp *= fy; bt *= fy;
@@ -92,7 +130,7 @@ namespace Naval
             float[] us = { tr.x, tr.x + b.x, tr.xMax - b.z, tr.xMax };
             float[] vs = { tr.yMax, tr.yMax - b.w, tr.y + b.y, tr.y };
             var old = GUI.color;
-            GUI.color = tint ?? Color.white;
+            GUI.color = tint;
             for (int j = 0; j < 3; j++)
                 for (int i = 0; i < 3; i++)
                 {
@@ -103,6 +141,36 @@ namespace Naval
                     GUI.DrawTextureWithTexCoords(cell, t, uv, true);
                 }
             GUI.color = old;
+        }
+
+        static Texture2D plateFrame, plateFace;
+        static bool plateLoaded;
+
+        /// <summary>
+        /// The pack's brass button plate with its inside coloured <paramref name="face"/> and the brass ring left
+        /// as it is (<paramref name="frame"/> tints the ring, white = untouched). Uses the split layers in
+        /// Resources/UI (Tools/ImageGen/make_button_layers.py); without them, tints the whole plate instead.
+        /// </summary>
+        public static void BrassPlate(Rect r, Color face, Color frame)
+        {
+            var steam = Steam;
+            if (steam == null) return;
+            if (!plateLoaded)
+            {
+                plateLoaded = true;
+                plateFrame = Resources.Load<Texture2D>("UI/ButtonFrame");
+                plateFace = Resources.Load<Texture2D>("UI/ButtonFace");
+            }
+            var s = steam.uiButton;
+            float scale = r.height / s.rect.height;
+            if (plateFrame == null || plateFace == null)
+            {
+                NineSlice(r, s, scale, true, Color.Lerp(face, frame, 0.5f));
+                return;
+            }
+            var whole = new Rect(0, 0, plateFrame.width, plateFrame.height);
+            NineSlice(r, plateFace, whole, s.border, scale, true, face);
+            NineSlice(r, plateFrame, whole, s.border, scale, true, frame);
         }
 
         /// <summary>Round a UI coordinate to a whole screen pixel.</summary>
@@ -123,26 +191,93 @@ namespace Naval
             GUI.DrawTexture(r, white, ScaleMode.StretchToFill, true, 0f, c, width, radius);
         }
 
-        /// <summary>The standard panel: soft shadow, ink fill, thin gold edge.</summary>
+        static Texture2D shade;
+
+        /// <summary>A vertical shade (white at the top to grey at the bottom) that tints into a bevelled plate.</summary>
+        static Texture2D Shade
+        {
+            get
+            {
+                if (shade != null) return shade;
+                shade = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
+                for (int y = 0; y < 64; y++)
+                {
+                    float t = y / 63f;   // 0 = bottom row, 1 = top row
+                    float v = Mathf.Lerp(0.68f, 1f, Mathf.SmoothStep(0f, 1f, t));
+                    shade.SetPixel(0, y, new Color(v, v, v, 1f));
+                }
+                shade.Apply();
+                return shade;
+            }
+        }
+
+        /// <summary>A rounded plate in <paramref name="c"/>, lighter at the top like the logo's bevel.</summary>
+        public static void Plate(Rect r, Color c, float radius)
+        {
+            if (c.a <= 0f) return;
+            GUI.DrawTexture(r, Shade, ScaleMode.StretchToFill, true, 0f, c, 0f, radius);
+        }
+
+        /// <summary>
+        /// The standard panel: soft shadow, wine-black fill, a gold bevel and a faint inner gold line
+        /// (the logo's double edge). <paramref name="edge"/> overrides the bevel colour (a highlight).
+        /// </summary>
         public static void Panel(Rect r, Color? edge = null, float radius = 10f, Color? fill = null)
         {
             var steam = Steam;
             if (steam != null)
             {
-                // Riveted copper frame around our own dark fill, so text stays easy to read.
+                // The Steampunk pack's riveted copper frame around our own wine-black fill, so text stays easy to read.
                 float k = Mathf.Clamp(Mathf.Min(r.width, r.height) / 420f, 0.09f, 0.2f);
                 float inset = 34f * k;
-                Box(new Rect(r.x + 2, r.y + 4, r.width, r.height), new Color(0f, 0f, 0f, 0.28f), radius + 2);
-                NineSlice(r, steam.uiPanelFrame, k, false);
+                Box(new Rect(r.x + 2, r.y + 5, r.width, r.height), new Color(0f, 0f, 0f, 0.32f), radius + 2);
                 Box(new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f), fill ?? Ink, Mathf.Max(2f, radius * 0.5f));
+                NineSlice(r, steam.uiPanelFrame, k, false);
                 if (edge.HasValue) Outline(new Rect(r.x + inset - 1f, r.y + inset - 1f, r.width - inset * 2f + 2f, r.height - inset * 2f + 2f), edge.Value, 1.5f, Mathf.Max(2f, radius * 0.5f));
                 return;
             }
-            Box(new Rect(r.x + 2, r.y + 4, r.width, r.height), new Color(0f, 0f, 0f, 0.28f), radius + 2);
+            Box(new Rect(r.x + 2, r.y + 5, r.width, r.height), new Color(0f, 0f, 0f, 0.32f), radius + 2);
             Box(r, fill ?? Ink, radius);
-            // A faint lighter band at the top.
-            Box(new Rect(r.x + 1, r.y + 1, r.width - 2, Mathf.Min(r.height * 0.45f, 24f)), new Color(1f, 1f, 1f, 0.035f), radius - 1);
+            // A faint warm band at the top.
+            Box(new Rect(r.x + 1, r.y + 1, r.width - 2, Mathf.Min(r.height * 0.45f, 28f)), new Color(1f, 0.85f, 0.7f, 0.035f), Mathf.Max(0f, radius - 1));
             Outline(r, edge ?? Edge, 1.5f, radius);
+            if (r.width > 60f && r.height > 40f)
+                Outline(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), new Color(Gold.r, Gold.g, Gold.b, 0.12f), 1f, Mathf.Max(2f, radius - 3f));
+        }
+
+        /// <summary>A gold rule with a small diamond in the middle, as under the logo's lettering.</summary>
+        public static void Ornament(float cx, float y, float width, float alpha = 1f)
+        {
+            float half = width * 0.5f;
+            var c = new Color(Gold.r, Gold.g, Gold.b, 0.65f * alpha);
+            Box(new Rect(cx - half, y - 0.75f, half - 9f, 1.5f), c);
+            Box(new Rect(cx + 9f, y - 0.75f, half - 9f, 1.5f), c);
+            var old = GUI.matrix;
+            GUI.matrix = old * Matrix4x4.TRS(new Vector3(cx, y, 0f), Quaternion.Euler(0, 0, 45f), Vector3.one);
+            Box(new Rect(-4f, -4f, 8f, 8f), new Color(Gold.r, Gold.g, Gold.b, alpha), 1f);
+            GUI.matrix = old;
+        }
+
+        /// <summary>
+        /// A full window (haven, settings, pause, results, tutorial): the panel, a title in gold, an optional
+        /// subtitle and the ornament. Returns the content area below the header, inset by <see cref="Pad"/>×2.
+        /// <paramref name="titleColor"/> changes the title (red for a loss).
+        /// </summary>
+        public static Rect Window(Rect r, string title, string subtitle = null, Color? edge = null, Color? titleColor = null, int titleSize = 32)
+        {
+            Panel(r, edge, 16f, InkDeep);
+            float y = r.y + Section;
+            Text(new Rect(r.x, y, r.width, titleSize + 8), title, titleSize, titleColor ?? Gold, true, TextAnchor.MiddleCenter);
+            y += titleSize + 8 + 4;
+            if (!string.IsNullOrEmpty(subtitle))
+            {
+                Text(new Rect(r.x + Section, y, r.width - Section * 2f, 18), subtitle, 13, Muted, false, TextAnchor.MiddleCenter);
+                y += 18 + Gap;
+            }
+            Ornament(r.center.x, y + 4f, Mathf.Min(240f, r.width * 0.5f), titleColor.HasValue ? 0.6f : 1f);
+            y += 4f + Section;
+            const float inset = Pad * 2f;
+            return new Rect(r.x + inset, y, r.width - inset * 2f, r.yMax - Pad - y);
         }
 
         public static void Bar(Rect r, float v, Color fill, float radius = -1f)
@@ -173,18 +308,19 @@ namespace Naval
                 Box(f, fill, radius);
                 Box(new Rect(f.x + 1, f.y + 1, f.width - 2, f.height * 0.42f), new Color(1f, 1f, 1f, 0.22f), radius);
             }
-            Outline(r, new Color(0f, 0f, 0f, 0.6f), 1f, radius);
+            Outline(r, new Color(GoldDeep.r, GoldDeep.g, GoldDeep.b, 0.45f), 1f, radius);
         }
 
         /// <summary>A bar split into equal pips, e.g. cargo slots or sail levels.</summary>
-        public static void Pips(Rect r, int filled, int count, Color fill, float gap = 3f)
+        public static void Pips(Rect r, int filled, int count, Color fill, float gap = 3f, Color? track = null)
         {
+            Color tc = track ?? Track;
             if (count <= 0) return;
             float w = (r.width - gap * (count - 1)) / count;
             for (int i = 0; i < count; i++)
             {
                 var p = new Rect(r.x + i * (w + gap), r.y, w, r.height);
-                Box(p, Track, 3f);
+                Box(p, tc, 3f);
                 if (i < filled)
                 {
                     Box(p, fill, 3f);
@@ -303,22 +439,30 @@ namespace Naval
         /// <summary>A rounded pill sized to its text, drawn at (x, y). Returns its rect.</summary>
         public static Rect Pill(float x, float y, string text, Color fill, Color textColor, int size = 12, bool alignRight = false)
         {
-            float w = TextWidth(text, size, true) + 16f, h = size + 10f;
+            float w = TextWidth(text, size, true) + 20f, h = size + 10f;
             var r = new Rect(alignRight ? x - w : x, y, w, h);
             var steam = Steam;
             if (steam != null)
             {
-                // A small brass-capped plate tinted with the pill's colour; dark text turns light to stay readable.
-                w += 14f; r = new Rect(alignRight ? x - w : x, y, w, h);
-                var tint = Color.Lerp(Color.white, new Color(fill.r, fill.g, fill.b, 1f), 0.55f);
-                tint.a = Mathf.Max(0.6f, fill.a);
-                NineSlice(r, steam.uiButton, h / 254f, true, tint);
-                float lum = textColor.r * 0.3f + textColor.g * 0.59f + textColor.b * 0.11f;
-                Text(r, text, size, lum < 0.45f ? Cream : textColor, true, TextAnchor.MiddleCenter);
+                // A small brass-capped plate with the pill's colour inside; dark text turns light to stay readable.
+                w += 10f; r = new Rect(alignRight ? x - w : x, y, w, h);
+                float pa = Mathf.Max(0.6f, fill.a);
+                BrassPlate(r, new Color(fill.r, fill.g, fill.b, pa), new Color(1f, 1f, 1f, pa));
+                float l = textColor.r * 0.3f + textColor.g * 0.59f + textColor.b * 0.11f;
+                Text(r, text, size, l < 0.45f ? Cream : textColor, true, TextAnchor.MiddleCenter);
                 return r;
             }
-            Box(r, fill, h * 0.5f);
-            Text(r, text, size, textColor, true, TextAnchor.MiddleCenter);
+            Plate(r, fill, h * 0.5f);
+            Outline(r, new Color(Mathf.Min(1f, fill.r * 0.5f + 0.5f), Mathf.Min(1f, fill.g * 0.5f + 0.42f), Mathf.Min(1f, fill.b * 0.5f + 0.2f), 0.45f * Mathf.Max(0.4f, fill.a)), 1f, h * 0.5f);
+            float lum = textColor.r * 0.3f + textColor.g * 0.59f + textColor.b * 0.11f;
+            if (lum < 0.45f)
+            {
+                // Dark text on a light pill: no drop shadow, it reads cleaner.
+                scratch ??= new GUIStyle(baseStyle);
+                scratch.fontSize = size; scratch.fontStyle = FontStyle.Bold; scratch.alignment = TextAnchor.MiddleCenter; scratch.wordWrap = false;
+                CrispLabel(r, text, scratch, textColor);
+            }
+            else Text(r, text, size, textColor, true, TextAnchor.MiddleCenter);
             return r;
         }
 
@@ -340,59 +484,60 @@ namespace Naval
 
         // ---------- buttons ----------
 
-        /// <summary>A themed button. Primary buttons are gold.</summary>
-        /// <summary>One option of a set (push-to-talk/open mic, windowed/fullscreen, quality):
-        /// the active one gets a lit gold frame, the others are dimmed, so you can see what's on.</summary>
+        /// <summary>One option of a set (push-to-talk/open mic, windowed/fullscreen, quality, tabs):
+        /// the active one is the crimson primary button, the others dark, so you can see what's on.</summary>
         public static bool Choice(Rect r, string text, bool selected, int size = 12)
         {
-            float radius = Mathf.Min(10f, r.height * 0.5f);
-            if (selected)
-            {
-                float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 3f);
-                Box(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), new Color(Gold.r, Gold.g, Gold.b, 0.9f * pulse), radius + 4f);
-            }
-            bool clicked = Button(r, text, selected, size);
-            if (!selected) Box(r, new Color(0f, 0f, 0f, 0.42f), radius);
-            return clicked;
+            return Button(r, text, selected, size);
         }
 
+        /// <summary>
+        /// A themed button. Primary (the main action, or the selected option) is a crimson plate with a
+        /// gold edge, like the logo's lettering; the rest are wine-black with a gold bevel that warm to crimson
+        /// on hover. Hovering eases the plate up a little; pressing pushes it in.
+        /// </summary>
         public static bool Button(Rect r, string text, bool primary = false, int size = 16, bool enabled = true)
         {
             bool hover = enabled && r.Contains(Event.current.mousePosition);
+            float t = enabled ? HoverAnim(r, text, hover) : 0f;
+            bool pressed = hover && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+            float grow = pressed ? -0.02f : 0.03f * t;
+            var d = new Rect(r.x - r.width * grow * 0.5f, r.y - r.height * grow * 0.5f, r.width * (1f + grow), r.height * (1f + grow));
+            float radius = Mathf.Min(8f, d.height * 0.5f);
+
             var steam = Steam;
             if (steam != null)
             {
-                // Every button is the same brass-capped plate with cream lettering that turns gold on hover.
-                // Hovering eases the plate up in size and lights it; pressing pushes it in a little.
-                float t = HoverAnim(r, text, hover);
-                bool pressed = hover && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
-                float grow = pressed ? -0.03f : 0.05f * t;
-                var d = new Rect(r.x - r.width * grow * 0.5f, r.y - r.height * grow * 0.5f, r.width * (1f + grow), r.height * (1f + grow));
-                Box(new Rect(d.x + 1, d.y + 3 + 2f * t, d.width, d.height), new Color(0f, 0f, 0f, 0.3f + 0.15f * t), Mathf.Min(10f, d.height * 0.5f));
-                var plate = t > 0.5f && steam.uiButtonHover != null ? steam.uiButtonHover : steam.uiButton;
-                NineSlice(d, plate, d.height / 254f, true, enabled ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.6f));
-                Color stc = !enabled ? Muted : Color.Lerp(Cream, Gold, t);
+                // Every button is the pack's brass-capped plate; only its inside changes. The main action and the
+                // selected option are crimson inside (the logo's red), the rest wine-black; both warm on hover.
+                Color face = !enabled ? new Color(0.14f, 0.1f, 0.1f, 0.85f)
+                    : primary ? Color.Lerp(FaceCrimson, FaceCrimsonHover, pressed ? 0f : t)
+                    : Color.Lerp(FaceWine, FaceWineHover, pressed ? 0.3f : t);
+                Color ring = enabled ? Color.white : new Color(0.6f, 0.6f, 0.6f, 0.75f);
+                BrassPlate(d, face, ring);
+                Color stc = !enabled ? Muted : primary ? Color.Lerp(Cream, Color.white, t) : Color.Lerp(Cream, Gold, t);
                 Text(d, text, Mathf.RoundToInt(size * (1f + grow * 0.6f)), stc, true, TextAnchor.MiddleCenter);
                 return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
             }
-            Color fill = primary
-                ? (hover ? new Color(1f, 0.85f, 0.45f) : Gold)
-                : (hover ? new Color(0.22f, 0.2f, 0.17f, 0.95f) : new Color(0.13f, 0.12f, 0.11f, 0.92f));
-            if (!enabled) fill = new Color(0.1f, 0.1f, 0.1f, 0.6f);
-            float radius = Mathf.Min(10f, r.height * 0.5f);
-            Box(new Rect(r.x + 1, r.y + 3, r.width, r.height), new Color(0f, 0f, 0f, 0.3f), radius);
-            Box(r, fill, radius);
-            Box(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height * 0.45f), new Color(1f, 1f, 1f, primary ? 0.18f : 0.05f), radius);
-            Outline(r, primary ? new Color(0.5f, 0.33f, 0.08f, 0.9f) : (hover ? Gold : Edge), 1.5f, radius);
-            Color tc = primary ? new Color(0.16f, 0.1f, 0.03f) : enabled ? Cream : Muted;
-            if (primary)
+            Color fill, edge, tc;
+            if (!enabled) { fill = new Color(0.1f, 0.06f, 0.06f, 0.7f); edge = new Color(GoldDeep.r, GoldDeep.g, GoldDeep.b, 0.3f); tc = WithAlpha(Muted, 0.7f); }
+            else if (primary)
             {
-                // No shadow on the gold face: it reads cleaner.
-                scratch ??= new GUIStyle(baseStyle);
-                scratch.fontSize = size; scratch.fontStyle = FontStyle.Bold; scratch.alignment = TextAnchor.MiddleCenter; scratch.wordWrap = false;
-                CrispLabel(r, text, scratch, tc);
+                fill = pressed ? Crimson : Color.Lerp(Crimson, CrimsonBright, 0.35f + 0.65f * t);
+                edge = Color.Lerp(new Color(Gold.r, Gold.g, Gold.b, 0.85f), Gold, t);
+                tc = Color.Lerp(Cream, new Color(1f, 0.92f, 0.7f), t);
             }
-            else Text(r, text, size, tc, true, TextAnchor.MiddleCenter);
+            else
+            {
+                fill = Color.Lerp(new Color(0.13f, 0.065f, 0.065f, 0.94f), new Color(CrimsonDeep.r, CrimsonDeep.g, CrimsonDeep.b, 0.97f), t);
+                edge = Color.Lerp(Edge, Gold, t);
+                tc = Color.Lerp(Cream, Gold, t);
+            }
+            Plate(d, fill, radius);
+            Outline(d, edge, 1.5f, radius);
+            // A hairline highlight just inside the top edge.
+            if (enabled) Box(new Rect(d.x + radius * 0.6f, d.y + 2f, d.width - radius * 1.2f, 1f), new Color(1f, 0.9f, 0.75f, primary ? 0.28f : 0.1f));
+            Text(d, text, Mathf.RoundToInt(size * (1f + grow * 0.6f)), tc, true, TextAnchor.MiddleCenter);
             return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
 
@@ -411,14 +556,15 @@ namespace Naval
             return t * t * (3f - 2f * t);
         }
 
-        /// <summary>The level badge: a brass gear (Steampunk pack) with the number in it, else a gold disc.
-        /// <paramref name="spin"/> turns the gear (degrees), e.g. while level-ups are waiting.</summary>
+        /// <summary>The level badge: a crimson disc in a gold ring with the number in it.
+        /// <paramref name="spin"/> turns a bright notch round the ring (degrees), e.g. while level-ups are waiting.</summary>
         public static void LevelBadge(Rect r, int level, float spin = 0f)
         {
             var lib = Steam;
             if (lib != null && lib.uiGear != null)
             {
-                Box(new Rect(r.x + r.width * 0.18f, r.y + r.height * 0.18f, r.width * 0.64f, r.height * 0.64f), new Color(0.1f, 0.07f, 0.04f, 0.95f), r.width * 0.32f);
+                // The pack's brass gear round a dark disc with a gold number; the gear turns while levels wait.
+                Box(new Rect(r.x + r.width * 0.18f, r.y + r.height * 0.18f, r.width * 0.64f, r.height * 0.64f), new Color(0.1f, 0.06f, 0.04f, 0.95f), r.width * 0.32f);
                 var m = GUI.matrix;
                 if (spin != 0f) GUI.matrix = m * Matrix4x4.TRS(r.center, Quaternion.Euler(0f, 0f, spin), Vector3.one) * Matrix4x4.Translate(-r.center);
                 Sprite(r, lib.uiGear);
@@ -426,12 +572,24 @@ namespace Naval
                 Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.42f), Gold, true, TextAnchor.MiddleCenter);
                 return;
             }
-            Box(r, Gold, r.width * 0.5f);
-            Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.5f), new Color(0.2f, 0.12f, 0.03f), true, TextAnchor.MiddleCenter);
+            float rad = r.width * 0.5f;
+            Box(new Rect(r.x + 1, r.y + 2, r.width, r.height), new Color(0f, 0f, 0f, 0.35f), rad);
+            Plate(r, GoldDeep, rad);
+            var inner = new Rect(r.x + 3, r.y + 3, r.width - 6, r.height - 6);
+            Plate(inner, new Color(0.1f, 0.06f, 0.04f, 0.95f), inner.width * 0.5f);
+            Outline(inner, new Color(Gold.r, Gold.g, Gold.b, 0.6f), 1f, inner.width * 0.5f);
+            if (spin != 0f)
+            {
+                // A spark that runs round the ring while levels wait to be picked.
+                float a = spin * Mathf.Deg2Rad;
+                var c = r.center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad - 1.5f);
+                Box(new Rect(c.x - 3f, c.y - 3f, 6f, 6f), new Color(1f, 0.95f, 0.7f, 0.95f), 3f);
+            }
+            Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.44f), Gold, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Darken the whole screen behind a menu.</summary>
-        public static void Dim(Vector2 size, float alpha = 0.55f) => Box(new Rect(0, 0, size.x, size.y), new Color(0.01f, 0.02f, 0.04f, alpha));
+        public static void Dim(Vector2 size, float alpha = 0.55f) => Box(new Rect(0, 0, size.x, size.y), new Color(0.03f, 0.012f, 0.015f, alpha));
 
         public static string Clock(float seconds)
         {

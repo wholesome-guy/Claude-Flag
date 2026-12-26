@@ -60,9 +60,11 @@ namespace Naval
             var size = UIKit.Begin();
             float W = size.x, H = size.y;
 
-            if (cam) { DrawEnemyBars(); DrawSwivelLock(); DrawMark(); }
+            // World markers stay under menus: a card pick or the pause menu has the screen to itself.
+            bool menu = GameUI.Blocking || PauseMenu.Open;
+            if (cam && !menu) { DrawEnemyBars(); DrawSwivelLock(); DrawMark(); }
             if (weapons) DrawSpyglass(W, H);
-            if (weapons && !(weapons.MortarAiming)) DrawCrosshair(W, H);
+            if (weapons && !(weapons.MortarAiming) && !menu) DrawCrosshair(W, H);
             DrawShipCard(H);
             if (!health.IsDead) DrawSailCard(W, H);
 
@@ -83,13 +85,14 @@ namespace Naval
                     var r = new Rect(W * 0.5f - w * 0.5f, H * 0.2f, w, 34f);
                     if (UIKit.Steam != null)
                     {
+                        // The brass plate with a pulsing crimson inside.
                         r = new Rect(r.x - 20f, r.y - 3f, r.width + 40f, r.height + 6f);
-                        UIKit.NineSlice(r, UIKit.Steam.uiButton, r.height / 254f, true, Color.Lerp(new Color(1f, 0.55f, 0.45f), Color.white, pulse - 0.65f));
+                        UIKit.BrassPlate(r, Color.Lerp(UIKit.Crimson, UIKit.FaceCrimsonHover, pulse), Color.white);
                     }
                     else
                     {
-                        UIKit.Box(r, new Color(0.3f, 0.08f, 0.05f, 0.8f), 12f);
-                        UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, pulse), 1.5f, 12f);
+                        UIKit.Plate(r, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.9f), 10f);
+                        UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, pulse), 1.5f, 10f);
                     }
                     UIKit.Text(r, warn, 15, UIKit.WithAlpha(UIKit.Cream, pulse + 0.2f), true, TextAnchor.MiddleCenter);
                 }
@@ -287,10 +290,10 @@ namespace Naval
             EnsureHullTextures();
             var lib = AssetLibrary.I;
             if (lib != null && lib.uiCardFrame != null) { DrawSteamCard(H, lib); return; }
-            const float sw = 92f, sh = 210f;
-            var panel = new Rect(16, H - 16 - sh - 40, sw + 96, sh + 40);
-            UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
-            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 10, sw, sh);
+            const float sw = 76f, sh = 176f, pw = 176f, ph = 262f;   // room under the hull for the barrel label, then the hull points
+            var panel = new Rect(UIKit.Pad, H - UIKit.Pad - ph, pw, ph);
+            UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
+            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 18, sw, sh);
 
             // A black ship; damage fills in red from the stern up, with a brighter band where damage was just taken.
             GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.62f), 0f, 0f);
@@ -299,12 +302,12 @@ namespace Naval
             var dmg = Color.Lerp(new Color(0.62f, 0.2f, 0.17f, 0.55f), new Color(0.85f, 0.4f, 0.32f, 0.7f), hurtFlash * 0.6f);
             FillHullBand(ship, 0f, 1f - settled, dmg);
             if (shownHull > n) FillHullBand(ship, 1f - shownHull, 1f - n, new Color(0.9f, 0.5f, 0.4f, 0.5f));
-            GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(1f, 0.92f, 0.8f, 0.55f), 0f, 0f);
+            GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(1f, 0.85f, 0.55f, 0.65f), 0f, 0f);
 
             if (weapons) DrawShipGuns(ship);
 
-            float ty = ship.yMax + 6;
-            UIKit.Text(new Rect(panel.x, ty, panel.width, 20), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 14,
+            float ty = panel.yMax - UIKit.Pad - 18;
+            UIKit.Text(new Rect(panel.x, ty, panel.width, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 14,
                 n > 0.25f ? UIKit.Cream : UIKit.Red, true, TextAnchor.MiddleCenter);
         }
 
@@ -315,9 +318,9 @@ namespace Naval
         void DrawSteamCard(float H, AssetLibrary lib)
         {
             const float pw = 180f, sw = 72f, sh = 168f, ph = 262f;
-            var panel = new Rect(16, H - 16 - ph, pw, ph);
+            var panel = new Rect(UIKit.Pad, H - UIKit.Pad - ph, pw, ph);
             UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
-            if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 1f, 1f, 0.9f));
+            if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 0.62f, 0.58f, 0.9f));
             UIKit.Sprite(panel, lib.uiCardFrame);
 
             var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 26, sw, sh);
@@ -339,7 +342,7 @@ namespace Naval
         void DrawSailCard(float W, float H)
         {
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
-            var panel = new Rect(W - 16 - 176, H - 16 - 56, 176, 56);
+            var panel = new Rect(W - UIKit.Pad - 176, H - UIKit.Pad - 56, 176, 56);
             UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
             UIKit.Text(new Rect(panel.x + 16, panel.y + 9, panel.width - 32, 18), sail, 13, UIKit.Gold, true);
             UIKit.Pips(new Rect(panel.x + 16, panel.y + 33, panel.width - 32, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
@@ -402,7 +405,8 @@ namespace Naval
             bool up = ready >= 1f;
             float rad = r.width * 0.5f;
             if (selected) UIKit.Box(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), UIKit.WithAlpha(UIKit.Gold, 0.95f), rad + 3);
-            UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.9f), rad);
+            UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.92f), rad);
+            UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f), 1f, rad);
             if (!up)
             {
                 float fh = r.height * ready;

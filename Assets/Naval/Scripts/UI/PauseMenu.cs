@@ -79,7 +79,7 @@ namespace Naval
         bool Confirm(Rect r, string id, string label, string hint)
         {
             bool armed = confirming == id && Time.unscaledTime < confirmUntil;
-            if (!UIKit.Button(r, armed ? "CLICK AGAIN TO CONFIRM" : label, false, armed ? 13 : 16)) return false;
+            if (!UIKit.Button(r, armed ? "CLICK AGAIN TO CONFIRM" : label, false, armed ? 13 : 15)) return false;
             if (armed) return true;
             confirming = id;
             confirmUntil = Time.unscaledTime + 3f;
@@ -100,21 +100,20 @@ namespace Naval
             }
 
             UIKit.Dim(size, 0.55f);
-            const float w = 380f;
-            float h = 362f;
+            const float w = 400f, bh = 44f;
+            float gap = UIKit.Gap * 1.5f;
+            float h = 404f;
             var r = new Rect(size.x * 0.5f - w * 0.5f, size.y * 0.5f - h * 0.5f, w, h);
-            UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.96f));
-            UIKit.Text(new Rect(r.x, r.y + 18, w, 40), Net.Online ? "MENU" : "PAUSED", 32, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 58, w, 16), Net.Online ? "the sea doesn't stop for you in a crew" : "Esc to resume", 11, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            var body = UIKit.Window(r, Net.Online ? "MENU" : "PAUSED", Net.Online ? "the sea doesn't stop for you in a crew" : "Esc to resume");
 
-            float bx = r.x + 40, bw = w - 80, y = r.y + 92;
-            if (UIKit.Button(new Rect(bx, y, bw, 46), "RESUME", true, 18)) { Close(); return; }
-            y += 58;
-            if (UIKit.Button(new Rect(bx, y, bw, 42), "SETTINGS", false, 16)) settings = true;
-            y += 54;
+            float bx = body.x + 12f, bw = body.width - 24f, y = body.y;
+            if (UIKit.Button(new Rect(bx, y, bw, bh + 4), "RESUME", true, 18)) { Close(); return; }
+            y += bh + 4 + gap;
+            if (UIKit.Button(new Rect(bx, y, bw, bh), "SETTINGS", false, 15)) settings = true;
+            y += bh + UIKit.Section;
 
             // Leaving the voyage.
-            var b = new Rect(bx, y, bw, 42);
+            var b = new Rect(bx, y, bw, bh);
             string note;
             if (!Net.Online && Tutorial.Active)
             {
@@ -136,11 +135,11 @@ namespace Naval
                 note = "you're the host: everyone is sent home";
                 if (Confirm(b, "endall", "END GAME FOR EVERYONE", note)) { Close(); NetSession.Instance?.Leave(); return; }
             }
-            UIKit.Text(new Rect(bx, b.yMax + 3, bw, 14), note, 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
-            y += 66;
+            UIKit.Text(new Rect(bx, b.yMax + 4, bw, 14), note, 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            y += bh + 4 + 14 + gap;
 
 #if !UNITY_WEBGL
-            if (Confirm(new Rect(bx, y, bw, 42), "quit", "QUIT GAME", null))
+            if (Confirm(new Rect(bx + 40, y, bw - 80, bh - 6), "quit", "QUIT GAME", null))
             {
                 if (Net.Online) NetSession.Instance?.Leave();
                 Application.Quit();

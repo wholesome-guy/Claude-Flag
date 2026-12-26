@@ -57,8 +57,14 @@ namespace Naval
 
         static int dragging = -1;
 
-        /// <summary>The settings panel's contents, laid out in <paramref name="r"/>.</summary>
-        public static void Draw(Rect r)
+        /// <summary>How tall the settings were last time they were drawn, so windows can fit them.</summary>
+        static float drawnHeight = 450f;
+
+        /// <summary>A <see cref="UIKit.Window"/> that fits the settings exactly (title, ornament, rows, margin).</summary>
+        public static float WindowHeight => 114f + drawnHeight;
+
+        /// <summary>The settings panel's contents, laid out in <paramref name="r"/>. Returns the height used.</summary>
+        public static float Draw(Rect r)
         {
             float x = r.x, w = r.width, y = r.y;
             float labelW = 170f, ctlX = x + labelW, ctlW = Mathf.Min(320f, w - labelW - 70f);
@@ -70,37 +76,37 @@ namespace Naval
             }
 
             UIKit.Heading(new Rect(x, y, w, 14), "SOUND");
-            y += 26;
+            y += 28;
             Row("Master volume", null);
             MasterVolume = Slider(0, new Rect(ctlX, y + 2, ctlW, 18), MasterVolume, $"{MasterVolume * 100f:0}%");
-            y += 36;
+            y += 40;
             Row("Music", null);
             MusicVolume = Slider(1, new Rect(ctlX, y + 2, ctlW, 18), MusicVolume, $"{MusicVolume * 100f:0}%");
-            y += 36;
+            y += 40;
             Row("Crew voices", null);
             float voice01 = VoiceChat.Volume / VoiceChat.MaxVolume;
             float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), voice01, $"{VoiceChat.Volume * 100f:0}%");
             if (v01 != voice01) VoiceChat.Volume = v01 * VoiceChat.MaxVolume;   // only on a change: the setter writes the save
-            y += 36;
+            y += 40;
             Row("Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 28), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
-            y += 46;
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
+            y += 52;
 
             UIKit.Heading(new Rect(x, y, w, 14), "CONTROLS");
-            y += 26;
+            y += 28;
             Row("Mouse sensitivity", null);
             float m01 = Mathf.InverseLerp(0.25f, 2.5f, MouseScale);
             m01 = Slider(2, new Rect(ctlX, y + 2, ctlW, 18), m01, $"{MouseScale:0.00}×");
             MouseScale = Mathf.Lerp(0.25f, 2.5f, m01);
-            y += 36;
+            y += 40;
             Row("Attack warnings", "red marks on the sea");
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "ON", AttackWarnings, 12)) AttackWarnings = true;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 28), "OFF", !AttackWarnings, 12)) AttackWarnings = false;
-            y += 46;
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", AttackWarnings, 12)) AttackWarnings = true;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !AttackWarnings, 12)) AttackWarnings = false;
+            y += 52;
 
             UIKit.Heading(new Rect(x, y, w, 14), "GRAPHICS");
-            y += 26;
+            y += 28;
 
             var names = QualitySettings.names;
             if (names.Length > 1)
@@ -109,18 +115,20 @@ namespace Naval
                 int q = QualitySettings.GetQualityLevel();
                 float bw = Mathf.Min(150f, (ctlW + 70f - 10f * (names.Length - 1)) / names.Length);
                 for (int i = 0; i < names.Length; i++)
-                    if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 28), names[i].ToUpperInvariant(), i == q, 11) && i != q)
+                    if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 30), names[i].ToUpperInvariant(), i == q, 11) && i != q)
                         QualitySettings.SetQualityLevel(i, true);
-                y += 44;
+                y += 48;
             }
 
 #if !UNITY_WEBGL
             Row("Window", null);
             bool full = Screen.fullScreen;
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 28), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
-            y += 44;
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
+            y += 48;
 #endif
+            drawnHeight = y - r.y - 18f;   // the last row's spacing isn't needed below it
+            return drawnHeight;
         }
 
         /// <summary>
@@ -129,13 +137,15 @@ namespace Naval
         /// </summary>
         public static bool Overlay(Vector2 size)
         {
-            UIKit.Dim(size, 0.45f);
-            float pw = Mathf.Min(640f, size.x - 40f), ph = Mathf.Min(580f, size.y - 40f);
+            UIKit.Dim(size, 0.5f);
+            // Header (title and ornament) + the settings + a gap + CLOSE + the bottom margin.
+            float pw = Mathf.Min(640f, size.x - UIKit.Section * 2f);
+            float ph = Mathf.Min(WindowHeight + 40f + UIKit.Section, size.y - UIKit.Section * 2f);
             var r = new Rect(size.x * 0.5f - pw * 0.5f, size.y * 0.5f - ph * 0.5f, pw, ph);
-            UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.97f));
-            UIKit.Text(new Rect(r.x, r.y + 16, r.width, 36), "SETTINGS", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            Draw(new Rect(r.x + 36, r.y + 70, r.width - 72, r.height - 130));
-            return UIKit.Button(new Rect(r.x + r.width * 0.5f - 90, r.yMax - 52, 180, 36), "CLOSE", true, 14);
+            var content = UIKit.Window(r, "SETTINGS", null, null, null, 26);
+            const float bh = 40f;
+            Draw(new Rect(content.x, content.y, content.width, content.height - bh - UIKit.Section));
+            return UIKit.Button(new Rect(r.center.x - 100, r.yMax - UIKit.Section - bh, 200, bh), "CLOSE", true, 15);
         }
 
         /// <summary>A 0..1 slider with a value read-out to its right.</summary>

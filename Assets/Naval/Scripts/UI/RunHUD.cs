@@ -163,7 +163,7 @@ namespace Naval
             string name = string.IsNullOrEmpty(who.displayName) ? "a crewmate" : who.displayName.ToUpperInvariant();
             float w = 420f;
             var r = new Rect(W * 0.5f - w * 0.5f, H - 132f, w, 74f);
-            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, new Color(0.05f, 0.06f, 0.08f, 0.85f));
+            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, UIKit.WithAlpha(UIKit.Ink, 0.85f));
             UIKit.Text(new Rect(r.x, r.y + 8, w, 14), me.Escaped ? "ESCAPED  ·  SPECTATING" : "SUNK  ·  SPECTATING", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 22, w, 28), name, 22, UIKit.Cream, true, TextAnchor.MiddleCenter);
             if (count > 1)
@@ -202,7 +202,7 @@ namespace Naval
 
             float w = Mathf.Max(UIKit.TextWidth(who.ToUpperInvariant(), 20, true), UIKit.TextWidth(jab, 13)) + 60f;
             var r = new Rect(W * 0.5f - w * 0.5f, H * 0.24f, w, 84f);
-            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, new Color(0.05f, 0.06f, 0.08f, 0.88f));
+            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, UIKit.WithAlpha(UIKit.Ink, 0.88f));
             UIKit.Text(new Rect(r.x, r.y + 10, w, 14), "SLOW SEAS  ·  STILL CHOOSING", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 26, w, 28), who.ToUpperInvariant(), 20, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 56, w, 18), jab, 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
@@ -217,7 +217,7 @@ namespace Naval
             string t = NetSession.Notice.ToUpperInvariant();
             float w = UIKit.TextWidth(t, 14, true) + 40f;
             var r = new Rect(W * 0.5f - w * 0.5f, 20f, w, 38f);
-            UIKit.Box(r, new Color(0.35f, 0.08f, 0.06f, 0.9f * a), 12f);
+            UIKit.Box(r, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f * a), 12f);
             UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, a), 1.5f, 12f);
             UIKit.Text(r, t, 14, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
         }
@@ -285,7 +285,7 @@ namespace Naval
                 float w = warn ? 210f : 150f;
                 var r = new Rect(W * 0.5f - w * 0.5f, y, w, 52);
                 float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
-                UIKit.Panel(r, warn ? UIKit.WithAlpha(UIKit.Gold, pulse) : null, 10f, warn ? new Color(0.25f, 0.18f, 0.04f, 0.9f) : UIKit.InkSoft);
+                UIKit.Panel(r, warn ? UIKit.WithAlpha(UIKit.Gold, pulse) : null, 10f, warn ? UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f) : UIKit.InkSoft);
                 UIKit.Text(new Rect(r.x, r.y + 9, r.width, 12), warn ? "UPGRADE INCOMING - HOLD FIRE" : "NEXT UPGRADE", 9, UIKit.Gold, true, TextAnchor.MiddleCenter);
                 bool soon = up.TimeToNext < 5f;
                 UIKit.Text(new Rect(r.x, r.y + 22, r.width, 22), t, warn ? 20 : 18, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
@@ -449,13 +449,13 @@ namespace Naval
             string label = $"{name}  {UIKit.Distance(dist)}";
             float lw = UIKit.TextWidth(label, 11, true) + 14f;
             var lr = new Rect(p.x - lw * 0.5f, ring.yMax + 5, lw, 18);
-            UIKit.Box(lr, new Color(0.05f, 0.06f, 0.08f, 0.7f * alpha), 9f);
+            UIKit.Box(lr, UIKit.WithAlpha(UIKit.Ink, 0.7f * alpha), 9f);
             UIKit.Text(lr, label, 11, UIKit.WithAlpha(color, alpha), true, TextAnchor.MiddleCenter);
         }
 
         void DrawFeed(float W)
         {
-            float y = 76f; // below the cargo panel and the haven status
+            float y = 92f; // below the cargo panel and the haven status line, with a gap
             int shown = 0;
             for (int i = RunLog.Entries.Count - 1; i >= 0 && shown < 6; i--)
             {
@@ -466,7 +466,8 @@ namespace Naval
                 float slide = Mathf.Clamp01(1f - age * 5f) * 30f;
                 float tw = Mathf.Min(UIKit.TextWidth(e.text, 13, true), W * 0.4f);
                 var r = new Rect(W - 16 - tw - 24 + slide, y, tw + 24, 24);
-                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.72f * a), 6f);
+                UIKit.Box(r, UIKit.WithAlpha(UIKit.InkDeep, 0.9f * a), 6f); // solid enough to stay wine-dark over a bright sky
+                UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f * a), 1f, 6f);
                 UIKit.Box(new Rect(r.x, r.y + 4, 3, r.height - 8), UIKit.WithAlpha(e.color, a), 1.5f);
                 UIKit.Text(new Rect(r.x + 12, r.y, r.width - 16, r.height), e.text, 13, UIKit.WithAlpha(e.color, a), true);
                 y += 28;
@@ -519,11 +520,12 @@ namespace Naval
             int left = up.Chooser ? up.Chooser.PendingLevels : 0;
             int n = up.Offer.Count;
             CardLayout(n, size, out float cw, out float ch, out float gap, out float x0, out float y);
-            UIKit.Text(new Rect(0, y - 120, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(0, y - 70, W, 24), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(0, y - 132, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Ornament(W * 0.5f, y - 76, 220f);
+            UIKit.Text(new Rect(0, y - 66, W, 22), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
             string keys = n > 3 ? "1 / 2 / 3 / 4" : "1 / 2 / 3";
             string sub = $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
-            UIKit.Text(new Rect(0, y - 44, W, 20), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(0, y - 40, W, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             // Every card looks the same: the roll may lean on the captain's situation,
             // but that is never shown. Reading the cards is the player's job.
@@ -532,8 +534,7 @@ namespace Naval
                 var hit = new Rect(x0 + i * (cw + gap), y, cw, ch);
                 bool hover = hit.Contains(Event.current.mousePosition);
                 var r = hover ? new Rect(hit.x, hit.y - 10, hit.width, hit.height) : hit;
-                if (hover) UIKit.Box(new Rect(r.x - 6, r.y - 6, r.width + 12, r.height + 12), new Color(1f, 0.8f, 0.3f, 0.12f), 18f);
-                DrawCardFace(r, up.Offer[i], i, hover);
+                                DrawCardFace(r, up.Offer[i], i, hover);
                 if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) up.Pick(i);
             }
         }
@@ -545,16 +546,18 @@ namespace Naval
             var lib = AssetLibrary.I;
             if (lib != null && lib.uiCardFrame != null && lib.uiCardBacking != null)
             {
+                // The pack's copper card frame on its rust backing, the backing warmed toward the logo's crimson.
                 if (lit) UIKit.Box(new Rect(r.x - 5, r.y - 5, r.width + 10, r.height + 10), new Color(1f, 0.78f, 0.35f, 0.35f), 16f);
                 UIKit.Box(new Rect(r.x + 4, r.y + 6, r.width, r.height), new Color(0f, 0f, 0f, 0.35f), 14f);
-                UIKit.Sprite(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), lib.uiCardBacking);
-                UIKit.Box(new Rect(r.x + 14, r.y + 14, r.width - 28, r.height - 28), new Color(0.05f, 0.03f, 0.02f, 0.45f), 6f);
+                UIKit.Sprite(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), lib.uiCardBacking, new Color(1f, 0.62f, 0.58f));
+                UIKit.Box(new Rect(r.x + 14, r.y + 14, r.width - 28, r.height - 28), new Color(0.05f, 0.02f, 0.02f, 0.45f), 6f);
                 UIKit.Sprite(r, lib.uiCardFrame, lit ? new Color(1f, 0.92f, 0.75f) : Color.white);
                 return 14f;
             }
-            UIKit.Panel(r, lit ? UIKit.Gold : UIKit.Edge, 14f, new Color(0.09f, 0.08f, 0.07f, 0.97f));
-            // Inner border, like a printed card.
-            UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), new Color(UIKit.Edge.r, UIKit.Edge.g, UIKit.Edge.b, 0.25f), 1f, 9f);
+            // Without the pack: a dark card with a crimson panel behind the art and the logo's gold double edge.
+            if (lit) UIKit.Box(new Rect(r.x - 6, r.y - 6, r.width + 12, r.height + 12), UIKit.WithAlpha(UIKit.Gold, 0.22f), 18f);
+            UIKit.Panel(r, lit ? UIKit.Gold : UIKit.Edge, 14f, UIKit.InkDeep);
+            UIKit.Plate(new Rect(r.x + 8, r.y + 8, r.width - 16, 146), UIKit.WithAlpha(UIKit.CrimsonDeep, lit ? 0.95f : 0.75f), 10f);
             return 0f;
         }
 
@@ -587,13 +590,13 @@ namespace Naval
 
         static void DrawCardBack(Rect r)
         {
-            UIKit.Panel(r, UIKit.Gold, 14f, new Color(0.12f, 0.09f, 0.05f, 0.98f));
-            UIKit.Outline(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14), UIKit.WithAlpha(UIKit.Gold, 0.5f), 1.5f, 9f);
-            UIKit.Outline(new Rect(r.x + 16, r.y + 16, r.width - 32, r.height - 32), UIKit.WithAlpha(UIKit.Gold, 0.25f), 1f, 6f);
+            UIKit.Panel(r, UIKit.Gold, 14f, UIKit.InkDeep);
+            UIKit.Plate(new Rect(r.x + 8, r.y + 8, r.width - 16, r.height - 16), UIKit.WithAlpha(UIKit.CrimsonDeep, 0.95f), 10f);
+            UIKit.Outline(new Rect(r.x + 16, r.y + 16, r.width - 32, r.height - 32), UIKit.WithAlpha(UIKit.Gold, 0.35f), 1f, 6f);
             float d = r.width * 0.42f;
             var c = new Rect(r.center.x - d * 0.5f, r.center.y - d * 0.5f, d, d);
             UIKit.Box(c, UIKit.WithAlpha(UIKit.Gold, 0.85f), d * 0.5f);
-            UIKit.Box(new Rect(c.x + 6, c.y + 6, d - 12, d - 12), new Color(0.12f, 0.09f, 0.05f, 1f), d * 0.5f - 6f);
+            UIKit.Box(new Rect(c.x + 6, c.y + 6, d - 12, d - 12), UIKit.Crimson, d * 0.5f - 6f);
             UIKit.Box(new Rect(c.center.x - d * 0.18f, c.center.y - d * 0.18f, d * 0.36f, d * 0.36f), UIKit.Gold, d * 0.18f);
         }
 
@@ -665,6 +668,8 @@ namespace Naval
         Texture2D titleArt;
         static Texture2D fadeTex;
         bool titleArtLoaded;
+        Texture2D titleLogo;
+        bool titleLogoLoaded;
 
         void DrawTitle(RunDirector run, float W, float H)
         {
@@ -672,45 +677,65 @@ namespace Naval
             if (!titleArtLoaded) { titleArt = Resources.Load<Texture2D>("UI/TitleArt"); titleArtLoaded = true; }
             if (titleArt != null) GUI.DrawTexture(new Rect(0, 0, W, H), titleArt, ScaleMode.ScaleAndCrop);
 
-            // Darken the left side for the menu; the harbour (or the art) shows on the right.
-            float band = Mathf.Max(460f, W * 0.42f);
-            UIKit.Box(new Rect(0, 0, band, H), new Color(0.01f, 0.02f, 0.04f, 0.72f));
+            // The menu lives in a dark band on the left; the ship and the harbour show on the right.
+            // The band fades out smoothly (one stretched texture: no seams between strips).
+            float band = Mathf.Clamp(W * 0.4f, 440f, 640f);
+            var shade = UIKit.WithAlpha(UIKit.Ink, 0.78f);
+            UIKit.Box(new Rect(0, 0, band, H), shade);
             if (fadeTex == null)
             {
-                // One smooth horizontal fade, drawn stretched: no seams between strips.
                 fadeTex = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
                 for (int i = 0; i < 64; i++) fadeTex.SetPixel(i, 0, new Color(1f, 1f, 1f, Mathf.SmoothStep(1f, 0f, i / 63f)));
                 fadeTex.Apply();
             }
-            GUI.DrawTexture(new Rect(band, 0, 192f, H), fadeTex, ScaleMode.StretchToFill, true, 0f, new Color(0.01f, 0.02f, 0.04f, 0.72f), 0f, 0f);
+            GUI.DrawTexture(new Rect(band, 0, 220f, H), fadeTex, ScaleMode.StretchToFill, true, 0f, shade, 0f, 0f);
 
-            float x = Mathf.Max(48f, W * 0.07f), y = H * 0.2f;
-            // Title with a drop shadow.
-            UIKit.Text(new Rect(x + 3, y + 4, band, 90), GameTitle, 76, new Color(0f, 0f, 0f, 0.6f), true);
-            UIKit.Text(new Rect(x, y, band, 90), GameTitle, 76, UIKit.Gold, true);
-            UIKit.Line(new Rect(x + 4, y + 96, 220, 2f), UIKit.WithAlpha(UIKit.Gold, 0.7f));
+            // One centred column: the logo first (the biggest, brightest thing on screen), then the buttons, all one
+            // size, one font and evenly spaced. SET OUT leads by being first and the only crimson one, not by size.
+            if (!titleLogoLoaded) { titleLogo = Resources.Load<Texture2D>("UI/TitleLogo"); titleLogoLoaded = true; }
+            float colW = Mathf.Min(band - UIKit.Section * 2f, 440f);
+            float cx = band * 0.5f;
+            float logoW = colW, logoH = 0f;
+            if (titleLogo != null)
+            {
+                float aspect = (float)titleLogo.width / titleLogo.height;
+                logoH = Mathf.Min(logoW / aspect, H * 0.36f);
+                logoW = logoH * aspect;
+            }
+            else logoH = 90f;
 
-            y += 170;
-            const float bw = 300f, bh = 50f, gap = 14f;
-            if (UIKit.Button(new Rect(x, y, bw, bh + 6), "SET OUT", true, 22)) { titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
-            y += bh + 6 + gap;
-            if (UIKit.Button(new Rect(x, y, bw, bh), "TUTORIAL", false, 17)) { titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
-            y += bh + gap;
-            if (UIKit.Button(new Rect(x, y, bw, bh), "PLAYGROUND", DebugPanel.Playground, 17)) { titleSettings = false; DebugPanel.EnterPlayground(); }
-            y += bh + gap;
-            if (UIKit.Button(new Rect(x, y, bw, bh), "SETTINGS", titleSettings, 17)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
-            y += bh + gap;
+            const float bw = 300f, bh = 52f;
+            const int font = 18;
+            float gap = UIKit.Gap * 1.75f;
+#if UNITY_WEBGL
+            const int buttons = 4;
+#else
+            const int buttons = 5;
+#endif
+            float groupH = logoH + UIKit.Section * 1.5f + buttons * bh + (buttons - 1) * gap;
+            float y = Mathf.Max(UIKit.Section, (H - groupH) * 0.5f);
+
+            if (titleLogo != null) GUI.DrawTexture(new Rect(cx - logoW * 0.5f, y, logoW, logoH), titleLogo, ScaleMode.ScaleToFit, true);
+            else UIKit.Text(new Rect(cx - colW * 0.5f, y, colW, logoH), GameTitle, 72, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            y += logoH + UIKit.Section * 1.5f;
+
+            Rect Next() { var b = new Rect(cx - bw * 0.5f, y, bw, bh); y += bh + gap; return b; }
+            if (UIKit.Button(Next(), "SET OUT", true, font)) { titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
+            if (UIKit.Button(Next(), "TUTORIAL", false, font)) { titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
+            if (UIKit.Button(Next(), "PLAYGROUND", DebugPanel.Playground, font)) { titleSettings = false; DebugPanel.EnterPlayground(); }
+            if (UIKit.Button(Next(), "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
 #if !UNITY_WEBGL
-            if (UIKit.Button(new Rect(x, y, bw, bh), "QUIT", false, 17)) Application.Quit();
+            if (UIKit.Button(Next(), "QUIT", false, font)) Application.Quit();
 #endif
 
             if (titleSettings)
             {
-                float pw = Mathf.Min(620f, W - band - 80f), ph = 540f;
-                var r = new Rect(Mathf.Max(band + 40f, W - pw - 60f), H * 0.5f - ph * 0.5f, pw, ph);
-                UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
-                UIKit.Text(new Rect(r.x, r.y + 16, r.width, 36), "SETTINGS", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
-                GameSettings.Draw(new Rect(r.x + 36, r.y + 70, r.width - 72, r.height - 90));
+                // Settings open beside the menu, centred in the space on the right.
+                float space = W - band;
+                float pw = Mathf.Min(640f, space - UIKit.Section * 2f), ph = Mathf.Min(GameSettings.WindowHeight, H - UIKit.Section * 2f);
+                var r = new Rect(band + (space - pw) * 0.5f, H * 0.5f - ph * 0.5f, pw, ph);
+                var content = UIKit.Window(r, "SETTINGS", null, null, null, 26);
+                GameSettings.Draw(content);
             }
         }
 
@@ -719,28 +744,28 @@ namespace Naval
             UIKit.Dim(new Vector2(W, H), 0.35f);
             float ph = Mathf.Min(760f, H - 32f);
             var r = new Rect(W * 0.5f - 400, H * 0.5f - ph * 0.5f, 800, ph);
-            UIKit.Panel(r, null, 16f, new Color(0.06f, 0.07f, 0.09f, 0.94f));
+            var body = UIKit.Window(r, "SAFE HAVEN", $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.");
 
-            if (!Net.Online && UIKit.Button(new Rect(r.x + 18, r.y + 18, 92, 26), "TITLE", false, 11)) titlePassed = false;
-            if (UIKit.Button(new Rect(r.xMax - 128, r.y + 18, 110, 26), "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
-            UIKit.Text(new Rect(r.x, r.y + 18, r.width, 46), "SAFE HAVEN", 38, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 64, r.width, 18),
-                $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.", 13, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            // Small corner buttons, the same size on both sides.
+            const float cbw = 104f, cbh = 30f;
+            if (!Net.Online && UIKit.Button(new Rect(r.x + UIKit.Section, r.y + UIKit.Section, cbw, cbh), "TITLE", false, 11)) titlePassed = false;
+            if (UIKit.Button(new Rect(r.xMax - UIKit.Section - cbw, r.y + UIKit.Section, cbw, cbh), "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
 
-            // Tabs.
+            // Tabs: the open one is crimson.
             string[] tabs = { "EQUIPMENT", "SHOP", "CREW" };
-            float tw = 170f, tx = r.x + r.width * 0.5f - (tabs.Length * tw + (tabs.Length - 1) * 8f) * 0.5f, ty = r.y + 96;
+            const float tw = 172f, th = 36f;
+            float tx = r.center.x - (tabs.Length * tw + (tabs.Length - 1) * UIKit.Gap) * 0.5f, ty = body.y;
             for (int i = 0; i < tabs.Length; i++)
             {
-                var tr = new Rect(tx + i * (tw + 8f), ty, tw, 34);
+                var tr = new Rect(tx + i * (tw + UIKit.Gap), ty, tw, th);
                 bool on = (int)havenTab == i;
                 string label = tabs[i];
                 if (i == 2 && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
                 if (UIKit.Button(tr, label, on, 13)) { havenTab = (HavenTab)i; havenRow = 0; }
             }
-            UIKit.Line(new Rect(r.x + 32, ty + 44, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
 
-            var content = new Rect(r.x + 32, ty + 60, r.width - 64, r.yMax - 100 - (ty + 60));
+            const float footer = 96f;
+            var content = new Rect(body.x, ty + th + UIKit.Section, body.width, r.yMax - footer - UIKit.Pad - (ty + th + UIKit.Section));
             switch (havenTab)
             {
                 case HavenTab.Equipment: DrawEquipment(content); break;
@@ -748,20 +773,23 @@ namespace Naval
                 default: DrawCrewTab(content); break;
             }
 
-            // Footer: tutorial on the left, set sail in the middle.
-            UIKit.Line(new Rect(r.x + 32, r.yMax - 88, r.width - 64, 1f), UIKit.WithAlpha(UIKit.Edge, 0.35f));
-            var tut = new Rect(r.x + 32, r.yMax - 70, 170, 44);
-            if (UIKit.Button(tut, "TUTORIAL", false, 14, !Net.Online)) { TutorialFromTitle = false; Tutorial.Begin(run); }
-            UIKit.Text(new Rect(tut.x, tut.yMax + 2, tut.width, 14), Net.Online ? "single-player only" : "learn the controls", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
-
-            var sail = new Rect(r.x + r.width * 0.5f - 150, r.yMax - 74, 300, 54);
+            // Footer, under an ornament: SET SAIL (the main action) in the middle, tutorial on the left,
+            // what's worn on the right. Everything sits on one centre line.
+            float fy = r.yMax - UIKit.Pad - footer;
+            UIKit.Ornament(r.center.x, fy + UIKit.Gap, body.width, 0.7f);
+            float midY = fy + UIKit.Gap + (footer - UIKit.Gap) * 0.5f;
+            var sail = new Rect(r.center.x - 150, midY - 27, 300, 54);
             var ns = NetSession.Instance;
             if (Net.IsClient)
                 UIKit.Text(sail, ns != null && ns.IsConnecting ? "Connecting..." : "Waiting for the host to set sail", 16, UIKit.Muted, true, TextAnchor.MiddleCenter);
             else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22)) run.SetSail();
 
+            var tut = new Rect(body.x, midY - 26, 160, 38);
+            if (UIKit.Button(tut, "TUTORIAL", false, 13, !Net.Online)) { TutorialFromTitle = false; Tutorial.Begin(run); }
+            UIKit.Text(new Rect(tut.x, tut.yMax + 4, tut.width, 14), Net.Online ? "single-player only" : "learn the controls", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
+
             int worn = Trinkets.Equipped.Count;
-            UIKit.Text(new Rect(r.xMax - 232, r.yMax - 70, 200, 44), $"wearing {worn} / {Trinkets.Slots}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
+            UIKit.Text(new Rect(body.xMax - 160, midY - 12, 160, 24), $"WEARING {worn} / {Trinkets.Slots}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
         }
 
         /// <summary>A row of goods chips: a coloured gem for each kind and how many (with a + for a haul).</summary>
@@ -774,7 +802,7 @@ namespace Naval
                 var g = all[i];
                 int n = counts != null && i < counts.Length ? counts[i] : 0;
                 var cr = new Rect(r.x + i * (cw + 8f), r.y, cw, r.height);
-                UIKit.Box(cr, new Color(1f, 1f, 1f, n > 0 ? 0.07f : 0.03f), 8f);
+                UIKit.Box(cr, new Color(1f, 0.86f, 0.76f, n > 0 ? 0.07f : 0.03f), 8f);
                 DrawGoodsIcon(new Rect(cr.x + 8, cr.y + (cr.height - 22f) * 0.5f, 22, 22), g, n > 0 ? 1f : 0.35f);
                 UIKit.Text(new Rect(cr.x + 36, cr.y + 2, cw - 40, cr.height * 0.55f), haul ? (n > 0 ? "+" + n : "-") : n.ToString(), 16,
                     n > 0 ? Hold.Colour(g) : UIKit.Muted, true);
@@ -815,7 +843,7 @@ namespace Naval
                 var cr = new Rect(c.x + (i % cols) * (cw + gap), y + (i / cols) * (ch + gap), cw, ch);
                 bool sold = Hold.Sold(t.id), afford = Hold.CanAfford(t);
                 Color tier = Trinkets.TierColor(t.tier);
-                UIKit.Box(cr, sold ? new Color(0f, 0f, 0f, 0.3f) : new Color(1f, 1f, 1f, 0.05f), 10f);
+                UIKit.Box(cr, sold ? new Color(0f, 0f, 0f, 0.3f) : new Color(1f, 0.86f, 0.76f, 0.05f), 10f);
                 UIKit.Outline(cr, UIKit.WithAlpha(tier, sold ? 0.2f : 0.6f), 1.5f, 10f);
                 TrinketIcons.Draw(new Rect(cr.x + 10, cr.y + 10, 40, 40), t, sold);
                 UIKit.Text(new Rect(cr.x + 58, cr.y + 8, cw - 66, 18), t.title, 14, sold ? UIKit.Muted : tier, true);
@@ -864,7 +892,7 @@ namespace Naval
                     continue;
                 }
                 bool hover = sr.Contains(Event.current.mousePosition);
-                UIKit.Box(sr, hover ? new Color(0.5f, 0.37f, 0.12f, 0.85f) : new Color(0.42f, 0.31f, 0.1f, 0.75f), 10f);
+                UIKit.Box(sr, hover ? UIKit.WithAlpha(UIKit.Crimson, 0.9f) : UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f), 10f);
                 UIKit.Outline(sr, UIKit.WithAlpha(UIKit.Gold, 0.7f), 1.5f, 10f);
                 TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + (slotH - iconS) * 0.5f, iconS, iconS), t);
                 // Name and effect as one block, centred on the slot's height beside the icon.
@@ -907,7 +935,7 @@ namespace Naval
             {
                 // The bar: click above or below the thumb to page.
                 var track = new Rect(list.xMax - 12, list.y + 8, 6, list.height - 16);
-                UIKit.Box(track, new Color(1f, 1f, 1f, 0.06f), 3f);
+                UIKit.Box(track, new Color(1f, 0.86f, 0.76f, 0.06f), 3f);
                 float th = track.height * vis / rows;
                 float ty0 = track.y + (track.height - th) * (havenRow / (float)maxFirst);
                 UIKit.Box(new Rect(track.x, ty0, track.width, th), new Color(1f, 1f, 1f, 0.35f), 3f);
@@ -931,7 +959,7 @@ namespace Naval
                 bool hover = have && cr.Contains(Event.current.mousePosition);
                 Color tier = Trinkets.TierColor(t.tier);
 
-                Color fill = on ? new Color(0.42f, 0.31f, 0.1f, 0.75f) : have ? new Color(1f, 1f, 1f, hover ? 0.1f : 0.05f) : new Color(1f, 1f, 1f, 0.02f);
+                Color fill = on ? UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f) : have ? new Color(1f, 0.86f, 0.76f, hover ? 0.1f : 0.05f) : new Color(1f, 0.86f, 0.76f, 0.02f);
                 UIKit.Box(cr, fill, 10f);
                 if (on) UIKit.Outline(cr, UIKit.WithAlpha(UIKit.Gold, 0.75f), 1.5f, 10f);
                 else if (have) UIKit.Outline(cr, UIKit.WithAlpha(tier, hover ? 0.9f : 0.5f), 1.5f, 10f);
@@ -989,14 +1017,11 @@ namespace Naval
             float W = size.x, H = size.y;
             bool won = run.Phase == RunPhase.Won;
             UIKit.Dim(size, 0.55f);
-            float ph = Mathf.Min(520f, H - 32f);
-            var r = new Rect(W * 0.5f - 320, H * 0.5f - ph * 0.5f, 640, ph);
-            UIKit.Panel(r, won ? UIKit.WithAlpha(UIKit.Gold, 0.8f) : UIKit.WithAlpha(UIKit.Red, 0.7f), 16f, new Color(0.06f, 0.07f, 0.09f, 0.95f));
-
-            UIKit.Text(new Rect(r.x, r.y + 22, r.width, 48), Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? "ESCAPED" : "ALL HANDS LOST", 40, won ? UIKit.Gold : UIKit.Red, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 70, r.width, 20),
-                won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.",
-                13, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            float ph = Mathf.Min(600f, H - UIKit.Section * 2f);
+            var r = new Rect(W * 0.5f - 340, H * 0.5f - ph * 0.5f, 680, ph);
+            string title = Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? "ESCAPED" : "ALL HANDS LOST";
+            string line = won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.";
+            var body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
 
             // Stat tiles.
             var stats = new List<(string label, string value, Color color)>
@@ -1006,21 +1031,22 @@ namespace Naval
                 ("SHIPS SUNK", run.ShipsSunk.ToString(), UIKit.Cream),
                 ("LEVEL", me != null ? me.Level.ToString() : "-", UIKit.Cream),
             };
-            float tw = (r.width - 64 - (stats.Count - 1) * 10) / stats.Count, ty = r.y + 106;
+            float tw = (body.width - (stats.Count - 1) * UIKit.Gap) / stats.Count, ty = body.y;
             for (int i = 0; i < stats.Count; i++)
             {
-                var t = new Rect(r.x + 32 + i * (tw + 10), ty, tw, 70);
-                UIKit.Box(t, new Color(1f, 1f, 1f, 0.05f), 10f);
+                var t = new Rect(body.x + i * (tw + UIKit.Gap), ty, tw, 70);
+                UIKit.Box(t, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.55f), 10f);
+                UIKit.Outline(t, UIKit.WithAlpha(UIKit.Edge, 0.35f), 1f, 10f);
                 UIKit.Text(new Rect(t.x, t.y + 8, t.width, 30), stats[i].value, 24, stats[i].color, true, TextAnchor.MiddleCenter);
                 UIKit.Text(new Rect(t.x, t.y + 44, t.width, 16), stats[i].label, 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
             }
 
-            float y = ty + 92, x = r.x + 32, w = r.width - 64;
+            float y = ty + 70 + UIKit.Pad, x = body.x, w = body.width;
             string sub = won ? $"Cargo brought in: {run.CargoDelivered}" +
                                (run.CaptainsTotal > 1 ? $"   ·   captains escaped {run.CaptainsReturned}/{run.CaptainsTotal}" : "")
                              : $"Targets beaten: {run.MissionsCompleted}";
             UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
-            y += 30;
+            y += 18 + UIKit.Pad;
             if (won && run.Haul != null)
             {
                 UIKit.Heading(new Rect(x, y, w, 14), "THE HOLD IS OPENED  ·  GOODS FOR THE SHOP");
@@ -1116,7 +1142,7 @@ namespace Naval
         void DrawCrew(Rect r)
         {
             var ns = NetSession.Ensure();
-            UIKit.Heading(new Rect(r.x, r.y, r.width - 80, 14), "CREW");
+            UIKit.Heading(new Rect(r.x, r.y, r.width, 14), "CREW");
             float y = r.y + 22;
             if (!Net.Online)
             {
@@ -1158,7 +1184,7 @@ namespace Naval
                 string label = m.name + (m.slot == 0 ? "  (host)" : "");
                 float pw = UIKit.TextWidth(label, 12, true) + 30f;
                 var pill = new Rect(x, y, pw, 28);
-                UIKit.Box(pill, new Color(1f, 1f, 1f, 0.06f), 14f);
+                UIKit.Box(pill, new Color(1f, 0.86f, 0.76f, 0.06f), 14f);
                 UIKit.Box(new Rect(pill.x + 9, pill.y + 9, 10, 10), NetSession.FlagOf(m.slot), 5f);
                 UIKit.Text(new Rect(pill.x + 24, pill.y, pw - 24, 28), label, 12, UIKit.Cream, true);
                 x += pw + 8;
@@ -1189,7 +1215,7 @@ namespace Naval
                 float w = UIKit.TextWidth(t, 11, true) + 34f;
                 float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 12f);
                 var r = new Rect(W * 0.5f - w * 0.5f, H - 150f, w, 24f);
-                UIKit.Box(r, new Color(0.3f, 0.2f, 0.04f, 0.85f), 12f);
+                UIKit.Box(r, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.9f), 12f);
                 UIKit.Box(new Rect(r.x + 10, r.y + 8, 8, 8), UIKit.WithAlpha(UIKit.Gold, pulse), 4f);
                 UIKit.Text(new Rect(r.x + 24, r.y, r.width - 28, r.height), t, 11, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
@@ -1200,7 +1226,7 @@ namespace Naval
                 float w = UIKit.TextWidth(t, 12, true) + 24f;
                 float a = Mathf.Clamp01((2.5f - age) * 2f);
                 var r = new Rect(W * 0.5f - w * 0.5f, H - 182f, w, 24f);
-                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.75f * a), 12f);
+                UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.75f * a), 12f);
                 UIKit.Text(r, t, 12, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             }
         }
@@ -1219,7 +1245,7 @@ namespace Naval
                 string text = c.IsSunk ? c.displayName + " (sunk)" : c.displayName;
                 float w = UIKit.TextWidth(text, 12, true) + 16f;
                 var r = new Rect(sp.x - w * 0.5f, sp.y - 11, w, 22);
-                UIKit.Box(r, new Color(0.05f, 0.06f, 0.08f, 0.6f), 11f);
+                UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.6f), 11f);
                 UIKit.Text(r, text, 12, c.IsSunk ? UIKit.Muted : UIKit.Cream, true, TextAnchor.MiddleCenter);
             }
         }
@@ -1239,7 +1265,7 @@ namespace Naval
                 bool talking = VoiceChat.IsSpeaking(c);
                 int bars = VoiceChat.Signal(c);
                 var r = new Rect(16, y, 240, 26);
-                UIKit.Box(r, talking ? new Color(0.3f, 0.22f, 0.05f, 0.85f) : new Color(0.05f, 0.06f, 0.08f, 0.7f), 8f);
+                UIKit.Box(r, talking ? UIKit.WithAlpha(UIKit.CrimsonDeep, 0.9f) : UIKit.WithAlpha(UIKit.Ink, 0.7f), 8f);
                 Color flag = c.Builder ? c.Builder.flagColor : UIKit.Sea;
                 flag.a = 1f;
                 UIKit.Box(new Rect(r.x + 8, r.y + 8, 10, 10), flag, 3f);

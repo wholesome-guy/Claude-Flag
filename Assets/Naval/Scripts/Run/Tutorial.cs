@@ -253,7 +253,9 @@ namespace Naval
             {
                 foreach (var k in s.go) if (kb[k].wasPressedThisFrame) return true;
                 if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) return true;
-                if (s.go.Length == 0 && kb.spaceKey.wasPressedThisFrame) return true;
+                // A step with nothing to try (target, convoy, haven, hunters): any key moves on. Esc is left to
+                // the pause menu.
+                if (s.go.Length == 0 && kb.anyKey.wasPressedThisFrame && !kb.escapeKey.wasPressedThisFrame) return true;
             }
             if (mouse != null && s.go.Length == 0 && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)) return true;
             return false;
@@ -303,20 +305,22 @@ namespace Naval
             float W = size.x, H = size.y;
             UIKit.Dim(size, 0.5f);
             var r = new Rect(W * 0.5f - 280, H * 0.5f - 190, 560, 380);
-            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.75f), 18f, new Color(0.06f, 0.07f, 0.09f, 0.95f));
+            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.75f), 16f, UIKit.InkDeep);
 
-            UIKit.Text(new Rect(r.x + 24, r.y + 18, 200, 14), "TUTORIAL", 11, UIKit.Gold, true);
-            UIKit.Pips(new Rect(r.xMax - 24 - steps.Length * 14, r.y + 22, steps.Length * 14, 7), index, steps.Length, UIKit.Gold);
+            UIKit.Text(new Rect(r.x + UIKit.Section, r.y + UIKit.Pad + 2, 200, 14), "TUTORIAL", 11, UIKit.Gold, true);
+            UIKit.Pips(new Rect(r.xMax - UIKit.Section - steps.Length * 14, r.y + UIKit.Pad + 6, steps.Length * 14, 7), index, steps.Length, UIKit.Gold, 3f, UIKit.WithAlpha(UIKit.Edge, 0.35f));
 
             DrawIcon(s, new Rect(r.x, r.y + 44, r.width, 170), true);
 
-            UIKit.Text(new Rect(r.x, r.y + 226, r.width, 44), s.title, 36, UIKit.Cream, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 270, r.width, 22), s.hint, 16, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 220, r.width, 44), s.title, 36, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Ornament(r.center.x, r.y + 270, 200f, 0.8f);
+            UIKit.Text(new Rect(r.x, r.y + 280, r.width, 22), s.hint, 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
 
             float a = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 5f);
-            string prompt = s.go.Length > 0 ? "PRESS  " + KeyName(s.go[0]) + "  TO TRY IT" : "CLICK TO TRY IT";
-            UIKit.Text(new Rect(r.x, r.yMax - 64, r.width, 22), prompt, 14, UIKit.WithAlpha(UIKit.Gold, a), true, TextAnchor.MiddleCenter);
-            if (UIKit.Button(new Rect(r.xMax - 128, r.yMax - 34, 110, 22), "END TUTORIAL", false, 9)) Quit();
+            string prompt = s.go.Length > 0 ? "PRESS  " + KeyName(s.go[0]) + "  TO TRY IT"
+                : s.icon == Icon.Mouse ? "CLICK TO TRY IT" : "PRESS ANY BUTTON TO CONTINUE";
+            UIKit.Text(new Rect(r.x, r.yMax - 72, r.width, 22), prompt, 14, UIKit.WithAlpha(UIKit.Gold, a), true, TextAnchor.MiddleCenter);
+            if (UIKit.Button(new Rect(r.xMax - UIKit.Pad - 132, r.yMax - UIKit.Pad - 28, 132, 28), "END TUTORIAL", false, 10)) Quit();
         }
 
         /// <summary>While the player does it: a small reminder under the top bar.</summary>
@@ -330,8 +334,10 @@ namespace Naval
             float w = iconW + textW + 52f;
             // Under whatever the HUD stacks at the top centre (upgrade timer, hunters pill, objective).
             var r = new Rect(W * 0.5f - w * 0.5f, Mathf.Max(74f, RunHUD.TopCentreBottom + 8f), w, 46f);
-            UIKit.Box(r, done ? new Color(0.1f, 0.3f, 0.14f, 0.85f) : new Color(0.05f, 0.06f, 0.08f, 0.8f), 12f);
-            UIKit.Outline(r, UIKit.WithAlpha(done ? UIKit.Green : UIKit.Gold, 0.6f), 1.5f, 12f);
+            // Wine-black with a brass edge like every other HUD panel; green when done, because green means
+            // "you did it" (affirmation), whatever the theme.
+            UIKit.Box(r, done ? new Color(0.1f, 0.3f, 0.14f, 0.9f) : UIKit.WithAlpha(UIKit.InkDeep, 0.92f), 12f);
+            UIKit.Outline(r, done ? UIKit.WithAlpha(UIKit.Green, 0.7f) : UIKit.Edge, 1.5f, 12f);
             DrawIcon(s, new Rect(r.x + 16, r.y + 7, iconW, 32), false);
             UIKit.Text(new Rect(r.x + 28 + iconW, r.y, textW + 10, r.height), label, 16, done ? UIKit.Green : UIKit.Cream, true);
             if (s.hold > 0f && !done)
@@ -343,8 +349,8 @@ namespace Naval
                 float tw = UIKit.TextWidth(tip, 13, true);
                 float ww = kw + tw + 36f + (kw > 0 ? 10f : 0f);
                 var tr = new Rect(W * 0.5f - ww * 0.5f, r.yMax + 8f, ww, 34f);
-                UIKit.Box(tr, new Color(0.05f, 0.12f, 0.18f, 0.85f), 10f);
-                UIKit.Outline(tr, UIKit.WithAlpha(UIKit.Sea, 0.6f), 1f, 10f);
+                UIKit.Box(tr, UIKit.WithAlpha(UIKit.InkDeep, 0.92f), 10f);
+                UIKit.Outline(tr, UIKit.WithAlpha(UIKit.Edge, 0.6f), 1f, 10f);
                 float x = tr.x + 16;
                 foreach (var k in tipKeys) { KeyCap(new Rect(x, tr.y + 5, 24, 24), k, true); x += 30f; }
                 if (kw > 0) x += 10f;
@@ -410,35 +416,39 @@ namespace Naval
 
         static bool Has(string[] keys, string k) => Array.IndexOf(keys, k) >= 0;
 
-        /// <summary>A keyboard key: a cap on a darker base; lit keys are gold and pulse.</summary>
+        /// <summary>A keyboard key. The keys to press are yellow and pulse, because yellow is where the eye should go;
+        /// the others are wine-black with a brass rim, in the theme.</summary>
         static void KeyCap(Rect r, string label, bool lit)
         {
             float depth = Mathf.Max(3f, r.height * 0.09f);
             float rad = Mathf.Min(r.width, r.height) * 0.16f;
             float pulse = lit ? 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f) : 1f;
-            Color top = lit ? UIKit.Gold * pulse : new Color(0.32f, 0.33f, 0.36f);
-            top.a = lit ? 1f : 0.85f;
-            Color side = lit ? new Color(0.55f, 0.38f, 0.1f) : new Color(0.16f, 0.17f, 0.19f, 0.85f);
+            Color top = lit ? UIKit.Gold * pulse : UIKit.FaceWine;
+            top.a = 1f;
+            Color side = lit ? new Color(0.55f, 0.38f, 0.1f) : new Color(0.08f, 0.03f, 0.035f);
+            var cap = new Rect(r.x, r.y, r.width, r.height - depth);
             UIKit.Box(new Rect(r.x, r.y + depth, r.width, r.height - depth), side, rad);
-            UIKit.Box(new Rect(r.x, r.y, r.width, r.height - depth), top, rad);
+            UIKit.Box(cap, top, rad);
+            if (!lit) UIKit.Outline(cap, UIKit.WithAlpha(UIKit.Edge, 0.55f), 1f, rad);
             int size = Mathf.RoundToInt(label.Length > 2 ? r.height * 0.3f : r.height * 0.42f);
-            UIKit.Text(new Rect(r.x, r.y, r.width, r.height - depth), label, size, lit ? new Color(0.12f, 0.08f, 0.02f) : UIKit.Muted, true, TextAnchor.MiddleCenter);
+            UIKit.Text(cap, label, size, lit ? new Color(0.12f, 0.08f, 0.02f) : UIKit.Muted, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>A mouse seen from above, with the buttons to press lit.</summary>
         static void MouseIcon(Rect r, bool left, bool right)
         {
             float rad = r.width * 0.45f;
-            UIKit.Box(r, new Color(0.32f, 0.33f, 0.36f, 0.95f), rad);
+            UIKit.Box(r, UIKit.FaceWine, rad);
+            UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.7f), r.width > 40f ? 1.5f : 1f, rad);
             float bh = r.height * 0.42f, half = r.width * 0.5f;
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f);
-            Color on = UIKit.Gold * pulse; on.a = 1f;
+            Color on = UIKit.Gold * pulse; on.a = 1f;   // the button to press: yellow, where the eye should go
             if (left) UIKit.Box(new Rect(r.x + 2, r.y + 2, half - 3, bh), on, rad * 0.8f);
             if (right) UIKit.Box(new Rect(r.x + half + 1, r.y + 2, half - 3, bh), on, rad * 0.8f);
-            UIKit.Box(new Rect(r.x + half - 1, r.y, 2, bh + 2), new Color(0.1f, 0.1f, 0.12f), 0f);
-            UIKit.Box(new Rect(r.x, r.y + bh + 1, r.width, 2), new Color(0.1f, 0.1f, 0.12f), 0f);
+            UIKit.Box(new Rect(r.x + half - 1, r.y, 2, bh + 2), UIKit.WithAlpha(UIKit.Edge, 0.6f), 0f);
+            UIKit.Box(new Rect(r.x, r.y + bh + 1, r.width, 2), UIKit.WithAlpha(UIKit.Edge, 0.6f), 0f);
             float ww = Mathf.Max(3f, r.width * 0.14f);
-            UIKit.Box(new Rect(r.center.x - ww * 0.5f, r.y + bh * 0.3f, ww, bh * 0.45f), new Color(0.12f, 0.12f, 0.14f), ww * 0.5f);
+            UIKit.Box(new Rect(r.center.x - ww * 0.5f, r.y + bh * 0.3f, ww, bh * 0.45f), UIKit.Gold, ww * 0.5f);
             if (r.height > 60f)
             {
                 // Name the lit buttons on the big picture.

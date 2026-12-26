@@ -196,6 +196,29 @@ namespace Naval.EditorTools
                 ti.wrapMode = TextureWrapMode.Clamp;
                 ti.textureCompression = TextureImporterCompression.CompressedHQ;
             }
+            else if (assetPath == "Assets/Naval/Resources/UI/TitleLogo.png")
+            {
+                // The JACKDAW logo (transparent), drawn smaller than its source: mipmaps keep it smooth.
+                ti.textureType = TextureImporterType.Default;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = true;
+                ti.npotScale = TextureImporterNPOTScale.None;
+                ti.maxTextureSize = 2048;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            }
+            else if (assetPath == "Assets/Naval/Resources/UI/ButtonFrame.png" || assetPath == "Assets/Naval/Resources/UI/ButtonFace.png")
+            {
+                // The button plate split into its brass ring and a tintable face (Tools/ImageGen/make_button_layers.py).
+                // Nine-sliced like the pack's sprite: uncompressed and unmipped so the two layers line up exactly.
+                ti.textureType = TextureImporterType.Default;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = false;
+                ti.npotScale = TextureImporterNPOTScale.None;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.filterMode = FilterMode.Bilinear;
+                ti.textureCompression = TextureImporterCompression.Uncompressed;
+            }
         }
     }
 }

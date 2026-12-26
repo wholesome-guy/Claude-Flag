@@ -118,7 +118,7 @@ namespace Naval
             // On the title screen the menu sits on the left, so the panel goes to the right.
             float sw = Screen.width / UIKit.Scale;
             var r = new Rect(RunHUD.OnTitle ? sw - 600f : 20f, 90, 580, 640);
-            UIKit.Panel(r, UIKit.Gold, 12f, new Color(0.05f, 0.05f, 0.06f, 0.95f));
+            UIKit.Panel(r, UIKit.Gold, 12f, UIKit.WithAlpha(UIKit.Ink, 0.95f));
             UIKit.Text(new Rect(r.x + 16, r.y + 10, 300, 26), "DEBUG PANEL", 18, UIKit.Gold, true);
             UIKit.Text(new Rect(r.x, r.y + 10, r.width - 16, 26), "F3 to close", 12, UIKit.Muted, false, TextAnchor.MiddleRight);
 
