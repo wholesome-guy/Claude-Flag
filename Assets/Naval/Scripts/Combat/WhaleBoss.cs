@@ -20,11 +20,14 @@ namespace Naval
         const float LeapGravity = 24f, LeapRange = 170f;
         Vector3 leapV0;
         float leapTime;
-        // In the air and just after landing it passes through ships (playtest 10: it landed on a hull and
-        // the two locked together, dragging the ship along under it). Solid again once it's clear of them.
         Collider[] solids;
-        bool ghosted;
         float landedAt = -99f;
+        // Playtest 11: two attacks, taken in turn. The leap from range, and the old one: it hunts a ship from
+        // below and bursts up under it.
+        bool leapNext = true, leapThisDive, rising;
+        float riseAt = -1f;
+        const byte EvRise = 3;
+        const float RiseWarn = 1.2f, RiseRange = 22f, RiseDamage = 120f, HuntSpeed = 13f;
 
         Health health;
         Rigidbody rb;
@@ -451,36 +454,75 @@ namespace Naval
                 landedAt = Time.time;
                 Slam(new Vector3(transform.position.x, sea, transform.position.z));
             }
-            UpdateGhost(y);
+            RestorePinned();
         }
 
-        /// <summary>Every machine: no collisions while airborne, and after landing until no ship is under it.</summary>
-        void UpdateGhost(float y)
+        /// <summary>
+        /// Every machine: the whale is solid (playtest 11: passing through ships felt wrong), but a ship it lands
+        /// on or rises under is pushed out from beneath it and can't be driven deep, so the two never lock together
+        /// (playtest 10: a ship stuck under it was dragged to the sea floor). If a ship is still pinned after a
+        /// couple of seconds, the pair stop colliding for a moment as a last resort.
+        /// </summary>
+        void OnCollisionStay(Collision c)
         {
+            var other = c.rigidbody;
+            if (other == null || other == rb) return;
+            var h = other.GetComponent<Health>();
+            if (h == null || h == health) return;
+            // Only the machine that simulates that ship moves it: our own ship here, navy ships on the host.
+            var me = Captain.Local;
+            bool mine = me && me.Health == h;
+            bool hostShip = Net.IsAuthority && h.team != 0;
+            if (!mine && !hostShip) return;
+            if (other.isKinematic) return;
+
+            Vector3 away = Ballistics.FlatVec(other.position - transform.position);
+            // Out sideways across the whale's back, whichever side the ship is on.
+            float side = Vector3.Dot(away, transform.right);
+            Vector3 push = (Mathf.Abs(side) > 0.5f ? transform.right * Mathf.Sign(side) : (away.sqrMagnitude > 0.01f ? away.normalized : transform.right));
+            push = Ballistics.Flat(push);
+            other.AddForce(push * 26f, ForceMode.Acceleration);
+            Vector3 v = other.linearVelocity;
+            if (v.y < -2.5f) { v.y = -2.5f; other.linearVelocity = v; }   // never shoved deep
+            // Below its normal waterline: float it back up while it's being pushed clear.
+            float sea = OceanWaves.HeightAt(other.position);
+            if (other.position.y < sea - 1.5f) other.AddForce(Vector3.up * 18f, ForceMode.Acceleration);
+
+            if (!contactSince.TryGetValue(h, out float since)) contactSince[h] = Time.time;
+            else if (Time.time - since > 2.5f) Unpin(h);
+        }
+
+        void OnCollisionExit(Collision c)
+        {
+            var h = c.rigidbody ? c.rigidbody.GetComponent<Health>() : null;
+            if (h) contactSince.Remove(h);
+        }
+
+        readonly Dictionary<Health, float> contactSince = new();
+        readonly List<(Collider a, Collider b, float until)> unpinned = new();
+
+        /// <summary>Last resort: let one pinned ship slip free for two seconds.</summary>
+        void Unpin(Health h)
+        {
+            contactSince.Remove(h);
             if (solids == null)
             {
-                var all = GetComponentsInChildren<Collider>(true);
                 var list = new List<Collider>();
-                foreach (var c in all) if (!c.isTrigger) list.Add(c);
+                foreach (var c in GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) list.Add(c);
                 solids = list.ToArray();
             }
-            bool want = y > 2f || phase == Phase.Breach || Time.time - landedAt < 1.5f;
-            if (!want && ghosted)
+            foreach (var other in h.GetComponentsInChildren<Collider>())
+                foreach (var c in solids)
+                    if (c && other && !other.isTrigger) { Physics.IgnoreCollision(c, other, true); unpinned.Add((c, other, Time.time + 2f)); }
+        }
+
+        void RestorePinned()
+        {
+            for (int i = unpinned.Count - 1; i >= 0; i--)
             {
-                // Stay ghosted while any ship still overlaps the hull, or the push-out would fling it.
-                float reach = (builder ? builder.length * 0.55f : 25f) + 6f;
-                foreach (var h in Health.All)
-                    if (h != null && h != health && !h.IsDead && Ballistics.FlatDistance(h.transform.position, transform.position) < reach) { want = true; break; }
-            }
-            if (want == ghosted) return;
-            ghosted = want;
-            // Ignore collisions with every other ship rather than switching our colliders off
-            // (the buoyancy needs them: with them off it shot the whale into the sky).
-            foreach (var h in Health.All)
-            {
-                if (h == null || h == health) continue;
-                foreach (var other in h.GetComponentsInChildren<Collider>())
-                    foreach (var c in solids) if (c && other && !other.isTrigger) Physics.IgnoreCollision(c, other, want);
+                if (Time.time < unpinned[i].until) continue;
+                if (unpinned[i].a && unpinned[i].b) Physics.IgnoreCollision(unpinned[i].a, unpinned[i].b, false);
+                unpinned.RemoveAt(i);
             }
         }
 
@@ -516,6 +558,15 @@ namespace Naval
                 FX.Splash(from, 4.5f);
                 Sfx.Play(Sfx.Kind.CreatureRoar, from, 1f);
                 Sfx.Play(Sfx.Kind.HeavySplash, from, 0.9f);
+                return;
+            }
+            if (kind == EvRise)
+            {
+                // It is coming up from below: a circle that follows the whale's shadow (pos.y = the warning time).
+                Telegraph.Disc(transform.position, transform, RiseRange, pos.y);
+                Vector3 at = transform.position; at.y = OceanWaves.HeightAt(at);
+                FX.Splash(at, 1.5f);
+                Sfx.Play(Sfx.Kind.CreatureSurface, at, 0.9f);
                 return;
             }
             if (kind != EvSpout) return;
@@ -562,7 +613,11 @@ namespace Naval
                         nextSpout = Time.time + 6f + Random.value * 3f;
                         BossEvents.Send(this, health, EvSpout, null, spout.position);
                     }
-                    if (since > CruiseTime) { phase = Phase.Sound; phaseStart = Time.time; if (buoy) buoy.enabled = false; }
+                    if (since > CruiseTime)
+                    {
+                        phase = Phase.Sound; phaseStart = Time.time; if (buoy) buoy.enabled = false;
+                        leapThisDive = leapNext; leapNext = !leapNext; riseAt = -1f;
+                    }
                     break;
                 case Phase.Sound:
                 {
@@ -576,6 +631,32 @@ namespace Naval
                     Health preyHealth = prey ? ((Captain)prey).Health : null;
                     if (prey == null) { preyHealth = BossEvents.NearestNavy(rb.position, 400f); prey = preyHealth; }
                     float dist = prey ? Ballistics.FlatDistance(prey.transform.position, rb.position) : 1e9f;
+                    if (!leapThisDive && prey)
+                    {
+                        // Hunting from below: swim straight for the ship (sailing or furled) and come up under it.
+                        Vector3 to = Ballistics.FlatVec(prey.transform.position - rb.position);
+                        if (to.sqrMagnitude > 1f)
+                        {
+                            Vector3 dir = to.normalized;
+                            Vector3 hv = Vector3.Lerp(Ballistics.FlatVec(rb.linearVelocity), dir * HuntSpeed, 0.05f);
+                            rb.linearVelocity = new Vector3(hv.x, rb.linearVelocity.y, hv.z);
+                            rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(dir, Vector3.up), 60f * Time.fixedDeltaTime));
+                        }
+                        if (riseAt < 0f && since > 2.5f && dist < 40f)
+                        {
+                            // A dark circle on the water under the ship, then it comes up through it.
+                            riseAt = Time.time + RiseWarn;
+                            BossEvents.Send(this, health, EvRise, preyHealth, new Vector3(0f, RiseWarn, 0f));
+                        }
+                        if (riseAt > 0f && Time.time >= riseAt)
+                        {
+                            phase = Phase.Breach; phaseStart = Time.time; rising = true; riseAt = -1f;
+                            Vector3 rv = rb.linearVelocity; rv.y = 26f; rb.linearVelocity = rv;
+                            BossEvents.HurtNear(new Vector3(rb.position.x, sea, rb.position.z), RiseRange, RiseDamage, health);
+                        }
+                        else if (since > SoundTime * 2.5f && riseAt < 0f) { if (buoy) buoy.enabled = true; phase = Phase.Cruise; phaseStart = Time.time; }
+                        break;
+                    }
                     if (prey && ((since > 2.5f && dist < LeapRange) || (since > SoundTime && dist < LeapRange * 1.8f)))
                         Leap(prey, preyHealth, sea);
                     else if (since > SoundTime * 2f)
@@ -587,8 +668,23 @@ namespace Naval
                     break;
                 }
                 case Phase.Breach:
+                    if (rising)
+                    {
+                        // Up under the ship on its own momentum, then a heavy fall; buoyancy back once it's down.
+                        if (since > 1.2f && rb.position.y < sea + 1f)
+                        {
+                            if (buoy) buoy.enabled = true;
+                            rising = false;
+                            phase = Phase.Cruise; phaseStart = Time.time; nextSpout = Time.time + 3f;
+                        }
+                        else if (since > 1.2f && rb.linearVelocity.y > -30f)
+                            rb.AddForce(Vector3.down * 10f, ForceMode.Acceleration);
+                        break;
+                    }
                     // A set arc (the velocity is written every step so nothing knocks it off course).
-                    if (since < leapTime)
+                    // The last few metres it falls freely, so a ship under it is struck, not driven under by force.
+                    bool steered = since < leapTime && !(since > leapTime * 0.5f && rb.position.y < sea + 8f);
+                    if (steered)
                     {
                         rb.linearVelocity = leapV0 + Vector3.down * LeapGravity * since;
                         // Nose along the flight; the AI's steering doesn't turn it in mid-air.
@@ -596,7 +692,7 @@ namespace Naval
                         if (f.sqrMagnitude > 0.01f) rb.MoveRotation(Quaternion.LookRotation(f, Vector3.up));
                         rb.angularVelocity = Vector3.zero;
                     }
-                    else if (rb.position.y < sea + 1f || since > leapTime + 2f)
+                    else if (since >= leapTime * 0.5f && (rb.position.y < sea + 1f || since > leapTime + 2f))
                     {
                         if (buoy) buoy.enabled = true;
                         Vector3 lv = rb.linearVelocity; lv.y = Mathf.Max(lv.y, -4f); lv.x *= 0.3f; lv.z *= 0.3f;
