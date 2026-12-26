@@ -125,9 +125,8 @@ namespace Naval
         [Tooltip("Debug: keep the aim arcs visible without holding RMB.")]
         public bool debugAlwaysAim;
 
-        readonly List<LineRenderer> arcs = new();
+        AimSheet sheet;   // every gun's flight path joined into one see-through sheet
         LineRenderer ring;
-        static readonly List<Vector3> arcPoints = new();
 
         static float Ready01(float next, float reload) => Mathf.Clamp01(1f - (next - Time.time) / reload);
 
@@ -144,12 +143,10 @@ namespace Naval
             builder.Rebuilt += EnsureArcs; // a bigger hull may carry more guns
         }
 
-        /// <summary>Bright white guide lines, one per previewed gun.</summary>
+        /// <summary>The aim preview: one sheet for whichever battery is aimed.</summary>
         void EnsureArcs()
         {
-            int lines = Mathf.Max(builder.LeftCannons.Count, builder.RightCannons.Count, builder.ChaseCannons.Count, 1);
-            while (arcs.Count < lines)
-                arcs.Add(MakeLine("Aim Arc", FX.LineMaterial, arcWidth, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.75f), false));
+            if (sheet == null) sheet = AimSheet.Create("Aim Sheet");
         }
 
         static LineRenderer MakeLine(string name, Material mat, float width, Color a, Color b, bool loop)
@@ -170,7 +167,7 @@ namespace Naval
 
         void OnDestroy()
         {
-            foreach (var a in arcs) if (a) Destroy(a.gameObject);
+            if (sheet) Destroy(sheet.gameObject);
             if (ring) Destroy(ring.gameObject);
         }
 
@@ -714,7 +711,7 @@ namespace Naval
 
         void HidePreviews()
         {
-            foreach (var a in arcs) if (a) a.enabled = false;
+            if (sheet) sheet.Hide();
             if (ring) ring.enabled = false;
         }
 
@@ -730,7 +727,9 @@ namespace Naval
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 ring.widthMultiplier = Mathf.Lerp(0.7f, 2.2f, d / Mathf.Max(1f, mortarMaxRange));
                 DrawCircle(ring, MortarPoint, clusterMortar ? mortarRadius * 1.8f : mortarRadius);
-                DrawArc(arcs[0], builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)));
+                sheet.Begin();
+                sheet.AddArc(builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)));
+                sheet.End();
                 return;
             }
 
@@ -741,15 +740,17 @@ namespace Naval
                 // One arc per gun on that side, so you see the whole spread of the volley.
                 if (Time.time < (Zone == AimZone.Left ? nextLeft : nextRight)) return;
                 var list = Zone == AimZone.Left ? builder.LeftCannons : builder.RightCannons;
-                for (int i = 0; i < list.Count && i < arcs.Count; i++)
-                    DrawArc(arcs[i], list[i].position, BroadsideVelocity(list[i], false));
+                sheet.Begin();
+                for (int i = 0; i < list.Count; i++) sheet.AddArc(list[i].position, BroadsideVelocity(list[i], false));
+                sheet.End();
             }
             else if (Zone == AimZone.Front)
             {
                 if (Time.time < nextChase) return;
                 Vector3 target = ChaseAimPoint();
-                for (int i = 0; i < builder.ChaseCannons.Count && i < arcs.Count; i++)
-                    DrawArc(arcs[i], builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false));
+                sheet.Begin();
+                for (int i = 0; i < builder.ChaseCannons.Count; i++) sheet.AddArc(builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false));
+                sheet.End();
             }
         }
 
@@ -794,23 +795,5 @@ namespace Naval
             lr.enabled = true;
         }
 
-        /// <summary>Traces a shot's flight and returns where it meets the water.</summary>
-        static Vector3 DrawArc(LineRenderer lr, Vector3 from, Vector3 v)
-        {
-            arcPoints.Clear();
-            Vector3 p = from;
-            const float step = 0.08f;
-            for (int i = 0; i < 160; i++)
-            {
-                arcPoints.Add(p);
-                v += Ballistics.G * step * Vector3.down;
-                p += v * step;
-                if (p.y < OceanWaves.HeightAt(p)) { arcPoints.Add(p); break; }
-            }
-            lr.positionCount = arcPoints.Count;
-            for (int i = 0; i < arcPoints.Count; i++) lr.SetPosition(i, arcPoints[i]);
-            lr.enabled = true;
-            return arcPoints[arcPoints.Count - 1];
-        }
     }
 }
