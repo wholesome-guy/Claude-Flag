@@ -4,14 +4,14 @@ using UnityEngine.InputSystem;
 namespace Naval
 {
     /// <summary>
-    /// The ability cards (Kite Rig, Diving Bell): once a voyage, tap F. Holding F still aims the swivels;
+    /// The ability cards (Kite Rig, Diving Bell): once a voyage, press E. (F stays the swivel gun.)
     /// a quick tap uses the ability. Each machine runs its own ship's ability with real physics, and
     /// the height travels with the ship's position, so the host can tell a ship is under water (and
     /// can't be hit) without any new message.
     /// </summary>
     public class ShipAbility : MonoBehaviour
     {
-        const float TapTime = 0.22f, FlyHeight = 20f, FlyTime = 4f, DiveDepth = 26f, DiveTime = 5f;
+        const float FlyHeight = 20f, FlyTime = 4f, DiveDepth = 26f, DiveTime = 5f;
 
         enum State { Ready, Flying, Falling, Diving, Rising }
 
@@ -19,7 +19,7 @@ namespace Naval
         Rigidbody rb;
         ShipBuoyancy buoy;
         State state;
-        float started, pressedAt = -1f;
+        float started;
         bool used;
         RunPhase lastPhase;
 
@@ -56,13 +56,7 @@ namespace Naval
 
             var kb = Keyboard.current;
             if (kb == null || GameUI.Blocking) return;
-            if (kb.fKey.wasPressedThisFrame) pressedAt = Time.unscaledTime;
-            if (kb.fKey.wasReleasedThisFrame && pressedAt >= 0f)
-            {
-                bool tap = Time.unscaledTime - pressedAt < TapTime;
-                pressedAt = -1f;
-                if (tap) Use();
-            }
+            if (kb.eKey.wasPressedThisFrame) Use();
         }
 
         void Use()
@@ -156,8 +150,9 @@ namespace Naval
                 float k = 1f - dist / 55f;
                 h.TakeDamage(80f + 220f * k, h.transform.position, captain.Health);
                 var orb = h.GetComponent<Rigidbody>();
-                if (orb && !orb.isKinematic && Net.IsAuthority)
-                    orb.AddForce((d.sqrMagnitude > 0.01f ? d.normalized : transform.right) * (10f + 14f * k) + Vector3.up * 2f, ForceMode.VelocityChange);
+                Vector3 dv = (d.sqrMagnitude > 0.01f ? d.normalized : transform.right) * (10f + 14f * k) + Vector3.up * 2f;
+                if (orb && !orb.isKinematic && Net.IsAuthority) orb.AddForce(dv, ForceMode.VelocityChange);
+                else if (Net.Online && !Net.IsAuthority) NetSession.ClientShove(h, dv);   // the host owns enemy ships
             }
         }
 
@@ -167,7 +162,7 @@ namespace Naval
             var rdd = rd;
             if (rdd == null || rdd.Phase == RunPhase.Haven) return;
             float s = UIKit.Scale;
-            string label = used ? $"{Name} USED" : $"F  {Name}";
+            string label = used ? $"{Name} USED" : $"E  {Name}";
             UIKit.Pill(Screen.width * 0.5f - 40f * s, Screen.height - 34f * s, label,
                 used ? new Color(0.15f, 0.12f, 0.1f, 0.6f) : new Color(0.12f, 0.2f, 0.28f, 0.85f), used ? new Color(0.7f, 0.65f, 0.6f) : UIKit.Cream, 12);
         }

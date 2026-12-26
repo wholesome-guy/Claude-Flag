@@ -68,6 +68,15 @@ namespace Naval
                 Sfx.Play(Sfx.Kind.CreatureSurface, at, 1f);
                 Sfx.Play(Sfx.Kind.CreatureRoar, at, 1f);
                 ShipCamera.Shake(at, 0.4f, 250f);
+                // Each machine shoves its own ship: a player's ship is simulated by that player, so a
+                // shove from the host would be overwritten by the owner's next update.
+                var me = Captain.Local;
+                if (me && !me.IsSunk && Ballistics.FlatDistance(me.transform.position, at) <= BiteRange)
+                {
+                    var mrb = me.GetComponent<Rigidbody>();
+                    Vector3 away = Ballistics.Flat(me.transform.position - at);
+                    if (mrb) mrb.AddForce((away * 9f + Vector3.up * 3f) * mrb.mass, ForceMode.Impulse);
+                }
             }
             if (!isUp && wasUp) { var at = Head(); at.y = sea; FX.Splash(at, 3f); Sfx.Play(Sfx.Kind.DiveSubmerge, at, 0.9f); }
             wasUp = isUp;
@@ -158,10 +167,7 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c.IsSunk || Ballistics.FlatDistance(c.transform.position, head) > BiteRange) continue;
-                c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health);
-                var crb = c.GetComponent<Rigidbody>();
-                Vector3 away = Ballistics.Flat(c.transform.position - head);
-                if (crb) crb.AddForce((away * 9f + Vector3.up * 3f) * crb.mass, ForceMode.Impulse);
+                c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health);   // the shove is local, on breach
             }
         }
     }

@@ -33,6 +33,8 @@ namespace Naval
             Captains, Card, RunState, Results, Log, Moment, ChoosingDone, Restart, Refused,
             /// <summary>Host to clients: every captain's camera view, for spectators.</summary>
             Views,
+            /// <summary>Client to host: shove a ship the host owns (a velocity change).</summary>
+            Shove,
         }
 
         public static NetSession Instance { get; private set; }
@@ -593,6 +595,15 @@ namespace Naval
             }));
         }
 
+        /// <summary>Client: a shove we caused on a ship the host simulates (an enemy).</summary>
+        public static void ClientShove(Health target, Vector3 velocityChange)
+        {
+            if (Instance == null) return;
+            int targetId = NetId.IdOf(target);
+            if (targetId == 0) return;
+            Instance.SendToHost(Pack(Msg.Shove, w => { w.Write(targetId); NetIO.Write(w, velocityChange); }));
+        }
+
         public static void ClientXP(float amount, string reason, bool skill)
         {
             if (Instance == null) return;
@@ -785,6 +796,14 @@ namespace Naval
                     Vector3 point = NetIO.ReadV3(r);
                     var source = NetId.HealthOf(r.ReadInt32());
                     if (target) target.TakeDamage(amount, point, source);
+                    break;
+                }
+                case Msg.Shove:
+                {
+                    var target = NetId.HealthOf(r.ReadInt32());
+                    Vector3 dv = Vector3.ClampMagnitude(NetIO.ReadV3(r), 40f);
+                    var trb = target ? target.GetComponent<Rigidbody>() : null;
+                    if (trb && !trb.isKinematic && target.GetComponent<Captain>() == null) trb.AddForce(dv, ForceMode.VelocityChange);
                     break;
                 }
                 case Msg.Xp:

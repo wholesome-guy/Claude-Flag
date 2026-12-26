@@ -426,16 +426,16 @@ namespace Naval
                 canOffer = L => L.surgeon < 3f, apply = L => L.surgeon += 1.5f,
             },
             // The helper serpent.
-            // Abilities: once a voyage, tap F.
+            // Abilities: once a voyage, press E.
             new UpgradeCard
             {
-                id = "fly", title = "Kite Rig", description = "Once a voyage, tap F: your ship leaps 20 m into the air for 4 s, then lands with a crash that shoves and batters nearby ships.",
+                id = "fly", title = "Kite Rig", description = "Once a voyage, press E: your ship leaps 20 m into the air for 4 s, then lands with a crash that shoves and batters nearby ships.",
                 minLevel = 2, weight = 1.1f,
                 canOffer = L => !L.fly, apply = L => L.fly = true,
             },
             new UpgradeCard
             {
-                id = "dive", title = "Diving Bell", description = "Once a voyage, tap F: your ship dives under the sea for 5 s, where nothing can hit it.",
+                id = "dive", title = "Diving Bell", description = "Once a voyage, press E: your ship dives under the sea for 5 s, where nothing can hit it.",
                 minLevel = 2, weight = 1.1f,
                 canOffer = L => !L.dive, apply = L => L.dive = true,
             },

@@ -88,13 +88,15 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] Nation tricks: dragon fire breath, whale spout, octopus ink, pufferfish puff, peacock swivel burst, crab and scorpion pincers
 - [x] A flagship (great galleon) for every nation: leads fleets from mission 3, rarely hunts you late
 - [x] Islands: six shapes (blob, long, crescent, lobed, chain, cliff), dense procedural forest, enemies steer round each lobe
-- [x] Kite Rig (leap) and Diving Bell (dive) ability cards: tap F, once a voyage
+- [x] Kite Rig (leap) and Diving Bell (dive) ability cards: press E, once a voyage (moved off F on 27 Dec; F stays the swivel gun)
 - [x] 54 trinkets (bags and chests add slots, up to 6) and 80 cards, including Helper Leviathan
 - [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
 - [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show)
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
 - [ ] Cut for now, to discuss: escort a prize (needs towing), mortar fort siege (needs per-weapon damage on the host), Tortuga the turtle (new creature with its own AI)
 - [ ] Watch every new nation in a real fight; tune numbers
+- [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
+- [x] Sheets of every nation at every size: `Docs/Screenshots/nations/`
 - [x] Patch 6 playtest zip built (`Builds/Jackdaw_Playtest_Patch6.zip`, 118 MB)
 
 ## Done

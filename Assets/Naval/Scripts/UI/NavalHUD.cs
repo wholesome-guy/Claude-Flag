@@ -506,6 +506,7 @@ namespace Naval
                 { "RMB", "aim (mouse up = further)" },
                 { "LMB", "fire" },
                 { "F", "hold to aim the swivel gun" },
+                { "E", "one-time ability (Kite Rig / Diving Bell)" },
                 { "Q", "hold to aim the mortar (spyglass)" },
                 { "Astern", "look back + LMB drops a barrel" },
                 { "R", "switch barrel type" },
