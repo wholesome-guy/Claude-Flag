@@ -39,7 +39,7 @@ namespace Naval
         public static void IgniteNear(Vector3 at, float range)
         {
             foreach (var s in all)
-                if (s && !s.burning && Ballistics.Flat(s.transform.position - at).magnitude < range + s.radius) s.SetBurning(true);
+                if (s && !s.burning && Ballistics.FlatDistance(s.transform.position, at) < range + s.radius) s.SetBurning(true);
         }
 
         void OnEnable() => all.Add(this);
@@ -83,7 +83,7 @@ namespace Naval
             foreach (var h in Health.All)
             {
                 if (h == null || h.IsDead) continue;
-                if (Ballistics.Flat(h.transform.position - c).magnitude > r + 4f) continue;
+                if (Ballistics.FlatDistance(h.transform.position, c) > r + 4f) continue;
                 var ship = h.GetComponent<ShipController>();
                 if (ship && !ship.remote && !burning) ship.Oil(0.7f);
                 if (burnTick && !visualOnly && h.CanBeHurtBy(team, owner))

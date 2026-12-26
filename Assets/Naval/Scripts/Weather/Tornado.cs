@@ -194,7 +194,7 @@ namespace Naval
             float best = 0f;
             foreach (var t in all)
             {
-                float r = Ballistics.Flat(p - t.transform.position).magnitude;
+                float r = Ballistics.FlatDistance(p, t.transform.position);
                 if (r < t.reach) best = Mathf.Max(best, (1f - r / t.reach) * t.Strength);
             }
             return best;

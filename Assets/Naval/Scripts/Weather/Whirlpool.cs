@@ -41,7 +41,7 @@ namespace Naval
             foreach (var w in all)
             {
                 if (w == null) continue;
-                float r = Ballistics.Flat(p - w.center).magnitude, outer = w.radius * w.reach;
+                float r = Ballistics.FlatDistance(p, w.center), outer = w.radius * w.reach;
                 if (r < outer) best = Mathf.Max(best, (1f - r / outer) * w.Strength);
             }
             return best;

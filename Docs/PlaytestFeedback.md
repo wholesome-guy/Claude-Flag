@@ -12,6 +12,8 @@ Every piece of friend-playtest feedback so far, what was done about it, and wher
 | 4 | Barrels look like capsules | Real barrel model: bulging staves, iron hoops, a band in the barrel's type colour (fire red, nails grey, oil black). Used in flight, floating and on deck | Done, untested |
 | 5 | Some ships have no sail emblem | Emblems sat a few cm off the cloth, and that gap shrank as sails eased, so they z-fought and vanished at range. Each emblem layer is now kept a fixed distance off the sail | Done, untested |
 | 6 | Debug panel for faster playtests | F3 panel: cheats, weapons, cards, trinkets, world | Done |
+| 7 | Kill counter top-left | Ships you sank yourself, beside the level badge | Done, untested |
+| 8 | BUG: barrels hurt every ship on the map | A direction helper was used as a distance (always 1 m), so burning slicks lit every ship everywhere. Fixed in 8 places, including mortar range/flight, tornado and whirlpool reach, and the never-firing "chased" check | Fixed, verified in editor |
 
 ## Patch 3 (25 Dec 2026)
 

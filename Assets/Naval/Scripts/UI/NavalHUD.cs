@@ -402,7 +402,7 @@ namespace Naval
             var line = new Color(1f, 1f, 1f, 0.35f * a);
             UIKit.Box(new Rect(W * 0.5f - size * 0.3f, H * 0.5f - 0.5f, size * 0.6f, 1f), line);
             UIKit.Box(new Rect(W * 0.5f - 0.5f, H * 0.5f - size * 0.3f, 1f, size * 0.6f), line);
-            float d2 = Ballistics.Flat(weapons.MortarPoint - player.transform.position).magnitude;
+            float d2 = Ballistics.FlatDistance(weapons.MortarPoint, player.transform.position);
             bool ready = weapons.MortarReady01 >= 1f;
             string info = $"{Mathf.RoundToInt(d2)} m" + (d2 >= weapons.mortarMaxRange - 1f ? "  ·  MAX RANGE" : d2 <= weapons.mortarMinRange + 1f ? "  ·  TOO CLOSE" : "");
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f, W, 22), info, 16, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);

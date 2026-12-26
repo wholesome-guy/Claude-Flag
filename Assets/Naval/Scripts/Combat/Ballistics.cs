@@ -38,10 +38,18 @@ namespace Naval
             return new Vector3((to.x - from.x) / t, (to.y - from.y) / t + 0.5f * G * t, (to.z - from.z) / t);
         }
 
+        /// <summary>The horizontal DIRECTION of <paramref name="v"/>: normalized (forward if it has none).
+        /// Never use its length; for horizontal offsets and distances use <see cref="FlatVec"/> / <see cref="FlatDistance"/>.</summary>
         public static Vector3 Flat(Vector3 v)
         {
             v.y = 0f;
             return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
         }
+
+        /// <summary><paramref name="v"/> with its height dropped, length kept.</summary>
+        public static Vector3 FlatVec(Vector3 v) { v.y = 0f; return v; }
+
+        /// <summary>Distance between two points measured across the water (heights ignored).</summary>
+        public static float FlatDistance(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
     }
 }

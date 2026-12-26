@@ -61,7 +61,7 @@ namespace Naval
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             Vector3 p = transform.position;
             Vector3 fwd = Ballistics.Flat(transform.forward).normalized;
-            float s = Vector3.Dot(Ballistics.Flat(p - lastPos), fwd) / dt;
+            float s = Vector3.Dot(Ballistics.FlatVec(p - lastPos), fwd) / dt;
             lastPos = p;
             if (Mathf.Abs(s) < 80f) speed = Mathf.Lerp(speed, s, 1f - Mathf.Exp(-dt * 4f));
             if (Time.frameCount % 30 == 0) Fit();

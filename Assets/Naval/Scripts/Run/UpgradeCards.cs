@@ -293,7 +293,7 @@ namespace Naval
             Vector3 p = c.transform.position;
             int near = 0;
             foreach (var h in Health.All)
-                if (h != null && !h.IsDead && h.team != c.Health.team && !h.GetComponent<Captain>() && Ballistics.Flat(h.transform.position - p).magnitude < 300f) near++;
+                if (h != null && !h.IsDead && h.team != c.Health.team && !h.GetComponent<Captain>() && Ballistics.FlatDistance(h.transform.position, p) < 300f) near++;
 
             if (hp < 0.4f)
             {
@@ -317,7 +317,7 @@ namespace Naval
             }
             if (c.Capacity > 0 && c.Cargo >= c.Capacity * 0.8f) yield return ("hold", "Your hold is nearly full");
             foreach (var o in Obstacle.All)
-                if (o != null && Ballistics.Flat(o.Center - p).magnitude - o.radius < 60f) { yield return ("copper", "Rocks all around"); break; }
+                if (o != null && Ballistics.FlatDistance(o.Center, p) - o.radius < 60f) { yield return ("copper", "Rocks all around"); break; }
             if (!L.autoBroadside) yield return ("autobroadside", "Too many guns to aim alone");
         }
 

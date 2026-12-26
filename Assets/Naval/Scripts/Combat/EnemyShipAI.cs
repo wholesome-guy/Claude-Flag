@@ -225,7 +225,7 @@ namespace Naval
             Vector3 tFwd = Ballistics.Flat(target.transform.forward);
             Vector3 ahead = target.transform.position + tFwd * 120f;
             desired = Ballistics.Flat(ahead - pos);
-            if (desired.magnitude < 30f) desired = Ballistics.Flat(Vector3.Cross(Vector3.up, tFwd));
+            if (Ballistics.FlatDistance(ahead, pos) < 30f) desired = Ballistics.Flat(Vector3.Cross(Vector3.up, tFwd));
             sail = 2;
         }
 
@@ -354,7 +354,7 @@ namespace Naval
                 nextMortar = Time.time + mortarReload * Random.Range(0.9f, 1.25f);
                 float flight = Mathf.Lerp(4f, 6f, dist / mortarRangeMax);
                 // Lead the target, badly: the red ring on the water gives time to dodge.
-                Vector3 p = tPos + Ballistics.Flat(tVel) * flight * Random.Range(0.5f, 1.1f);
+                Vector3 p = tPos + Ballistics.FlatVec(tVel) * flight * Random.Range(0.5f, 1.1f);
                 p += Random.insideUnitSphere * spread * 3f;
                 p.y = OceanWaves.SeaLevel;
                 Vector3 from = builder.Mortar.position;

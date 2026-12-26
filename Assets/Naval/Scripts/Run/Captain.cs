@@ -146,17 +146,17 @@ namespace Naval
             // A chaser is a ship astern, fairly close, that is actually closing in (or keeping pace)
             // on us: not a fort, nor a ship we just sailed past.
             var myRb = GetComponent<Rigidbody>();
-            Vector3 myV = myRb ? Ballistics.Flat(myRb.linearVelocity) : Vector3.zero;
+            Vector3 myV = myRb ? Ballistics.FlatVec(myRb.linearVelocity) : Vector3.zero;
             float best = 150f;
             foreach (var h in Health.All)
             {
                 if (h == null || h.IsDead || h.team == Health.team || h.GetComponent<Captain>()) continue;
                 if (!h.GetComponent<EnemyShipAI>()) continue;
-                Vector3 to = Ballistics.Flat(h.transform.position - p);
+                Vector3 to = Ballistics.FlatVec(h.transform.position - p);
                 float d = to.magnitude;
                 if (d >= best || d < 1f || Vector3.Dot(to / d, fwd) > -0.5f) continue;
                 var rb = h.GetComponent<Rigidbody>();
-                Vector3 hv = rb ? Ballistics.Flat(rb.linearVelocity) : Vector3.zero;
+                Vector3 hv = rb ? Ballistics.FlatVec(rb.linearVelocity) : Vector3.zero;
                 if (Vector3.Dot(hv - myV, -to / d) < -0.5f) continue;   // falling behind: not chasing
                 if (Vector3.Dot(hv, fwd) < 2f) continue;                // not even heading our way
                 best = d; Chaser = h;

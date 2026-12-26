@@ -211,7 +211,7 @@ namespace Naval
             if (MortarAiming)
             {
                 // Zoom so the strike circle stays a useful size however far away it is.
-                float d = Ballistics.Flat(MortarPoint - transform.position).magnitude;
+                float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 cam.spyglassFov = Mathf.Lerp(36f, 11f, Mathf.InverseLerp(mortarMinRange, mortarMaxRange, d));
             }
             if (kb.rKey.wasPressedThisFrame) CycleBarrel();
@@ -464,7 +464,7 @@ namespace Naval
                 Vector3 p = target + new Vector3(rnd.x, 0f, rnd.y);
                 p.y = OceanWaves.SeaLevel;
                 Vector3 from = builder.Mortar.position;
-                float flight = MortarFlight(Ballistics.Flat(p - from).magnitude);
+                float flight = MortarFlight(Ballistics.FlatDistance(p, from));
                 Vector3 v = Ballistics.VelocityForTime(from, p, flight * Random.Range(0.97f, 1.03f));
                 FX.MuzzleFlash(from, v.normalized, 1.3f);
                 Sfx.Play(Sfx.Kind.Mortar, from, 1f);
@@ -525,7 +525,7 @@ namespace Naval
                 {
                     Vector3 p = t.transform.position;
                     var trb = t.GetComponent<Rigidbody>();
-                    if (trb) p += Ballistics.Flat(trb.linearVelocity) * MortarFlight(Ballistics.Flat(p - transform.position).magnitude) * 0.9f;
+                    if (trb) p += Ballistics.FlatVec(trb.linearVelocity) * MortarFlight(Ballistics.FlatDistance(p, transform.position)) * 0.9f;
                     p.y = OceanWaves.HeightAt(p);
                     StartCoroutine(FireMortar(p));
                 }
@@ -700,7 +700,7 @@ namespace Naval
             {
                 if (Time.time < nextMortar) return;
                 // Through the glass the circle is far away: draw it thick enough to read.
-                float d = Ballistics.Flat(MortarPoint - transform.position).magnitude;
+                float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 ring.widthMultiplier = Mathf.Lerp(0.7f, 2.2f, d / Mathf.Max(1f, mortarMaxRange));
                 DrawCircle(ring, MortarPoint, clusterMortar ? mortarRadius * 1.8f : mortarRadius);
                 DrawArc(arcs[0], builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)));
