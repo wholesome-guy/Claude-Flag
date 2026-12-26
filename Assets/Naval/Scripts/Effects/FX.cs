@@ -334,9 +334,29 @@ namespace Naval
         static AssetLibrary Lib => AssetLibrary.I;
 
         /// <summary>Spawn an imported effect prefab, scaled, and clean it up when it's done.</summary>
+        static bool cfxrShakeOff;
+
+        /// <summary>
+        /// The Cartoon FX prefabs each shake the camera at full strength from any distance, and the shakes add up
+        /// under fire. Turn theirs off (by reflection: the pack is optional and lives outside git) and use the one
+        /// capped shake in ShipCamera instead.
+        /// </summary>
+        static void DisableCfxrShake()
+        {
+            if (cfxrShakeOff) return;
+            cfxrShakeOff = true;
+            foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType("CartoonFX.CFXR_Effect");
+                var f = t?.GetField("GlobalDisableCameraShake", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (f != null) { f.SetValue(null, true); return; }
+            }
+        }
+
         static GameObject Spawn(GameObject prefab, Vector3 pos, Quaternion rot, float scale, Transform parent = null)
         {
             if (prefab == null) return null;
+            DisableCfxrShake();
             var go = parent ? Object.Instantiate(prefab, parent) : Object.Instantiate(prefab);
             go.transform.SetPositionAndRotation(pos, rot);
             go.transform.localScale = prefab.transform.localScale * scale;
@@ -543,6 +563,7 @@ namespace Naval
 
         public static void Explosion(Vector3 pos, float scale = 1f)
         {
+            ShipCamera.Shake(pos, 0.22f * Mathf.Clamp(scale, 0.3f, 2.5f));
             if (Lib && Lib.explosion)
             {
                 Spawn(Lib.explosion, pos, Quaternion.identity, 0.6f * scale);

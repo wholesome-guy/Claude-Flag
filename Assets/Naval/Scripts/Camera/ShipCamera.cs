@@ -47,6 +47,26 @@ namespace Naval
         [HideInInspector] public Captain spectating;
         public static Captain Spectating { get; private set; }
 
+        // ---------- camera shake: one shared, capped shake ----------
+        // Explosions add trauma; it decays quickly, never goes above 1, and the shake grows with its
+        // square, so one nearby blast is a punch and a full bombardment is a rumble, never a blur.
+        static float trauma;
+        public const float MaxShakeMetres = 0.32f, MaxShakeDegrees = 1.4f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetShake() => trauma = 0f;
+
+        /// <summary>A jolt from something at <paramref name="at"/>: fades out with distance from the camera.</summary>
+        public static void Shake(Vector3 at, float amount, float range = 110f)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            float d = Vector3.Distance(cam.transform.position, at);
+            float k = 1f - Mathf.Clamp01((d - 12f) / Mathf.Max(1f, range - 12f));
+            // Each hit adds less the more shaken we already are, so a barrage saturates instead of stacking.
+            trauma = Mathf.Min(1f, trauma + amount * k * (1f - trauma * 0.6f));
+        }
+
         public float Yaw => yaw;
         /// <summary>Where the mouse has the camera heading, before smoothing catches up.</summary>
         public float TargetYaw => targetYaw;
@@ -225,6 +245,14 @@ namespace Naval
             if (pos.y < water) pos.y = water;
 
             transform.SetPositionAndRotation(pos, rot);
+            if (trauma > 0f)
+            {
+                trauma = Mathf.Max(0f, trauma - Time.unscaledDeltaTime * 1.6f);
+                float shake = trauma * trauma, tt = Time.unscaledTime * 22f;
+                Vector3 off = new Vector3(Mathf.PerlinNoise(tt, 1.3f) - 0.5f, Mathf.PerlinNoise(2.1f, tt) - 0.5f, 0f) * 2f * MaxShakeMetres * shake;
+                transform.position += rot * off;
+                transform.rotation = rot * Quaternion.Euler(0f, 0f, (Mathf.PerlinNoise(tt * 0.7f, 5.5f) - 0.5f) * 2f * MaxShakeDegrees * shake);
+            }
             cam.fieldOfView = Mathf.Lerp(Mathf.Lerp(normalFov, aimFov, blend), spyglassFov, sb);
             // In the glass, clip away the nearest rigging (anything within a few metres of the lens).
             if (baseNear < 0f) baseNear = cam.nearClipPlane;
