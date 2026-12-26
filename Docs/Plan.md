@@ -26,14 +26,14 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [ ] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment
 - [ ] Escort target: tow a captured merchant prize home while enemies try to cut it loose
 - [ ] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away
-- [ ] Ship redesigns (to be done with Opus 5.6 if possible; a free 3D generator was also considered):
-  - [ ] Eagle: better wings, and an eagle beak at the bow
-  - [ ] Merchant: deck props (barrels of goods, crates); it looks empty
-  - [ ] Crocodile: shorter, wider face
-  - [ ] Bear and Elephant: menacing and dangerous, not cute
-  - [ ] Giraffe: spots on the neck
-  - [ ] Whale: the bow reads as an oval, not a whale
-  - [ ] Leviathan: the body is good; the face is too blocky
+- [x] Ship redesigns (to be done with Opus 5.6 if possible; a free 3D generator was also considered):
+  - [x] Eagle: better wings, and an eagle beak at the bow
+  - [x] Merchant: deck props (barrels of goods, crates); it looks empty
+  - [x] Crocodile: shorter, wider face
+  - [x] Bear and Elephant: menacing and dangerous, not cute
+  - [x] Giraffe: spots on the neck
+  - [x] Whale: the bow reads as an oval, not a whale
+  - [x] Leviathan: the body is good; the face is too blocky
 - [ ] Music (optional): what we have is good. Search for or generate music and let you hear it first
 
 ## Release

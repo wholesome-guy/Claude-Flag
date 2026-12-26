@@ -157,8 +157,72 @@ namespace Naval
             return t;
         }
 
+        /// <summary>
+        /// A smooth rounded lump, <paramref name="size"/> across like <see cref="Ball"/>: power 2 is an egg, higher is a
+        /// softened box (flat tops, blunt fronts). taperX/taperY narrow its front (+z) end, for snouts and beaks.
+        /// </summary>
+        static GameObject Blob(Ctx c, Vector3 pos, Vector3 size, Material m, float power = 2.6f, float taperX = 1f, float taperY = 1f,
+            string name = "Blob", Transform parent = null, Quaternion? rot = null)
+        {
+            var go = Mesh(c, BlobMesh(power, taperX, taperY), m, name, parent);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot ?? Quaternion.identity;
+            go.transform.localScale = size;
+            return go;
+        }
+
+        static readonly Dictionary<Vector3, Mesh> blobCache = new();
+
+        /// <summary>A unit (1 across) superellipsoid, shared between every ship that uses the same shape.</summary>
+        internal static Mesh BlobMesh(float power, float taperX = 1f, float taperY = 1f)
+        {
+            var key = new Vector3(power, taperX, taperY);
+            if (blobCache.TryGetValue(key, out var cached) && cached != null) return cached;
+            const int lon = 18, lat = 12;
+            var v = new List<Vector3>();
+            var t = new List<int>();
+            Vector3 P(Vector3 d)
+            {
+                float s = Mathf.Pow(Mathf.Pow(Mathf.Abs(d.x), power) + Mathf.Pow(Mathf.Abs(d.y), power) + Mathf.Pow(Mathf.Abs(d.z), power), -1f / power);
+                var p = d * s * 0.5f;
+                float f = Mathf.InverseLerp(-0.5f, 0.5f, p.z);
+                p.x *= Mathf.Lerp(1f, taperX, f);
+                p.y *= Mathf.Lerp(1f, taperY, f);
+                return p;
+            }
+            v.Add(P(Vector3.up));
+            for (int i = 1; i < lat; i++)
+            {
+                float phi = i / (float)lat * Mathf.PI;
+                for (int j = 0; j < lon; j++)
+                {
+                    float th = j / (float)lon * Mathf.PI * 2f;
+                    v.Add(P(new Vector3(Mathf.Sin(phi) * Mathf.Cos(th), Mathf.Cos(phi), Mathf.Sin(phi) * Mathf.Sin(th))));
+                }
+            }
+            v.Add(P(Vector3.down));
+            int bottom = v.Count - 1;
+            for (int j = 0; j < lon; j++) { t.Add(0); t.Add(1 + (j + 1) % lon); t.Add(1 + j); }
+            for (int i = 0; i < lat - 2; i++)
+                for (int j = 0; j < lon; j++)
+                {
+                    int a = 1 + i * lon + j, b = 1 + i * lon + (j + 1) % lon, a2 = a + lon, b2 = b + lon;
+                    t.Add(a); t.Add(b); t.Add(a2);
+                    t.Add(b); t.Add(b2); t.Add(a2);
+                }
+            int lastRow = 1 + (lat - 2) * lon;
+            for (int j = 0; j < lon; j++) { t.Add(bottom); t.Add(lastRow + j); t.Add(lastRow + (j + 1) % lon); }
+            var m = new Mesh { name = "Blob" };
+            m.SetVertices(v);
+            m.SetTriangles(t, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            blobCache[key] = m;
+            return m;
+        }
+
         /// <summary>Points along a cubic Bezier curve.</summary>
-        static Vector3[] Bez(Vector3 a, Vector3 b, Vector3 cc, Vector3 d, int n = 12)
+        internal static Vector3[] Bez(Vector3 a, Vector3 b, Vector3 cc, Vector3 d, int n = 12)
         {
             var p = new Vector3[n + 1];
             for (int i = 0; i <= n; i++)
@@ -184,7 +248,7 @@ namespace Naval
         static GameObject Horn(Ctx c, Vector3 a, Vector3 bend, Vector3 tip, float r, Material m, string name = "Horn", Transform parent = null)
             => Tube(c, Bez(a, Vector3.Lerp(a, bend, 0.7f), Vector3.Lerp(bend, tip, 0.3f), tip, 8), r, 0.001f, m, name, parent, 7);
 
-        static Mesh TubeMesh(IList<Vector3> pts, System.Func<float, float> radius, int sides)
+        internal static Mesh TubeMesh(IList<Vector3> pts, System.Func<float, float> radius, int sides)
         {
             int n = pts.Count;
             var v = new List<Vector3>();
@@ -344,16 +408,63 @@ namespace Naval
 
         static void Eagle(Ctx c)
         {
-            // Folded wings along both sides, and a fan of tail feathers over the stern.
-            float y = c.Rail(0.1f) - 0.4f;
+            // A fierce white eagle's head with a hooked beak at the bow, folded wings along both sides,
+            // and a fan of tail feathers over the stern.
+            float k = c.k;
+            // The carved head replaces the kit's little bird figurehead.
+            var kitHead = c.root.parent != null ? c.root.parent.Find("Figurehead") : null;
+            if (kitHead != null) Object.DestroyImmediate(kitHead.gameObject);
+
+            var beakMat = c.Lit(new Color(0.98f, 0.72f, 0.12f), 0.35f);
+            var h = new Vector3(0f, c.Rail(1f) + 0.3f * k, c.BowZ + 0.4f * k);
+            Blob(c, h + new Vector3(0f, -1.1f, -1.6f) * k, new Vector3(2.6f, 3.4f, 3.4f) * k, c.white, 2.2f, 0.9f, 1f, "Neck");
+            Blob(c, h, new Vector3(2.7f, 2.4f, 3.4f) * k, c.white, 2.3f, 0.7f, 0.8f, "Head");
+            // Neck ruff: white feathers swept back round the throat.
+            var ruff = h + new Vector3(0f, -0.4f, -1.2f) * k;
+            for (int i = 0; i < 9; i++)
+            {
+                float a = Mathf.Lerp(-40f, 220f, i / 8f) * Mathf.Deg2Rad;
+                var outDir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+                var dir = (outDir * 0.3f + Vector3.back).normalized;
+                Plate(c, ruff + outDir * 1.2f * k, dir, Vector3.Cross(outDir, Vector3.forward), Leaf(2.3f * k, 1.0f * k), 0.12f, c.white, "Ruff");
+            }
+            // Hooked beak: a fat yellow upper bill curling down over a short lower one.
+            Ball(c, h + new Vector3(0f, 0.15f, 1.35f) * k, new Vector3(1.7f, 1.2f, 1.1f) * k, beakMat, "Cere");
+            var beak = Tube(c, Bez(Vector3.zero, new Vector3(0f, 0.45f, 1.0f) * k, new Vector3(0f, 0.3f, 2.1f) * k, new Vector3(0f, -1.2f, 2.0f) * k, 10),
+                f => Mathf.Lerp(0.78f, 0.05f, Mathf.Pow(f, 1.6f)) * k, beakMat, "Upper Beak");
+            beak.transform.localPosition = h + new Vector3(0f, 0.15f, 1.2f) * k;
+            beak.transform.localScale = new Vector3(1.25f, 1f, 1f);
+            Ball(c, h + new Vector3(0f, -0.45f, 1.9f) * k, new Vector3(0.9f, 0.35f, 1.1f) * k, c.Lit(new Color(0.4f, 0.06f, 0.06f)), "Mouth");
+            Tube(c, Bez(h + new Vector3(0f, -0.5f, 1.2f) * k, h + new Vector3(0f, -0.7f, 1.7f) * k, h + new Vector3(0f, -0.72f, 2.1f) * k, h + new Vector3(0f, -0.55f, 2.4f) * k, 6),
+                0.4f * k, 0.08f * k, beakMat, "Lower Beak");
             foreach (float s in new[] { -1f, 1f })
-                for (int i = 0; i < 5; i++)
+            {
+                Ball(c, h + new Vector3(s * 1.0f, 0.25f, 0.8f) * k, new Vector3(0.45f, 0.42f, 0.6f) * k, c.Glow(new Color(1f, 0.75f, 0.1f), 1.6f), "Eye");
+                Ball(c, h + new Vector3(s * 1.2f, 0.25f, 0.88f) * k, new Vector3(0.12f, 0.3f, 0.3f) * k, c.black, "Pupil");
+                // A heavy brow pulled down over the eye: the scowl.
+                Blob(c, h + new Vector3(s * 0.88f, 0.58f, 0.95f) * k, new Vector3(0.95f, 0.5f, 2.2f) * k, c.white, 2.4f, 0.7f, 0.8f, "Brow",
+                    rot: Quaternion.Euler(18f, -s * 12f, s * 22f));
+            }
+
+            // Folded wings: a gilded arm from the shoulder at the bow, coverts, secondaries and long primaries sweeping aft.
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 shoulder = OnSide(c, s, 0.62f, c.Rail(0.62f) - 1.5f, 0.35f);
+                Vector3 wrist = OnSide(c, s, 0.08f, c.Rail(0.08f) - 2.1f, 0.35f);
+                var arm = Bez(shoulder, shoulder + new Vector3(0f, 0.3f, -2f) * k, wrist + new Vector3(0f, 0.4f, 2.5f) * k, wrist, 10);
+                for (int i = 0; i < arm.Length; i++)
                 {
-                    float zn = Mathf.Lerp(0.45f, -0.25f, i / 4f);
-                    var o = OnSide(c, s, zn, y - i * 0.18f, 0.2f);
-                    Plate(c, o, new Vector3(s * 0.15f, -0.25f, -1f), Vector3.up,
-                        Leaf(7f * c.k - i * 0.3f, 1.6f * c.k), 0.12f, i % 2 == 0 ? c.trim : c.hull, "Wing Feather");
+                    float zn = arm[i].z / c.BowZ;
+                    arm[i].x = s * (c.Side(zn, arm[i].y) + 0.4f);
                 }
+                // Primaries first (innermost), then secondaries, then a scalloped row of coverts on top.
+                for (int i = 0; i < 5; i++)
+                    WingFeather(c, s, Vector3.Lerp(arm[5], arm[10], i / 4f) + Vector3.down * 0.3f * k, 8f * k + i * 0.9f * k, Mathf.Lerp(14f, 6f, i / 4f), 1.6f * k, 0.12f, c.trim);
+                for (int i = 0; i < 7; i++)
+                    WingFeather(c, s, arm[Mathf.Min(10, 1 + i)] + Vector3.down * 0.2f * k, 3.6f * k, Mathf.Lerp(34f, 22f, i / 6f), 1.5f * k, 0.25f, c.white);
+                for (int i = 0; i < 9; i++)
+                    WingFeather(c, s, Vector3.Lerp(arm[0], arm[10], i / 8f), 2.0f * k, Mathf.Lerp(40f, 26f, i / 8f), 1.4f * k, 0.38f, c.sail);
+            }
             var tail = Pivot(c, "Tail Feathers", new Vector3(0f, c.SternTop - 0.6f, c.SternZ + 0.4f), Quaternion.identity);
             for (int i = 0; i < 7; i++)
             {
@@ -362,6 +473,19 @@ namespace Naval
                 Plate(c, Vector3.zero, dir, Vector3.Cross(dir, Vector3.right).normalized, Leaf(5.5f * c.k, 1.3f * c.k), 0.1f, i % 2 == 0 ? c.trim : c.sail, "Tail Feather", tail);
             }
             c.anim.Add(tail, Vector3.forward, 6f, 1.3f, 0f);
+        }
+
+        /// <summary>One wing feather laid along the hull side from <paramref name="root"/>, pointing aft and down
+        /// by <paramref name="down"/> degrees, kept just off the planking.</summary>
+        static void WingFeather(Ctx c, float s, Vector3 root, float len, float down, float wid, float @out, Material m)
+        {
+            float a = down * Mathf.Deg2Rad;
+            var tip = root + new Vector3(0f, -Mathf.Sin(a), -Mathf.Cos(a)) * len;
+            float rzn = Mathf.Clamp(root.z / c.BowZ, -1f, 1f), tzn = Mathf.Clamp(tip.z / c.BowZ, -1f, 1f);
+            root.x = s * (c.Side(rzn, root.y) + 0.1f + @out);
+            tip.x = s * (c.Side(tzn, Mathf.Max(tip.y, 0f)) + 0.1f + @out);
+            var dir = tip - root;
+            Plate(c, root, dir, Vector3.Cross(dir, new Vector3(s, 0f, 0f)), Leaf(dir.magnitude, wid), 0.12f, m, "Wing Feather");
         }
 
         static void Lion(Ctx c)
@@ -402,36 +526,131 @@ namespace Naval
 
         static void Merchant(Ctx c)
         {
-            // Deck cargo: crates and lashed barrels.
-            for (int i = 0; i < 4; i++)
+            // A deck crowded with goods either side of a clear centre walkway (the masts and guns stay free):
+            // crate stacks under cargo nets, barrels standing and racked, and piles of sacks.
+            float u = Mathf.Lerp(1f, c.k, 0.5f);     // props grow a little with the ship, not as fast as the hull
+            float hb = c.b.beam * 0.5f;
+            var pale = c.Lit(new Color(0.66f, 0.5f, 0.3f));
+            var stave = c.Lit(new Color(0.52f, 0.34f, 0.18f));
+            var cloth = c.Lit(new Color(0.7f, 0.58f, 0.4f));
+            var rope = c.Lit(new Color(0.42f, 0.33f, 0.2f));
+            var iron = c.iron;
+
+            Vector3 At(float zn, float side, float dz = 0f, float up = 0f) => new Vector3(side * hb, c.Deck(zn) + up, c.Z(zn) + dz);
+
+            void Crate(Vector3 p, float sz, float yaw, Material m)
             {
-                float zn = Mathf.Lerp(0.3f, -0.35f, i / 3f);
-                float y = c.Deck(zn);
-                Prim(c, PrimitiveType.Cube, new Vector3((i % 2 == 0 ? -1f : 1f) * 1.3f, y + 0.6f, c.Z(zn)), Quaternion.Euler(0f, i * 17f, 0f), Vector3.one * 1.2f, c.wood, "Crate");
-                Prim(c, PrimitiveType.Cylinder, new Vector3((i % 2 == 0 ? 1f : -1f) * 1.4f, y + 0.55f, c.Z(zn) + 0.8f), Quaternion.identity, new Vector3(0.9f, 0.55f, 0.9f), c.trim, "Barrel");
+                var rot = Quaternion.Euler(0f, yaw, 0f);
+                Prim(c, PrimitiveType.Cube, p + Vector3.up * sz * 0.5f, rot, Vector3.one * sz, m, "Crate");
+                Prim(c, PrimitiveType.Cube, p + Vector3.up * sz * 0.5f, rot, new Vector3(sz * 1.04f, sz * 0.14f, sz * 1.04f), stave, "Crate Band");
+            }
+            void Barrel(Vector3 p, float lying, float yaw)
+            {
+                float r = 0.42f * u, h = 1.1f * u;
+                var rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(lying, 0f, 0f);
+                Vector3 axis = rot * Vector3.up;
+                var cen = p + Vector3.up * (lying > 1f ? r : h * 0.5f);
+                Prim(c, PrimitiveType.Cylinder, cen, rot, new Vector3(r * 2f, h * 0.5f, r * 2f), stave, "Barrel");
+                Prim(c, PrimitiveType.Cylinder, cen, rot, new Vector3(r * 2.18f, h * 0.3f, r * 2.18f), stave, "Barrel Belly");
+                foreach (float f in new[] { -0.36f, 0.36f })
+                    Prim(c, PrimitiveType.Cylinder, cen + axis * h * f, rot, new Vector3(r * 2.08f, 0.05f * u, r * 2.08f), iron, "Hoop");
+            }
+            void Sack(Vector3 p, float yaw)
+            {
+                Blob(c, p + Vector3.up * 0.32f * u, new Vector3(1.05f, 0.7f, 0.8f) * u, cloth, 2f, 0.8f, 0.9f, "Sack", rot: Quaternion.Euler(0f, yaw, 0f));
+            }
+            void Net(Vector3 p, float w, float d, float h)
+            {
+                // Ropes thrown over a stack: a few over the top each way.
+                for (int i = 0; i < 3; i++)
+                {
+                    float f = (i - 1) * 0.32f;
+                    Tube(c, new[] { p + new Vector3(-w * 0.55f, 0.05f, f * d), p + new Vector3(-w * 0.5f, h, f * d), p + new Vector3(w * 0.5f, h, f * d), p + new Vector3(w * 0.55f, 0.05f, f * d) }, 0.05f * u, 0.05f * u, rope, "Net", sides: 5);
+                    Tube(c, new[] { p + new Vector3(f * w, 0.05f, -d * 0.55f), p + new Vector3(f * w, h + 0.02f, -d * 0.5f), p + new Vector3(f * w, h + 0.02f, d * 0.5f), p + new Vector3(f * w, 0.05f, d * 0.55f) }, 0.05f * u, 0.05f * u, rope, "Net", sides: 5);
+                }
+            }
+
+            float cs = 1.05f * u;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                // Forward: a netted crate stack (or barrels on the other side).
+                var fwd = At(0.27f, s * 0.42f);
+                if (s < 0f)
+                {
+                    Crate(fwd + new Vector3(-cs * 0.52f, 0f, -cs * 0.52f), cs, 3f, c.wood);
+                    Crate(fwd + new Vector3(cs * 0.52f, 0f, -cs * 0.52f), cs, -4f, pale);
+                    Crate(fwd + new Vector3(-cs * 0.52f, 0f, cs * 0.52f), cs, 2f, pale);
+                    Crate(fwd + new Vector3(cs * 0.52f, 0f, cs * 0.52f), cs, -2f, c.wood);
+                    Crate(fwd + new Vector3(0f, cs, 0f), cs * 0.95f, 12f, c.wood);
+                    Net(fwd, cs * 2.1f, cs * 2.1f, cs * 1.95f);
+                }
+                else
+                {
+                    for (int i = 0; i < 4; i++) Barrel(fwd + new Vector3((i % 2 - 0.5f) * 0.95f * u, 0f, (i / 2 - 0.5f) * 0.95f * u), 0f, i * 25f);
+                    Barrel(fwd + new Vector3(0f, 1.1f * u, 0f), 0f, 10f);
+                    Sack(fwd + new Vector3(-0.2f * u, 0f, 1.3f * u), 20f);
+                }
+                // Midships: sacks heaped against crates.
+                var mid = At(-0.02f, s * 0.4f);
+                Crate(mid + new Vector3(0f, 0f, -0.6f * u), cs, s * 8f, s < 0f ? pale : c.wood);
+                Crate(mid + new Vector3(0f, cs, -0.6f * u), cs * 0.8f, s * -14f, s < 0f ? c.wood : pale);
+                for (int i = 0; i < 4; i++)
+                    Sack(mid + new Vector3((i % 2 - 0.5f) * 0.9f * u, (i / 3) * 0.5f * u, 0.75f * u + (i / 2) * 0.7f * u), i * 37f + s * 15f);
+                // Aft: barrels racked on their sides, a pyramid lashed down.
+                var aft = At(-0.42f, s * 0.42f);
+                for (int i = 0; i < 3; i++) Barrel(aft + new Vector3(0f, 0f, (i - 1) * 0.9f * u), 90f, 90f);
+                for (int i = 0; i < 2; i++) Barrel(aft + new Vector3(0f, 0.73f * u, (i - 0.5f) * 0.9f * u), 90f, 90f);
+                Net(aft + new Vector3(0f, 0f, 0f), 1.2f * u, 2.6f * u, 1.65f * u);
+                Crate(aft + new Vector3(0f, 0f, 1.95f * u), cs * 0.8f, 30f, pale);
             }
         }
 
         static void Crocodile(Ctx c)
         {
-            // A long toothy snout at the waterline, eye bumps, rows of scutes and a swaying tail.
-            float bz = c.BowZ;
-            var jawRoot = new Vector3(0f, 0.6f * c.k, bz - 1f * c.k);
-            Ball(c, jawRoot + new Vector3(0f, 0.55f, 5f) * c.k, new Vector3(4.2f, 1.2f, 11f) * c.k, c.hull, "Upper Jaw");
-            Ball(c, jawRoot + new Vector3(0f, -0.45f, 4.6f) * c.k, new Vector3(3.6f, 0.9f, 10f) * c.k, c.trim, "Lower Jaw");
-            for (int i = 0; i < 7; i++)
-                foreach (float s in new[] { -1f, 1f })
-                {
-                    float z = jawRoot.z + (1f + i * 1.15f) * c.k;
-                    float x = s * (1.75f - i * 0.15f) * c.k;
-                    Cone(c, new Vector3(x, jawRoot.y + 0.15f * c.k, z), new Vector3(x * 1.05f, jawRoot.y - 0.55f * c.k, z), 0.22f * c.k, c.bone, "Tooth");
-                }
+            // A broad, flat, U-shaped snout at the waterline with interlocking teeth, raised eyes under knobbly
+            // brows on the back of the skull, rows of scutes and a swaying tail.
+            float k = c.k;
+            var r = new Vector3(0f, 0.9f * k, c.BowZ - 1.2f * k);   // the jaw hinge
+            var mouth = c.Lit(new Color(0.62f, 0.32f, 0.3f));
+            Blob(c, r + new Vector3(0f, 0.6f, 1.8f) * k, new Vector3(4.8f, 1.7f, 5.2f) * k, c.hull, 3f, 0.95f, 0.8f, "Skull");
+            const float SW = 4.4f, SL = 7.6f, SP = 2.8f, STX = 0.78f, SCZ = 6f;
+            Blob(c, r + new Vector3(0f, 0.55f, SCZ) * k, new Vector3(SW, 1.25f, SL) * k, c.hull, SP, STX, 0.8f, "Snout");
+            Blob(c, r + new Vector3(0f, 0.95f, 8.9f) * k, new Vector3(2.2f, 0.7f, 1.6f) * k, c.hull, 2.4f, 0.9f, 0.9f, "Nose Pad");
+            Blob(c, r + new Vector3(0f, -0.45f, 5.6f) * k, new Vector3(4.2f, 0.9f, 8.4f) * k, c.trim, SP, STX, 0.8f, "Lower Jaw", rot: Quaternion.Euler(4f, 0f, 0f));
+            Blob(c, r + new Vector3(0f, 0.05f, 5.2f) * k, new Vector3(3.8f, 0.5f, 7f) * k, mouth, 2.6f, 0.78f, 0.8f, "Mouth");
+            // Half the snout's width at z (in k units from the hinge), just below its middle.
+            float HalfW(float z)
+            {
+                float uu = Mathf.Clamp((z - SCZ) / (SL * 0.5f), -1f, 1f);
+                float rest = 1f - Mathf.Pow(Mathf.Abs(uu), SP) - Mathf.Pow(0.3f, SP);
+                return SW * 0.5f * Mathf.Pow(Mathf.Max(0f, rest), 1f / SP) * Mathf.Lerp(1f, STX, (uu + 1f) * 0.5f);
+            }
             foreach (float s in new[] { -1f, 1f })
             {
-                var eye = new Vector3(s * 1.1f * c.k, c.ForeTop + 0.2f, c.Z(0.78f));
-                Ball(c, eye, new Vector3(1.4f, 1f, 1.4f) * c.k, c.hull, "Eye Bump");
-                Ball(c, eye + new Vector3(s * 0.25f, 0.2f, 0.45f) * c.k, new Vector3(0.6f, 0.5f, 0.6f) * c.k, c.Glow(new Color(1f, 0.8f, 0.1f)), "Eye");
-                Ball(c, new Vector3(s * 0.6f * c.k, jawRoot.y + 1.2f * c.k, jawRoot.z + 10f * c.k), Vector3.one * 0.5f * c.k, c.dark, "Nostril");
+                for (int i = 0; i < 8; i++)
+                {
+                    float z = Mathf.Lerp(2.6f, 9.3f, i / 7f);
+                    float x = s * (HalfW(z) - 0.12f);
+                    float len = i == 2 || i == 6 ? 1.0f : 0.7f;
+                    Cone(c, r + new Vector3(x, 0.35f, z) * k, r + new Vector3(x * 1.04f, 0.35f - len, z) * k, 0.24f * k, c.bone, "Tooth");
+                    if (i % 2 == 1)
+                    {
+                        float z2 = z + 0.45f, x2 = s * (HalfW(z2) - 0.3f);
+                        Cone(c, r + new Vector3(x2, -0.35f, z2) * k, r + new Vector3(x2 * 1.04f, 0.45f, z2) * k, 0.2f * k, c.bone, "Tooth");
+                    }
+                }
+                // Raised eyes with a slit pupil, knobbly brows over them, and bony bumps along the skull.
+                var eye = r + new Vector3(s * 1.2f, 1.45f, 1.6f) * k;
+                Blob(c, eye, new Vector3(1.2f, 0.9f, 1.6f) * k, c.hull, 2.4f, 0.8f, 0.8f, "Eye Turret");
+                Ball(c, eye + new Vector3(s * 0.12f, 0.12f, 0.45f) * k, new Vector3(0.6f, 0.5f, 0.6f) * k, c.Glow(new Color(1f, 0.8f, 0.1f), 2f), "Eye");
+                Ball(c, eye + new Vector3(s * 0.14f, 0.12f, 0.74f) * k, new Vector3(0.1f, 0.45f, 0.08f) * k, c.black, "Pupil");
+                // A hard, knobbly ridge over each eye, low and slanting in: no friendly frog eyes.
+                Blob(c, eye + new Vector3(s * 0.05f, 0.42f, 0.2f) * k, new Vector3(1.1f, 0.42f, 1.5f) * k, c.hull, 2.6f, 0.7f, 0.8f, "Brow", rot: Quaternion.Euler(14f, s * -10f, s * 14f));
+                for (int j = 0; j < 2; j++)
+                    Ball(c, eye + new Vector3(s * 0.2f, 0.55f, -0.35f + 0.5f * j) * k, Vector3.one * 0.38f * k, c.trim, "Brow Knob");
+                for (int j = 0; j < 3; j++)
+                    Ball(c, r + new Vector3(s * 0.55f, 1.4f, -0.6f + 0.8f * j) * k, new Vector3(0.55f, 0.4f, 0.65f) * k, c.trim, "Skull Bump");
+                Ball(c, r + new Vector3(s * 0.45f, 1.25f, 9.1f) * k, new Vector3(0.45f, 0.3f, 0.45f) * k, c.black, "Nostril");
                 for (int i = 0; i < 9; i++)
                 {
                     float zn = Mathf.Lerp(0.55f, -0.9f, i / 8f);
@@ -449,24 +668,72 @@ namespace Naval
 
         static void Bear(Ctx c)
         {
-            // A great snouted head at the bow with round ears, and claws gripping the waterline.
-            var head = new Vector3(0f, c.Rail(1f) - 0.6f * c.k, c.BowZ - 0.5f * c.k);
-            Ball(c, head, new Vector3(4.6f, 3.8f, 4.2f) * c.k, c.hull, "Head");
-            Ball(c, head + new Vector3(0f, -0.5f, 2.1f) * c.k, new Vector3(2.4f, 1.9f, 2.6f) * c.k, c.trim, "Snout");
-            Ball(c, head + new Vector3(0f, -0.1f, 3.3f) * c.k, new Vector3(1.1f, 0.8f, 0.7f) * c.k, c.black, "Nose");
+            // A snarling war-bear at the bow: an iron spiked helm, a heavy scowling brow over small red eyes,
+            // a wrinkled muzzle drawn back over fangs, a scarred face, and great claws gripping the waterline.
+            float k = c.k;
+            var h = new Vector3(0f, c.Rail(1f) - 0.4f * k, c.BowZ - 0.4f * k);
+            var gum = c.Lit(new Color(0.42f, 0.06f, 0.07f));
+            var scar = c.Lit(new Color(0.6f, 0.3f, 0.26f));
+            var red = c.Glow(new Color(1f, 0.15f, 0.05f), 3f);
+            Blob(c, h, new Vector3(4.8f, 3.6f, 4.2f) * k, c.hull, 2.4f, 0.9f, 0.85f, "Head");
+            // Shaggy cheek ruffs: spikes of fur swept back.
+            foreach (float s in new[] { -1f, 1f })
+                for (int i = 0; i < 3; i++)
+                {
+                    var root = h + new Vector3(s * 1.9f, -0.3f - i * 0.55f, 0.2f) * k;
+                    Horn(c, root, root + new Vector3(s * 0.8f, 0.1f, -0.6f) * k, root + new Vector3(s * 1.3f, -0.3f - i * 0.2f, -1.4f) * k, 0.45f * k, c.hull, "Ruff");
+                }
+            // Iron helm with spikes and rivets.
+            Blob(c, h + new Vector3(0f, 1.3f, 0.1f) * k, new Vector3(4f, 1.6f, 3.6f) * k, c.iron, 2.4f, 0.9f, 1f, "Helm");
+            Cone(c, h + new Vector3(0f, 1.9f, 0.4f) * k, h + new Vector3(0f, 3.6f, 1.2f) * k, 0.5f * k, c.iron, "Helm Spike");
             foreach (float s in new[] { -1f, 1f })
             {
-                Ball(c, head + new Vector3(s * 1.7f, 1.9f, -0.5f) * c.k, new Vector3(1.5f, 1.5f, 0.7f) * c.k, c.hull, "Ear");
-                Ball(c, head + new Vector3(s * 1.7f, 1.9f, -0.2f) * c.k, new Vector3(0.8f, 0.8f, 0.4f) * c.k, c.trim, "Inner Ear");
-                Ball(c, head + new Vector3(s * 1.1f, 0.7f, 1.7f) * c.k, Vector3.one * 0.55f * c.k, c.black, "Eye");
+                Cone(c, h + new Vector3(s * 1.1f, 1.8f, 0f) * k, h + new Vector3(s * 2.1f, 3.1f, 0.3f) * k, 0.4f * k, c.iron, "Helm Spike");
+                for (int i = 0; i < 3; i++)
+                    Ball(c, h + new Vector3(s * (0.6f + i * 0.55f), 0.65f + i * 0.08f, 1.55f - i * 0.45f) * k, Vector3.one * 0.3f * k, c.trim, "Rivet");
+                // Ears pinned back under the helm, one torn.
+                Blob(c, h + new Vector3(s * 2.05f, 1.15f, -0.9f) * k, new Vector3(0.9f, s < 0f ? 0.8f : 1.1f, 0.45f) * k, c.hull, 2.2f, 1f, 1f, "Ear",
+                    rot: Quaternion.Euler(-35f, s * 20f, s * -40f));
+                // The scowl: a heavy brow slanting down to the nose, over a small burning eye.
+                Blob(c, h + new Vector3(s * 0.85f, 0.65f, 1.75f) * k, new Vector3(1.8f, 0.6f, 1.1f) * k, c.hull, 2.3f, 1f, 1f, "Brow",
+                    rot: Quaternion.Euler(0f, s * -10f, s * 24f));
+                Ball(c, h + new Vector3(s * 0.95f, 0.25f, 1.9f) * k, new Vector3(0.62f, 0.3f, 0.3f) * k, c.black, "Eye Socket", rot: Quaternion.Euler(0f, 0f, s * 22f));
+                Ball(c, h + new Vector3(s * 0.97f, 0.27f, 1.98f) * k, new Vector3(0.42f, 0.2f, 0.25f) * k, red, "Eye", rot: Quaternion.Euler(0f, 0f, s * 22f));
+                // Great fangs, upper and lower.
+                Cone(c, h + new Vector3(s * 0.62f, -0.85f, 2.95f) * k, h + new Vector3(s * 0.55f, -2.2f, 3.05f) * k, 0.3f * k, c.bone, "Fang");
+                Cone(c, h + new Vector3(s * 0.6f, -1.75f, 2.7f) * k, h + new Vector3(s * 0.55f, -0.75f, 2.85f) * k, 0.24f * k, c.bone, "Fang");
                 // A paw over the side with four claws.
-                var paw = OnSide(c, s, 0.72f, 0.8f * c.k, 0.6f);
-                Ball(c, paw, new Vector3(1.4f, 2.2f, 2.4f) * c.k, c.hull, "Paw");
+                var paw = OnSide(c, s, 0.72f, 0.8f * k, 0.6f);
+                Blob(c, paw, new Vector3(1.6f, 2.4f, 2.6f) * k, c.hull, 2.3f, 1f, 1f, "Paw");
                 for (int i = 0; i < 4; i++)
                 {
-                    var root = paw + new Vector3(s * 0.4f, -0.6f, (i - 1.5f) * 0.55f) * c.k;
-                    Horn(c, root, root + new Vector3(s * 0.6f, -0.6f, 0f) * c.k, root + new Vector3(s * 0.4f, -1.7f, 0.2f) * c.k, 0.22f * c.k, c.bone, "Claw");
+                    var root = paw + new Vector3(s * 0.5f, -0.7f, (i - 1.5f) * 0.6f) * k;
+                    Horn(c, root, root + new Vector3(s * 0.8f, -0.6f, 0f) * k, root + new Vector3(s * 0.5f, -2.1f, 0.2f) * k, 0.28f * k, c.bone, "Claw");
                 }
+            }
+            // Three claw-mark scars raked across the left eye.
+            for (int i = 0; i < 3; i++)
+            {
+                var a0 = h + new Vector3(-1.9f + i * 0.1f, 1.05f - i * 0.05f, 0.9f + i * 0.35f) * k;
+                var a1 = h + new Vector3(-1.05f + i * 0.2f, -0.65f - i * 0.05f, 2.0f + i * 0.3f) * k;
+                Tube(c, Bez(a0, Vector3.Lerp(a0, a1, 0.33f) + new Vector3(-0.15f, 0f, 0.1f) * k, Vector3.Lerp(a0, a1, 0.66f) + new Vector3(-0.12f, 0f, 0.15f) * k, a1, 6),
+                    f => Mathf.Sin(f * Mathf.PI) * 0.13f * k + 0.02f, scar, "Scar");
+            }
+            // Snarling muzzle: wrinkled bridge, a wet black nose, lips drawn back off a red mouth.
+            Blob(c, h + new Vector3(0f, -0.35f, 2.15f) * k, new Vector3(2.6f, 1.5f, 2.6f) * k, c.trim, 2.3f, 0.85f, 0.9f, "Muzzle");
+            for (int i = 0; i < 3; i++)
+            {
+                float z = 1.85f + i * 0.4f, y = 0.45f - i * 0.05f;
+                Tube(c, Bez(h + new Vector3(-0.75f, y - 0.2f, z) * k, h + new Vector3(-0.4f, y + 0.12f, z) * k, h + new Vector3(0.4f, y + 0.12f, z) * k, h + new Vector3(0.75f, y - 0.2f, z) * k, 6),
+                    0.13f * k, 0.13f * k, c.hull, "Snarl Wrinkle");
+            }
+            Blob(c, h + new Vector3(0f, 0.05f, 3.4f) * k, new Vector3(1.25f, 0.75f, 0.7f) * k, c.black, 2.2f, 0.8f, 0.9f, "Nose");
+            Blob(c, h + new Vector3(0f, -1.15f, 2.3f) * k, new Vector3(2.1f, 1.1f, 1.9f) * k, gum, 2.2f, 1f, 1f, "Mouth");
+            Blob(c, h + new Vector3(0f, -1.8f, 2.0f) * k, new Vector3(2.3f, 0.8f, 2.4f) * k, c.trim, 2.4f, 0.8f, 0.9f, "Lower Jaw", rot: Quaternion.Euler(16f, 0f, 0f));
+            for (int i = 0; i < 4; i++)
+            {
+                float x = (i - 1.5f) * 0.28f;
+                Cone(c, h + new Vector3(x, -0.85f, 3.15f) * k, h + new Vector3(x, -1.35f, 3.2f) * k, 0.12f * k, c.bone, "Tooth");
             }
             Ball(c, new Vector3(0f, c.SternTop - 1f, c.SternZ - 0.2f), Vector3.one * 1.4f * c.k, c.hull, "Tail");
         }
@@ -643,22 +910,57 @@ namespace Naval
 
         static void Elephant(Ctx c)
         {
-            // Flapping ears, curved tusks and a swinging trunk.
-            var head = new Vector3(0f, c.Rail(1f) - 0.8f * c.k, c.BowZ - 1f * c.k);
-            Ball(c, head, new Vector3(4.2f, 4f, 3.5f) * c.k, c.hull, "Head");
-            var trunk = Pivot(c, "Trunk", head + new Vector3(0f, -0.4f, 1.4f) * c.k, Quaternion.identity);
-            var pts = Bez(Vector3.zero, new Vector3(0f, -2.5f, 2f) * c.k, new Vector3(0f, -4.5f, 3.5f) * c.k, new Vector3(0f, -3f, 5.5f) * c.k, 14);
-            Tube(c, pts, 0.85f * c.k, 0.42f * c.k, c.hull, "Trunk", trunk);
+            // A war elephant: an iron face plate with a horn spike and crest spikes, a scowling brow over red eyes,
+            // great iron-capped tusks, a banded swinging trunk and torn, flapping ears.
+            float k = c.k;
+            var h = new Vector3(0f, c.Rail(1f) - 0.8f * k, c.BowZ - 1f * k);
+            var red = c.Glow(new Color(1f, 0.15f, 0.05f), 3f);
+            var earIn = c.Lit(Color.Lerp(c.hull.color, new Color(0.45f, 0.2f, 0.2f), 0.55f));
+            Blob(c, h, new Vector3(4.4f, 4f, 3.8f) * k, c.hull, 2.3f, 0.9f, 0.95f, "Head");
+            // Armour: a riveted face plate down the forehead, a horn spike and a crest of spikes.
+            Blob(c, h + new Vector3(0f, 0.55f, 1.65f) * k, new Vector3(1.5f, 2.6f, 0.9f) * k, c.iron, 3f, 1f, 1f, "Face Plate", rot: Quaternion.Euler(-14f, 0f, 0f));
+            for (int i = 0; i < 3; i++)
+                Ball(c, h + new Vector3(0f, -0.2f + i * 0.6f, 2.15f - i * 0.12f) * k, Vector3.one * 0.25f * k, c.trim, "Rivet");
+            Cone(c, h + new Vector3(0f, 1.0f, 1.9f) * k, h + new Vector3(0f, 2.4f, 3.6f) * k, 0.45f * k, c.iron, "Plate Spike");
+            for (int i = 0; i < 3; i++)
+            {
+                var cr = h + new Vector3(0f, 1.9f - i * 0.1f, 0.6f - i * 0.9f) * k;
+                Cone(c, cr, cr + new Vector3(0f, 1.4f - i * 0.25f, -0.4f) * k, 0.35f * k, c.iron, "Crest Spike");
+            }
+            Blob(c, h + new Vector3(0f, 1.5f, -0.3f) * k, new Vector3(3.6f, 1.3f, 3f) * k, c.trim, 2.6f, 1f, 1f, "Head Cloth");
+            var trunk = Pivot(c, "Trunk", h + new Vector3(0f, -0.4f, 1.4f) * k, Quaternion.identity);
+            var pts = Bez(Vector3.zero, new Vector3(0f, -2.5f, 2f) * k, new Vector3(0f, -4.5f, 3.5f) * k, new Vector3(0f, -3f, 5.5f) * k, 14);
+            Tube(c, pts, 0.85f * k, 0.42f * k, c.hull, "Trunk", trunk);
+            foreach (int i in new[] { 3, 7, 11 })
+            {
+                var d = (pts[i + 1] - pts[i - 1]).normalized * 0.22f * k;
+                float rr = Mathf.Lerp(0.85f, 0.42f, i / 14f) * k + 0.1f * k;
+                Tube(c, new[] { pts[i] - d, pts[i] + d }, rr, rr, c.iron, "Trunk Band", trunk);
+            }
             c.anim.Add(trunk, Vector3.right, 12f, 0.8f, 0f);
             foreach (float s in new[] { -1f, 1f })
             {
-                var tb = head + new Vector3(s * 1.1f, -1f, 1f) * c.k;
-                Horn(c, tb, tb + new Vector3(s * 0.6f, -1.5f, 3f) * c.k, tb + new Vector3(s * 0.2f, 1f, 5.5f) * c.k, 0.45f * c.k, c.bone, "Tusk");
-                var ear = Pivot(c, "Ear", head + new Vector3(s * 1.8f, 0.5f, -0.4f) * c.k, Quaternion.Euler(0f, s * 30f, 0f));
-                Plate(c, new Vector3(s * 2f * c.k, 0f, 0f), Vector3.right * s, Vector3.up, Ellipse(2.2f * c.k, 2.8f * c.k), 0.25f, c.hull, "Ear", ear);
-                Plate(c, new Vector3(s * 2f * c.k, 0f, 0.18f * c.k), Vector3.right * s, Vector3.up, Ellipse(1.6f * c.k, 2.1f * c.k), 0.1f, c.trim, "Inner Ear", ear);
+                // Tusks: long and thick, sweeping up, with iron bands and spiked iron caps.
+                var tb = h + new Vector3(s * 1.2f, -1.1f, 1.2f) * k;
+                var bend = tb + new Vector3(s * 1.1f, -2.4f, 3.6f) * k;
+                var tip = tb + new Vector3(s * 0.7f, 1.4f, 7.2f) * k;
+                Horn(c, tb, bend, tip, 0.62f * k, c.bone, "Tusk");
+                var tp = Bez(tb, Vector3.Lerp(tb, bend, 0.7f), Vector3.Lerp(bend, tip, 0.3f), tip, 8);
+                var td = (tp[5] - tp[3]).normalized * 0.2f * k;
+                Tube(c, new[] { tp[4] - td, tp[4] + td }, 0.4f * k, 0.4f * k, c.iron, "Tusk Band");
+                var capDir = (tip - tp[6]).normalized;
+                Cone(c, tp[6], tip + capDir * 1.3f * k, 0.3f * k, c.iron, "Tusk Cap");
+                // Ears: torn at the edge, dark inside.
+                var ear = Pivot(c, "Ear", h + new Vector3(s * 1.8f, 0.5f, -0.4f) * k, Quaternion.Euler(0f, s * 40f, 0f));
+                var outline = Ellipse(1.85f * k, 2.4f * k, 18);
+                for (int i = 0; i < outline.Length; i++) if (i % 4 == 2 || i == 7) outline[i] *= 0.72f;
+                Plate(c, new Vector3(s * 2f * k, 0f, 0f), Vector3.right * s, Vector3.up, outline, 0.25f, c.hull, "Ear", ear);
+                Plate(c, new Vector3(s * 2f * k, 0f, 0.18f * k), Vector3.right * s, Vector3.up, Ellipse(1.3f * k, 1.8f * k), 0.1f, earIn, "Inner Ear", ear);
                 c.anim.Add(ear, Vector3.up, 12f * s, 1.3f, 0f);
-                Ball(c, head + new Vector3(s * 1.5f, 0.6f, 1.3f) * c.k, Vector3.one * 0.4f * c.k, c.black, "Eye");
+                // The scowl and the eyes.
+                Blob(c, h + new Vector3(s * 1.4f, 1.0f, 1.35f) * k, new Vector3(1.5f, 0.5f, 0.9f) * k, c.hull, 2.3f, 1f, 1f, "Brow", rot: Quaternion.Euler(0f, s * -20f, s * 25f));
+                Ball(c, h + new Vector3(s * 1.5f, 0.6f, 1.45f) * k, new Vector3(0.55f, 0.3f, 0.3f) * k, c.black, "Eye Socket", rot: Quaternion.Euler(0f, s * -20f, s * 20f));
+                Ball(c, h + new Vector3(s * 1.55f, 0.62f, 1.52f) * k, new Vector3(0.38f, 0.2f, 0.22f) * k, red, "Eye", rot: Quaternion.Euler(0f, s * -20f, s * 20f));
             }
         }
 
@@ -669,9 +971,22 @@ namespace Naval
             float tall = c.b.mastHeight * 0.55f;
             var pts = Bez(Vector3.zero, new Vector3(0f, tall * 0.4f, 1.5f * c.k), new Vector3(0f, tall * 0.8f, 3f * c.k), new Vector3(0f, tall, 4.5f * c.k), 14);
             Tube(c, pts, 1.1f * c.k, 0.65f * c.k, c.trim, "Neck", piv);
-            for (int i = 2; i < pts.Length - 1; i += 2)
-                foreach (float s in new[] { -1f, 1f })
-                    Ball(c, pts[i] + new Vector3(s * 0.75f * c.k * (1f - i / 20f), 0f, 0f), new Vector3(0.3f, 1.1f, 0.9f) * c.k, c.hull, "Patch", piv);
+            // Patchwork spots all round the neck: flattened lumps half sunk into its surface, each ring turned
+            // a little from the last so they tile like a real giraffe's coat.
+            for (int i = 1; i < pts.Length - 1; i++)
+            {
+                Vector3 tan = (pts[i + 1] - pts[i - 1]).normalized;
+                Vector3 side = Vector3.Cross(tan, Vector3.right).normalized;   // points forward-ish, off the neck
+                float rad = Mathf.Lerp(1.1f, 0.65f, i / (float)(pts.Length - 1)) * c.k;
+                for (int j = 0; j < 5; j++)
+                {
+                    float a = (j / 5f + (i % 2) * 0.1f + i * 0.037f) * 360f;
+                    Vector3 n = Quaternion.AngleAxis(a, tan) * side;
+                    float sz = rad * (0.95f + 0.25f * Mathf.Sin(i * 2.3f + j * 1.7f));
+                    Blob(c, pts[i] + n * rad * 0.93f, new Vector3(sz * 1.0f, sz * 1.2f, 0.22f * c.k), c.hull, 3.2f, 1f, 1f, "Spot", piv,
+                        Quaternion.LookRotation(n, tan) * Quaternion.Euler(0f, 0f, (i * 31 + j * 47) % 60 - 30f));
+                }
+            }
             var head = pts[pts.Length - 1] + new Vector3(0f, 0.4f, 1.2f) * c.k;
             Ball(c, head, new Vector3(1.6f, 1.5f, 3f) * c.k, c.trim, "Head", piv);
             foreach (float s in new[] { -1f, 1f })
@@ -681,7 +996,9 @@ namespace Naval
                 Ball(c, o + new Vector3(s * 0.2f, 1.5f, -0.2f) * c.k, Vector3.one * 0.45f * c.k, c.hull, "Knob", piv);
                 Ball(c, head + new Vector3(s * 0.75f, 0.3f, 0.2f) * c.k, Vector3.one * 0.35f * c.k, c.black, "Eye", piv);
             }
+            Ball(c, head + new Vector3(0f, 0.75f, -0.3f) * c.k, new Vector3(0.9f, 0.5f, 0.9f) * c.k, c.hull, "Spot", piv);
             c.anim.Add(piv, Vector3.right, 3f, 0.7f, 0f);
+            Combine(piv);   // the neck moves as one piece: merge it like the statics
             foreach (float s in new[] { -1f, 1f })
                 for (int i = 0; i < 8; i++)
                 {
@@ -946,20 +1263,69 @@ namespace Naval
 
         static void Whale(Ctx c)
         {
-            // A bulbous head, a long mouth line with barnacles, a blowhole and great flukes.
+            // A whale's head on the bow: a broad blunt block with a flat top, a pale lower jaw with throat grooves,
+            // a mouth line curving up to a small eye, barnacles on the snout, a blowhole and great flukes.
             float k = c.k;
-            var bulb = new Vector3(0f, 0.6f * k, c.BowZ - 1f * k);
-            Ball(c, bulb, new Vector3(c.b.beam * 0.95f, 5.5f * k, 9f * k), c.hull, "Head Bulb");
+            float W = c.b.beam;
+            var belly = c.Lit(Color.Lerp(c.hull.color, new Color(0.92f, 0.9f, 0.85f), 0.65f), 0.3f);
+            float top = c.Rail(1f) + 0.9f * k, mouthY = 1.0f * k;
+            float L = 11f * k, cz = c.BowZ - 1.2f * k;
+            float H = top - mouthY + 0.7f * k;
+            const float HP = 3.2f, HTX = 0.86f;
+            Blob(c, new Vector3(0f, (top + mouthY - 0.7f * k) * 0.5f, cz), new Vector3(W * 0.95f, H, L), c.hull, HP, HTX, 0.94f, "Head");
+            // Lower jaw: narrower, pale, tucked under the head.
+            float jH = 2.2f * k, jy = mouthY - jH * 0.4f;
+            Blob(c, new Vector3(0f, jy, cz - 0.4f * k), new Vector3(W * 0.82f, jH, L * 0.94f), belly, 2.8f, 0.8f, 0.9f, "Lower Jaw");
+            // Half the width of a blob (width w, length l, centred at z0) at height fraction v of its half-height.
+            float BlobHalf(float w, float l, float z0, float p, float tx, float z, float v)
+            {
+                float uu = Mathf.Clamp((z - z0) / (l * 0.5f), -1f, 1f);
+                float rest = 1f - Mathf.Pow(Mathf.Abs(uu), p) - Mathf.Pow(Mathf.Abs(v), p);
+                return w * 0.5f * Mathf.Pow(Mathf.Max(0f, rest), 1f / p) * Mathf.Lerp(1f, tx, (uu + 1f) * 0.5f);
+            }
+            // The mouth line: round the front and back along each side, curling up at the corner.
+            float hv = (mouthY - (top + mouthY - 0.7f * k) * 0.5f) / (H * 0.5f);   // the mouth's height in head terms
+            var mouth = new List<Vector3>();
+            for (int i = 0; i <= 24; i++)
+            {
+                float th = Mathf.Lerp(-1f, 1f, i / 24f) * Mathf.PI * 0.62f;
+                float sx = Mathf.Sin(th), cx = Mathf.Cos(th);
+                float z = cz + Mathf.Sign(cx) * Mathf.Pow(Mathf.Abs(cx), 2f / HP) * L * 0.5f * 0.98f;
+                float x = Mathf.Sign(sx) * BlobHalf(W * 0.95f, L, cz, HP, HTX, z, hv);
+                mouth.Add(new Vector3(x * 1.01f, mouthY, z));
+            }
+            Tube(c, mouth, 0.1f * k, 0.1f * k, c.black, "Mouth Line");
             foreach (float s in new[] { -1f, 1f })
             {
-                Tube(c, Bez(bulb + new Vector3(s * c.b.beam * 0.42f, -0.8f * k, 3.2f * k), bulb + new Vector3(s * c.b.beam * 0.5f, -1.2f * k, 0f),
-                    OnSide(c, s, 0.75f, -0.4f * k, 0.1f), OnSide(c, s, 0.55f, 0.2f * k, 0.05f), 10), 0.15f * k, 0.12f * k, c.black, "Mouth Line");
-                Ball(c, OnSide(c, s, 0.6f, 0.6f * k, 0.1f), Vector3.one * 0.6f * k, c.black, "Eye");
-                for (int i = 0; i < 5; i++)
+                var end = mouth[s < 0f ? 0 : mouth.Count - 1];
+                float back = cz - L * 0.3f;
+                var corner = new Vector3(s * BlobHalf(W * 0.95f, L, cz, HP, HTX, back, hv) * 1.01f, mouthY + 0.5f * k, back);
+                Tube(c, Bez(end, end + new Vector3(0f, 0f, -1.5f * k), corner + new Vector3(0f, -0.4f * k, 1f * k), corner, 8), 0.1f * k, 0.05f * k, c.black, "Mouth Corner");
+                // A small eye just above the corner of the mouth.
+                float ez = back + 0.2f * k, ey = mouthY + 0.85f * k;
+                float ev = (ey - (top + mouthY - 0.7f * k) * 0.5f) / (H * 0.5f);
+                var eye = new Vector3(s * BlobHalf(W * 0.95f, L, cz, HP, HTX, ez, ev), ey, ez);
+                Ball(c, eye, new Vector3(0.4f, 0.6f, 0.8f) * k, c.dark, "Eye Lid");
+                Ball(c, eye + new Vector3(s * 0.1f * k, -0.05f * k, 0f), new Vector3(0.35f, 0.38f, 0.42f) * k, c.black, "Eye");
+                Ball(c, eye + new Vector3(s * 0.2f * k, 0.03f * k, 0.08f * k), Vector3.one * 0.12f * k, c.white, "Eye Glint");
+                // Throat grooves down the side of the jaw.
+                for (int j = 0; j < 5; j++)
                 {
-                    float zn = 0.7f - i * 0.12f;
-                    var at = OnSide(c, s, zn, c.Rail(zn) - 1.5f - (i % 3) * 0.5f, 0.05f);
-                    for (int j = 0; j < 3; j++) Ball(c, at + new Vector3(0f, j * 0.3f, j * 0.35f) * k, Vector3.one * (0.5f - j * 0.1f) * k, c.bone, "Barnacle");
+                    float gv = -0.05f - j * 0.14f;
+                    var g = new List<Vector3>();
+                    for (int i = 0; i <= 10; i++)
+                    {
+                        float z = Mathf.Lerp(cz + L * 0.38f, cz - L * 0.42f, i / 10f);
+                        g.Add(new Vector3(s * (BlobHalf(W * 0.82f, L * 0.94f, cz - 0.4f * k, 2.8f, 0.8f, z, gv) + 0.03f), jy + gv * jH * 0.5f, z));
+                    }
+                    Tube(c, g, 0.055f * k, 0.055f * k, c.dark, "Throat Groove", sides: 5);
+                }
+                // Barnacle crusts on the snout.
+                for (int i = 0; i < 4; i++)
+                {
+                    float z = cz + L * (0.22f + 0.07f * i), y = top - (0.25f + 0.35f * (i % 2)) * k;
+                    var at = new Vector3(s * (0.8f + 0.55f * i) * k, y, z);
+                    for (int j = 0; j < 3; j++) Ball(c, at + new Vector3(s * j * 0.3f, 0.05f, -j * 0.35f) * k, new Vector3(1f, 0.7f, 1f) * (0.55f - j * 0.12f) * k, c.bone, "Barnacle");
                 }
                 var pf = OnSide(c, s, 0.45f, 0.2f * k, 0f);
                 var fin = Pivot(c, "Flipper", pf, Quaternion.identity);
