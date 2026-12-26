@@ -43,6 +43,8 @@ namespace Naval
         [HideInInspector] public Vector3 heading;
         const float DiveTime = 26f, SwimMultiplier = 1f;   // full sail: about 5.5 m/s, a slow escort
         float cruiseSpeed, nextLook, avoidSteer, diveFrom = float.NaN;
+        Vector3 diveDir;
+        const float DiveDepth = 34f;
 
         void Awake()
         {
@@ -115,22 +117,18 @@ namespace Naval
             if (heading.sqrMagnitude < 0.01f) heading = Ballistics.Flat(transform.forward);
             if (Diving)
             {
-                // Playtest 10: it keeps swimming on as it slowly goes under, nose down, and is gone once deep.
+                // Playtest 11: a straight glide down. It keeps its speed and heading and loses depth at a
+                // steady rate, moved by hand so no water force can stall or lift it (the old version
+                // slowed and paused before it went under).
                 if (buoy) buoy.enabled = false;
-                Swim();
+                ship.sailLevel = 0; ship.steerInput = 0f;
                 if (rb)
                 {
-                    // Steered to a depth that slowly falls away (written every step, so the hull's own
-                    // floating forces can't hold it up: the first try rose instead of sinking).
-                    float k = Mathf.Clamp01((Time.time - diveStart) / DiveTime);
-                    float depth = 34f * k * k * (3f - 2f * k);
-                    float sea = OceanWaves.HeightAt(rb.position);
-                    if (float.IsNaN(diveFrom)) diveFrom = rb.position.y - sea;   // start from where it floats
-                    Vector3 v = rb.linearVelocity;
-                    v.y = Mathf.Clamp((sea + diveFrom - depth - rb.position.y) * 1.5f, -4f, 1f);
-                    Vector3 flat = Ballistics.Flat(transform.forward) * cruiseSpeed;
-                    v.x = Mathf.Lerp(v.x, flat.x, 0.05f); v.z = Mathf.Lerp(v.z, flat.z, 0.05f);
-                    rb.linearVelocity = v;
+                    if (float.IsNaN(diveFrom)) { diveFrom = rb.position.y; diveDir = Ballistics.Flat(transform.forward); rb.isKinematic = true; }
+                    float depth = DiveDepth * Mathf.Clamp01((Time.time - diveStart) / DiveTime);
+                    Vector3 p = rb.position + diveDir * cruiseSpeed * Time.fixedDeltaTime;
+                    p.y = diveFrom - depth;
+                    rb.MovePosition(p);
                 }
                 if (Time.time - diveStart > DiveTime) Destroy(gameObject);
                 return;
@@ -138,7 +136,7 @@ namespace Naval
             // Playtest 10: while defended it swims steadily on and the pirates follow it; still before that.
             ship.controlsEnabled = true;
             if (Defending) Swim(); else { ship.sailLevel = 0; ship.steerInput = 0f; }
-            if (rb) cruiseSpeed = Mathf.Max(2f, Ballistics.FlatVec(rb.linearVelocity).magnitude);
+            if (rb) cruiseSpeed = Mathf.Max(Defending ? 4.5f : 2f, Ballistics.FlatVec(rb.linearVelocity).magnitude);
             if (Defending && Progress01 >= 1f) BossEvents.Send(this, health, EvDive, null, transform.position);
         }
 
@@ -179,10 +177,13 @@ namespace Naval
             bool dead = health && health.IsDead;
             // It settles lower as it gets ready to dive; dives and sinking follow the hidden hull.
             float settle = Progress01 * 3.5f;
-            float vis = Diving || dead ? Mathf.Min(0f, y) : 0f;
+            float vis = dead ? Mathf.Min(0f, y) : 0f;
+            float diveT = Diving ? Time.time - diveStart : 0f;
+            if (Diving) { vis = -DiveDepth * Mathf.Clamp01(diveT / DiveTime); settle = 3.5f; }   // the same straight line on every machine
             rig.position = new Vector3(transform.position.x, sea - 3f - settle + vis, transform.position.z);
+            float pitch = Diving ? 9f * Mathf.SmoothStep(0f, 1f, diveT / 2.5f) : 0f;   // tips its nose down once, then glides
             rig.rotation = Quaternion.LookRotation(Ballistics.Flat(transform.forward), Vector3.up)
-                * Quaternion.Euler(Diving ? Mathf.Min(14f, (Time.time - diveStart) * 1.2f) : 0f, 0f, Mathf.Sin(Time.time * 0.4f) * 1.2f);
+                * Quaternion.Euler(pitch, 0f, Mathf.Sin(Time.time * 0.4f) * 1.2f);
 
             float t = Time.time;
             float stroke = dead ? 0.2f : Defending || Diving ? 1f : 0.45f;

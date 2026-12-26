@@ -71,6 +71,19 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - Lobby browser to see open rooms (today you share a room code)
 - More crew outfits from the pirate pack (deckhand, shirtless) for crew on deck
 
+## Playtest 11 feedback (27 Dec)
+
+- [x] Kraken grab drags the ship 5 m under (measured: 5.0 m)
+- [x] Tortuga dive is a straight line: keeps swimming at 4.5 m/s and sinks at a steady 1.3 m/s, with no pause
+- [x] Settings: Attack warnings ON/OFF (under Controls, saved)
+- [x] Missing icons: Kite Rig, Diving Bell and the conch
+- [x] Whale: the underwater hunt and rise is back, taking turns with the leap
+- [x] Whale hull is solid again. A ship it hits is pushed out sideways and can't be driven deep; if one is still pinned after 2.5 s, the two stop colliding for 2 s
+- [x] Playground: the results button is "Back to playground" and opens the title with the playground panel
+- [x] Far horizon islands fade into the fog instead of popping, and drift with the camera so you rarely close on them
+- [ ] Balance: **too many ships attack at once and overwhelm the player** (raider and siege-wave rates, how many ships may fire at one player at a time)
+- [ ] Co-op check of all of the above
+
 ## Playtest 10 feedback (27 Dec)
 
 - [x] Monster and ghost targets: no waves at the site, two navy ships already fighting there, monsters and ghosts hurt navies (team 2)

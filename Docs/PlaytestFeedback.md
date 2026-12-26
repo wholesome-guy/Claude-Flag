@@ -2,6 +2,19 @@
 
 Every piece of friend-playtest feedback so far, what was done about it, and where it stands. Newest patch first. "Untested" means it compiles and was built, but nobody has played it in co-op yet.
 
+## Patch 11 feedback (27 Dec 2026, solo)
+
+| # | Feedback | What was done | Status |
+|---|---|---|---|
+| 1 | Kraken should pull you 5 m down | The grab steers the ship to 5 m below its float line, measured from the sea surface (5.0 m in the editor) | Done |
+| 2 | Tortuga stops before it descends | The dive moves it by hand: constant speed and heading, depth falling in a straight line, nose tipped 9 degrees | Done |
+| 3 | Too much red when many ships attack | Settings: Attack warnings ON/OFF. "Too many ships attack at once" is on the plan for the balance pass | Done / Balance |
+| 4 | Icons still missing | Kite Rig, Diving Bell and the conch generated and imported | Done |
+| 5 | Whale lost its underwater attack | Restored: it hunts you from below, a circle warns for 1.2 s, then it bursts up under the ship. It takes turns with the leap | Done |
+| 6 | Playground "Sail again" goes to Set Out | Now "Back to playground": the title screen with the playground panel open | Done |
+| 7 | Whale passing through ships feels bad | Solid again. Ships it hits are pushed clear, never driven deep, with a short no-collision fallback if still pinned | Done, needs your feel check |
+| 8 | Distant islands pop in and out | Horizon islands fade into the fog at both ends and drift with the camera | Done |
+
 ## Patch 10 feedback (27 Dec 2026, solo)
 
 | # | Feedback | What was done | Status |

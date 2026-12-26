@@ -29,6 +29,7 @@ Shader "Naval/Horizon"
 
             half4 _HorizonFogColor;   // rgb = colour to fade into
             float4 _HorizonHaze;      // x = haze near, y = haze far, z = near distance, w = far distance
+            float4 _HorizonFade;      // fully gone nearer than x, whole from y to z, gone again past w (by the island's centre)
 
             struct A { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct V { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; };
@@ -53,7 +54,12 @@ Shader "Naval/Horizon"
                 // Thicker haze low down, so the shore melts into the sea and the peaks stand out.
                 haze = saturate(haze + saturate(1.0 - i.positionWS.y / 60.0) * 0.12);
                 // A shade darker than the fog, so the shapes read as land and not as cloud.
-                return half4(lerp(lit, _HorizonFogColor.rgb * 0.88, haze), 1);
+                half3 col = lerp(lit, _HorizonFogColor.rgb * 0.88, haze);
+                // Islands appear and leave by melting into the fog, never by popping (playtest 11).
+                float dc = distance(unity_ObjectToWorld._m03_m23, _WorldSpaceCameraPos.xz);
+                float fade = 1.0 - smoothstep(_HorizonFade.x, _HorizonFade.y, dc) * (1.0 - smoothstep(_HorizonFade.z, _HorizonFade.w, dc));
+                if (_HorizonFade.w <= 0.0) fade = 0.0;
+                return half4(lerp(col, _HorizonFogColor.rgb, fade), 1);
             }
             ENDHLSL
         }

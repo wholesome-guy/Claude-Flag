@@ -13,6 +13,7 @@ namespace Naval
 
         static bool loaded;
         static float master = 0.9f, music = 0.8f, mouse = 1f;
+        static bool warnings = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => loaded = false;
@@ -27,6 +28,14 @@ namespace Naval
             master = PlayerPrefs.GetFloat(Prefix + "Master", 0.9f);
             music = PlayerPrefs.GetFloat(Prefix + "Music", 0.8f);
             mouse = PlayerPrefs.GetFloat(Prefix + "Mouse", 1f);
+            warnings = PlayerPrefs.GetInt(Prefix + "Warnings", 1) != 0;
+        }
+
+        /// <summary>Red attack warnings on the water (broadside lanes, ram paths, blast and strike circles).</summary>
+        public static bool AttackWarnings
+        {
+            get { Load(); return warnings; }
+            set { Load(); if (warnings == value) return; warnings = value; PlayerPrefs.SetInt(Prefix + "Warnings", value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
         /// <summary>Everything that comes out of the speakers.</summary>
@@ -83,6 +92,10 @@ namespace Naval
             float m01 = Mathf.InverseLerp(0.25f, 2.5f, MouseScale);
             m01 = Slider(2, new Rect(ctlX, y + 2, ctlW, 18), m01, $"{MouseScale:0.00}×");
             MouseScale = Mathf.Lerp(0.25f, 2.5f, m01);
+            y += 36;
+            Row("Attack warnings", "red marks on the sea");
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 28), "ON", AttackWarnings, 12)) AttackWarnings = true;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 28), "OFF", !AttackWarnings, 12)) AttackWarnings = false;
             y += 46;
 
             UIKit.Heading(new Rect(x, y, w, 14), "GRAPHICS");

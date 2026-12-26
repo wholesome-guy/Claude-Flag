@@ -57,6 +57,8 @@ namespace Naval
             return t;
         }
 
+        MeshRenderer rend;
+
         static Telegraph Make(string name, float seconds)
         {
             var go = new GameObject(name);
@@ -87,6 +89,11 @@ namespace Naval
             if (Time.time >= until) { Destroy(gameObject); return; }
             // A ship that sank or was destroyed takes its warning with it.
             if ((shape == Shape.Lane && from == null)) { Destroy(gameObject); return; }
+            // Settings can turn the red warnings off (a crowded fight could paint the sea red).
+            if (rend == null) rend = GetComponent<MeshRenderer>();
+            bool show = GameSettings.AttackWarnings;
+            if (rend && rend.enabled != show) rend.enabled = show;
+            if (!show) return;
 
             float k = Intensity >= 0f ? Mathf.Clamp01(Intensity) : Mathf.InverseLerp(born, until, Time.time);
             float pulse = 0.7f + 0.3f * Mathf.Sin((Time.time - born) * Mathf.Lerp(7f, 24f, k));

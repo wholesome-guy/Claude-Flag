@@ -31,7 +31,7 @@
     "patch": "a folded square of sailcloth with neat stitches, a needle and thread",
     "flint": "a striking flint stone and a curved steel fire striker throwing bright sparks",
     "chum": "a wooden bucket full of fish bait with a shark fin painted on its side",
-    "conch": "a spiral pink and cream seashell trumpet with a small brass mouthpiece",
+    "conch": "a large ridged sea snail shell, cream and coral orange, with a polished brass mouthpiece fitted to its tip, used as a ship's horn",
     "gullfeather": "a single white and grey seagull feather tied with a small red thread",
     "dice": "two small carved ivory gaming cubes with black dots, one cube showing a tiny skull",
     "bandolier": "a leather bandolier belt with brass buckles and small pouches",
@@ -144,6 +144,8 @@
     "wardrums": "a pirate war drum with crossed drumsticks and a skull painted on the skin",
     "surgeon": "a ship surgeon's leather bag with bandages, a saw and a red cross",
     "leviathan": "a friendly teal sea serpent with red fins bursting up out of the sea",
-    "leviathanhunger": "the open jaws of a teal sea serpent with sharp teeth, glowing yellow eyes"
+    "leviathanhunger": "the open jaws of a teal sea serpent with sharp teeth, glowing yellow eyes",
+    "fly": "a small wooden sailing ship lifted into the sky by a huge red and gold kite on ropes, clouds around it",
+    "dive": "an old brass diving bell with round glass portholes hanging on a chain under blue water, bubbles rising"
   }
 }

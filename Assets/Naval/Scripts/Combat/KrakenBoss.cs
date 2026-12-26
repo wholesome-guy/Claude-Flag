@@ -15,7 +15,7 @@ namespace Naval
     {
         const byte EvStrike = 1, EvInk = 2, EvGrab = 3;
         /// <summary>The grab (playtest 10): four tentacles round the hull drag the ship down, then let it go.</summary>
-        const float GrabHold = 4f, GrabDamage = 45f, GrabDps = 22f, GrabChance = 0.35f, PullDown = 15f;
+        const float GrabHold = 4f, GrabDamage = 45f, GrabDps = 22f, GrabChance = 0.35f;
         const float StrikeEvery = 4.2f, StrikeReach = 170f, SlamDamage = 95f, HoldTime = 3f;
         const float TelegraphTime = 1.4f, RiseTime = 0.7f, SinkTime = 1.1f;
         const int TentacleSegments = 12;
@@ -50,14 +50,29 @@ namespace Naval
             public Telegraph mark;
         }
 
-        struct Grab { public Health h; public float until, nextTick; }
+        struct Grab { public Health h; public float until, nextTick, startY, born; }
         readonly List<Grab> grabs = new();   // host: ships held in a grab, hurt and (navy ships) pulled down
-        static float pulledUntil;            // our own ship is being dragged under until then
+        static float pulledUntil, pulledFrom = float.NaN, pulledBorn;   // our own ship is dragged under until then, from this height
         readonly List<Strike> strikes = new();
         static float heldUntil;   // our own ship is held by a tentacle until then
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { heldUntil = 0f; pulledUntil = 0f; }
+        static void ResetStatics() { heldUntil = 0f; pulledUntil = 0f; pulledFrom = float.NaN; }
+
+        const float PullDepth = 5f;   // how far under a grabbed ship is dragged
+
+        /// <summary>How high a ship floats above the sea right now, kept to a sane range (a wave crest or a bounce isn't its float).</summary>
+        static float FloatHeight(Transform t) => Mathf.Clamp(t.position.y - OceanWaves.HeightAt(t.position), -1.5f, 0.5f);
+
+        /// <summary>Drag a held ship down to PullDepth below its float line, easing in over a second.</summary>
+        static void DragUnder(Rigidbody b, float floatHeight, float born)
+        {
+            float t = Mathf.Clamp01((Time.time - born) / 1.2f);
+            float targetY = OceanWaves.HeightAt(b.position) + floatHeight - PullDepth * t * t * (3f - 2f * t);
+            var v = b.linearVelocity;
+            v.y = Mathf.Clamp((targetY - b.position.y) * 3f, -5f, 2f);
+            b.linearVelocity = v;
+        }
 
         void Start()
         {
@@ -447,13 +462,17 @@ namespace Naval
                 if (s.target && Net.IsAuthority && !s.target.IsDead)
                 {
                     if (!s.grab) s.target.TakeDamage(SlamDamage, deck, health);
-                    else if (s.primary) { s.target.TakeDamage(GrabDamage, deck, health); grabs.Add(new Grab { h = s.target, until = Time.time + s.hold }); }
+                    else if (s.primary) { s.target.TakeDamage(GrabDamage, deck, health); grabs.Add(new Grab { h = s.target, until = Time.time + s.hold, startY = FloatHeight(s.target.transform), born = Time.time }); }
                 }
                 var me = Captain.Local;
                 if (me && s.target == me.Health)
                 {
                     heldUntil = Mathf.Max(heldUntil, Time.time + s.hold);
-                    if (s.grab) pulledUntil = Mathf.Max(pulledUntil, Time.time + s.hold);
+                    if (s.grab)
+                    {
+                        if (Time.time >= pulledUntil) { pulledFrom = FloatHeight(me.transform); pulledBorn = Time.time; }
+                        pulledUntil = Mathf.Max(pulledUntil, Time.time + s.hold);
+                    }
                 }
             }
             // Letting go: a burst of foam as the ship comes free.
@@ -550,7 +569,7 @@ namespace Naval
             if (me && Time.time < pulledUntil && !me.IsSunk)
             {
                 var mrb = me.GetComponent<Rigidbody>();
-                if (mrb) mrb.AddForce(Vector3.down * PullDown, ForceMode.Acceleration);
+                if (mrb && !float.IsNaN(pulledFrom)) DragUnder(mrb, pulledFrom, pulledBorn);
             }
             if (Net.IsAuthority) UpdateGrabs();
 
@@ -614,7 +633,7 @@ namespace Naval
                 }
                 if (g.h.team == 1 && g.h.TryGetComponent(out Rigidbody grb))
                 {
-                    grb.AddForce(Vector3.down * PullDown, ForceMode.Acceleration);
+                    DragUnder(grb, g.startY, g.born);
                     grb.linearVelocity = Vector3.Lerp(grb.linearVelocity, new Vector3(0f, grb.linearVelocity.y, 0f), 0.12f);
                 }
             }

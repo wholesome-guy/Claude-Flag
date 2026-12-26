@@ -23,6 +23,13 @@ namespace Naval
 
         static readonly int FogColorId = Shader.PropertyToID("_HorizonFogColor");
         static readonly int HazeId = Shader.PropertyToID("_HorizonHaze");
+        static readonly int FadeId = Shader.PropertyToID("_HorizonFade");
+        // Playtest 11: they used to jump away when you sailed within ~700 m and reappear ahead in plain view.
+        // Now they drift along with the camera (so you close on them slowly, like a far coast), fade into the
+        // fog at both ends, and are only moved while fully faded.
+        const float Follow = 0.7f, CloseGone = 760f, CloseWhole = 1000f;
+        Vector3 lastCam;
+        bool haveLastCam;
         static readonly string[] FarKinds = { "IslandFarA", "IslandFarB", "IslandFarC" };
 
         ParticleSystem banks;
@@ -75,16 +82,23 @@ namespace Naval
             Shader.SetGlobalColor(FogColorId, fog);
             Shader.SetGlobalVector(HazeId, new Vector4(near, far, horizonDistance.x * 0.8f, recycleDistance));
 
+            Shader.SetGlobalVector(FadeId, new Vector4(CloseGone, CloseWhole, recycleDistance * 0.82f, recycleDistance));
+
+            Vector3 moved = haveLastCam ? c - lastCam : Vector3.zero;
+            moved.y = 0f;
+            lastCam = c; haveLastCam = true;
             float yaw = cam.eulerAngles.y;
             foreach (var t in islands)
             {
+                t.position += moved * Follow;
                 Vector3 d = t.position - c; d.y = 0f;
-                if (d.magnitude < recycleDistance && d.magnitude > horizonDistance.x * 0.55f) continue;
-                // Fell behind (or we sailed right up to it): put it back out ahead, away from the others.
+                float dist = d.magnitude;
+                if (dist < recycleDistance && dist > CloseGone) continue;
+                // Faded out behind (or right up close): put it back out ahead, still faded, away from the others.
                 for (int tries = 0; tries < 8; tries++)
                 {
                     float a = yaw + Random.Range(-80f, 80f);
-                    if (FarFromOthers(t, c, a)) { Place(t, a, Random.Range(horizonDistance.x + 150f, horizonDistance.y)); break; }
+                    if (FarFromOthers(t, c, a)) { Place(t, a, Random.Range(recycleDistance * 0.9f, recycleDistance * 0.97f)); break; }
                 }
             }
         }

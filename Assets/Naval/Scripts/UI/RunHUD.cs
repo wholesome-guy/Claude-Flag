@@ -647,13 +647,14 @@ namespace Naval
 
         /// <summary>The tutorial was started from the title screen, so leaving it goes back there.</summary>
         public static bool TutorialFromTitle;
+        static bool reopenPlayground;
         public static void ShowTitle() => titlePassed = false;
         /// <summary>The title screen is up.</summary>
         public static bool OnTitle => !titlePassed && !Net.Online;
         /// <summary>Leave the title screen for the haven (the playground's SAIL NOW does this).</summary>
         public static void PassTitle() => titlePassed = true;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; }
+        static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; reopenPlayground = false; }
 
         enum HavenTab { Equipment, Shop, Crew }   // settings live on the title screen
         static HavenTab havenTab;
@@ -666,6 +667,7 @@ namespace Naval
 
         void DrawTitle(RunDirector run, float W, float H)
         {
+            if (reopenPlayground) { reopenPlayground = false; titleSettings = false; DebugPanel.EnterPlayground(); }
             if (!titleArtLoaded) { titleArt = Resources.Load<Texture2D>("UI/TitleArt"); titleArtLoaded = true; }
             if (titleArt != null) GUI.DrawTexture(new Rect(0, 0, W, H), titleArt, ScaleMode.ScaleAndCrop);
 
@@ -1061,6 +1063,11 @@ namespace Naval
             else if (Tutorial.Active)
             {
                 if (UIKit.Button(again, TutorialFromTitle ? "BACK TO THE TITLE" : "BACK TO THE HAVEN", true, 18)) Tutorial.Quit();
+            }
+            else if (DebugPanel.Playground && !Net.Online)
+            {
+                // Playtest 11: the playground goes back to the title with its panel open, to pick the next test.
+                if (UIKit.Button(again, "BACK TO PLAYGROUND", true, 18)) { titlePassed = false; reopenPlayground = true; run.Restart(); }
             }
             else if (UIKit.Button(again, "SAIL AGAIN", true, 18)) run.Restart();
         }
