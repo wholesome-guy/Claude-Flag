@@ -13,9 +13,10 @@ Every piece of friend-playtest feedback so far, what was done about it, and wher
 | 5 | END TUTORIAL from the title goes to the set-sail screen | Remembers where the tutorial started; from the title it goes back to the title (button and pause note say so) | Done, verified in editor |
 | 6 | Bright gold level circle and hazard warning don't match the Steampunk look | Level badge is a brass gear; hazard warning, pills and bars use the pack's plates and bars | Done, verified in editor |
 | 8 | Hull card ship silhouette is boring | New top-down ship from the reference: pointed bow, bowsprit, straight sides, square stern, planks, deck breaks, grating, mast rings | Done, verified in editor |
-| 9 | Gauges for everything, or no gauge on the hull | Both: Settings > "HUD meters" BARS (default) or GAUGES. Screenshots in `Docs/Screenshots/hud_bars.png` and `hud_gauges.png` | Done, your pick |
+| 9 | Gauges for everything, or no gauge on the hull | Tried both with screenshots; you chose no gauges. Gauges removed, then the hull bar too: the red in the ship is the hull meter. The card and ship are bigger | Done, verified in editor |
 | 10 | "< TITLE" button | Now "TITLE" | Done |
-| 7 | Graph out the codebase (graphify) | See the notes for this patch | Looked into |
+| 7 | Graph out the codebase (graphify) | Installed; code graph of `Assets/Naval` and `Tools`, hooked into Claude Code | Done |
+| 11 | SET OUT has gold lines at the plate's ends; make it white, gold on hover | The gold inner outline is gone; every button has cream text that turns gold on hover | Done, verified in editor |
 
 ## Patch 4 (26 Dec 2026)
 

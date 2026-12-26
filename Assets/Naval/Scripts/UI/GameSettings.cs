@@ -34,13 +34,6 @@ namespace Naval
         /// <summary>Scales the music tracks (see AudioDirector).</summary>
         public static float MusicVolume { get { Load(); return music; } set { Load(); music = Mathf.Clamp01(value); Save("Music", music); } }
         /// <summary>Multiplies the camera's mouse sensitivity (see ShipCamera).</summary>
-        /// <summary>HUD meters (hull, XP, sail, cargo) as brass gauges instead of bars.</summary>
-        public static bool HudGauges
-        {
-            get => PlayerPrefs.GetInt(Prefix + "HudGauges", 0) != 0;
-            set { PlayerPrefs.SetInt(Prefix + "HudGauges", value ? 1 : 0); PlayerPrefs.Save(); }
-        }
-
         public static float MouseScale { get { Load(); return mouse; } set { Load(); mouse = Mathf.Clamp(value, 0.25f, 2.5f); Save("Mouse", mouse); } }
 
         static void Save(string key, float v)
@@ -114,12 +107,6 @@ namespace Naval
             if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
             y += 44;
 #endif
-            if (UIKit.Steam != null)
-            {
-                Row("HUD meters", HudGauges ? "brass gauges" : "bars");
-                if (UIKit.Button(new Rect(ctlX, y, 150, 28), "BARS", !HudGauges, 12)) HudGauges = false;
-                if (UIKit.Button(new Rect(ctlX + 160, y, 150, 28), "GAUGES", HudGauges, 12)) HudGauges = true;
-            }
         }
 
         /// <summary>

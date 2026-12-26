@@ -12,7 +12,7 @@ namespace Naval
         Health health;
         Camera cam;
         bool showHelp = true;
-        float shownHull = 1f, hurtFlash, needle = 1f, sailNeedle;
+        float shownHull = 1f, hurtFlash;
 
         void Start()
         {
@@ -268,7 +268,7 @@ namespace Naval
         {
             EnsureHullTextures();
             var lib = AssetLibrary.I;
-            if (lib != null && lib.uiCardFrame != null && lib.uiGauge != null && lib.uiNeedle != null) { DrawSteamCard(H, lib); return; }
+            if (lib != null && lib.uiCardFrame != null) { DrawSteamCard(H, lib); return; }
             const float sw = 92f, sh = 210f;
             var panel = new Rect(16, H - 16 - sh - 40, sw + 96, sh + 40);
             UIKit.Box(panel, new Color(0.02f, 0.03f, 0.05f, 0.35f), 14f);
@@ -292,20 +292,17 @@ namespace Naval
 
         /// <summary>
         /// The ship card dressed in the Steampunk UI pack: a riveted copper frame on dark rust, the black hull
-        /// (red where it's damaged) with its guns, and a brass pressure gauge whose needle reads the hull.
-        /// The needle eases to the value and shudders when you're hit.
+        /// (red rising from the stern as it's damaged) with its guns, and the hull points below.
         /// </summary>
         void DrawSteamCard(float H, AssetLibrary lib)
         {
-            bool gauges = GameSettings.HudGauges;
-            const float pw = 156f, sw = 62f, sh = 142f;
-            float ph = gauges ? 272f : 220f;
+            const float pw = 180f, sw = 72f, sh = 168f, ph = 262f;
             var panel = new Rect(16, H - 16 - ph, pw, ph);
             UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
             if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 1f, 1f, 0.9f));
             UIKit.Sprite(panel, lib.uiCardFrame);
 
-            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 22, sw, sh);
+            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 26, sw, sh);
             GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.75f), 0f, 0f);
             float n = health.Normalized;
             // Damage fills up from the stern: the settled loss, then a brighter band for the hit just taken.
@@ -315,36 +312,15 @@ namespace Naval
             GUI.DrawTexture(ship, hullEdgeTex, ScaleMode.StretchToFill, true, 0f, new Color(0.95f, 0.75f, 0.5f, 0.7f), 0f, 0f);
             if (weapons) DrawShipGuns(ship);
 
-            bool low = n <= 0.25f;
-            if (gauges)
-            {
-                const float gw = 112f;
-                float gh = gw * 336f / 499f;
-                var gauge = new Rect(panel.center.x - gw * 0.5f - gw * 0.047f, panel.yMax - gh - 8f, gw, gh);
-                UIKit.Gauge(gauge, n, ref needle, Num.Show(Mathf.Ceil(health.Current)), "HULL",
-                    low ? new Color(0.7f, 0.1f, 0.08f) : (Color?)null, hurtFlash * 0.035f);
-            }
-            else
-            {
-                // No bar: the red rising through the hull already shows the damage.
-                UIKit.Text(new Rect(panel.x, panel.y + 186, pw, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 13,
-                    low ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
-            }
+            // No bar: the red rising through the hull already shows the damage.
+            UIKit.Text(new Rect(panel.x, ship.yMax + 22, pw, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 13,
+                n <= 0.25f ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Bottom-right: the sail setting and how far the sails are set.</summary>
         void DrawSailCard(float W, float H)
         {
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
-            if (GameSettings.HudGauges && UIKit.Steam != null)
-            {
-                var gp = new Rect(W - 16 - 132, H - 16 - 96, 132, 96);
-                UIKit.Panel(gp, null, 10f, UIKit.InkSoft);
-                float gw = 128f, gh = gw * 336f / 499f;
-                UIKit.Gauge(new Rect(gp.x + 2f, gp.y + gp.height * 0.5f - gh * 0.5f - 4f, gw, gh), player.sailLevel / (float)Mathf.Max(1, player.MaxSailLevel),
-                    ref sailNeedle, sail.Replace(" SAIL", ""), "SAIL");
-                return;
-            }
             var panel = new Rect(W - 16 - 176, H - 16 - 56, 176, 56);
             UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
             UIKit.Text(new Rect(panel.x + 16, panel.y + 9, panel.width - 32, 18), sail, 13, UIKit.Gold, true);

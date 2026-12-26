@@ -318,7 +318,7 @@ namespace Naval
             var steam = Steam;
             if (steam != null)
             {
-                // Every button is the same brass-capped plate; the main one only gets gold lettering.
+                // Every button is the same brass-capped plate with cream lettering that turns gold on hover.
                 // Hovering eases the plate up in size and lights it; pressing pushes it in a little.
                 float t = HoverAnim(r, text, hover);
                 bool pressed = hover && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
@@ -327,8 +327,7 @@ namespace Naval
                 Box(new Rect(d.x + 1, d.y + 3 + 2f * t, d.width, d.height), new Color(0f, 0f, 0f, 0.3f + 0.15f * t), Mathf.Min(10f, d.height * 0.5f));
                 var plate = t > 0.5f && steam.uiButtonHover != null ? steam.uiButtonHover : steam.uiButton;
                 NineSlice(d, plate, d.height / 254f, true, enabled ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.6f));
-                if (primary) Outline(new Rect(d.x + d.height * 0.5f, d.y + 3, d.width - d.height, d.height - 6), WithAlpha(Gold, 0.18f + 0.2f * t), 1f, 3f);
-                Color stc = !enabled ? Muted : primary ? Gold : Color.Lerp(Cream, Gold, t);
+                Color stc = !enabled ? Muted : Color.Lerp(Cream, Gold, t);
                 Text(d, text, Mathf.RoundToInt(size * (1f + grow * 0.6f)), stc, true, TextAnchor.MiddleCenter);
                 return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
             }
@@ -366,35 +365,6 @@ namespace Naval
                 if (t <= 0f) hoverAnims.Remove(key); else hoverAnims[key] = t;
             }
             return t * t * (3f - 2f * t);
-        }
-
-        /// <summary>
-        /// A brass pressure gauge (Steampunk pack) reading <paramref name="value"/> 0..1 with an eased needle
-        /// kept in <paramref name="needle"/>. <paramref name="big"/> and <paramref name="small"/> are printed on the dial.
-        /// Returns false (draws nothing) when the pack isn't here.
-        /// </summary>
-        public static bool Gauge(Rect r, float value, ref float needle, string big, string small, Color? bigColor = null, float shudder = 0f)
-        {
-            var lib = Steam;
-            if (lib == null || lib.uiGauge == null || lib.uiNeedle == null) return false;
-            Sprite(r, lib.uiGauge);
-            // Dial centre and radius measured on the pack's sprite (499 x 336).
-            var hub = new Vector2(r.x + r.width * 0.547f, r.y + r.height * 0.417f);
-            float rad = r.width * 0.23f;
-            if (Event.current.type == EventType.Repaint) needle = Mathf.Lerp(needle, value, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f));
-            float angle = Mathf.Lerp(-125f, 125f, Mathf.Clamp01(needle + Mathf.Sin(Time.unscaledTime * 47f) * shudder));
-            int bs = Mathf.Max(8, Mathf.RoundToInt(rad * 0.42f));
-            Text(new Rect(hub.x - rad, hub.y + rad * 0.1f, rad * 2f, bs + 3), big, bs, bigColor ?? new Color(0.16f, 0.12f, 0.1f), true, TextAnchor.MiddleCenter);
-            if (!string.IsNullOrEmpty(small))
-                Text(new Rect(hub.x - rad, hub.y + rad * 0.1f + bs + 1, rad * 2f, bs), small, Mathf.Max(6, bs - 4), new Color(0.25f, 0.2f, 0.16f, 0.85f), true, TextAnchor.MiddleCenter);
-            float len = rad * 0.92f, nw = len * 32f / 84f;
-            var m = GUI.matrix;
-            GUI.matrix = m * Matrix4x4.TRS(hub, Quaternion.Euler(0f, 0f, 180f + angle), Vector3.one) * Matrix4x4.Translate(-hub);
-            Sprite(new Rect(hub.x - nw * 0.5f, hub.y - nw * 0.3f, nw, len), lib.uiNeedle);
-            GUI.matrix = m;
-            float hb = Mathf.Max(4f, rad * 0.18f);
-            Box(new Rect(hub.x - hb * 0.5f, hub.y - hb * 0.5f, hb, hb), new Color(0.55f, 0.4f, 0.18f, 1f), hb * 0.5f);
-            return true;
         }
 
         /// <summary>The level badge: a brass gear (Steampunk pack) with the number in it, else a gold disc.

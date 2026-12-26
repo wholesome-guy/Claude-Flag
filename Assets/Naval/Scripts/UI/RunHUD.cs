@@ -297,29 +297,19 @@ namespace Naval
         /// <summary>Top left: level, XP bar and XP needed.</summary>
         void DrawCaptain(float W)
         {
-            bool gauges = GameSettings.HudGauges && UIKit.Steam != null;
-            var r = new Rect(16, 16, gauges ? 196f : 240f, gauges ? 96f : 54f);
+            var r = new Rect(16, 16, 240f, 54f);
             UIKit.Panel(r, null, 10f, UIKit.InkSoft);
             // The level gear turns while level-ups are waiting to be picked.
             if (me.PendingLevels > 0) badgeSpin += Time.unscaledDeltaTime * 40f;
-            float bsz = gauges ? 46f : 40f;
+            const float bsz = 40f;
             var badge = new Rect(r.x + 7, r.y + r.height * 0.5f - bsz * 0.5f, bsz, bsz);
             UIKit.LevelBadge(badge, me.Level, badgeSpin);
 
             float x = badge.xMax + 8, w = r.xMax - 10 - x;
-            if (gauges)
-            {
-                float gw = w + 6f, gh = gw * 336f / 499f;
-                UIKit.Gauge(new Rect(x - 4f, r.y + r.height * 0.5f - gh * 0.5f - 4f, gw, gh), shownXP, ref xpNeedle,
-                    $"{Num.Show(Mathf.Floor(me.XP))}", me.PendingLevels > 0 ? $"+{me.PendingLevels} READY" : "XP");
-            }
-            else
-            {
-                UIKit.Bar(new Rect(x, r.y + 15, w, 9), shownXP, UIKit.Gold);
-                UIKit.Text(new Rect(x, r.y + 28, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 10, UIKit.Muted);
-                if (me.PendingLevels > 0)
-                    UIKit.Text(new Rect(x, r.y + 28, w, 14), $"+{me.PendingLevels} ready", 10, UIKit.Gold, true, TextAnchor.MiddleRight);
-            }
+            UIKit.Bar(new Rect(x, r.y + 15, w, 9), shownXP, UIKit.Gold);
+            UIKit.Text(new Rect(x, r.y + 28, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 10, UIKit.Muted);
+            if (me.PendingLevels > 0)
+                UIKit.Text(new Rect(x, r.y + 28, w, 14), $"+{me.PendingLevels} ready", 10, UIKit.Gold, true, TextAnchor.MiddleRight);
 
             // Kill counter beside it: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
@@ -331,7 +321,7 @@ namespace Naval
             UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), Mathf.RoundToInt(18f + 8f * killPop), UIKit.Gold, true, TextAnchor.MiddleCenter);
         }
 
-        float badgeSpin, xpNeedle, cargoNeedle;
+        float badgeSpin;
         int shownKills;
         float killPop;
 
@@ -340,22 +330,10 @@ namespace Naval
         {
             string text = $"CARGO  {me.Cargo} / {me.Capacity}";
             bool full = me.Cargo >= me.Capacity;
-            Rect r;
-            if (GameSettings.HudGauges && UIKit.Steam != null)
-            {
-                r = new Rect(W - 16 - 132, 16, 132, 96);
-                UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
-                float gw = 128f, gh = gw * 336f / 499f;
-                UIKit.Gauge(new Rect(r.x + 2f, r.y + r.height * 0.5f - gh * 0.5f - 4f, gw, gh), me.Capacity > 0 ? (float)me.Cargo / me.Capacity : 0f, ref cargoNeedle,
-                    $"{me.Cargo}/{me.Capacity}", "CARGO", full ? new Color(0.6f, 0.4f, 0.05f) : (Color?)null);
-            }
-            else
-            {
-                float w = UIKit.TextWidth(text, 14, true) + 36f;
-                r = new Rect(W - 16 - w, 16, w, 40);
-                UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
-                UIKit.Text(r, text, 14, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
-            }
+            float w = UIKit.TextWidth(text, 14, true) + 36f;
+            var r = new Rect(W - 16 - w, 16, w, 40);
+            UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
+            UIKit.Text(r, text, 14, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
 
             // How far off escape is.
             int left = run.TargetsToHaven;

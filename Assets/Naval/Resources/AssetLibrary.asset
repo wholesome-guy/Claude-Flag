@@ -156,8 +156,6 @@ MonoBehaviour:
   - {fileID: 4242895547879546205, guid: 9aedc6f9a77afdc478dbdd5a48746df1, type: 3}
   uiCardBacking: {fileID: -2792329284325773317, guid: 4160c3bb83fad2f4796e13ee3984c2ec, type: 3}
   uiCardFrame: {fileID: -3553372581009413532, guid: 4160c3bb83fad2f4796e13ee3984c2ec, type: 3}
-  uiGauge: {fileID: 4970123726238727204, guid: f4db965472ca48f42a3f81acd2d684cc, type: 3}
-  uiNeedle: {fileID: 1952343433761082409, guid: f4db965472ca48f42a3f81acd2d684cc, type: 3}
   uiPanelFrame: {fileID: 2046956077990515177, guid: 79a7402d737896e4fbd2bf9495d015cc, type: 3}
   uiButton: {fileID: -8021671653886854194, guid: 33b384510e7d3d247906df748fc23190, type: 3}
   uiButtonHover: {fileID: -1923020103155170584, guid: 33b384510e7d3d247906df748fc23190, type: 3}

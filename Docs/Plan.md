@@ -39,9 +39,10 @@ Tick items as they land: `[x]` means done, compiled and committed. Each item not
 - [x] No seam lines in buttons; all buttons the same plate with hover and press animation
 - [x] END TUTORIAL returns to where it started (title or haven)
 - [x] Gear level badge, Steampunk hazard warning, pills and bars
-- [x] HUD meters setting: bars (default) or gauges, with screenshots to choose from
 - [x] "TITLE" button
-- [ ] Pick bars or gauges after seeing the screenshots
+- [x] No gauges and no hull bar: bigger hull card and ship; the red fill is the meter
+- [x] Buttons: no gold side lines; cream text, gold on hover
+- [x] graphify code graph for Claude Code
 - [ ] Playtest patch 4 visually: emblems at range, barrel model, spyglass height on big ships, sail card position
 
 ## Must have before release
