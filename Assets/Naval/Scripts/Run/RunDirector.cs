@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Naval
 {
     public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
-    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken, Escort }
+    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken, Escort, Tortuga }
 
     /// <summary>
     /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
@@ -134,6 +134,11 @@ namespace Naval
         bool escortStarted, prizeDelivered;
         float nextRaidersAt;
         const float RendezvousDistance = 700f, RendezvousRadius = 70f;
+        // Tortuga: hold off the navies until the turtle dives.
+        Tortuga tortuga;
+        bool tortugaSafe;
+        float nextSiegeWaveAt;
+        const float TortugaDefendTime = 110f;
 
         public string EncounterName => EncounterType switch
         {
@@ -146,6 +151,7 @@ namespace Naval
             Encounter.GiantWhale => "giant whale",
             Encounter.Kraken => "kraken",
             Encounter.Escort => "captured prize",
+            Encounter.Tortuga => "Tortuga",
             _ => Navies.Style(EnemyNavy).name + " fort",
         };
 
@@ -273,6 +279,7 @@ namespace Naval
             foreach (var h in encounterShips) if (h && !h.IsDead) Destroy(h.gameObject);
             encounterShips.Clear();
             if (prize) Destroy(prize.gameObject);   // the old escort's prize isn't in that list
+            if (tortuga) Destroy(tortuga.gameObject);
             nextMissionAt = -1f;
             from.y = 0f; dir.y = 0f;
             StartMission(from, dir.normalized, distance);
@@ -286,7 +293,13 @@ namespace Naval
             // Ghost fleets only from the second target on.
             EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
             // Escorts: now and then the target is a prize to tow home.
-            if (forcedEncounter < 0 && Mission >= 2 && Random.value < 0.2f) EncounterType = Encounter.Escort;
+            // ...and now and then Tortuga needs defending.
+            if (forcedEncounter < 0 && Mission >= 2)
+            {
+                float roll = Random.value;
+                if (roll < 0.18f) EncounterType = Encounter.Escort;
+                else if (roll < 0.32f) EncounterType = Encounter.Tortuga;
+            }
             // Sea monsters: a rare boss (the Leviathan, the giant whale or the kraken), only deep into a voyage.
             if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.25f)
                 EncounterType = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
@@ -295,6 +308,7 @@ namespace Naval
             encounterCleared = false;
             treasureShip = null; treasureEscapeAt = -1f; treasureLost = false;
             prize = null; escortStarted = false; prizeDelivered = false;
+            tortuga = null; tortugaSafe = false;
 
             BuildRoute(from, dir, distance);
             if (holdEncounter && !encounterHeld && Mission == 1) encounterHeld = true;
@@ -408,6 +422,7 @@ namespace Naval
                 }
             }
             if (EncounterType == Encounter.Escort && UpdateEscort()) return;
+            if (EncounterType == Encounter.Tortuga && UpdateTortuga()) return;
             string what = Phase != RunPhase.Raid ? $"Sail to the {EncounterName}" : EncounterType switch
             {
                 Encounter.Convoy => "Sink the merchant ships and grab their cargo",
@@ -418,6 +433,7 @@ namespace Naval
                 Encounter.Leviathan => "Slay the Leviathan. It can only be hurt when it surfaces",
                 Encounter.GiantWhale => "Slay the giant whale. Keep moving when it dives: it breaches under you",
                 Encounter.Kraken => "Slay the kraken. Only its head can be hurt; its tentacles hold ships fast",
+                Encounter.Tortuga => "Defend Tortuga from the navies",
                 _ => "Destroy the fort and take its treasure",
             };
             SetObjective(what, TargetPoint, true);
@@ -665,6 +681,19 @@ namespace Naval
                     rendezvous = t + Quaternion.Euler(0f, Random.Range(-40f, 40f), 0f) * on * RendezvousDistance;
                     break;
                 }
+                case Encounter.Tortuga:
+                {
+                    // The old turtle and its castle, with the first of the navies already closing in.
+                    var go = NetWorld.Enemy(new Vector3(t.x, 0f, t.z), Quaternion.Euler(0f, Random.value * 360f, 0f), Navy.Tortuga, ShipSize.Flagship);
+                    go.transform.SetParent(world, true);
+                    go.name = "Tortuga";
+                    var th = go.GetComponent<Health>();
+                    th.SetMaxHealth(2600f * Toughness, true);
+                    tortuga = go.GetComponent<Tortuga>();
+                    th.Died += _ => TortugaLost();
+                    SpawnBesiegers(t, Mission >= 3 ? 4 : 3, 260f);
+                    break;
+                }
                 case Encounter.Ghost:
                     SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
                     SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
@@ -893,12 +922,13 @@ namespace Naval
             if (encounterCleared) return;
             // An escort is only over when the prize is delivered or lost, not when its guards are sunk.
             if (EncounterType == Encounter.Escort && !prizeDelivered && !treasureLost) return;
+            if (EncounterType == Encounter.Tortuga && !tortugaSafe && !treasureLost) return;
             foreach (var h in encounterShips) if (h != null && !h.IsDead) return;
             encounterCleared = true;
             MissionsCompleted++;
             nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
             pursuitAt = Time.time + pursuitDelay;
-            RunLog.Post(treasureLost ? (EncounterType == Encounter.Escort ? $"The prize is lost. Mission {Mission} over." : $"The galleon got away. Mission {Mission} over.") : $"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
+            RunLog.Post(treasureLost ? (EncounterType == Encounter.Escort ? $"The prize is lost. Mission {Mission} over." : EncounterType == Encounter.Tortuga ? $"Tortuga is lost. Mission {Mission} over." : $"The galleon got away. Mission {Mission} over.") : $"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
 
             // The next target lies further on, turning up to 75 degrees either way.
             Vector3 onward = Flat(TargetPoint - lastTargetFrom).normalized;
@@ -951,6 +981,71 @@ namespace Naval
             string warn = prize.Cutting01 > 0.05f ? "  BOARDERS AT THE CHAIN!" : "";
             SetObjective($"Tow the prize to the rendezvous: {Mathf.CeilToInt(left)} m, prize hull {Mathf.RoundToInt(prize.Health.Normalized * 100f)}%{warn}", rendezvous, true);
             return true;
+        }
+
+        /// <summary>Host: Tortuga's objective. Returns true while it sets the objective itself.</summary>
+        bool UpdateTortuga()
+        {
+            if (encounterCleared || BetweenMissions || tortuga == null || tortuga.Health == null || tortuga.Health.IsDead) return false;
+            Vector3 at = tortuga.transform.position;
+            if (Phase != RunPhase.Raid) return false;   // "Sail to Tortuga" until you're there
+            if (!tortuga.Defending && !tortuga.Diving)
+            {
+                tortuga.BeginDefence(TortugaDefendTime);
+                nextSiegeWaveAt = Time.time + 22f;
+            }
+            if (tortuga.Diving)
+            {
+                if (!tortugaSafe) TortugaSafe(at);
+                return false;
+            }
+            if (Time.time >= nextSiegeWaveAt && tortuga.SecondsLeft > 15f)
+            {
+                nextSiegeWaveAt = Time.time + 24f;
+                SpawnBesiegers(at, Mission >= 3 ? 3 : 2, 320f);
+            }
+            SetObjective($"Defend Tortuga until it dives: {Mathf.CeilToInt(tortuga.SecondsLeft)} s, Tortuga hull {Mathf.RoundToInt(tortuga.Health.Normalized * 100f)}%", at, true);
+            return true;
+        }
+
+        /// <summary>A squadron that lays siege to Tortuga, coming in from one side.</summary>
+        void SpawnBesiegers(Vector3 at, int n, float distance)
+        {
+            Vector3 from = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
+            Vector3 p = at + from * distance;
+            Vector3 across = Vector3.Cross(Vector3.up, from);
+            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            for (int i = 0; i < n; i++)
+            {
+                var size = i == 0 && Mission >= 3 ? ShipSize.Large : i == 0 ? ShipSize.Medium : ShipSize.Small;
+                var go = SpawnShip(navy, size, p + across * ((i - (n - 1) * 0.5f) * 45f), at, 200f, 1, false);
+                var ai = go.GetComponent<EnemyShipAI>();
+                ai.engageRange = 300f;
+                if (tortuga) ai.siegeTarget = tortuga.transform;
+            }
+            RunLog.Post($"The {Navies.Style(navy).name} is laying siege to Tortuga!", new Color(1f, 0.55f, 0.3f));
+        }
+
+        void TortugaSafe(Vector3 at)
+        {
+            tortugaSafe = true;
+            RunLog.Post("Tortuga dives to safety! Its keepers leave you their thanks.", new Color(0.5f, 1f, 0.6f));
+            LootCrate.Scatter(at, 16 + 2 * Mission, 45f);
+            foreach (var c in Captain.All)
+            {
+                if (c == null || c.IsSunk) continue;
+                c.AddXP(220f * Toughness, "Tortuga saved");
+                c.Health.Heal(c.Health.maxHealth);   // the castle's shipwrights patch you up
+            }
+            CheckCleared();
+        }
+
+        void TortugaLost()
+        {
+            if (tortugaSafe || encounterCleared) return;
+            treasureLost = true;
+            RunLog.Post("Tortuga has fallen - the old turtle sinks with its castle!", new Color(1f, 0.45f, 0.35f));
+            CheckCleared();
         }
 
         /// <summary>Raiders sent to cut the prize loose: they make for its chain, firing as they come.</summary>

@@ -191,6 +191,13 @@ namespace Naval
                 c.ramDamagePerMps = navy == Navy.GiantWhale ? 26f : 12f;
                 if (navy == Navy.GiantWhale) go.AddComponent<WhaleBoss>(); else go.AddComponent<KrakenBoss>();
             }
+            if (navy == Navy.Tortuga)
+            {
+                // No guns, no ram: it's on your side (Tortuga steers itself and sets its team).
+                ai.fireRangeMax = 0f;
+                c.ramDamagePerMps = 0f;
+                go.AddComponent<Tortuga>();
+            }
             var traits = go.AddComponent<NavyTraits>();
             traits.navy = navy;
             traits.flagship = flagship;

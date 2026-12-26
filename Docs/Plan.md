@@ -25,7 +25,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Kraken boss: tentacles rise beside your hull, slam the deck and hold you, ink cloud and dive at 2/3 and 1/3 health. Played alone; co-op untested
 - [x] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment. 25 interlocking iron links that float at the surface; the prize steers after your stern and you sail at 78% speed while towing
 - [x] Escort target: tow a captured merchant prize home while enemies try to cut it loose. Raiders come every 30 s, hold alongside and cut the chain in 4 s; re-hook by sailing to its bow. Delivered: 14+ crates and XP. Played alone; co-op untested
-- [ ] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away
+- [x] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away. Navies lay siege and fire at it; hold out 110 s; it dives, drops 20+ crates, gives XP and repairs every hull. Played alone; co-op untested
 - [x] Ship redesigns (to be done with Opus 5.6 if possible; a free 3D generator was also considered):
   - [x] Eagle: better wings, and an eagle beak at the bow
   - [x] Merchant: deck props (barrels of goods, crates); it looks empty
@@ -82,7 +82,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Heavy splash for the sky drop (CC0 recordings, pitched down, with a deep boom layered under)
 - [ ] Icons for the 30 new trinkets and 41 new cards (Cloudflare free quota ran out; fallbacks show). Running tonight, 27-28 Dec
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
-- [ ] Cut for now, to discuss: escort a prize (needs towing), mortar fort siege (needs per-weapon damage on the host), Tortuga the turtle (new creature with its own AI)
+- [ ] Cut for now, to discuss: mortar fort siege (needs per-weapon damage on the host). Escort and Tortuga are built
 - [ ] Watch every new nation in a real fight; tune numbers
 - [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
 - [x] Patch 7 feedback: heavy splash approved; wind chimes drop to a third in a fight and swell back after; dragon fire only burns where the flames reach (~30 m, was 70); burning ships catch fire in 2-4 spots across the deck; PLAYGROUND on the title screen (F3 panel anywhere, only in the playground) with a TARGETS tab: pick the target type, the warships' nation and the mission, then sail or swap the current target
@@ -95,7 +95,7 @@ Ghost fleet and Leviathan played well; these build on them. No longer stretch go
 - [ ] Giant whale: a sea-monster boss like the Leviathan (rams, breaches, spouts that throw ships)
 - [ ] Kraken: tentacles that rise around and grab ships, an ink cloud, only the head can be hurt
 - [ ] Towing system, and an escort target: tow a captured merchant prize home while enemies try to cut it loose
-- [ ] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away
+- [x] Tortuga (built 27 Dec, see above)
 - [x] Sheets of every nation at every size: `Docs/Screenshots/nations/`
 - [x] Patch 6 playtest zip built (`Builds/Jackdaw_Playtest_Patch6.zip`, 118 MB)
 

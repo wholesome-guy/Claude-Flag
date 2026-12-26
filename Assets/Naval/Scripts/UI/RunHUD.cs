@@ -379,6 +379,7 @@ namespace Naval
                     Encounter.Leviathan => "LEVIATHAN",
                     Encounter.GiantWhale => "GIANT WHALE",
                     Encounter.Kraken => "KRAKEN",
+                    Encounter.Tortuga => "TORTUGA",
                     Encounter.Escort => TowedPrize.Active != null && TowedPrize.Active.Hooked ? "RENDEZVOUS" : "PRIZE",
                     _ => "FORT",
                 };

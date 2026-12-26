@@ -79,6 +79,10 @@ namespace Naval
         [HideInInspector] public bool towed;
         /// <summary>Escort raiders: make for this ship (the prize) to cut its tow chain, firing at pirates on the way.</summary>
         [HideInInspector] public Transform cutTarget;
+        /// <summary>Besiegers: circle this ship (Tortuga) and fire broadsides at it, unless a pirate comes close.</summary>
+        [HideInInspector] public Transform siegeTarget;
+        const float SiegeRange = 95f;
+        bool sieging;
 
         public static int Sunk { get; private set; }
         public static readonly List<EnemyShipAI> All = new();
@@ -247,6 +251,23 @@ namespace Naval
                     var prb = cutTarget.GetComponent<Rigidbody>();
                     float prizeSpeed = prb ? Ballistics.FlatVec(prb.linearVelocity).magnitude : 0f;
                     sail = prizeSpeed > 9f ? 2 : prizeSpeed > 2f || toSpot.magnitude > 12f ? 1 : 0;
+                }
+            }
+
+            // Besiegers pound their target, turning on a pirate only when one comes close.
+            sieging = false;
+            if (siegeTarget != null)
+            {
+                bool pirateNear = target != null && !target.IsSunk && Vector3.Distance(target.transform.position, pos) < 130f;
+                if (!pirateNear)
+                {
+                    Vector3 toS = Ballistics.FlatVec(siegeTarget.position - pos);   // FlatVec: Flat() is normalised
+                    float ds = Mathf.Max(toS.magnitude, 0.01f);
+                    Vector3 dirS = toS / ds;
+                    desired = Circle(dirS, ds, right, SiegeRange);
+                    sail = ds > SiegeRange * 2f ? 2 : 1;
+                    sieging = true;
+                    TryFire(ds, dirS, right);
                 }
             }
 
@@ -576,10 +597,12 @@ namespace Naval
             Vector3 volleyOffset = wild ? Random.insideUnitSphere * 12f : Vector3.zero;
             foreach (var m in cannons)
             {
-                if (health.IsDead || target == null || target.IsSunk) yield break;
-                Vector3 aim = target.transform.position + Vector3.up * 1.5f + volleyOffset;
+                // Aim at the pirate, or at the ship under siege.
+                Transform aimAt = sieging && siegeTarget != null ? siegeTarget : target != null && !target.IsSunk ? target.transform : null;
+                if (health.IsDead || aimAt == null) yield break;
+                Vector3 aim = aimAt.position + Vector3.up * (sieging ? 3f : 1.5f) + volleyOffset;
                 float t = Vector3.Distance(m.position, aim) / (cannonSpeed * 0.9f);
-                var prb = target.GetComponent<Rigidbody>();
+                var prb = aimAt.GetComponent<Rigidbody>();
                 if (prb) aim += prb.linearVelocity * t * leadFactor;
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, cannonSpeed);
                 v = Quaternion.Euler(Random.Range(-spread, spread) * 0.5f, Random.Range(-spread, spread), 0f) * v;
