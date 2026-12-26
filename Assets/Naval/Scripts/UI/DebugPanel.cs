@@ -153,7 +153,7 @@ namespace Naval
 
         // ---------- tabs ----------
 
-        static readonly string[] EncounterLabels = { "CONVOY", "FLEET", "FORT", "TREASURE", "COVE", "GHOSTS", "LEVIATHAN", "WHALE", "KRAKEN" };
+        static readonly string[] EncounterLabels = { "CONVOY", "FLEET", "FORT", "TREASURE", "COVE", "GHOSTS", "LEVIATHAN", "WHALE", "KRAKEN", "ESCORT" };
 
         void DrawTargets(Rect b, Captain me)
         {

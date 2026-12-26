@@ -130,7 +130,8 @@ namespace Naval
             // Cargo never slows the ship: only the loadout and trim boosts set its speed.
             // Wind (weather) adds up to ~12% speed; Running Wind adds speed while chased.
             float chase = Chased ? 1f + loadout.chasedSpeed : 1f;
-            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * chase * (1f + 0.08f * WeatherDirector.Wind) * (Perks ? Perks.SpeedMul : 1f);
+            Ship.speedMultiplier = loadout.speedMul * BoostMultiplier * chase * (1f + 0.08f * WeatherDirector.Wind) * (Perks ? Perks.SpeedMul : 1f)
+                * (TowedPrize.LocalTowing && IsLocal ? TowedPrize.TowSpeed : 1f);   // towing a prize is heavy work
             Ship.turnMultiplier = loadout.turnMul;
 
             bool desperate = loadout.lastStand && !IsSunk && Health.Normalized < 0.35f;

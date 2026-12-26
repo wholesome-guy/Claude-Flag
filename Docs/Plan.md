@@ -23,8 +23,8 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Remove the gold counter from the haven tab after a run (it does nothing). Replaced by the goods you opened
 - [x] Giant whale boss (like the serpent Leviathan: a body made in code that follows a hidden ship). Sperm whale that spouts, sounds deep and breaches under you, with a slam on landing. Played alone; damage numbers untuned, co-op untested
 - [x] Kraken boss: tentacles rise beside your hull, slam the deck and hold you, ink cloud and dive at 2/3 and 1/3 health. Played alone; co-op untested
-- [ ] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment
-- [ ] Escort target: tow a captured merchant prize home while enemies try to cut it loose
+- [x] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment. 25 interlocking iron links that float at the surface; the prize steers after your stern and you sail at 78% speed while towing
+- [x] Escort target: tow a captured merchant prize home while enemies try to cut it loose. Raiders come every 30 s, hold alongside and cut the chain in 4 s; re-hook by sailing to its bow. Delivered: 14+ crates and XP. Played alone; co-op untested
 - [ ] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away
 - [x] Ship redesigns (to be done with Opus 5.6 if possible; a free 3D generator was also considered):
   - [x] Eagle: better wings, and an eagle beak at the bow

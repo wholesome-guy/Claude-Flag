@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Naval
 {
     public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
-    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken }
+    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken, Escort }
 
     /// <summary>
     /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
@@ -128,6 +128,12 @@ namespace Naval
         float treasureEscapeAt = -1f;
         bool treasureLost;
         const float TreasureTime = 150f;
+        // Escort: tow the captured prize to the rendezvous.
+        TowedPrize prize;
+        Vector3 rendezvous;
+        bool escortStarted, prizeDelivered;
+        float nextRaidersAt;
+        const float RendezvousDistance = 700f, RendezvousRadius = 70f;
 
         public string EncounterName => EncounterType switch
         {
@@ -139,6 +145,7 @@ namespace Naval
             Encounter.Leviathan => "Leviathan",
             Encounter.GiantWhale => "giant whale",
             Encounter.Kraken => "kraken",
+            Encounter.Escort => "captured prize",
             _ => Navies.Style(EnemyNavy).name + " fort",
         };
 
@@ -265,6 +272,7 @@ namespace Naval
             if (!Net.IsAuthority || Phase == RunPhase.Haven || Phase == RunPhase.Won || Phase == RunPhase.Lost) return;
             foreach (var h in encounterShips) if (h && !h.IsDead) Destroy(h.gameObject);
             encounterShips.Clear();
+            if (prize) Destroy(prize.gameObject);   // the old escort's prize isn't in that list
             nextMissionAt = -1f;
             from.y = 0f; dir.y = 0f;
             StartMission(from, dir.normalized, distance);
@@ -277,6 +285,8 @@ namespace Naval
             TargetPoint = from + dir * distance;
             // Ghost fleets only from the second target on.
             EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
+            // Escorts: now and then the target is a prize to tow home.
+            if (forcedEncounter < 0 && Mission >= 2 && Random.value < 0.2f) EncounterType = Encounter.Escort;
             // Sea monsters: a rare boss (the Leviathan, the giant whale or the kraken), only deep into a voyage.
             if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.25f)
                 EncounterType = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
@@ -284,6 +294,7 @@ namespace Naval
             encounterShips.Clear();
             encounterCleared = false;
             treasureShip = null; treasureEscapeAt = -1f; treasureLost = false;
+            prize = null; escortStarted = false; prizeDelivered = false;
 
             BuildRoute(from, dir, distance);
             if (holdEncounter && !encounterHeld && Mission == 1) encounterHeld = true;
@@ -396,6 +407,7 @@ namespace Naval
                     return;
                 }
             }
+            if (EncounterType == Encounter.Escort && UpdateEscort()) return;
             string what = Phase != RunPhase.Raid ? $"Sail to the {EncounterName}" : EncounterType switch
             {
                 Encounter.Convoy => "Sink the merchant ships and grab their cargo",
@@ -634,6 +646,25 @@ namespace Naval
                 case Encounter.Kraken:
                     SpawnShip(Navy.Kraken, ShipSize.Flagship, t, t, 320f, 22, true).GetComponent<EnemyShipAI>().engageRange = 600f;
                     break;
+                case Encounter.Escort:
+                {
+                    // A merchant prize taken by another crew, adrift with its captors still guarding it.
+                    var go = NetWorld.Enemy(new Vector3(t.x, 0f, t.z), Quaternion.Euler(0f, Random.value * 360f, 0f), Navy.Merchant, ShipSize.Large);
+                    go.transform.SetParent(world, true);
+                    go.name = "Captured Prize";
+                    var ph = go.GetComponent<Health>();
+                    ph.SetMaxHealth(ph.maxHealth * 1.6f * Toughness, true);
+                    prize = go.AddComponent<TowedPrize>();
+                    BossEvents.Send(prize, ph, TowedPrize.EvPrize, null, t);
+                    ph.Died += _ => PrizeLost();
+                    SpawnShip(EnemyNavy, escort, t + new Vector3(70f, 0f, -50f), t, 150f, 2, true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(-70f, 0f, -40f), t, 150f, 1, true);
+                    // The rendezvous lies further on, roughly the way the voyage is heading.
+                    Vector3 on = Flat(t - lastTargetFrom);
+                    on = on.sqrMagnitude > 1f ? on.normalized : Vector3.forward;
+                    rendezvous = t + Quaternion.Euler(0f, Random.Range(-40f, 40f), 0f) * on * RendezvousDistance;
+                    break;
+                }
                 case Encounter.Ghost:
                     SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
                     SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
@@ -860,12 +891,14 @@ namespace Naval
         void CheckCleared()
         {
             if (encounterCleared) return;
+            // An escort is only over when the prize is delivered or lost, not when its guards are sunk.
+            if (EncounterType == Encounter.Escort && !prizeDelivered && !treasureLost) return;
             foreach (var h in encounterShips) if (h != null && !h.IsDead) return;
             encounterCleared = true;
             MissionsCompleted++;
             nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
             pursuitAt = Time.time + pursuitDelay;
-            RunLog.Post(treasureLost ? $"The galleon got away. Mission {Mission} over." : $"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
+            RunLog.Post(treasureLost ? (EncounterType == Encounter.Escort ? $"The prize is lost. Mission {Mission} over." : $"The galleon got away. Mission {Mission} over.") : $"The {EncounterName} is beaten! Mission {Mission} complete.", new Color(0.5f, 1f, 0.6f));
 
             // The next target lies further on, turning up to 75 degrees either way.
             Vector3 onward = Flat(TargetPoint - lastTargetFrom).normalized;
@@ -885,6 +918,82 @@ namespace Naval
                 int left = TargetsToHaven;
                 RunLog.Post($"Grab the loot and push on. {left} more target{(left == 1 ? "" : "s")} until a haven opens.", new Color(0.85f, 0.95f, 1f));
             }
+        }
+
+        /// <summary>Host: the escort's objective. Returns true while it sets the objective itself.</summary>
+        bool UpdateEscort()
+        {
+            if (encounterCleared || BetweenMissions) return false;
+            if (prize == null || prize.Health == null || prize.Health.IsDead) return false;
+            Vector3 at = prize.transform.position;
+            if (prize.Hooked && !escortStarted)
+            {
+                escortStarted = true;
+                Phase = RunPhase.Raid;
+                TargetPoint = rendezvous;
+                UpdateTargetBeacon();
+                nextRaidersAt = Time.time + 15f;
+                RunLog.Post("The prize is in tow! Bring it to the rendezvous.", new Color(0.5f, 1f, 0.6f));
+            }
+            if (escortStarted && Time.time >= nextRaidersAt)
+            {
+                nextRaidersAt = Time.time + 30f;
+                SpawnRaiders(at);
+            }
+            if (!prize.Hooked)
+            {
+                SetObjective(escortStarted ? "The chain is cut! Sail alongside the prize's bow to hook it again"
+                    : "Sail alongside the captured prize's bow to throw it a chain", at, true);
+                return true;
+            }
+            float left = Ballistics.FlatDistance(at, rendezvous);
+            if (left < RendezvousRadius) { DeliverPrize(); return false; }
+            string warn = prize.Cutting01 > 0.05f ? "  BOARDERS AT THE CHAIN!" : "";
+            SetObjective($"Tow the prize to the rendezvous: {Mathf.CeilToInt(left)} m, prize hull {Mathf.RoundToInt(prize.Health.Normalized * 100f)}%{warn}", rendezvous, true);
+            return true;
+        }
+
+        /// <summary>Raiders sent to cut the prize loose: they make for its chain, firing as they come.</summary>
+        void SpawnRaiders(Vector3 at)
+        {
+            Vector3 from = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
+            Vector3 p = at + from * 300f;
+            Vector3 across = Vector3.Cross(Vector3.up, from);
+            int n = Mission >= 3 ? 3 : 2;
+            for (int i = 0; i < n; i++)
+            {
+                var size = i == 0 && Mission >= 3 ? ShipSize.Medium : ShipSize.Small;
+                var go = SpawnShip(EnemyNavy, size, p + across * ((i - (n - 1) * 0.5f) * 40f), at, 250f, 1, false);
+                var ai = go.GetComponent<EnemyShipAI>();
+                ai.engageRange = 400f;
+                ai.cutTarget = prize.transform;
+            }
+            RunLog.Post($"{Navies.Style(EnemyNavy).name} raiders are coming to cut the prize loose!", new Color(1f, 0.55f, 0.3f));
+        }
+
+        void DeliverPrize()
+        {
+            prizeDelivered = true;
+            Vector3 at = prize.transform.position;
+            RunLog.Post("The prize is delivered! Its cargo is yours.", new Color(0.5f, 1f, 0.6f));
+            LootCrate.Scatter(at, 12 + 2 * Mission, 20f);
+            foreach (var c in Captain.All) if (c != null && !c.IsSunk) c.AddXP(180f * Toughness, "Prize delivered");
+            FX.Splash(at, 2.5f);
+            Destroy(prize.gameObject);
+            prize = null;
+            TargetPoint = rendezvous;
+            encounterShips.Clear();   // its old guards don't need sinking any more
+            CheckCleared();
+        }
+
+        void PrizeLost()
+        {
+            if (prizeDelivered || encounterCleared) return;
+            treasureLost = true;
+            RunLog.Post("The prize has gone down with all its cargo!", new Color(1f, 0.45f, 0.35f));
+            if (escortStarted) TargetPoint = rendezvous;
+            encounterShips.Clear();
+            CheckCleared();
         }
 
         /// <summary>Put the haven off to one side of the target just beaten, away from the next one.</summary>

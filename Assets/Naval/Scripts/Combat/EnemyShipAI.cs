@@ -75,6 +75,10 @@ namespace Naval
         public bool hasGuardPoint;
         /// <summary>Tutorial practice target: sits still and never fires.</summary>
         [HideInInspector] public bool dummy;
+        /// <summary>A captured prize on a tow chain: <see cref="TowedPrize"/> steers it, not this captain.</summary>
+        [HideInInspector] public bool towed;
+        /// <summary>Escort raiders: make for this ship (the prize) to cut its tow chain, firing at pirates on the way.</summary>
+        [HideInInspector] public Transform cutTarget;
 
         public static int Sunk { get; private set; }
         public static readonly List<EnemyShipAI> All = new();
@@ -175,6 +179,7 @@ namespace Naval
             }
             if (!Net.IsAuthority) return;
             if (dummy) { ship.sailLevel = 0; ship.steerInput = 0f; return; }
+            if (towed) return;
 
             if (Time.time >= nextRetarget || (target && target.IsSunk))
             {
@@ -224,6 +229,25 @@ namespace Naval
                 if ((wanderTarget - pos).sqrMagnitude < 40f * 40f) PickWander();
                 desired = Ballistics.Flat(wanderTarget - pos);
                 sail = 1;
+            }
+
+            // Raiders go for the prize's chain, whatever pirate they're shooting at.
+            if (cutTarget != null)
+            {
+                Vector3 toPrize = Ballistics.FlatVec(cutTarget.position - pos);   // FlatVec: Flat() is normalised
+                if (toPrize.magnitude > 30f) { desired = toPrize.normalized; sail = 2; }
+                else
+                {
+                    // Alongside: hold a spot off its beam and match its course and speed.
+                    Vector3 pf = Ballistics.Flat(cutTarget.forward).normalized;
+                    Vector3 side = Vector3.Cross(Vector3.up, pf);
+                    if (Vector3.Dot(side, pos - cutTarget.position) < 0f) side = -side;
+                    Vector3 toSpot = Ballistics.FlatVec(cutTarget.position + side * 14f + pf * 4f - pos);
+                    desired = (pf + toSpot * 0.08f).normalized;
+                    var prb = cutTarget.GetComponent<Rigidbody>();
+                    float prizeSpeed = prb ? Ballistics.FlatVec(prb.linearVelocity).magnitude : 0f;
+                    sail = prizeSpeed > 9f ? 2 : prizeSpeed > 2f || toSpot.magnitude > 12f ? 1 : 0;
+                }
             }
 
             // Sprints: the narwhal's charge and the sabertooth's pounce.

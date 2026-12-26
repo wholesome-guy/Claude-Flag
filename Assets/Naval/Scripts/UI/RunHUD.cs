@@ -379,6 +379,7 @@ namespace Naval
                     Encounter.Leviathan => "LEVIATHAN",
                     Encounter.GiantWhale => "GIANT WHALE",
                     Encounter.Kraken => "KRAKEN",
+                    Encounter.Escort => TowedPrize.Active != null && TowedPrize.Active.Hooked ? "RENDEZVOUS" : "PRIZE",
                     _ => "FORT",
                 };
                 Marker(run.ObjectivePoint, objectiveIsHaven ? UIKit.Green : UIKit.Gold, name, true, W, H);
