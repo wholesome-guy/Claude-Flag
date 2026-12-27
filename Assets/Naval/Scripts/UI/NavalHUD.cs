@@ -75,33 +75,9 @@ namespace Naval
 
             if (showHelp) DrawHelp(H);
 
-            // Caught by the weather: say how to get out.
+            // The whirlpool and waterspout warnings were removed: the hazards read well enough on their own.
             if (!health.IsDead)
             {
-                float pool = Whirlpool.PullAt(player.transform.position), spout = Tornado.PullAt(player.transform.position);
-                string warn = pool > 0.12f ? "CAUGHT IN A WHIRLPOOL  ·  FULL SAIL, HEAD OUTWARD" : spout > 0.15f ? "WATERSPOUT  ·  STEER CLEAR" : null;
-                if (warn != null)
-                {
-                    float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 8f);
-                    float w = UIKit.TextWidth(warn, 15, true) + 40f;
-                    // In the top-centre stack: under the timer and objective, and under a cinematic shot's caption
-                    // while one runs (it used to draw straight through it, playtest 11). 40 tall with the brass plate.
-                    float wy = UIKit.Banner(UIKit.Lane.Hazard, H * 0.2f, 40f) + 3f;
-                    var r = new Rect(W * 0.5f - w * 0.5f, wy, w, 34f);
-                    if (UIKit.Steam != null)
-                    {
-                        // The brass plate with a pulsing crimson inside.
-                        r = new Rect(r.x - 20f, r.y - 3f, r.width + 40f, r.height + 6f);
-                        UIKit.BrassPlate(r, Color.Lerp(UIKit.Crimson, UIKit.FaceCrimsonHover, pulse), Color.white);
-                    }
-                    else
-                    {
-                        UIKit.Plate(r, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.9f), 10f);
-                        UIKit.Outline(r, UIKit.WithAlpha(UIKit.Red, pulse), 1.5f, 10f);
-                    }
-                    UIKit.Text(r, warn, 15, UIKit.WithAlpha(UIKit.Cream, pulse + 0.2f), true, TextAnchor.MiddleCenter);
-                }
-
                 // Aiming or firing a gun the crew is busy with: said up here with the warnings, in the stack under them.
                 string crew = weapons ? weapons.CrewNote : "";
                 if (crew.Length > 0)

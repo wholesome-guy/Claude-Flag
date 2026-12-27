@@ -132,6 +132,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 14b: failing a mission costs the crew 25% damage for 5 minutes (a pill counts it down)
 - [x] Patch 14b: splash logo smaller; timer box a little bigger so its text fits; HOLD FIRE warning removed; the stopwatch (crown and all) fits inside its copper frame
 - [x] Patch 14b: between missions the line reads "Target beaten! Grab the Loot" after a win and nothing after a failure (no "next target coming up")
+- [x] Patch 14c: stopwatch a little bigger (96 -> 106 px); the failed-mission damage penalty is gone again; no whirlpool/waterspout warning banner; Tortuga holds 120 s and its hull is 1600 -> 500
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: cinematic, audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 

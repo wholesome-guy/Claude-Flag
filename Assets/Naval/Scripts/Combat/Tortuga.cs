@@ -38,7 +38,7 @@ namespace Naval
         readonly List<float> flipperPhase = new();
         Transform beacon;
         bool hidden;
-        float defendStart = -1f, defendTime = 110f, diveStart;
+        float defendStart = -1f, defendTime = 120f, diveStart;
         /// <summary>Host: the way it swims while defended (set before <see cref="BeginDefence"/>).</summary>
         [HideInInspector] public Vector3 heading;
         const float DiveTime = 26f, SwimMultiplier = 1f;   // full sail: about 5.5 m/s, a slow escort

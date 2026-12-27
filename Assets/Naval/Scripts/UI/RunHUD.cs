@@ -355,16 +355,6 @@ namespace Naval
                 y += 27;
             }
 
-            // The failed-mission penalty, while it runs.
-            float pen = run.FailPenaltyLeft;
-            if (pen > 0f)
-            {
-                string text = $"PENALTY: -{Mathf.RoundToInt((1f - RunDirector.FailPenaltyMul) * 100f)}% DAMAGE  ·  {Mathf.CeilToInt(pen)} s";
-                float pw = UIKit.TextWidth(text, 11, true) + 16f;
-                UIKit.Pill(W * 0.5f - pw * 0.5f, y, text, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f), FailRed, 11);
-                y += 27;
-            }
-
             // A lost mission: a plain crimson MISSION FAILED box, held steady until the next target.
             if (run.MissionFailed && run.BetweenMissions)
             {
@@ -400,7 +390,7 @@ namespace Naval
             UIKit.Banner(UIKit.Lane.Top, 16f, TopCentreBottom - 16f);
         }
 
-        const float ClockBox = 96f;
+        const float ClockBox = 106f;
         static Texture2D stopwatch;
         static bool stopwatchLoaded;
         // Where the dial sits in Stopwatch.png (from Tools/ImageGen/make_stopwatch.py), as fractions of its size.
