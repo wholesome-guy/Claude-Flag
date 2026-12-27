@@ -345,30 +345,23 @@ namespace Naval
             float y = 16f;
             var up = UpgradeDirector.Instance;
             // Solo has no timer (cards come at each level-up), so no countdown.
-            if (up != null && up.Running && !UpgradeDirector.Solo)
-            {
-                bool warn = up.Warning && !up.Choosing;
-                var r = new Rect(W * 0.5f - ClockBox * 0.5f, y, ClockBox, ClockBox);
-                DrawUpgradeClock(r, up, warn);
-                y = r.yMax + 4;
-                if (warn)
-                {
-                    const string hold = "UPGRADE INCOMING - HOLD FIRE";
-                    float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f);
-                    float hw = UIKit.TextWidth(hold, 10, true) + 20f;
-                    var hr = new Rect(W * 0.5f - hw * 0.5f, y, hw, 22f);
-                    UIKit.Panel(hr, UIKit.WithAlpha(UIKit.Gold, pulse), 8f, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f));
-                    UIKit.Text(hr, hold, 10, UIKit.Gold, true, TextAnchor.MiddleCenter);
-                    y = hr.yMax + 4;
-                }
-                y += 2;
-            }
+            // (The upgrade stopwatch sits beside the XP gauge, in DrawCaptain.)
 
             if (run.PursuersLeft > 0)
             {
                 string text = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL" + (run.HavenLocked ? "  ·  HAVEN LOCKED" : "");
                 float pw = UIKit.TextWidth(text, 11, true) + 16f;
                 UIKit.Pill(W * 0.5f - pw * 0.5f, y, text, UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
+                y += 27;
+            }
+
+            // The failed-mission penalty, while it runs.
+            float pen = run.FailPenaltyLeft;
+            if (pen > 0f)
+            {
+                string text = $"PENALTY: -{Mathf.RoundToInt((1f - RunDirector.FailPenaltyMul) * 100f)}% DAMAGE  ·  {Mathf.CeilToInt(pen)} s";
+                float pw = UIKit.TextWidth(text, 11, true) + 16f;
+                UIKit.Pill(W * 0.5f - pw * 0.5f, y, text, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f), FailRed, 11);
                 y += 27;
             }
 
@@ -395,19 +388,19 @@ namespace Naval
             }
             if (steady)
             {
-                const float tw = 190f, th = 46f;
-                var tr = new Rect(W * 0.5f - tw * 0.5f, y + 32f, tw, th);
-                UIKit.Panel(tr, null, 8f, UIKit.InkSoft);
                 bool alarm = run.ObjectiveTimerLabel.EndsWith("!");
-                UIKit.Text(new Rect(tr.x, tr.y + 6f, tr.width, 12f), run.ObjectiveTimerLabel, 9, alarm ? UIKit.Red : UIKit.Gold, true, TextAnchor.MiddleCenter);
-                UIKit.Text(new Rect(tr.x, tr.y + 19f, tr.width, 22f), run.ObjectiveTimerValue, 18, UIKit.Cream, true, TextAnchor.MiddleCenter);
+                float tw = Mathf.Max(120f, UIKit.TextWidth(run.ObjectiveTimerLabel, 8, true) + 28f), th = 44f;
+                var tr = new Rect(W * 0.5f - tw * 0.5f, y + 32f, tw, th);
+                UIKit.Panel(tr, null, 6f, UIKit.InkSoft);
+                UIKit.Text(new Rect(tr.x, tr.y + 7f, tr.width, 11f), run.ObjectiveTimerLabel, 8, alarm ? UIKit.Red : UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(tr.x, tr.y + 19f, tr.width, 19f), run.ObjectiveTimerValue, 14, UIKit.Cream, true, TextAnchor.MiddleCenter);
                 y = tr.yMax - 28f;   // TopCentreBottom adds the objective line's room below
             }
             TopCentreBottom = y + 32f;   // room for the objective line even when it's faded out
             UIKit.Banner(UIKit.Lane.Top, 16f, TopCentreBottom - 16f);
         }
 
-        const float ClockBox = 112f;
+        const float ClockBox = 96f;
         static Texture2D stopwatch;
         static bool stopwatchLoaded;
         // Where the dial sits in Stopwatch.png (from Tools/ImageGen/make_stopwatch.py), as fractions of its size.
@@ -446,18 +439,19 @@ namespace Naval
             float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
             var inner = RivetCard(r, warn ? Color.Lerp(Color.white, UIKit.Gold, pulse) : null);
             if (!stopwatchLoaded) { stopwatch = Resources.Load<Texture2D>("UI/Stopwatch"); stopwatchLoaded = true; }
-            float s = Mathf.Min(inner.width, inner.height) + 10f;   // the case may overlap the frame's lip a touch
-            var face = new Rect(inner.center.x - s * 0.5f, inner.center.y - s * 0.5f - 2f, s, s);
             Vector2 c; float rad;
             if (stopwatch != null)
             {
+                // The whole watch, crown and all, fitted inside the box.
+                float s = Mathf.Min(inner.width, inner.height) - 2f;
+                var face = new Rect(inner.center.x - s * 0.5f, inner.center.y - s * 0.5f, s, s);
                 GUI.DrawTexture(face, stopwatch, ScaleMode.ScaleToFit, true);
                 c = new Vector2(face.x + DialU * s, face.y + DialV * s);
                 rad = DialR * s;
             }
             else
             {
-                c = face.center; rad = s * 0.4f;
+                c = inner.center; rad = Mathf.Min(inner.width, inner.height) * 0.4f;
                 UIKit.Box(new Rect(c.x - rad, c.y - rad, rad * 2f, rad * 2f), new Color(0.94f, 0.9f, 0.79f), rad);
             }
             if (Event.current.type != EventType.Repaint) return;
@@ -483,9 +477,6 @@ namespace Naval
             GUI.matrix = m;
             UIKit.Box(new Rect(c.x - 4.5f, c.y - 4.5f, 9f, 9f), UIKit.GoldDeep, 4.5f);
             UIKit.Box(new Rect(c.x - 2.5f, c.y - 2.5f, 5f, 5f), UIKit.Gold, 2.5f);
-            // The last seconds also count down in the dial.
-            if (left < 5f)
-                UIKit.Text(new Rect(c.x - 30f, c.y + rad * 0.18f, 60f, 22f), Mathf.CeilToInt(left).ToString(), 18, UIKit.CrimsonBright, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
@@ -522,6 +513,9 @@ namespace Naval
             var up = UpgradeDirector.Instance;
             bool eager = up != null && up.Running && !UpgradeDirector.Solo && up.TimeToNext < 5f;
             gauge.DrawBank(new Vector2(inner.xMax + 2f, inner.yMax + 2f), me.PendingLevels, eager);
+            // The co-op upgrade stopwatch, just left of the gauge, bottom edges aligned.
+            if (up != null && up.Running && !UpgradeDirector.Solo)
+                DrawUpgradeClock(new Rect(r.x - UIKit.Gap - ClockBox, r.yMax - ClockBox, ClockBox, ClockBox), up, up.Warning && !up.Choosing);
 
             // Kill counter: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }

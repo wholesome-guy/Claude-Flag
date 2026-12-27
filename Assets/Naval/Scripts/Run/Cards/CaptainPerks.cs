@@ -275,6 +275,8 @@ namespace Naval
             m *= 1f + L.damagePerTrinket * L.trinketsWorn;
             if (L.warChest > 0f) m *= 1f + Mathf.Min(0.6f, L.warChest * Mathf.Floor(captain.Cargo / 25f));
             m *= 1f + Drums(source.transform.position);
+            var run = RunDirector.Instance;
+            if (run != null && run.FailPenaltyLeft > 0f) m *= RunDirector.FailPenaltyMul;   // a failed mission's penalty
             if (L.critChance > 0f && !Burning.Ticking && Random.value < L.critChance)
             {
                 m *= 3f;

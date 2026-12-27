@@ -94,6 +94,12 @@ namespace Naval
         public bool MissionFailed { get; private set; }
         /// <summary>Why it failed, for the HUD's MISSION FAILED box.</summary>
         public string MissionFailedReason { get; private set; } = "";
+        /// <summary>Failing a mission costs the crew damage for a while: every captain deals this much less
+        /// (applied on the host in <see cref="CaptainPerks"/>).</summary>
+        public const float FailPenaltyMul = 0.75f, FailPenaltyTime = 300f;
+        float failPenaltyUntil = -1f, netFailPenaltyLeft;
+        /// <summary>Seconds of the failed-mission damage penalty still to run (0 when none).</summary>
+        public float FailPenaltyLeft => Net.IsClient ? netFailPenaltyLeft : Mathf.Max(0f, failPenaltyUntil - Time.time);
         /// <summary>Show the haven as a second marker.</summary>
         public bool ShowHavenMarker => HavenOpen;
         /// <summary>Ships hunting you after you beat a target. An open haven stays shut while any are afloat.</summary>
@@ -249,6 +255,7 @@ namespace Naval
             if (Phase != RunPhase.Haven || !Net.IsAuthority) return;
             GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             Haul = null;
+            failPenaltyUntil = -1f;
 
             float distance = targetDistance;
             if (Trinkets.IsEquipped("compass")) distance *= 0.85f;
@@ -584,7 +591,7 @@ namespace Naval
             }
             if (BetweenMissions)
             {
-                SetObjective(MissionFailed ? "Next target coming up" : "Target beaten! Grab the loot - next target coming up", TargetPoint, !MissionFailed);
+                SetObjective(MissionFailed ? "" : "Target beaten! Grab the Loot", TargetPoint, !MissionFailed);   // failed: the MISSION FAILED box says it all
                 return;
             }
             float toTarget = Flat(lead.transform.position - TargetPoint).magnitude;
@@ -614,7 +621,7 @@ namespace Naval
                 {
                     SetObjective("Sink the treasure galleon before the storm passes",
                         treasureShip && !treasureShip.IsDead ? treasureShip.transform.position : TargetPoint, true);
-                    SetTimer("STORM PASSES IN", UIKit.Clock(left));
+                    SetTimer("STORM PASSES IN", $"{Mathf.CeilToInt(left)} s");
                     return;
                 }
             }
@@ -879,7 +886,7 @@ namespace Naval
                     go.transform.SetParent(world, true);
                     go.name = "Tortuga";
                     var th = go.GetComponent<Health>();
-                    th.SetMaxHealth(2600f * DmgScale * BalanceConfig.ByCrew(Cfg.allyCrew, CrewN), true);
+                    th.SetMaxHealth(1600f * DmgScale * BalanceConfig.ByCrew(Cfg.allyCrew, CrewN), true);   // was 2600: its besiegers now focus it
                     tortuga = go.GetComponent<Tortuga>();
                     th.Died += _ => TortugaLost();
                     // Five siege waves, each a quarter of the target budget: this one and four more later.
@@ -1180,6 +1187,8 @@ namespace Naval
                 MissionFailed = true;
                 MissionFailedReason = EncounterType == Encounter.Escort ? "The prize went down with its cargo"
                     : EncounterType == Encounter.Tortuga ? "Tortuga has fallen" : "The treasure galleon got away";
+                failPenaltyUntil = Time.time + FailPenaltyTime;   // a second failure starts the 5 minutes again
+                RunLog.Post($"The crew's spirit is broken: {Mathf.RoundToInt((1f - FailPenaltyMul) * 100f)}% less damage for {Mathf.RoundToInt(FailPenaltyTime / 60f)} minutes.", new Color(1f, 0.4f, 0.38f));
             }
             nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
             pursuitAt = PlaygroundCalm ? -1f : Time.time + pursuitDelay;
@@ -1235,8 +1244,7 @@ namespace Naval
             float left = Ballistics.FlatDistance(at, rendezvous);
             if (left < RendezvousRadius) { DeliverPrize(); return false; }
             SetObjective("Tow the prize to the rendezvous", rendezvous, true);
-            SetTimer(prize.Cutting01 > 0.05f ? "BOARDERS AT THE CHAIN!" : $"PRIZE HULL {Mathf.RoundToInt(prize.Health.Normalized * 100f)}%",
-                $"{Mathf.CeilToInt(left)} m");
+            SetTimer(prize.Cutting01 > 0.05f ? "BOARDERS AT THE CHAIN!" : "RENDEZVOUS", $"{Mathf.CeilToInt(left)} m");
             return true;
         }
 
@@ -1266,7 +1274,7 @@ namespace Naval
                 SpawnBesiegers(at, TargetBudget * 0.25f, 320f);
             }
             SetObjective("Escort Tortuga until it dives", at, true);
-            SetTimer($"DIVES IN  ·  HULL {Mathf.RoundToInt(tortuga.Health.Normalized * 100f)}%", UIKit.Clock(tortuga.SecondsLeft));
+            SetTimer("DIVES IN", $"{Mathf.CeilToInt(tortuga.SecondsLeft)} s");
             return true;
         }
 
@@ -1403,7 +1411,7 @@ namespace Naval
             w.Write(HavenOpen); NetIO.Write(w, HavenPoint); NetIO.Write(w, havenSide);
             w.Write((short)PursuersLeft); w.Write(PursuerName ?? ""); w.Write(NetId.IdOf(NearestPursuer));
             w.Write((short)ShipsSunk); w.Write(Elapsed); w.Write(BetweenMissions); w.Write((short)CaptainsTotal);
-            w.Write(ObjectiveTimerLabel ?? ""); w.Write(ObjectiveTimerValue ?? ""); w.Write(MissionFailed); w.Write(MissionFailedReason ?? "");
+            w.Write(ObjectiveTimerLabel ?? ""); w.Write(ObjectiveTimerValue ?? ""); w.Write(MissionFailed); w.Write(MissionFailedReason ?? ""); w.Write(FailPenaltyLeft);
         }
 
         /// <summary>Client: take the host's view of the run.</summary>
@@ -1417,7 +1425,7 @@ namespace Naval
             PursuersLeft = r.ReadInt16(); PursuerName = r.ReadString(); netNearestPursuer = r.ReadInt32();
             ShipsSunk = r.ReadInt16(); netElapsed = r.ReadSingle(); netBetween = r.ReadBoolean(); CaptainsTotal = r.ReadInt16();
             SetObjective(objective, objPoint, hasPoint);
-            ObjectiveTimerLabel = r.ReadString(); ObjectiveTimerValue = r.ReadString(); MissionFailed = r.ReadBoolean(); MissionFailedReason = r.ReadString();
+            ObjectiveTimerLabel = r.ReadString(); ObjectiveTimerValue = r.ReadString(); MissionFailed = r.ReadBoolean(); MissionFailedReason = r.ReadString(); netFailPenaltyLeft = r.ReadSingle();
             var np = NetId.Get(netNearestPursuer);
             NearestPursuer = np ? np.transform : null;
 

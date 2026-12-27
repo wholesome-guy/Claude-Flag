@@ -118,7 +118,15 @@ namespace Naval
         /// <summary>The captain this ship would fight (nearest in range, sticky once committed).</summary>
         public Captain Candidate => target;
         /// <summary>Heading for the prize or laying siege to Tortuga, with no pirate close: the ally token pool.</summary>
-        public bool AllyFocus => !PirateNear && (cutTarget != null || (siegeTarget != null && siegeTarget.GetComponent<Tortuga>() != null));
+        public bool AllyFocus => AllyTarget != null && !Provoked;
+        /// <summary>The pirates' ally this ship is after: the prize (raiders) or Tortuga (besiegers).</summary>
+        public Transform AllyTarget => cutTarget != null ? cutTarget : siegeTarget != null && siegeTarget.GetComponent<Tortuga>() != null ? siegeTarget : null;
+        /// <summary>A captain has hit this ship lately: an ally-hunter turns on them, and goes back to the ally
+        /// once they've left it alone for <see cref="ProvokeMemory"/> seconds. Coming close is not enough.</summary>
+        public bool Provoked => LastHitBy != null && !LastHitBy.IsSunk && !LastHitBy.Escaped && Time.time - LastHitAt < ProvokeMemory;
+        const float ProvokeMemory = 15f;
+        // This frame's ally to shoot at (Tortuga or the prize), or null when shooting at a pirate.
+        Transform allyAim;
         /// <summary>A rival or ghost hunter fighting a monster or the navy: outside the system until a pirate comes close.</summary>
         public bool FightingOthers => siegeTarget != null && !PirateNear && siegeTarget.GetComponent<Tortuga>() == null;
         public bool PirateNear => target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, transform.position) < 130f;
@@ -273,7 +281,13 @@ namespace Naval
             // the pirate's guns are tried, so a volley never fires at the pirate but aims at the siege target.
             if (siegeTarget != null && siegeTarget.TryGetComponent(out Health sh) && sh.IsDead) siegeTarget = null;   // their foe is sunk
             bool pirateNear = target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, pos) < 130f;
-            sieging = siegeTarget != null && !pirateNear;
+            // Ally hunters (Tortuga's besiegers, the prize's raiders) ignore pirates who only come close:
+            // they turn on a pirate who shoots them. Rivals and ghost hunters still turn on anyone near.
+            var ally = AllyTarget;
+            bool distracted = ally != null ? Provoked : pirateNear;
+            if (ally != null && Provoked && target != LastHitBy) target = LastHitBy;
+            sieging = siegeTarget != null && !distracted;
+            allyAim = sieging ? siegeTarget : cutTarget != null && !Provoked ? cutTarget : null;
 
             // The attack director: a ship without a token waits in standby (no guns, no rams, no tricks), and a
             // newly active one holds its fire a moment so the player can see it coming.
@@ -327,8 +341,8 @@ namespace Naval
                     case Tactic.Ink: Ink(dirP, dist, right, out desired, out sail); break;
                     default: Lion(dirP, dist, right, out desired, out sail); break;   // Duel, Pinch, Burn, Puff
                 }
-                if (!Lurking && !sieging && !holdFire) TryFire(dist, dirP, right);
-                if (!Lurking && !holdFire) TryExtraWeapons(dist, dirP, fwd);
+                if (!Lurking && allyAim == null && !holdFire) TryFire(dist, dirP, right);
+                if (!Lurking && allyAim == null && !holdFire) TryExtraWeapons(dist, dirP, fwd);
             }
             else
             {
@@ -353,6 +367,12 @@ namespace Naval
                     var prb = cutTarget.GetComponent<Rigidbody>();
                     float prizeSpeed = prb ? Ballistics.FlatVec(prb.linearVelocity).magnitude : 0f;
                     sail = prizeSpeed > 9f ? 2 : prizeSpeed > 2f || toSpot.magnitude > 12f ? 1 : 0;
+                }
+                // Unprovoked, the raiders' guns are on the prize too.
+                if (allyAim == cutTarget && !holdFire)
+                {
+                    float dp = Mathf.Max(toPrize.magnitude, 0.01f);
+                    TryFire(dp, toPrize / dp, right);
                 }
             }
 
@@ -738,7 +758,7 @@ namespace Naval
         {
             lastWarnAt = Time.time;
             if (!tele) return;
-            Health h = sieging && siegeTarget != null ? siegeTarget.GetComponent<Health>() : target != null ? target.Health : null;
+            Health h = allyAim != null ? allyAim.GetComponentInParent<Health>() : target != null ? target.Health : null;
             tele.Warn(kind, h);
         }
 
@@ -771,9 +791,9 @@ namespace Naval
             foreach (var m in cannons)
             {
                 // Aim at the pirate, or at the ship under siege.
-                Transform aimAt = sieging && siegeTarget != null ? siegeTarget : target != null && !target.IsSunk && !target.Escaped ? target.transform : null;
+                Transform aimAt = allyAim != null ? allyAim : target != null && !target.IsSunk && !target.Escaped ? target.transform : null;
                 if (health.IsDead || aimAt == null) yield break;
-                Vector3 aim = aimAt.position + Vector3.up * (sieging ? 3f : 1.5f) + volleyOffset;
+                Vector3 aim = aimAt.position + Vector3.up * (allyAim != null ? 3f : 1.5f) + volleyOffset;
                 float t = Vector3.Distance(m.position, aim) / (cannonSpeed * 0.9f);
                 var prb = aimAt.GetComponent<Rigidbody>();
                 if (prb) aim += prb.linearVelocity * t * leadFactor;

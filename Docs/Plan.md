@@ -126,6 +126,12 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 14: Playground hidden; Ctrl+Shift+D on the title screen toggles developer mode (remembered), which shows the PLAYGROUND button
 - [x] Patch 14: trinket and card rebalance; monster summons about 25-35% weaker, monster trinkets no longer stack, the young serpent strikes every 16 s (was 10) and the Pearl makes it 1.5x (was 2x)
 - [x] Patch 14 playtest zip built (`Builds/Jackdaw_Playtest_Patch14.zip`, 124 MB, from commit ee70b45): release build, launches cleanly (15 s, no errors in the log)
+- [x] Patch 14b: app icon removed (you'll make it); splash logo is a plain white silhouette
+- [x] Patch 14b: mission timer box smaller, seconds only, no hull %; the stopwatch is smaller and sits left of the XP gauge, bottom edges aligned, with no 5-1 countdown
+- [x] Patch 14b: Tortuga hull 2600 -> 1600; besiegers and the prize's raiders shoot their ally and only turn on a pirate who hits them (for 15 s)
+- [x] Patch 14b: failing a mission costs the crew 25% damage for 5 minutes (a pill counts it down)
+- [x] Patch 14b: splash logo smaller; timer box a little bigger so its text fits; HOLD FIRE warning removed; the stopwatch (crown and all) fits inside its copper frame
+- [x] Patch 14b: between missions the line reads "Target beaten! Grab the Loot" after a win and nothing after a failure (no "next target coming up")
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: cinematic, audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
