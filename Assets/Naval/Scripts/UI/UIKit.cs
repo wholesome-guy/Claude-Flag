@@ -97,18 +97,28 @@ namespace Naval
             return new Vector3(sp.x / Scale, (Screen.height - sp.y) / Scale, sp.z);
         }
 
+        /// <summary>
+        /// True while IMGUI is painting. Every OnGUI runs once per GUI event (mouse, keys, repaint), but drawing
+        /// only shows on Repaint: on the other events the draw helpers below return at once, so input events
+        /// don't pay for the whole HUD again. Controls (buttons, text fields) still run on every event.
+        /// </summary>
+        public static bool Painting
+        {
+            get { var e = Event.current; return e == null || e.type == EventType.Repaint; }
+        }
+
         // ---------- shapes ----------
 
         public static void Box(Rect r, Color c, float radius = 0f)
         {
-            if (c.a <= 0f) return;
+            if (c.a <= 0f || !Painting) return;
             GUI.DrawTexture(r, white, ScaleMode.StretchToFill, true, 0f, c, 0f, radius);
         }
 
         /// <summary>Draw a sprite (from an atlas) stretched over <paramref name="r"/>, tinted by <paramref name="tint"/>.</summary>
         public static void Sprite(Rect r, UnityEngine.Sprite s, Color? tint = null)
         {
-            if (s == null) return;
+            if (s == null || !Painting) return;
             var t = s.texture;
             var tr = s.textureRect;
             var uv = new Rect(tr.x / t.width, tr.y / t.height, tr.width / t.width, tr.height / t.height);
@@ -125,25 +135,29 @@ namespace Naval
         /// </summary>
         public static void NineSlice(Rect r, UnityEngine.Sprite s, float scale, bool center = true, Color? tint = null)
         {
-            if (s == null) return;
+            if (s == null || !Painting) return;
             NineSlice(r, s.texture, s.textureRect, s.border, scale, center, tint ?? Color.white);
         }
+
+        // Cell edges for NineSlice, reused: it backs every button, pill and panel frame, many times a frame.
+        static readonly float[] nsX = new float[4], nsY = new float[4], nsU = new float[4], nsV = new float[4];
 
         /// <summary>Nine-slice the <paramref name="tr"/> region of a texture, with border b (x left, y bottom,
         /// z right, w top, in pixels).</summary>
         public static void NineSlice(Rect r, Texture2D t, Rect tr, Vector4 b, float scale, bool center, Color tint)
         {
-            if (t == null) return;
+            if (t == null || !Painting) return;
             float l = b.x * scale, rt = b.z * scale, tp = b.w * scale, bt = b.y * scale;
             float fx = Mathf.Min(1f, r.width / Mathf.Max(1f, l + rt)), fy = Mathf.Min(1f, r.height / Mathf.Max(1f, tp + bt));
             l *= fx; rt *= fx; tp *= fy; bt *= fy;
             // Cell edges on whole screen pixels: at fractional UI scales, unsnapped cells leave hairline
             // gaps between them that show as dark lines across the plate.
-            float[] xs = { Snap(r.x), Snap(r.x + l), Snap(r.xMax - rt), Snap(r.xMax) };
-            float[] ys = { Snap(r.y), Snap(r.y + tp), Snap(r.yMax - bt), Snap(r.yMax) };
+            var xs = nsX; var ys = nsY; var us = nsU; var vs = nsV;
+            xs[0] = Snap(r.x); xs[1] = Snap(r.x + l); xs[2] = Snap(r.xMax - rt); xs[3] = Snap(r.xMax);
+            ys[0] = Snap(r.y); ys[1] = Snap(r.y + tp); ys[2] = Snap(r.yMax - bt); ys[3] = Snap(r.yMax);
             // UV columns left to right, rows top to bottom (UVs run bottom-up).
-            float[] us = { tr.x, tr.x + b.x, tr.xMax - b.z, tr.xMax };
-            float[] vs = { tr.yMax, tr.yMax - b.w, tr.y + b.y, tr.y };
+            us[0] = tr.x; us[1] = tr.x + b.x; us[2] = tr.xMax - b.z; us[3] = tr.xMax;
+            vs[0] = tr.yMax; vs[1] = tr.yMax - b.w; vs[2] = tr.y + b.y; vs[3] = tr.y;
             var old = GUI.color;
             GUI.color = tint;
             for (int j = 0; j < 3; j++)
@@ -168,6 +182,7 @@ namespace Naval
         /// </summary>
         public static void BrassPlate(Rect r, Color face, Color frame)
         {
+            if (!Painting) return;
             var steam = Steam;
             if (steam == null) return;
             if (!plateLoaded)
@@ -203,6 +218,7 @@ namespace Naval
 
         public static void Outline(Rect r, Color c, float width, float radius)
         {
+            if (!Painting) return;
             GUI.DrawTexture(r, white, ScaleMode.StretchToFill, true, 0f, c, width, radius);
         }
 
@@ -229,7 +245,7 @@ namespace Naval
         /// <summary>A rounded plate in <paramref name="c"/>, lighter at the top like the logo's bevel.</summary>
         public static void Plate(Rect r, Color c, float radius)
         {
-            if (c.a <= 0f) return;
+            if (c.a <= 0f || !Painting) return;
             GUI.DrawTexture(r, Shade, ScaleMode.StretchToFill, true, 0f, c, 0f, radius);
         }
 
@@ -239,6 +255,7 @@ namespace Naval
         /// </summary>
         public static void Panel(Rect r, Color? edge = null, float radius = 10f, Color? fill = null)
         {
+            if (!Painting) return;
             var steam = Steam;
             if (steam != null)
             {
@@ -263,6 +280,7 @@ namespace Naval
         /// <summary>A gold rule with a small diamond in the middle, as under the logo's lettering.</summary>
         public static void Ornament(float cx, float y, float width, float alpha = 1f)
         {
+            if (!Painting) return;
             float half = width * 0.5f;
             var c = new Color(Gold.r, Gold.g, Gold.b, 0.65f * alpha);
             Box(new Rect(cx - half, y - 0.75f, half - 9f, 1.5f), c);
@@ -297,6 +315,7 @@ namespace Naval
 
         public static void Bar(Rect r, float v, Color fill, float radius = -1f)
         {
+            if (!Painting) return;
             var steam = Steam;
             if (steam != null && steam.uiBarTrack != null)
             {
@@ -330,7 +349,7 @@ namespace Naval
         public static void Pips(Rect r, int filled, int count, Color fill, float gap = 3f, Color? track = null)
         {
             Color tc = track ?? Track;
-            if (count <= 0) return;
+            if (count <= 0 || !Painting) return;
             float w = (r.width - gap * (count - 1)) / count;
             for (int i = 0; i < count; i++)
             {
@@ -365,6 +384,21 @@ namespace Naval
 
         static void Paint(GUIStyleState state, Color c) { state.textColor = c; state.background = null; }
 
+        /// <summary>A copy of the base label style with every state's background cleared, as CrispLabel expects
+        /// (it only sets the text colours).</summary>
+        static GUIStyle LabelStyle()
+        {
+            var s = new GUIStyle(baseStyle);
+            SetColor(s, Color.white);
+            return s;
+        }
+
+        static void SetTextColor(GUIStyle st, Color c)
+        {
+            st.normal.textColor = c; st.hover.textColor = c; st.active.textColor = c; st.focused.textColor = c;
+            st.onNormal.textColor = c; st.onHover.textColor = c; st.onActive.textColor = c; st.onFocused.textColor = c;
+        }
+
         static readonly GUIContent measure = new GUIContent();
         static GUIContent Measure(string text) { measure.text = text; return measure; }
 
@@ -377,7 +411,10 @@ namespace Naval
         /// </summary>
         static void CrispLabel(Rect r, string text, GUIStyle st, Color c)
         {
-            SetColor(st, c);
+            if (!Painting) return;
+            // Only the text colours: the styles drawn here (scratch, juicy) are copies of baseStyle, whose
+            // backgrounds were cleared once in Begin.
+            SetTextColor(st, c);
             float k = Scale;
             if (Mathf.Approximately(k, 1f)) { GUI.Label(r, text, st); return; }
             int size = st.fontSize;
@@ -397,10 +434,11 @@ namespace Naval
         /// </summary>
         public static void Juicy(Vector2 c, string text, float size, Color fill, float alpha = 1f, float angle = 0f, Color? outline = null)
         {
-            if (string.IsNullOrEmpty(text) || alpha <= 0.01f || size < 2f) return;
+            if (string.IsNullOrEmpty(text) || alpha <= 0.01f || size < 2f || !Painting) return;
             if (juicy == null)
             {
-                juicy = new GUIStyle(baseStyle) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false };
+                juicy = LabelStyle();
+                juicy.alignment = TextAnchor.MiddleCenter; juicy.fontStyle = FontStyle.Bold; juicy.wordWrap = false;
                 var lib = AssetLibrary.I;
                 if (lib != null && lib.numberFont != null) { juicy.font = lib.numberFont; juicy.fontStyle = FontStyle.Normal; }
             }
@@ -418,8 +456,8 @@ namespace Naval
         /// <summary>Text with a drop shadow so it reads on sea, sky and sails.</summary>
         public static void Text(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
         {
-            if (string.IsNullOrEmpty(text)) return;
-            scratch ??= new GUIStyle(baseStyle);
+            if (string.IsNullOrEmpty(text) || !Painting) return;
+            scratch ??= LabelStyle();
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.alignment = anchor;
@@ -451,9 +489,36 @@ namespace Naval
             return (pen * 0.5f - (minX + maxX) * 0.5f) / Scale;
         }
 
+        // Measured sizes, by text, size, weight (and wrap width for heights). The HUD measures the same labels
+        // every GUI event; CalcSize lays the string out through the font each time. Emptied when the UI scale
+        // changes (text is measured at screen size) or when it grows large (labels with live numbers).
+        static readonly System.Collections.Generic.Dictionary<(string, int, bool), float> widths = new();
+        static readonly System.Collections.Generic.Dictionary<(string, int, bool, float), float> heights = new();
+        static float measuredAt = -1f;
+
+        static void CheckMeasureCache()
+        {
+            if (measuredAt != Scale || widths.Count > 2048 || heights.Count > 1024)
+            {
+                widths.Clear(); heights.Clear();
+                measuredAt = Scale;
+            }
+        }
+
         public static float TextWidth(string text, int size, bool bold = false)
         {
-            scratch ??= new GUIStyle(baseStyle);
+            if (text == null) text = "";
+            CheckMeasureCache();
+            var key = (text, size, bold);
+            if (widths.TryGetValue(key, out float known)) return known;
+            float w = MeasureWidth(text, size, bold);
+            widths[key] = w;
+            return w;
+        }
+
+        static float MeasureWidth(string text, int size, bool bold)
+        {
+            scratch ??= LabelStyle();
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.wordWrap = false;
@@ -465,7 +530,18 @@ namespace Naval
 
         public static float TextHeight(string text, int size, float width, bool bold = false)
         {
-            scratch ??= new GUIStyle(baseStyle);
+            if (text == null) text = "";
+            CheckMeasureCache();
+            var key = (text, size, bold, width);
+            if (heights.TryGetValue(key, out float known)) return known;
+            float h = MeasureHeight(text, size, width, bold);
+            heights[key] = h;
+            return h;
+        }
+
+        static float MeasureHeight(string text, int size, float width, bool bold)
+        {
+            scratch ??= LabelStyle();
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.wordWrap = true;
@@ -484,19 +560,21 @@ namespace Naval
             {
                 // A small brass-capped plate with the pill's colour inside; dark text turns light to stay readable.
                 w += 10f; r = new Rect(alignRight ? x - w : x, y, w, h);
+                if (!Painting) return r;
                 float pa = Mathf.Max(0.6f, fill.a);
                 BrassPlate(r, new Color(fill.r, fill.g, fill.b, pa), new Color(1f, 1f, 1f, pa));
                 float l = textColor.r * 0.3f + textColor.g * 0.59f + textColor.b * 0.11f;
                 Text(r, text, size, l < 0.45f ? Cream : textColor, true, TextAnchor.MiddleCenter);
                 return r;
             }
+            if (!Painting) return r;
             Plate(r, fill, h * 0.5f);
             Outline(r, new Color(Mathf.Min(1f, fill.r * 0.5f + 0.5f), Mathf.Min(1f, fill.g * 0.5f + 0.42f), Mathf.Min(1f, fill.b * 0.5f + 0.2f), 0.45f * Mathf.Max(0.4f, fill.a)), 1f, h * 0.5f);
             float lum = textColor.r * 0.3f + textColor.g * 0.59f + textColor.b * 0.11f;
             if (lum < 0.45f)
             {
                 // Dark text on a light pill: no drop shadow, it reads cleaner.
-                scratch ??= new GUIStyle(baseStyle);
+                scratch ??= LabelStyle();
                 scratch.fontSize = size; scratch.fontStyle = FontStyle.Bold; scratch.alignment = TextAnchor.MiddleCenter; scratch.wordWrap = false;
                 CrispLabel(r, text, scratch, textColor);
             }
@@ -507,6 +585,7 @@ namespace Naval
         /// <summary>A small square key cap, e.g. [Q].</summary>
         public static void Key(Rect r, string key, bool lit = true)
         {
+            if (!Painting) return;
             Box(r, lit ? new Color(0.95f, 0.9f, 0.78f, 0.95f) : new Color(1f, 1f, 1f, 0.15f), 4f);
             Box(new Rect(r.x, r.yMax - 3, r.width, 3), new Color(0f, 0f, 0f, 0.3f), 2f);
             Text(new Rect(r.x, r.y - 1, r.width, r.height), key, Mathf.RoundToInt(r.height * 0.55f), lit ? new Color(0.1f, 0.08f, 0.06f) : Muted, true, TextAnchor.MiddleCenter);
@@ -515,6 +594,7 @@ namespace Naval
         /// <summary>A heading in small spaced capitals with a gold rule after it.</summary>
         public static void Heading(Rect r, string text, Color? color = null)
         {
+            if (!Painting) return;
             Text(r, text, 11, color ?? Gold, true);
             float w = TextWidth(text, 11, true) + 8f;
             if (w < r.width) Line(new Rect(r.x + w, r.y + r.height * 0.5f, r.width - w, 1f), new Color(Edge.r, Edge.g, Edge.b, 0.35f));
@@ -598,6 +678,7 @@ namespace Naval
         /// <paramref name="spin"/> turns a bright notch round the ring (degrees), e.g. while level-ups are waiting.</summary>
         public static void LevelBadge(Rect r, int level, float spin = 0f)
         {
+            if (!Painting) return;
             var lib = Steam;
             if (lib != null && lib.uiGear != null)
             {

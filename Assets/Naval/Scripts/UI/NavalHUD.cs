@@ -57,6 +57,9 @@ namespace Naval
         void OnGUI()
         {
             if (player == null || health == null) return;
+            // Nothing here takes input (no buttons, no fields): it only draws, and drawing only shows on
+            // Repaint. Skip the mouse and key events instead of laying out the whole HUD for each of them.
+            if (Event.current.type != EventType.Repaint) return;
             // The haven and results screens have the screen to themselves.
             var run = RunDirector.Instance;
             if (run != null && (run.Phase == RunPhase.Haven || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)) return;
@@ -71,7 +74,10 @@ namespace Naval
             DrawShipCard(H);
 
             if (run == null)
-                UIKit.Pill(W - 16, 16, $"Ships sunk: {EnemyShipAI.Sunk}", UIKit.Ink, UIKit.Cream, 14, true);
+            {
+                if (EnemyShipAI.Sunk != shownSunk || sunkText == null) { shownSunk = EnemyShipAI.Sunk; sunkText = $"Ships sunk: {shownSunk}"; }
+                UIKit.Pill(W - 16, 16, sunkText, UIKit.Ink, UIKit.Cream, 14, true);
+            }
 
             if (showHelp) DrawHelp(H);
 
@@ -106,6 +112,9 @@ namespace Naval
                 UIKit.Text(new Rect(0, H * 0.28f, W, 64), run != null ? "YOUR SHIP IS GOING DOWN" : "YOUR SHIP IS GOING DOWN... REFITTING SHORTLY", 30, UIKit.Cream, true, TextAnchor.MiddleCenter);
             }
         }
+
+        int shownSunk = -1;
+        string sunkText;
 
         void DrawEnemyBars()
         {
@@ -200,7 +209,7 @@ namespace Naval
             var shadow = new Color(0f, 0f, 0f, 0.4f);
             UIKit.Box(new Rect(c.x - 3, c.y - 3, 6, 6), shadow, 3f);
             UIKit.Box(new Rect(c.x - 2, c.y - 2, 4, 4), ch, 2f);
-            foreach (var d in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+            foreach (var d in CrossDirs)
             {
                 Vector2 a = c + d * 7f;
                 var r = d.x == 0f ? new Rect(a.x - 1, Mathf.Min(a.y, a.y + d.y * 6f), 2, 6) : new Rect(Mathf.Min(a.x, a.x + d.x * 6f), a.y - 1, 6, 2);
@@ -212,6 +221,8 @@ namespace Naval
                 ? (weapons.SwivelTarget ? "out of range" : "point at a ship") : "";
             if (note.Length > 0) UIKit.Text(new Rect(c.x - 100, c.y + 18, 200, 18), note, 12, UIKit.Muted, true, TextAnchor.MiddleCenter);
         }
+
+        static readonly Vector2[] CrossDirs = { Vector2.up, Vector2.down, Vector2.left, Vector2.right };
 
         // ---------- the ship card: a black top-down hull that fills with red as it takes damage, with every gun on it ----------
 
@@ -309,7 +320,7 @@ namespace Naval
             if (weapons) DrawShipGuns(ship);
 
             float ty = panel.yMax - UIKit.Pad - 18;
-            UIKit.Text(new Rect(panel.x, ty, panel.width, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 14,
+            UIKit.Text(new Rect(panel.x, ty, panel.width, 18), HullText(), 14,
                 n > 0.25f ? UIKit.Cream : UIKit.Red, true, TextAnchor.MiddleCenter);
         }
 
@@ -336,8 +347,23 @@ namespace Naval
             if (weapons) DrawShipGuns(ship);
 
             // No bar: the red rising through the hull already shows the damage.
-            UIKit.Text(new Rect(panel.x, ship.yMax + 22, pw, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 13,
+            UIKit.Text(new Rect(panel.x, ship.yMax + 22, pw, 18), HullText(), 13,
                 n <= 0.25f ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
+        }
+
+        float hullShownCur = float.NaN, hullShownMax = float.NaN;
+        string hullText;
+
+        /// <summary>"1,250 / 2,000": rebuilt only when the hull points change, not every frame.</summary>
+        string HullText()
+        {
+            float cur = Mathf.Ceil(health.Current), max = health.maxHealth;
+            if (hullText == null || cur != hullShownCur || max != hullShownMax)
+            {
+                hullShownCur = cur; hullShownMax = max;
+                hullText = $"{Num.Show(cur)} / {Num.Show(max)}";
+            }
+            return hullText;
         }
 
         /// <summary>The ship card in the bottom-left corner. There is no sail gauge: the ship's own sails show
@@ -362,7 +388,8 @@ namespace Naval
 
         void DrawShipGuns(Rect ship)
         {
-            var b = player.GetComponent<ShipBuilder>();
+            if (builder == null || builderOf != player) { builder = player.GetComponent<ShipBuilder>(); builderOf = player; }
+            var b = builder;
             if (b == null) return;
             Gun current = CurrentGun(out _);
             const float s = 26f;
@@ -376,7 +403,7 @@ namespace Naval
             if (b.Swivels.Count > 0)
             {
                 bool on = current == Gun.Swivel;
-                foreach (var (x, t) in new[] { (-0.62f, 0.76f), (0.62f, 0.76f), (-0.7f, 0.14f), (0.7f, 0.14f) })
+                foreach (var (x, t) in SwivelSpots)
                     MiniGun(At(x, t), Gun.Swivel, weapons.SwivelReady01, on, 0, 0.8f, "swivel");
             }
             if (weapons.HasBarrelRack)
@@ -389,6 +416,12 @@ namespace Naval
         }
 
         static readonly string[] BarrelIcons = { "barrel", "nails", "oil" };
+        static readonly (float x, float t)[] SwivelSpots = { (-0.62f, 0.76f), (0.62f, 0.76f), (-0.7f, 0.14f), (0.7f, 0.14f) };
+        // Looked up once, not every frame (and again only if the ship or camera is swapped).
+        ShipBuilder builder;
+        ShipController builderOf;
+        ShipCamera shipCam;
+        Camera shipCamOf;
 
         bool CarriesSeveralBarrels()
         {
@@ -475,7 +508,8 @@ namespace Naval
         /// <summary>While aiming the mortar: the view through a brass spyglass, with the range to the strike point.</summary>
         void DrawSpyglass(float W, float H)
         {
-            var sc = cam ? cam.GetComponent<ShipCamera>() : null;
+            if (cam && (shipCam == null || shipCamOf != cam)) { shipCam = cam.GetComponent<ShipCamera>(); shipCamOf = cam; }
+            var sc = cam ? shipCam : null;
             float a = sc ? sc.Spyglass01 : 0f;
             if (a <= 0.01f || !weapons) return;
             if (lensTex == null)
@@ -517,7 +551,21 @@ namespace Naval
 
         void DrawHelp(float H)
         {
-            string[,] rows =
+            var rows = HelpRows;
+            int n = rows.GetLength(0);
+            var r = new Rect(16, Mathf.Max(16f, H - 300 - n * 21 - 44), 340, n * 21 + 40);
+            UIKit.Panel(r);
+            UIKit.Heading(new Rect(r.x + 16, r.y + 12, r.width - 32, 14), "CONTROLS");
+            for (int i = 0; i < n; i++)
+            {
+                float y = r.y + 32 + i * 21;
+                float kw = Mathf.Max(20f, UIKit.TextWidth(rows[i, 0], 10, true) + 10f);
+                UIKit.Key(new Rect(r.x + 16, y, kw, 18), rows[i, 0]);
+                UIKit.Text(new Rect(r.x + 74, y, r.width - 90, 18), rows[i, 1], 12, UIKit.Cream);
+            }
+        }
+
+        static readonly string[,] HelpRows =
             {
                 { "W", "half sail, again for full (hold = full)" },
                 { "S", "lower sails (hold = furl)" },
@@ -536,17 +584,5 @@ namespace Naval
                 { "Esc", "free the cursor" },
                 { "H", "hide this" },
             };
-            int n = rows.GetLength(0);
-            var r = new Rect(16, Mathf.Max(16f, H - 300 - n * 21 - 44), 340, n * 21 + 40);
-            UIKit.Panel(r);
-            UIKit.Heading(new Rect(r.x + 16, r.y + 12, r.width - 32, 14), "CONTROLS");
-            for (int i = 0; i < n; i++)
-            {
-                float y = r.y + 32 + i * 21;
-                float kw = Mathf.Max(20f, UIKit.TextWidth(rows[i, 0], 10, true) + 10f);
-                UIKit.Key(new Rect(r.x + 16, y, kw, 18), rows[i, 0]);
-                UIKit.Text(new Rect(r.x + 74, y, r.width - 90, 18), rows[i, 1], 12, UIKit.Cream);
-            }
-        }
     }
 }

@@ -54,7 +54,12 @@ namespace Naval
 
         // ---------- XP and level pop-ups ----------
 
-        class XpPop { public string text; public Color color; public float born, value; public bool big; public float drift; }
+        class XpPop
+        {
+            public string text; public Color color; public float born, value; public bool big; public float drift;
+            // "+25 XP", rebuilt only when the shown number changes.
+            public string label; public int labelValue = int.MinValue;
+        }
         readonly List<XpPop> xpPops = new();
         float seenXP = -1f, seenToNext;
         int seenLevel = -1;
@@ -75,7 +80,8 @@ namespace Naval
             if (gained >= 0.5f)
             {
                 // Quick gains (a broadside of kills) add up into one number.
-                var last = xpPops.FindLast(p => !p.big);
+                XpPop last = null;
+                for (int i = xpPops.Count - 1; i >= 0; i--) if (!xpPops[i].big) { last = xpPops[i]; break; }
                 if (last != null && Time.unscaledTime - last.born < 0.8f) { last.value += gained; last.born = Time.unscaledTime - 0.1f; }
                 else xpPops.Add(new XpPop { value = gained, color = UIKit.Gold, born = Time.unscaledTime, drift = Random.Range(-30f, 30f) });
                 // And it flies from the captain into the gauge as sparks.
@@ -131,7 +137,9 @@ namespace Naval
                     float up = 80f * age - 30f * age * age;
                     Vector2 c = new Vector2(sp.x + p.drift * age, sp.y - 24f - up);
                     float size = Mathf.Clamp(24f + Mathf.Sqrt(p.value) * 1.6f, 26f, 44f) * punch * (t > 0.72f ? Mathf.Lerp(1f, 0.65f, (t - 0.72f) / 0.28f) : 1f);
-                    UIKit.Juicy(c, $"+{Num.Show(p.value)} XP", size, new Color(0.62f, 0.8f, 0.86f), a, p.drift * 0.12f * Mathf.Clamp01(age * 4f));
+                    int shownValue = Num.Of(p.value);
+                    if (p.label == null || shownValue != p.labelValue) { p.labelValue = shownValue; p.label = $"+{Num.Show(p.value)} XP"; }
+                    UIKit.Juicy(c, p.label, size, new Color(0.62f, 0.8f, 0.86f), a, p.drift * 0.12f * Mathf.Clamp01(age * 4f));
                 }
             }
         }
@@ -141,13 +149,23 @@ namespace Naval
         float sunkSeenAt = -1f;
         ShipCamera shipCam;
 
-        /// <summary>Crewmates still out at sea, to watch once we've sunk or escaped.</summary>
-        static List<Captain> Watchable(Captain me)
+        readonly List<Captain> watchable = new();
+
+        /// <summary>Crewmates still out at sea, to watch once we've sunk or escaped (one list, refilled each call).</summary>
+        List<Captain> Watchable(Captain me)
         {
-            var list = new List<Captain>();
+            watchable.Clear();
             foreach (var c in Captain.All)
-                if (c != null && c != me && !c.IsSunk && !c.Escaped) list.Add(c);
-            return list;
+                if (c != null && c != me && !c.IsSunk && !c.Escaped) watchable.Add(c);
+            return watchable;
+        }
+
+        static int WatchableCount(Captain me)
+        {
+            int n = 0;
+            foreach (var c in Captain.All)
+                if (c != null && c != me && !c.IsSunk && !c.Escaped) n++;
+            return n;
         }
 
         void UpdateSpectate()
@@ -179,7 +197,7 @@ namespace Naval
         {
             var who = shipCam != null ? shipCam.spectating : null;
             if (who == null) return;
-            int count = Watchable(me).Count;
+            int count = WatchableCount(me);
             string name = string.IsNullOrEmpty(who.displayName) ? "a crewmate" : who.displayName.ToUpperInvariant();
             float w = 420f;
             var r = new Rect(W * 0.5f - w * 0.5f, H - 132f, w, 74f);
@@ -212,21 +230,47 @@ namespace Naval
         {
             if (!Net.Online || up.WaitingFor.Count == 0) return;
             string mine = me != null ? me.displayName : null;
-            var names = new List<string>();
-            foreach (var n in up.WaitingFor) if (n != mine) names.Add(n);
+            // The names, and the strings made from them, are kept until the list changes.
+            bool same = true;
+            int k = 0;
+            foreach (var n in up.WaitingFor)
+            {
+                if (n == mine) continue;
+                if (k >= waitNames.Count || waitNames[k] != n) same = false;
+                k++;
+            }
+            if (k != waitNames.Count) same = false;
+            if (!same)
+            {
+                waitNames.Clear();
+                foreach (var n in up.WaitingFor) if (n != mine) waitNames.Add(n);
+                waitWho = null;
+            }
+            var names = waitNames;
             if (names.Count == 0) return;
 
-            string who = names.Count == 1 ? names[0] : string.Join(", ", names.GetRange(0, names.Count - 1)) + " and " + names[names.Count - 1];
+            if (waitWho == null)
+            {
+                waitWho = names.Count == 1 ? names[0] : string.Join(", ", names.GetRange(0, names.Count - 1)) + " and " + names[names.Count - 1];
+                waitWhoUpper = waitWho.ToUpperInvariant();
+                waitJabPick = -1;
+            }
+            string who = waitWho;
             int pick = Mathf.Abs(who.GetHashCode() + Mathf.FloorToInt(Time.unscaledTime / 4f)) % Taunts.Length;
-            string jab = names.Count == 1 ? $"{names[0]} {Taunts[pick]}" : "the crew is waiting on them";
+            if (pick != waitJabPick) { waitJabPick = pick; waitJab = names.Count == 1 ? $"{names[0]} {Taunts[pick]}" : "the crew is waiting on them"; }
+            string jab = waitJab;
 
-            float w = Mathf.Max(UIKit.TextWidth(who.ToUpperInvariant(), 20, true), UIKit.TextWidth(jab, 13)) + 60f;
+            float w = Mathf.Max(UIKit.TextWidth(waitWhoUpper, 20, true), UIKit.TextWidth(jab, 13)) + 60f;
             var r = new Rect(W * 0.5f - w * 0.5f, H * 0.24f, w, 84f);
             UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, UIKit.WithAlpha(UIKit.Ink, 0.88f));
             UIKit.Text(new Rect(r.x, r.y + 10, w, 14), "SLOW SEAS  ·  STILL CHOOSING", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 26, w, 28), who.ToUpperInvariant(), 20, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 26, w, 28), waitWhoUpper, 20, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 56, w, 18), jab, 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
         }
+
+        readonly List<string> waitNames = new();
+        string waitWho, waitWhoUpper, waitJab;
+        int waitJabPick = -1;
 
         /// <summary>A note carried back to the harbour (the host ended the game).</summary>
         static void DrawNotice(float W)
@@ -281,26 +325,33 @@ namespace Naval
             resultsAt = -1f;
             if (revealSig != -2) { reveal.Stop(); revealSig = -2; }
 
-            DrawMarkers(run, W, H);
-            DrawCrewTags();
-            DrawObjective(run, W);
-            if (me != null)
+            // At sea only the card pick takes input. Everything else only draws, and drawing only shows on
+            // Repaint, so the mouse and key events skip it rather than lay the whole HUD out again for each.
+            // (No GUI controls are skipped, so control IDs stay the same from event to event.)
+            bool paint = Event.current.type == EventType.Repaint;
+            if (paint)
             {
-                DrawCaptain(W, H);
-                DrawCrewList(UIKit.Pad + NavalHUD.TopRowH + 24f);
-                DrawCargo(run, W);
-                if (!me.IsSunk) DrawTrim(W, H);
+                DrawMarkers(run, W, H);
+                DrawCrewTags();
+                DrawObjective(run, W);
+                if (me != null)
+                {
+                    DrawCaptain(W, H);
+                    DrawCrewList(UIKit.Pad + NavalHUD.TopRowH + 24f);
+                    DrawCargo(run, W);
+                    if (!me.IsSunk) DrawTrim(W, H);
+                }
+                DrawFeed(W);
+                DrawVoice(W, H);
+                DrawXpPops();
+                if (me != null) gauge.DrawOverlay();
+                if (me != null) DrawSpectate(W, H);
             }
-            DrawFeed(W);
-            DrawVoice(W, H);
-            DrawXpPops();
-            if (me != null) gauge.DrawOverlay();
-            if (me != null) DrawSpectate(W, H);
 
             var up = UpgradeDirector.Instance;
             if (up != null && up.Choosing) DrawCards(up, size);
-            if (up != null) DrawPickedCard(up, size);
-            if (up != null && !up.Choosing) DrawWaitingFor(up, W, H);
+            if (paint && up != null) DrawPickedCard(up, size);
+            if (paint && up != null && !up.Choosing) DrawWaitingFor(up, W, H);
         }
 
         // ---------- in-run ----------
@@ -321,7 +372,7 @@ namespace Naval
             {
                 bool warn = up.Warning && !up.Choosing;
                 // The warning: the last seconds count down big and gold while the sea slows.
-                string t = warn ? Mathf.CeilToInt(up.TimeToNext).ToString() : UIKit.Clock(up.TimeToNext);
+                string t = warn ? CountdownText(Mathf.CeilToInt(up.TimeToNext)) : ClockText(up.TimeToNext);
                 float w = warn ? 210f : 150f;
                 var r = new Rect(W * 0.5f - w * 0.5f, y, w, 52);
                 float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
@@ -334,7 +385,12 @@ namespace Naval
 
             if (run.PursuersLeft > 0)
             {
-                string text = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL" + (run.HavenLocked ? "  ·  HAVEN LOCKED" : "");
+                if (pursuerText == null || run.PursuersLeft != pursuerCount || run.PursuerName != pursuerName || run.HavenLocked != pursuerLocked)
+                {
+                    pursuerCount = run.PursuersLeft; pursuerName = run.PursuerName; pursuerLocked = run.HavenLocked;
+                    pursuerText = $"{run.PursuersLeft} {run.PursuerName.ToUpper()} ON YOUR TAIL" + (run.HavenLocked ? "  ·  HAVEN LOCKED" : "");
+                }
+                string text = pursuerText;
                 float pw = UIKit.TextWidth(text, 11, true) + 16f;
                 UIKit.Pill(W * 0.5f - pw * 0.5f, y, text, UIKit.WithAlpha(UIKit.Red, 0.9f), Color.white, 11);
                 y += 27;
@@ -349,6 +405,27 @@ namespace Naval
                 UIKit.Text(new Rect(0, y + 4, W, 26), run.Objective, 18, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             }
             TopCentreBottom = y + 32f;   // room for the objective line even when it's faded out
+        }
+
+        // Labels that change a few times a second at most, rebuilt only when their numbers change.
+        string pursuerText, pursuerName;
+        int pursuerCount;
+        bool pursuerLocked;
+        int countdownFor = int.MinValue, clockFor = int.MinValue;
+        string countdownText, clockText;
+
+        string CountdownText(int seconds)
+        {
+            if (countdownText == null || seconds != countdownFor) { countdownFor = seconds; countdownText = seconds.ToString(); }
+            return countdownText;
+        }
+
+        /// <summary><see cref="UIKit.Clock"/>, which only depends on the whole seconds.</summary>
+        string ClockText(float seconds)
+        {
+            int s = Mathf.Max(0, Mathf.FloorToInt(seconds));
+            if (clockText == null || s != clockFor) { clockFor = s; clockText = UIKit.Clock(seconds); }
+            return clockText;
         }
 
         /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
@@ -398,24 +475,41 @@ namespace Naval
                 // Skull and crossbones, the count beside it.
                 float isz = 30f + 6f * killPop;
                 GUI.DrawTexture(new Rect(k.x + 9 - 3f * killPop, k.center.y - isz * 0.5f, isz, isz), skull, ScaleMode.ScaleToFit, true);
-                UIKit.Text(new Rect(k.x + 42, k.y, k.width - 48, k.height), me.Kills.ToString(), killSize, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(k.x + 42, k.y, k.width - 48, k.height), KillsText(), killSize, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
             else
             {
                 float ky = k.y + k.height * 0.5f - 22f;
                 UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
-                UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), KillsText(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
         }
 
         int shownKills;
         float killPop;
+        int killsTextFor = int.MinValue;
+        string killsText;
+
+        string KillsText()
+        {
+            if (killsText == null || me.Kills != killsTextFor) { killsTextFor = me.Kills; killsText = me.Kills.ToString(); }
+            return killsText;
+        }
+
+        int cargoFor = int.MinValue, capacityFor = int.MinValue, havenLeftFor = int.MinValue;
+        bool cargoIconFor, havenOpenFor, havenLockedFor;
+        string cargoText, havenText;
 
         /// <summary>Top right: cargo as a fraction.</summary>
         void DrawCargo(RunDirector run, float W)
         {
             var crate = TrinketIcons.Load("HudIcons", "crate");
-            string text = crate != null ? $"{me.Cargo} / {me.Capacity}" : $"CARGO  {me.Cargo} / {me.Capacity}";
+            if (cargoText == null || me.Cargo != cargoFor || me.Capacity != capacityFor || (crate != null) != cargoIconFor)
+            {
+                cargoFor = me.Cargo; capacityFor = me.Capacity; cargoIconFor = crate != null;
+                cargoText = crate != null ? $"{me.Cargo} / {me.Capacity}" : $"CARGO  {me.Cargo} / {me.Capacity}";
+            }
+            string text = cargoText;
             bool full = me.Cargo >= me.Capacity;
             const float icon = 28f;
             float w = UIKit.TextWidth(text, crate != null ? 16 : 14, true) + 36f + (crate != null ? icon + 6f : 0f);
@@ -431,7 +525,12 @@ namespace Naval
 
             // How far off escape is.
             int left = run.TargetsToHaven;
-            string haven = run.HavenOpen ? (run.HavenLocked ? "HAVEN LOCKED" : "HAVEN OPEN") : $"HAVEN IN {left} TARGET{(left == 1 ? "" : "S")}";
+            if (havenText == null || left != havenLeftFor || run.HavenOpen != havenOpenFor || run.HavenLocked != havenLockedFor)
+            {
+                havenLeftFor = left; havenOpenFor = run.HavenOpen; havenLockedFor = run.HavenLocked;
+                havenText = run.HavenOpen ? (run.HavenLocked ? "HAVEN LOCKED" : "HAVEN OPEN") : $"HAVEN IN {left} TARGET{(left == 1 ? "" : "S")}";
+            }
+            string haven = havenText;
             Color hc = run.HavenOpen ? (run.HavenLocked ? UIKit.Red : UIKit.Green) : UIKit.Muted;
             UIKit.Text(new Rect(r.x - 60, r.yMax + 4, r.width + 60, 16), haven, 11, hc, true, TextAnchor.MiddleRight);
         }
@@ -898,7 +997,7 @@ namespace Naval
         /// <summary>A small coloured gem for a kind of goods: a rounded tile with a shine.</summary>
         static void DrawGoodsIcon(Rect r, Goods g, float alpha)
         {
-            var tex = TrinketIcons.Load("HudIcons", g.ToString().ToLowerInvariant());
+            var tex = TrinketIcons.GoodsIcon(g);
             if (tex != null)
             {
                 var old = GUI.color;
@@ -1001,6 +1100,9 @@ namespace Naval
 
             float y = sy + slotRows * (slotH + 8f) + 10f;
             var owned = Trinkets.Owned;
+            // Copies of each trinket, counted once here instead of a scan of the whole collection per card.
+            ownedCopies.Clear();
+            foreach (var id in owned) { if (id == null) continue; ownedCopies.TryGetValue(id, out int had); ownedCopies[id] = had + 1; }
             int found = 0;
             foreach (var t in Trinkets.Catalog) if (owned.Contains(t.id)) found++;
             UIKit.Heading(new Rect(c.x, y, c.width - 160, 14), "COLLECTION");
@@ -1048,8 +1150,7 @@ namespace Naval
                 var t = sorted[i];
                 int row = i / cols - havenRow;
                 var cr = new Rect(list.x + 8 + (i % cols) * (cw + gap), list.y + 8 + row * (cardH + gap), cw, cardH);
-                int copies = 0;
-                foreach (var id in owned) if (id == t.id) copies++;
+                int copies = t.id != null && ownedCopies.TryGetValue(t.id, out int cn) ? cn : 0;
                 bool have = copies > 0, on = Trinkets.IsEquipped(t.id);
                 bool hover = have && cr.Contains(Event.current.mousePosition);
                 Color tier = Trinkets.TierColor(t.tier);
@@ -1081,6 +1182,8 @@ namespace Naval
             if (owned.Count == 0)
                 UIKit.Text(new Rect(list.x, list.yMax - 34, list.width, 24), "None found yet - beat targets and bring cargo home to find some.", 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
         }
+
+        readonly Dictionary<string, int> ownedCopies = new();
 
         /// <summary>Crew tab: host or join a room, plus voice chat.</summary>
         void DrawCrewTab(Rect c)
@@ -1187,8 +1290,9 @@ namespace Naval
             // Jagged: each crack is a few bent segments, thinning as it runs, with a fork off the middle one.
             float th = Mathf.Max(1f, r.width / 40f);
             var m = GUI.matrix;
-            var rng = new System.Random(seed);
-            float Rnd() => (float)rng.NextDouble();
+            var rolls = SeededRolls(seed);
+            int roll = 0;
+            float Rnd() => (float)rolls[roll++];
             Vector2 c = new Vector2(r.x + r.width * (0.35f + 0.3f * Rnd()), r.y + r.height * (0.3f + 0.3f * Rnd()));
             void Segment(Vector2 from, float ang, float len, float w)
             {
@@ -1217,6 +1321,24 @@ namespace Naval
                     w *= 0.7f;
                 }
             }
+        }
+
+        /// <summary>More draws than a crack pattern (at most 32) or ResultsReveal's shards (at most 69) take.</summary>
+        const int SeededRollCount = 80;
+        static readonly Dictionary<int, double[]> seededRolls = new();
+
+        /// <summary>The first draws of System.Random(seed), made once per seed. DrawCracks and ResultsReveal.DrawShards
+        /// read them in the order they used to draw them, so the patterns are exactly the same without a new
+        /// System.Random every frame.</summary>
+        internal static double[] SeededRolls(int seed)
+        {
+            if (seededRolls.TryGetValue(seed, out var rolls)) return rolls;
+            var rng = new System.Random(seed);
+            rolls = new double[SeededRollCount];
+            for (int i = 0; i < rolls.Length; i++) rolls[i] = rng.NextDouble();
+            if (seededRolls.Count > 256) seededRolls.Clear();
+            seededRolls[seed] = rolls;
+            return rolls;
         }
 
         static Vector2 Dir(float deg) => new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad));

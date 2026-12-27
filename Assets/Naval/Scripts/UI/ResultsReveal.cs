@@ -333,14 +333,19 @@ namespace Naval
         /// The icon in pieces: cut on a jittered 3x3 grid, each piece bursting away from where the cracks started,
         /// spinning, falling and fading. <paramref name="since"/> is seconds since the snap.
         /// </summary>
+        static readonly float[] shardXs = new float[4], shardYs = new float[4];
+
         static void DrawShards(Rect icon, Texture tex, int seed, float since, float size)
         {
-            var rng = new System.Random(seed);
-            float Rnd() => (float)rng.NextDouble();
+            // System.Random(seed)'s draws, made once per seed (see RunHUD.SeededRolls), read in the same order.
+            var rolls = RunHUD.SeededRolls(seed);
+            int roll = 0;
+            float Rnd() => (float)rolls[roll++];
             // Where the cracks start (the same first two draws RunHUD.DrawCracks makes).
             Vector2 origin = new Vector2(0.35f + 0.3f * Rnd(), 0.3f + 0.3f * Rnd());
-            float[] xs = { 0f, 0.33f + (Rnd() - 0.5f) * 0.16f, 0.66f + (Rnd() - 0.5f) * 0.16f, 1f };
-            float[] ys = { 0f, 0.33f + (Rnd() - 0.5f) * 0.16f, 0.66f + (Rnd() - 0.5f) * 0.16f, 1f };
+            var xs = shardXs; var ys = shardYs;
+            xs[0] = 0f; xs[1] = 0.33f + (Rnd() - 0.5f) * 0.16f; xs[2] = 0.66f + (Rnd() - 0.5f) * 0.16f; xs[3] = 1f;
+            ys[0] = 0f; ys[1] = 0.33f + (Rnd() - 0.5f) * 0.16f; ys[2] = 0.66f + (Rnd() - 0.5f) * 0.16f; ys[3] = 1f;
             float fade = 1f - Mathf.Clamp01((since - ShardTime * 0.45f) / (ShardTime * 0.55f));
             var old = GUI.color; var m = GUI.matrix;
             GUI.color = new Color(Mathf.Lerp(1f, 0.75f, since * 2f), Mathf.Lerp(1f, 0.6f, since * 2f), Mathf.Lerp(1f, 0.6f, since * 2f), fade * old.a);
@@ -416,7 +421,7 @@ namespace Naval
 
         static void DrawGoods(Rect r, Goods g)
         {
-            var tex = TrinketIcons.Load("HudIcons", g.ToString().ToLowerInvariant());
+            var tex = TrinketIcons.GoodsIcon(g);
             if (tex != null) { GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit, true); return; }
             UIKit.Box(r, Hold.Colour(g), r.width * 0.2f);
         }

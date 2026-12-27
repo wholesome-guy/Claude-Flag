@@ -23,7 +23,9 @@ namespace Naval
         /// <paramref name="top"/> and <paramref name="bottom"/> are the screen's usable edges.</summary>
         public static void Draw(Captain c, UpgradeCard preview, float top, float bottom)
         {
-            if (c == null) return;
+            // Only draws (no controls): skip the mouse and key events, which come many times a frame while
+            // the cursor moves over the cards, and measure and draw once on Repaint.
+            if (c == null || !UIKit.Painting) return;
             var L = c.loadout;
             ShipLoadout P = null;
             if (preview != null) { P = L.Clone(); preview.apply(P); }
@@ -204,28 +206,52 @@ namespace Naval
         {
             foreach (var t in then)
             {
-                var n = now.Find(x => x.label == t.label);
+                var n = default(Line);
+                foreach (var x in now) if (x.label == t.label) { n = x; break; }
                 bool found = n.label != null;
                 Row(t.folder, t.icon, t.label, found ? n.value : t.value, t.value, !found, worse: found && Lead(t.value) < Lead(n.value));
             }
             // Anything a card would take away (a hull change can drop a fitting) still shows, unchanged.
             foreach (var n in now)
-                if (!then.Exists(x => x.label == n.label)) Row(n.folder, n.icon, n.label, n.value, n.value);
+            {
+                bool kept = false;
+                foreach (var x in then) if (x.label == n.label) { kept = true; break; }
+                if (!kept) Row(n.folder, n.icon, n.label, n.value, n.value);
+            }
         }
 
         /// <summary>The first number in a trait or special's value ("3 uses", "+12%"), for telling a drop from a rise.</summary>
         static float Lead(string v)
         {
-            var m = System.Text.RegularExpressions.Regex.Match((v ?? "").Replace(",", ""), @"-?\d+(\.\d+)?");
-            return m.Success && float.TryParse(m.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0f;
+            // By hand, the same as matching -?\d+(\.\d+)? in v with its commas taken out (that Regex ran for
+            // every trait row, every frame of a card pick).
+            if (string.IsNullOrEmpty(v)) return 0f;
+            var s = v.IndexOf(',') >= 0 ? v.Replace(",", "") : v;
+            int n = s.Length;
+            for (int i = 0; i < n; i++)
+            {
+                bool minus = s[i] == '-' && i + 1 < n && char.IsDigit(s[i + 1]);
+                if (!minus && !char.IsDigit(s[i])) continue;
+                int j = minus ? i + 1 : i;
+                while (j < n && char.IsDigit(s[j])) j++;
+                if (j + 1 < n && s[j] == '.' && char.IsDigit(s[j + 1]))
+                {
+                    j++;
+                    while (j < n && char.IsDigit(s[j])) j++;
+                }
+                return float.TryParse(s.Substring(i, j - i), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0f;
+            }
+            return 0f;
         }
+
+        static readonly string[] SummonIcons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus" };
 
         static List<Line> Specials(ShipLoadout L)
         {
             var list = new List<Line>();
             if (L.fly) list.Add(new Line { folder = "CardIcons", icon = "fly", label = "Kite Rig (leap)", value = "1 use" });
             if (L.dive) list.Add(new Line { folder = "CardIcons", icon = "dive", label = "Diving Bell", value = "1 use" });
-            string[] icons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus" };
+            var icons = SummonIcons;
             for (int i = 0; i < Summons.Count; i++)
             {
                 int n = Summons.Charges(L, (Summon)i);

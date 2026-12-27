@@ -10,7 +10,8 @@ namespace Naval
     /// </summary>
     public static class TrinketIcons
     {
-        static readonly Dictionary<string, Texture2D> cache = new();
+        // Folder, then id: looked up without building the "folder/id" path, which the HUD did many times a frame.
+        static readonly Dictionary<string, Dictionary<string, Texture2D>> cache = new();
 
         public static Texture2D Get(string id) => Load("TrinketIcons", id);
 
@@ -18,10 +19,21 @@ namespace Naval
         public static Texture2D Load(string folder, string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            string key = folder + "/" + id;
-            if (cache.TryGetValue(key, out var t)) return t;
-            t = Resources.Load<Texture2D>(key);
-            cache[key] = t;
+            if (!cache.TryGetValue(folder, out var inFolder)) cache[folder] = inFolder = new Dictionary<string, Texture2D>();
+            if (inFolder.TryGetValue(id, out var t)) return t;
+            t = Resources.Load<Texture2D>(folder + "/" + id);
+            inFolder[id] = t;
+            return t;
+        }
+
+        static readonly Dictionary<Goods, Texture2D> goodsIcons = new();
+
+        /// <summary>The HudIcons picture for a kind of goods (Resources/HudIcons/&lt;goods in lower case&gt;), or null.</summary>
+        public static Texture2D GoodsIcon(Goods g)
+        {
+            if (goodsIcons.TryGetValue(g, out var t)) return t;
+            t = Load("HudIcons", g.ToString().ToLowerInvariant());
+            goodsIcons[g] = t;
             return t;
         }
 

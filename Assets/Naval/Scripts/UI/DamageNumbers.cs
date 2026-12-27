@@ -29,6 +29,10 @@ namespace Naval
             public bool crit, sunk;
             public Vector2 drift;
             public int hits;
+            // The label as last built, and the shown value it was built for (rebuilt only when it changes).
+            public string text;
+            public int textValue = int.MinValue;
+            public bool textBang;
         }
 
         readonly List<Pop> pops = new();
@@ -94,6 +98,9 @@ namespace Naval
         {
             if (cam == null) cam = Camera.main;
             if (cam == null || pops.Count == 0) return;
+            // Only draws (no input): the mouse and key events have nothing to do here, so only Repaint runs it.
+            // That also keeps the count-up below to once a frame.
+            if (Event.current.type != EventType.Repaint) return;
             UIKit.Begin();
             float now = Time.time;
             for (int i = pops.Count - 1; i >= 0; i--)
@@ -126,10 +133,16 @@ namespace Naval
 
                 // Shown ten times larger (see Num), counting up quickly to the total as a volley lands.
                 // Once per frame: OnGUI runs for every event (layout, repaint, mouse), which used to speed it up.
-                if (Event.current.type == EventType.Repaint)
-                    p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max(p.amount, 1f) * Time.deltaTime * 7f);
-                string text = p.mine ? Num.Show(p.shown) : "-" + Num.Show(p.shown);
-                if (p.mine && p.amount >= 150f) text += "!";
+                p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max(p.amount, 1f) * Time.deltaTime * 7f);
+                int value = Num.Of(p.shown);
+                bool bang = p.mine && p.amount >= 150f;
+                if (p.text == null || value != p.textValue || bang != p.textBang)
+                {
+                    p.textValue = value; p.textBang = bang;
+                    p.text = p.mine ? Num.Show(p.shown) : "-" + Num.Show(p.shown);
+                    if (bang) p.text += "!";
+                }
+                string text = p.text;
                 Color col = Tier(p);
                 UIKit.Juicy(c, text, baseSize * scale, col, a, angle);
 
