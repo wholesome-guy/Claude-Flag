@@ -1117,11 +1117,8 @@ namespace Naval
                     }
                     GUI.color = old;
                 }
-                // What's left: a dark, cracked silhouette.
-                var oldc = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, q);
-                TrinketIcons.Draw(icon, t, true);
-                GUI.color = oldc;
+                // What's left: greyed and cracked, the same as it looked flying here from the crate.
+                ResultsReveal.DrawRemains(icon, t, q);
                 DrawCracks(icon, 1f, t.id.GetHashCode());
                 float flash = Mathf.Clamp01(1f - (p - crackTime) / 0.35f);
                 if (flash > 0f) UIKit.Box(new Rect(row.x - 4, row.y - 2, row.width + 8, row.height + 4), UIKit.WithAlpha(UIKit.Red, 0.35f * flash), 6f);
@@ -1176,6 +1173,10 @@ namespace Naval
             float W = size.x, H = size.y;
             bool won = run.Phase == RunPhase.Won;
             UIKit.Dim(size, 0.55f);
+            // A trinket shattering jolts the whole window.
+            var unshaken = GUI.matrix;
+            Vector2 jolt = reveal.WindowShake;
+            if (jolt != Vector2.zero) GUI.matrix = unshaken * Matrix4x4.Translate(jolt);
             // The reveal plays after every run: any click or Space/Enter skips straight to the end.
             if (reveal.Active)
             {
@@ -1303,6 +1304,7 @@ namespace Naval
 
             // The crate and everything rising out of it, over the window.
             reveal.Draw(r);
+            GUI.matrix = unshaken;
         }
     
         // ---------- multiplayer ----------

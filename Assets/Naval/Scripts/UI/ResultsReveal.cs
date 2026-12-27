@@ -43,7 +43,37 @@ namespace Naval
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { FreezeAt = -1f; Speed = 1f; }
 
-        float T => startedAt < 0f ? 0f : FreezeAt >= 0f ? FreezeAt : (Time.unscaledTime - startedAt) * Speed;
+        float T => startedAt < 0f ? 0f : FreezeAt >= 0f ? FreezeAt : Effective((Time.unscaledTime - startedAt) * Speed);
+
+        // Hit-stop: the reveal holds still for a moment as each trinket snaps.
+        const float HitStop = 0.12f, ShakeTime = 0.3f, ShardTime = 0.75f;
+        readonly List<float> snaps = new();
+
+        /// <summary>Reveal time from real time, with every snap's freeze taken out.</summary>
+        float Effective(float raw)
+        {
+            float eff = raw;
+            foreach (var s in snaps) if (eff > s) eff = Mathf.Max(s, eff - HitStop);
+            return eff;
+        }
+
+        static float SnapIn(Item it) => it.start + Rise + it.hold * 0.6f;
+
+        /// <summary>How far to jolt the results window (layout units): a short shake after each snap.</summary>
+        public Vector2 WindowShake
+        {
+            get
+            {
+                if (startedAt < 0f || skipped || snaps.Count == 0) return Vector2.zero;
+                float t = T, last = -1f;
+                foreach (var s in snaps) if (t > s) last = s;
+                if (last < 0f) return Vector2.zero;
+                float k = (t - last) / ShakeTime;
+                if (k >= 1f) return Vector2.zero;
+                float amp = 9f * (1f - k) * (1f - k);
+                return new Vector2(Mathf.Sin(t * 95f) * amp, Mathf.Cos(t * 77f) * amp * 0.6f);
+            }
+        }
 
         /// <summary>The reveal is still playing (not finished, not skipped).</summary>
         public bool Active => startedAt >= 0f && !skipped && T < doneAt;
@@ -55,7 +85,7 @@ namespace Naval
         public void Begin(int[] haul, List<string> found, List<string> broken)
         {
             Stop();
-            items.Clear(); trinketItems.Clear(); targets.Clear(); fired.Clear();
+            items.Clear(); trinketItems.Clear(); targets.Clear(); fired.Clear(); snaps.Clear();
             skipped = false;
             if (haul != null)
                 foreach (var g in Hold.All)
@@ -85,6 +115,8 @@ namespace Naval
                 items[i] = it;
             }
             doneAt = items[items.Count - 1].LandAt + 0.6f;
+            snaps.Clear();
+            foreach (var it in items) if (it.broken) snaps.Add(SnapIn(it));
         }
 
         /// <summary>Jump to the finished screen.</summary>
@@ -229,7 +261,7 @@ namespace Naval
 
             // Broken trinkets: whole, then cracks spread, then it snaps (seconds into the hold).
             float crackFrom = it.hold * 0.25f, snapAt = it.hold * 0.6f;
-            bool snapped = it.broken && h >= snapAt;
+            bool snapped = it.broken && h > snapAt + 0.0001f;   // during the hit-stop it holds, cracked, whole
             if (show01 > 0f && !snapped) DrawBurst(pos, size, hue, show01, t + i);
 
             if (it.isGoods) DrawGoods(icon, it.goods);
@@ -244,33 +276,26 @@ namespace Naval
             }
             else
             {
-                // Snapped: the two halves spring apart, tip, and go grey; they stay that way to the list.
-                float q = Mathf.Clamp01((h - snapAt) / 0.25f);
-                q = 1f - (1f - q) * (1f - q);
+                // Shattered: the icon bursts into shards that spin and fall away, and what's left (grey, cracked)
+                // fades in to fly to the list.
+                float since = h - snapAt;
                 var tex = TrinketIcons.Get(it.trinket.id);
-                if (tex != null)
+                if (since < ShardTime && tex != null) DrawShards(icon, tex, it.trinket.id.GetHashCode(), since, size);
+                float ghost = Mathf.Clamp01((since - 0.2f) / 0.3f);
+                if (ghost > 0f)
                 {
-                    var oldc = GUI.color; var m = GUI.matrix;
-                    GUI.color = Color.Lerp(Color.white, new Color(0.58f, 0.46f, 0.46f), q);
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        var half = new Rect(icon.x + (side > 0 ? icon.width * 0.5f : 0f) + side * icon.width * 0.07f * q, icon.y + icon.height * 0.04f * q, icon.width * 0.5f, icon.height);
-                        GUIUtility.RotateAroundPivot(side * 9f * q, new Vector2(icon.center.x, icon.yMax));
-                        GUI.DrawTextureWithTexCoords(half, tex, new Rect(side > 0 ? 0.5f : 0f, 0f, 0.5f, 1f));
-                        GUI.matrix = m;
-                    }
-                    GUI.color = oldc;
+                    DrawRemains(icon, it.trinket, ghost);
+                    RunHUD.DrawCracks(icon, 1f, it.trinket.id.GetHashCode());
                 }
-                else DrawTrinket(icon, it.trinket, true);
-                float flash = Mathf.Clamp01(1f - (h - snapAt) / 0.3f);
+                float flash = Mathf.Clamp01(1f - since / 0.3f);
                 if (flash > 0f)
                 {
-                    UIKit.Box(Grow(icon, 1.5f), UIKit.WithAlpha(UIKit.Red, 0.45f * flash), size);
+                    UIKit.Box(Grow(icon, 1.6f), UIKit.WithAlpha(UIKit.Red, 0.45f * flash), size);
                     // Splinters flying out of the break.
-                    for (int k = 0; k < 10; k++)
+                    for (int k = 0; k < 12; k++)
                     {
-                        float ang = k * 36f * Mathf.Deg2Rad + i;
-                        float d = (1f - flash) * size * 0.9f + size * 0.1f;
+                        float ang = k * 30f * Mathf.Deg2Rad + i;
+                        float d = (1f - flash) * size * 1.1f + size * 0.1f;
                         var sp = new Rect(icon.center.x + Mathf.Cos(ang) * d - 3f, icon.center.y + Mathf.Sin(ang) * d - 3f, 6f, 6f);
                         UIKit.Box(sp, UIKit.WithAlpha(k % 2 == 0 ? Color.white : UIKit.Red, flash), 3f);
                     }
@@ -302,6 +327,54 @@ namespace Naval
         {
             float w = r.width * k, h = r.height * k;
             return new Rect(r.center.x - w * 0.5f, r.center.y - h * 0.5f, w, h);
+        }
+
+        /// <summary>
+        /// The icon in pieces: cut on a jittered 3x3 grid, each piece bursting away from where the cracks started,
+        /// spinning, falling and fading. <paramref name="since"/> is seconds since the snap.
+        /// </summary>
+        static void DrawShards(Rect icon, Texture tex, int seed, float since, float size)
+        {
+            var rng = new System.Random(seed);
+            float Rnd() => (float)rng.NextDouble();
+            // Where the cracks start (the same first two draws RunHUD.DrawCracks makes).
+            Vector2 origin = new Vector2(0.35f + 0.3f * Rnd(), 0.3f + 0.3f * Rnd());
+            float[] xs = { 0f, 0.33f + (Rnd() - 0.5f) * 0.16f, 0.66f + (Rnd() - 0.5f) * 0.16f, 1f };
+            float[] ys = { 0f, 0.33f + (Rnd() - 0.5f) * 0.16f, 0.66f + (Rnd() - 0.5f) * 0.16f, 1f };
+            float fade = 1f - Mathf.Clamp01((since - ShardTime * 0.45f) / (ShardTime * 0.55f));
+            var old = GUI.color; var m = GUI.matrix;
+            GUI.color = new Color(Mathf.Lerp(1f, 0.75f, since * 2f), Mathf.Lerp(1f, 0.6f, since * 2f), Mathf.Lerp(1f, 0.6f, since * 2f), fade * old.a);
+            for (int gx = 0; gx < 3; gx++)
+                for (int gy = 0; gy < 3; gy++)
+                {
+                    float x0 = xs[gx], x1 = xs[gx + 1], y0 = ys[gy], y1 = ys[gy + 1];
+                    Vector2 c = new Vector2((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
+                    Vector2 dir = c - origin;
+                    if (dir.sqrMagnitude < 0.0001f) dir = new Vector2(Rnd() - 0.5f, -1f);
+                    dir = (dir.normalized + new Vector2(Rnd() - 0.5f, Rnd() - 0.8f) * 0.6f).normalized;
+                    float speed = size * (1.4f + 1.2f * Rnd());
+                    float spin = (Rnd() > 0.5f ? 1f : -1f) * (200f + 400f * Rnd());
+                    Vector2 off = dir * speed * since + new Vector2(0f, size * 3.5f * since * since);
+                    var piece = new Rect(icon.x + x0 * icon.width + off.x, icon.y + y0 * icon.height + off.y, (x1 - x0) * icon.width, (y1 - y0) * icon.height);
+                    // Each shard shrinks a little as it flies, like it's tumbling away.
+                    float shrink = Mathf.Lerp(1f, 0.6f, since / ShardTime);
+                    piece = Grow(piece, shrink);
+                    GUIUtility.RotateAroundPivot(spin * since, piece.center);
+                    GUI.DrawTextureWithTexCoords(piece, tex, new Rect(x0, 1f - y1, x1 - x0, y1 - y0));
+                    GUI.matrix = m;
+                }
+            GUI.color = old;
+        }
+
+        /// <summary>What's left of a broken trinket: its picture, greyed and darkened (readable on the dark window).</summary>
+        internal static void DrawRemains(Rect r, Trinket t, float alpha)
+        {
+            var tex = TrinketIcons.Get(t.id);
+            if (tex == null) { TrinketIcons.Draw(r, t, true); return; }
+            var old = GUI.color;
+            GUI.color = new Color(0.5f, 0.4f, 0.4f, alpha * old.a);
+            GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit, true);
+            GUI.color = old;
         }
 
         /// <summary>Light behind an item: a soft disc and slowly turning rays in its colour.</summary>
@@ -382,7 +455,8 @@ namespace Naval
                     Sfx.Play(Sfx.Kind.Loot, at, 0.6f);
                     if (!it.isGoods && it.trinket.tier >= TrinketTier.Epic) Sfx.Play(Sfx.Kind.Fanfare, at, it.trinket.tier == TrinketTier.Legendary ? 0.55f : 0.3f);
                 }
-                if (it.broken && Once(300 + i, t >= it.start + Rise + it.hold * 0.6f))
+                if (it.broken && Once(400 + i, t > SnapIn(it) + 0.0001f)) ShipCamera.Shake(at, 0.3f);
+                if (it.broken && Once(300 + i, t >= SnapIn(it)))
                 {
                     Sfx.Play(Sfx.Kind.Wood, at, 0.75f);
                     Sfx.Play(Sfx.Kind.Swivel, at, 0.3f);
@@ -400,13 +474,13 @@ namespace Naval
     class CrateStage
     {
         const int Layer = 31;
+        const string RootName = "Results Crate";
         static readonly Vector3 Origin = new Vector3(0f, 9000f, 0f);
 
         GameObject root;
         Camera cam;
         Transform crate, lid, bar;
         Light inner;
-        GameObject glow;
         RenderTexture rt;
         bool fogWas;
 
@@ -414,8 +488,12 @@ namespace Naval
 
         public static CrateStage Create()
         {
+            // Any crate left over (from an editor session stopped mid-reveal) goes first.
+            foreach (var old in Resources.FindObjectsOfTypeAll<GameObject>())
+                if (old.name == RootName && old.transform.parent == null) Object.Destroy(old);
             var s = new CrateStage();
-            s.root = new GameObject("Results Crate") { hideFlags = HideFlags.DontSave };
+            // A plain scene object: leaving the scene (sailing again, quitting Play mode) takes it with it.
+            s.root = new GameObject(RootName);
             s.root.transform.position = Origin;
             var mats = LootCrate.Materials();
 
@@ -431,23 +509,18 @@ namespace Naval
             s.lid.gameObject.AddComponent<MeshFilter>().sharedMesh = LootCrate.PartMesh(2);
             s.lid.gameObject.AddComponent<MeshRenderer>().sharedMaterials = mats;
 
-            // The light inside: a glowing floor under the lid.
-            s.glow = Part(s.crate, new Vector3(0f, LootCrate.CrateH * 0.5f - 0.07f, 0f), new Vector3(LootCrate.CrateW - 0.22f, 0.01f, LootCrate.CrateD - 0.22f),
-                Quaternion.identity, ShipMaterials.Emissive(new Color(1f, 0.88f, 0.55f), 5f));
-            s.glow.SetActive(false);
+            // Inside: a heap of gold, glowing, with coins and a few gems on top.
+            BuildHoard(s.crate);
 
-            // The crowbar: pivots at its claw, which goes under the lid's front edge.
+            // The crowbar: pivots at its claw tip, which goes under the lid's front edge.
             s.bar = new GameObject("Crowbar").transform;
             s.bar.SetParent(s.crate, false);
-            var iron = ShipMaterials.Lit(new Color(0.17f, 0.17f, 0.19f), 0.6f);
-            Part(s.bar, new Vector3(0f, 0f, -0.6f), new Vector3(0.055f, 0.055f, 1.2f), Quaternion.identity, iron);
-            Part(s.bar, new Vector3(0f, -0.035f, 0.05f), new Vector3(0.05f, 0.04f, 0.17f), Quaternion.Euler(-30f, 0f, 0f), iron);
-            Part(s.bar, new Vector3(0f, 0f, -1.08f), new Vector3(0.08f, 0.08f, 0.22f), Quaternion.identity, ShipMaterials.Lit(new Color(0.55f, 0.13f, 0.1f), 0.2f));
+            BuildCrowbar(s.bar);
             s.bar.gameObject.SetActive(false);
 
             var li = new GameObject("Inner Light");
             li.transform.SetParent(s.crate, false);
-            li.transform.localPosition = new Vector3(0f, LootCrate.CrateH * 0.5f + 0.1f, -0.1f);
+            li.transform.localPosition = new Vector3(0f, LootCrate.CrateH * 0.5f - 0.12f, -0.05f);
             s.inner = li.AddComponent<Light>();
             s.inner.type = LightType.Point;
             s.inner.color = new Color(1f, 0.85f, 0.5f);
@@ -491,9 +564,9 @@ namespace Naval
             return s;
         }
 
-        static GameObject Part(Transform parent, Vector3 pos, Vector3 scale, Quaternion rot, Material mat)
+        static GameObject Part(Transform parent, Vector3 pos, Vector3 scale, Quaternion rot, Material mat, PrimitiveType shape = PrimitiveType.Cube)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var go = GameObject.CreatePrimitive(shape);
             Object.Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
@@ -501,6 +574,73 @@ namespace Naval
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
             return go;
+        }
+
+        /// <summary>A box from <paramref name="a"/> to <paramref name="b"/> (in the parent's space), <paramref name="w"/> wide, <paramref name="h"/> thick.</summary>
+        static void Seg(Transform parent, Vector3 a, Vector3 b, float w, float h, Material mat)
+        {
+            Vector3 d = b - a;
+            Part(parent, (a + b) * 0.5f, new Vector3(w, h, d.magnitude), Quaternion.LookRotation(d, Vector3.Cross(d, Vector3.right)), mat);
+        }
+
+        static Vector3 Back(float elevation) => new Vector3(0f, Mathf.Sin(elevation * Mathf.Deg2Rad), -Mathf.Cos(elevation * Mathf.Deg2Rad));
+
+        /// <summary>
+        /// A crowbar, built back from its claw tip at the origin: a split claw, a gooseneck curling up, a long
+        /// red-painted shaft and a flat chisel end.
+        /// </summary>
+        static void BuildCrowbar(Transform bar)
+        {
+            var steel = ShipMaterials.Lit(new Color(0.34f, 0.35f, 0.38f), 0.75f);
+            var paint = ShipMaterials.Lit(new Color(0.72f, 0.11f, 0.08f), 0.45f);
+            Vector3 p0 = Vector3.zero;
+            Vector3 p1 = p0 + Back(-12f) * 0.08f;
+            Vector3 p2 = p1 + Back(-6f) * 0.07f;
+            Vector3 p3 = p2 + Back(14f) * 0.07f;
+            Vector3 p4 = p3 + Back(30f) * 0.07f;
+            Vector3 p5 = p4 + Back(38f) * 1.25f;
+            Vector3 p6 = p5 + Back(48f) * 0.11f;
+            // The split claw: two prongs with a notch between them.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var x = new Vector3(side * 0.021f, 0f, 0f);
+                Seg(bar, p0 + x * 0.8f, p1 + x, 0.028f, 0.018f, steel);
+            }
+            Seg(bar, p1, p2, 0.07f, 0.03f, steel);
+            Seg(bar, p2, p3, 0.07f, 0.045f, steel);
+            Seg(bar, p3, p4, 0.072f, 0.062f, steel);
+            Seg(bar, p4, p5, 0.075f, 0.075f, paint);
+            Seg(bar, p5, p6, 0.08f, 0.03f, steel);
+            // A worn steel band where the paint stops, at each end.
+            Seg(bar, p4, p4 + Back(38f) * 0.06f, 0.082f, 0.082f, steel);
+            Seg(bar, p5 - Back(38f) * 0.06f, p5, 0.082f, 0.082f, steel);
+        }
+
+        /// <summary>The loot inside: a glowing mound of gold filling the crate, coins tipped on it, and gems.</summary>
+        static void BuildHoard(Transform crate)
+        {
+            float a = (LootCrate.CrateW - 0.26f) * 0.5f, b = (LootCrate.CrateD - 0.26f) * 0.5f, top = 0.3f;
+            var gold = ShipMaterials.Emissive(new Color(0.95f, 0.6f, 0.12f), 0.45f);
+            var coin = ShipMaterials.Emissive(new Color(1f, 0.75f, 0.22f), 0.8f);
+            Part(crate, new Vector3(0f, -0.05f, 0f), new Vector3(a * 2f, (top + 0.05f) * 2f, b * 2f), Quaternion.identity, gold, PrimitiveType.Sphere);
+            var rng = new System.Random(7);
+            float R() => (float)rng.NextDouble();
+            for (int i = 0; i < 22; i++)
+            {
+                float u = (R() * 2f - 1f) * 0.85f, v = (R() * 2f - 1f) * 0.85f;
+                if (u * u + v * v > 0.8f) continue;
+                float y = -0.05f + (top + 0.05f) * Mathf.Sqrt(Mathf.Max(0f, 1f - u * u - v * v));
+                Part(crate, new Vector3(u * a, y + 0.01f, v * b), new Vector3(0.13f, 0.012f, 0.13f),
+                    Quaternion.Euler((R() - 0.5f) * 60f, R() * 360f, (R() - 0.5f) * 60f), coin, PrimitiveType.Cylinder);
+            }
+            Color[] gems = { new Color(0.9f, 0.15f, 0.2f), new Color(0.2f, 0.85f, 0.45f), new Color(0.3f, 0.5f, 1f) };
+            for (int i = 0; i < gems.Length; i++)
+            {
+                float u = (i - 1) * 0.45f, v = (R() - 0.5f) * 0.5f;
+                float y = -0.05f + (top + 0.05f) * Mathf.Sqrt(Mathf.Max(0f, 1f - u * u - v * v));
+                Part(crate, new Vector3(u * a, y + 0.03f, v * b), Vector3.one * 0.09f, Quaternion.Euler(45f, R() * 90f, 45f),
+                    ShipMaterials.Emissive(gems[i], 0.9f));
+            }
         }
 
         static void SetLayer(Transform t)
@@ -568,7 +708,7 @@ namespace Naval
             lid.localRotation = Quaternion.Euler(ang + jitter, 0f, 0f);
 
             // The crowbar slides in, levers the lid in two heaves, then drops away as it bursts.
-            Vector3 tip = new Vector3(-0.3f, H * 0.5f - 0.04f, -D * 0.5f - 0.04f);
+            Vector3 tip = new Vector3(-0.3f, H * 0.5f - 0.02f, -D * 0.5f - 0.01f);
             bool show = t >= ResultsReveal.BarIn && t < ResultsReveal.Pop + 0.7f;
             bar.gameObject.SetActive(show);
             if (show)
@@ -578,14 +718,14 @@ namespace Naval
                 {
                     float k = Ease((t - ResultsReveal.BarIn) / (ResultsReveal.PryStart - ResultsReveal.BarIn));
                     pos = Vector3.Lerp(tip + new Vector3(-1.4f, 0.9f, -0.9f), tip, k);
-                    pitch = 38f;
+                    pitch = 28f;
                 }
-                else if (t < ResultsReveal.PrySecond) pitch = Mathf.Lerp(38f, 24f, Ease((t - ResultsReveal.PryStart) / 0.2f));
-                else if (t < ResultsReveal.Pop) pitch = Mathf.Lerp(24f, 12f, Ease((t - ResultsReveal.PrySecond) / 0.2f));
+                else if (t < ResultsReveal.PrySecond) pitch = Mathf.Lerp(28f, 15f, Ease((t - ResultsReveal.PryStart) / 0.2f));
+                else if (t < ResultsReveal.Pop) pitch = Mathf.Lerp(15f, 3f, Ease((t - ResultsReveal.PrySecond) / 0.2f));
                 else
                 {
                     float k = t - ResultsReveal.Pop;
-                    pitch = 12f - 40f * Mathf.Clamp01(k / 0.12f) - k * 90f;
+                    pitch = 3f - 40f * Mathf.Clamp01(k / 0.12f) - k * 90f;
                     roll = k * 160f;
                     pos = tip + new Vector3(-0.9f * k, -4.5f * k * k, -0.7f * k);
                 }
@@ -595,8 +735,7 @@ namespace Naval
 
             float open = Mathf.Clamp01(ang / 35f);
             float flare = t >= ResultsReveal.Pop ? 3f * Mathf.Exp(-(t - ResultsReveal.Pop) * 5f) : 0f;
-            inner.intensity = 3.2f * open + flare;
-            glow.SetActive(ang > 1f);
+            inner.intensity = 2.2f * open + flare;
         }
 
         /// <summary>The crate's open top, in the GUI rect the texture is drawn into.</summary>

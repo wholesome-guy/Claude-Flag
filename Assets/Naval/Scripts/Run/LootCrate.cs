@@ -106,8 +106,9 @@ namespace Naval
                         }
                 }
 
-                // A dark core: what you see in the gaps between the boards.
-                Box(4, Vector3.zero, new Vector3(W - 0.1f, H - 0.1f, D - 0.1f), Quaternion.identity);
+                // A dark core: what you see in the gaps between the boards. Left out of the crate that opens, so it's
+                // hollow inside (plank walls and floor) when the lid comes off.
+                if (part == 0) Box(4, Vector3.zero, new Vector3(W - 0.1f, H - 0.1f, D - 0.1f), Quaternion.identity);
 
                 // Boards on every face, inside the corner battens, each a little crooked and its own shade.
                 Vector3 size = new Vector3(W, H, D);
