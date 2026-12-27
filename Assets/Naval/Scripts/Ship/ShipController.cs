@@ -280,7 +280,10 @@ namespace Naval
             if (closing < minRamSpeed) return;
 
             lastRamHit = Time.time;
-            other.TakeDamage(closing * ramDamagePerMps, point, health);
+            // A full-sprint lance (narwhal) is a telegraphed big hit: capped at 60% of a captain's hull, not 35%.
+            var ramAI = GetComponent<EnemyShipAI>();
+            Health.TelegraphedHit = ramAI != null && ramAI.Lancing;
+            try { other.TakeDamage(closing * ramDamagePerMps, point, health); } finally { Health.TelegraphedHit = false; }
             Rammed?.Invoke(this, other);
             if (health) health.TakeDamage(closing * ramDamagePerMps * 0.05f, point);
             FX.Explosion(point, 1.2f);

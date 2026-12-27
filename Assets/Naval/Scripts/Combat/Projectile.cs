@@ -265,7 +265,8 @@ namespace Naval
                 if (h == null || h.IsDead) continue;
                 float d = kv.Value;
                 float falloff = Mathf.Clamp01(1f - d / splashRadius);
-                h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner);
+                Health.SplashHit = true;
+                try { h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner); } finally { Health.SplashHit = false; }
                 if (Incendiary) Burning.Ignite(h, Owner);
             }
         }

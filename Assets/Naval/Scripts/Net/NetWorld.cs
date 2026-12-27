@@ -63,16 +63,18 @@ namespace Naval
             return fort;
         }
 
-        public static GameObject Enemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size, bool target = false)
+        /// <param name="weaponMul">Multiplies the chance of each extra weapon (balance pass: fewer while learning).</param>
+        public static GameObject Enemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size, bool target = false, float weaponMul = 1f)
         {
             int seed = NewSeed();
-            var go = Seeded(seed, () => ShipFactory.CreateEnemy(pos, rot, navy, size));
+            byte wm = (byte)Mathf.Clamp(Mathf.RoundToInt(weaponMul * 100f), 0, 255);
+            var go = Seeded(seed, () => ShipFactory.CreateEnemy(pos, rot, navy, size, wm / 100f));
             if (target) go.AddComponent<TargetShip>();
             var id = NetId.Assign(go, NetKind.Enemy);
             if (Net.IsServing)
                 NetSession.Instance.HostSpawned(NetKind.Enemy, id.id, seed, w =>
                 {
-                    NetIO.Write(w, pos); NetIO.Write(w, rot); w.Write((byte)navy); w.Write((byte)size); w.Write(target);
+                    NetIO.Write(w, pos); NetIO.Write(w, rot); w.Write((byte)navy); w.Write((byte)size); w.Write(target); w.Write(wm);
                 });
             return go;
         }
@@ -114,7 +116,8 @@ namespace Naval
                     {
                         Vector3 pos = NetIO.ReadV3(r); Quaternion rot = NetIO.ReadQ(r);
                         var navy = (Navy)r.ReadByte(); var size = (ShipSize)r.ReadByte(); bool target = r.ReadBoolean();
-                        var go = Seeded(seed, () => ShipFactory.CreateEnemy(pos, rot, navy, size));
+                        float wm = r.ReadByte() / 100f;
+                        var go = Seeded(seed, () => ShipFactory.CreateEnemy(pos, rot, navy, size, wm));
                         if (target) go.AddComponent<TargetShip>();
                         go.transform.SetParent(parent, true);
                         NetId.Register(go, id, NetKind.Enemy);

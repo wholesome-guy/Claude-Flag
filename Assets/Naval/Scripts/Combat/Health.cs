@@ -66,17 +66,39 @@ namespace Naval
         /// <summary>True during the damage events of a hit that rolled a critical (set by the perks).</summary>
         public static bool HitWasCrit;
 
+        /// <summary>Multiplies all damage this ship deals (enemies: the crew's DMG_SCALE, read when it spawns).</summary>
+        [System.NonSerialized] public float outgoingDamageMul = 1f;
+        /// <summary>Set around a telegraphed big hit (Leviathan bite, whale slam, full-sprint narwhal ram...):
+        /// such hits are capped at 60% of a captain's hull instead of 35%.</summary>
+        public static bool TelegraphedHit;
+        /// <summary>Set while a blast's splash is dealt (mortar, barrel): the attack director promotes at most one
+        /// standby ship per splash.</summary>
+        public static bool SplashHit;
+        int isCaptain = -1;
+        bool IsCaptain { get { if (isCaptain < 0) isCaptain = GetComponent<Captain>() ? 1 : 0; return isCaptain == 1; } }
+
         public void TakeDamage(float amount, Vector3 point, Health source = null)
         {
             if (IsDead || amount <= 0f) return;
             HitWasCrit = false;
             // Clients don't decide damage: report what concerns their own ship to the host.
             if (Net.IsClient) { NetSession.ClientDamage(this, amount, point, source); return; }
+            // Tortuga is on the pirates' side: nothing a captain owns can hurt it (balls, splash, barrels, perks).
+            if (team == 0 && source != null && source != this && source.team == 0 && !IsCaptain) return;
             if (source != null && source != this) LastAttacker = source;
             // Can't be touched right now (dived, leaping, mid-entrance): no ward spent, no thorns either.
             if (ShipAbility.Protected(this) || DramaticEntry.Protects(this)) return;
+            // Enemy damage follows the crew's hull (balance pass 4.2): set on each enemy when it spawns.
+            if (source != null && source != this && source.outgoingDamageMul != 1f) amount *= source.outgoingDamageMul;
             if (Modify != null) { amount = Modify(this, amount, point, source); if (amount <= 0f || IsDead) return; }
-            amount = DebugPanel.Filter(this, amount * damageTakenMul, source);
+            amount *= damageTakenMul;
+            // No single enemy hit takes more than 35% of a captain's max hull (60% for telegraphed big hits).
+            if (team == 0 && source != null && source.team != 0 && IsCaptain)
+            {
+                var b = BalanceConfig.I;
+                amount = Mathf.Min(amount, maxHealth * (TelegraphedHit ? b.telegraphedHitCap : b.hitCap));
+            }
+            amount = DebugPanel.Filter(this, amount, source);
             if (amount <= 0f) return;
             Current -= amount;
             lastDamageTime = Time.time;
@@ -133,6 +155,8 @@ namespace Naval
         public bool CanBeHurtBy(int attackerTeam, Health owner)
         {
             if (owner == this) return false;
+            // Pirates' friendly fire is for captains only: Tortuga (team 0) can't be hurt by the crew it fights beside.
+            if (team == 0 && attackerTeam == 0 && !IsCaptain) return false;
             return attackerTeam != team || team == 0;
         }
     }

@@ -192,10 +192,18 @@ namespace Naval
                 idx++;
                 run.forcedNavy = idx >= war.Length ? -1 : (int)war[idx];
             }
-            if (UIKit.Button(Cell(r2, 1, 2), $"MISSION {run.Mission}  >", false, 13))
+            // Difficulty: force the curve's progress G to try each phase (learn, ramp, peak, relief, plateau).
+            float fg = CrewValue.ForcedG;
+            string gLabel = fg < 0f ? "G: CREW" : $"G {fg:0.0}";
+            if (UIKit.Button(Cell(r2, 1, 2), gLabel + "  >", fg >= 0f, 13))
             {
-                run.PlaygroundSetMission(run.Mission % 6 + 1);
-                Say($"Mission {run.Mission}: escorts grow with it, flagships lead fleets from 3");
+                float[] steps = { -1f, 1.0f, 1.4f, 2.2f, 3.0f, 3.6f, 4.5f };
+                int i = 0;
+                for (int k = 0; k < steps.Length; k++) if (Mathf.Approximately(steps[k], fg)) i = k;
+                float next = steps[(i + 1) % steps.Length];
+                run.PlaygroundSetG(next);
+                var cv = CrewValue.Instance;
+                Say(next < 0f ? "G follows the crew again" : $"G forced to {next:0.0}: {(cv ? cv.PhaseName : "")}, Shape {(cv ? cv.Shape : 0f):0.00}");
             }
 
             Label("GO");

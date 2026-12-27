@@ -27,8 +27,10 @@ namespace Naval
     /// - Pounce (Sabertooth): lies low until it's behind you, then springs.
     /// - Ink (Octopus): squirts ink when hurt (NavyTraits) and slips away for a while.
     /// - Puff (Pufferfish): brawls close; puffs up when hurt (NavyTraits).
-    /// Every ship also uses whatever extra guns it rolled (swivels, mortar, chase guns, barrels), and
-    /// its gunners get sharper as the pirates' infamy grows (RunDirector.ApplyInfamy).
+    /// Every ship also uses whatever extra guns it rolled (swivels, mortar, chase guns, barrels); how sharp
+    /// its gunners are follows the difficulty curve (RunDirector.ApplyShape).
+    /// During a run the <see cref="AttackDirector"/> decides which ships may attack: the rest wait in
+    /// Standby, holding off 220-320 m without firing, ramming or using tricks.
     /// Sinks when destroyed.
     /// </summary>
     [RequireComponent(typeof(ShipController), typeof(ShipBuilder), typeof(Health))]
@@ -84,6 +86,61 @@ namespace Naval
         const float SiegeRange = 95f;
         bool sieging;
 
+        // ---------- attack director ----------
+        public enum AttackMode : byte { Patrol, Standby, Active }
+        /// <summary>Set by the attack director. Without a director (menus, old scenes) every ship is Active.</summary>
+        public AttackMode Mode { get; private set; } = AttackMode.Active;
+        /// <summary>The captain the director let this ship attack.</summary>
+        [System.NonSerialized] public Captain Assigned;
+        /// <summary>Threat cost (balance pass 5.1): budget it takes and the attack tokens it uses.</summary>
+        [System.NonSerialized] public float ThreatCost = 1f;
+        [System.NonSerialized] public float ActiveSince = -99f, DemotedAt = -99f, LastFired = -99f;
+        /// <summary>An ambient ship (patrol, pack, pursuer, raider): its cost is refunded when it goes.</summary>
+        [System.NonSerialized] public bool Ambient;
+        float lastWarnAt = -99f;
+        /// <summary>The captain who last hit this ship, and when (the director lets those ships attack first).</summary>
+        [System.NonSerialized] public Captain LastHitBy;
+        [System.NonSerialized] public float LastHitAt = -99f;
+
+        /// <summary>Director: a captain shot this ship; it turns on them now.</summary>
+        public void Provoke(Captain c)
+        {
+            if (c == null || c.IsSunk || c.Escaped) return;
+            target = c;
+            nextRetarget = Time.time + 1.5f;
+        }
+
+        /// <summary>The director never manages these: merchants run, bosses always fight, Tortuga and the
+        /// prize are on the pirates' side, and the tutorial dummy sits still.</summary>
+        public bool Exempt => navy is Navy.Merchant or Navy.Tortuga || Threat.IsMonster(navy) || towed || dummy;
+        public bool IsBoss => Threat.IsMonster(navy);
+        public bool Managed => AttackDirector.Instance != null && AttackDirector.Instance.isActiveAndEnabled && !Exempt;
+        /// <summary>The captain this ship would fight (nearest in range, sticky once committed).</summary>
+        public Captain Candidate => target;
+        /// <summary>Heading for the prize or laying siege to Tortuga, with no pirate close: the ally token pool.</summary>
+        public bool AllyFocus => !PirateNear && (cutTarget != null || (siegeTarget != null && siegeTarget.GetComponent<Tortuga>() != null));
+        /// <summary>A rival or ghost hunter fighting a monster or the navy: outside the system until a pirate comes close.</summary>
+        public bool FightingOthers => siegeTarget != null && !PirateNear && siegeTarget.GetComponent<Tortuga>() == null;
+        public bool PirateNear => target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, transform.position) < 130f;
+        /// <summary>Mid-charge, mid-ram or showing a warning: never demoted now.</summary>
+        public bool Telegraphing => Charging || ramWarned || pounceUntil > Time.time || Time.time - lastWarnAt < ShipTelegraph.BroadsideWindup + 0.5f;
+        public bool Lancing => Time.time < lanceUntil;
+        public float EngageRange => engageRange;
+
+        /// <summary>Director: change state. The standby pennant shows on every machine.</summary>
+        public void SetMode(AttackMode m, Captain assigned)
+        {
+            Assigned = m == AttackMode.Active ? assigned : null;
+            if (m == Mode) return;
+            if (m == AttackMode.Active) ActiveSince = Time.time;
+            if (Mode == AttackMode.Active && m != AttackMode.Active) DemotedAt = Time.time;
+            bool wasStandby = Mode == AttackMode.Standby;
+            Mode = m;
+            if (m == AttackMode.Standby && ramWarned) { ramWarned = false; if (tele) tele.Warn(ShipTelegraph.EvRamEnd, null); }
+            if (m != AttackMode.Active) { lanceUntil = 0f; ramming = false; }
+            if (tele && (wasStandby || m == AttackMode.Standby)) tele.Warn(m == AttackMode.Standby ? ShipTelegraph.EvStandby : ShipTelegraph.EvActive, null);
+        }
+
         public static int Sunk { get; private set; }
         public static readonly List<EnemyShipAI> All = new();
         static int nextUid;
@@ -133,6 +190,8 @@ namespace Naval
             buoyancy = GetComponent<ShipBuoyancy>();
             builder.EnsureBuilt();
             if (!hasGuardPoint) { guardPoint = transform.position; hasGuardPoint = true; }
+            // Under the director a new ship waits for a token (and then its first-shot delay) before it attacks.
+            if (Net.IsAuthority && Managed) Mode = AttackMode.Patrol;
             health.Died += OnDied;
             health.Damaged += (_, _) => { if (navy == Navy.Merchant) engageRange = Mathf.Max(engageRange, 400f); };
             nextLeft = Time.time + Random.Range(2f, 5f);
@@ -196,7 +255,10 @@ namespace Naval
             {
                 nextRetarget = Time.time + 1.5f;
                 // Keep chasing a target a bit beyond engage range once committed.
-                if (target == null || target.IsSunk || target.Escaped || Vector3.Distance(target.transform.position, transform.position) > engageRange * 1.4f)
+                if (Mode == AttackMode.Active && Assigned != null && !Assigned.IsSunk && !Assigned.Escaped && Managed
+                    && Vector3.Distance(Assigned.transform.position, transform.position) <= Mathf.Max(engageRange * 1.4f, 450f))
+                    target = Assigned;   // the director's choice holds while this ship is attacking
+                else if (target == null || target.IsSunk || target.Escaped || Vector3.Distance(target.transform.position, transform.position) > engageRange * 1.4f)
                     target = FindTarget();
             }
 
@@ -212,6 +274,32 @@ namespace Naval
             if (siegeTarget != null && siegeTarget.TryGetComponent(out Health sh) && sh.IsDead) siegeTarget = null;   // their foe is sunk
             bool pirateNear = target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, pos) < 130f;
             sieging = siegeTarget != null && !pirateNear;
+
+            // The attack director: a ship without a token waits in standby (no guns, no rams, no tricks), and a
+            // newly active one holds its fire a moment so the player can see it coming.
+            bool managed = Managed;
+            bool allyFocus = managed && AllyFocus;
+            bool outside = managed && sieging && !allyFocus;
+            bool standby = managed && !outside && Mode != AttackMode.Active && (target != null || allyFocus);
+            bool holdFire = managed && !outside && Mode == AttackMode.Active && Time.time - ActiveSince < BalanceConfig.I.firstShotDelay;
+
+            if (standby)
+            {
+                Transform focus = allyFocus ? (cutTarget != null ? cutTarget : siegeTarget) : target.transform;
+                if (tactic == Tactic.Ink && Time.time < inkUntil)
+                {
+                    // The octopus's escape beats the director while it runs.
+                    Vector3 away = Ballistics.Flat(pos - focus.position);
+                    desired = Ballistics.Flat(away + right * 0.6f); sail = 2;
+                }
+                else Standby(pos, focus, out desired, out sail);
+                ship.speedMultiplier = speedBoost;
+                desired = Avoid(pos, fwd, desired);
+                float sang = Vector3.SignedAngle(fwd, desired, Vector3.up);
+                ship.steerInput = Mathf.Clamp(sang / 25f, -1f, 1f);
+                ship.sailLevel = Mathf.Min(sail, ship.MaxSailLevel);
+                return;
+            }
 
             if (target != null)
             {
@@ -239,8 +327,8 @@ namespace Naval
                     case Tactic.Ink: Ink(dirP, dist, right, out desired, out sail); break;
                     default: Lion(dirP, dist, right, out desired, out sail); break;   // Duel, Pinch, Burn, Puff
                 }
-                if (!Lurking && !sieging) TryFire(dist, dirP, right);
-                if (!Lurking) TryExtraWeapons(dist, dirP, fwd);
+                if (!Lurking && !sieging && !holdFire) TryFire(dist, dirP, right);
+                if (!Lurking && !holdFire) TryExtraWeapons(dist, dirP, fwd);
             }
             else
             {
@@ -276,7 +364,7 @@ namespace Naval
                     Vector3 dirS = toS / ds;
                     desired = Circle(dirS, ds, right, SiegeRange);
                     sail = ds > SiegeRange * 2f ? 2 : 1;
-                    TryFire(ds, dirS, right);
+                    if (!holdFire) TryFire(ds, dirS, right);
                 }
             }
 
@@ -289,6 +377,36 @@ namespace Naval
         }
 
         // ---------- navy behaviours ----------
+
+        /// <summary>Standby: hold 220-320 m off the focus, sailing alongside at half sail; close the gap at full sail
+        /// when left behind. It never runs from a captain who closes in.</summary>
+        void Standby(Vector3 pos, Transform focus, out Vector3 desired, out int sail)
+        {
+            var ring = BalanceConfig.I.standbyRing;
+            Vector3 to = Ballistics.FlatVec(focus.position - pos);
+            float d = Mathf.Max(to.magnitude, 0.01f);
+            Vector3 dir = to / d;
+            Vector3 heading = Ballistics.Flat(focus.forward);
+            if (d < ring.x)
+            {
+                // Too close: never run. Sail alongside at half sail, so a captain who comes for it can catch it,
+                // shoot it and make it fight (fleeing at full sail kept target guards out of reach for good).
+                desired = Ballistics.Flat(heading - dir * 0.15f);
+                sail = 1;
+            }
+            else if (d > ring.y)
+            {
+                desired = Ballistics.Flat(dir + heading * 0.3f);
+                sail = d > ring.y + 100f ? 2 : 1;
+            }
+            else
+            {
+                // Parallel to the focus, easing towards the middle of the ring.
+                float mid = (ring.x + ring.y) * 0.5f;
+                desired = Ballistics.Flat(heading + dir * Mathf.Clamp((d - mid) / 100f, -0.6f, 0.6f));
+                sail = 1;
+            }
+        }
 
         /// <summary>Circle at a set range with the target abeam (the classic broadside duel).</summary>
         Vector3 Circle(Vector3 dirP, float dist, Vector3 right, float range)
@@ -525,12 +643,14 @@ namespace Naval
             if (Time.time >= nextRight && Vector3.Angle(right, dirP) < fireArc)
             {
                 nextRight = Time.time + broadsideReload * Random.Range(0.9f, 1.2f);
+                LastFired = Time.time;
                 if (builder.RightCannons.Count > 0) WarnTarget(ShipTelegraph.EvBroadsideRight);
                 StartCoroutine(Volley(builder.RightCannons));
             }
             else if (Time.time >= nextLeft && Vector3.Angle(-right, dirP) < fireArc)
             {
                 nextLeft = Time.time + broadsideReload * Random.Range(0.9f, 1.2f);
+                LastFired = Time.time;
                 if (builder.LeftCannons.Count > 0) WarnTarget(ShipTelegraph.EvBroadsideLeft);
                 StartCoroutine(Volley(builder.LeftCannons));
             }
@@ -549,6 +669,7 @@ namespace Naval
             if (builder.Swivels.Count > 0 && Time.time >= nextSwivel && dist < swivelRange)
             {
                 nextSwivel = Time.time + swivelReload * Random.Range(0.85f, 1.2f);
+                LastFired = Time.time;
                 Transform best = builder.Swivels[0];
                 foreach (var sw in builder.Swivels) if ((sw.position - tPos).sqrMagnitude < (best.position - tPos).sqrMagnitude) best = sw;
                 Vector3 aim = tPos + Vector3.up * 2.5f + tVel * (dist / 160f);
@@ -561,6 +682,7 @@ namespace Naval
             if (builder.ChaseCannons.Count > 0 && Time.time >= nextChase && dist < chaseRange && Vector3.Angle(fwd, dirP) < 25f)
             {
                 nextChase = Time.time + chaseReload * Random.Range(0.9f, 1.2f);
+                LastFired = Time.time;
                 WarnTarget(ShipTelegraph.EvChase);
                 StartCoroutine(ChaseVolley());
             }
@@ -568,6 +690,7 @@ namespace Naval
             if (builder.Mortar != null && Time.time >= nextMortar && dist > mortarRangeMin && dist < mortarRangeMax)
             {
                 nextMortar = Time.time + mortarReload * Random.Range(0.9f, 1.25f);
+                LastFired = Time.time;
                 float flight = Mathf.Lerp(4f, 6f, dist / mortarRangeMax);
                 // Lead the target, badly: the red ring on the water gives time to dodge.
                 Vector3 p = tPos + Ballistics.FlatVec(tVel) * flight * Random.Range(0.5f, 1.1f);
@@ -583,6 +706,7 @@ namespace Naval
             if (builder.BarrelDrop != null && Time.time >= nextBarrel && dist < barrelRange && Vector3.Angle(-fwd, dirP) < 50f)
             {
                 nextBarrel = Time.time + barrelReload * Random.Range(0.9f, 1.3f);
+                LastFired = Time.time;
                 var kind = (Projectile.Kind)((int)Projectile.Kind.BarrelFire + Random.Range(0, 3));
                 Vector3 from = builder.BarrelDrop.position;
                 Vector3 v = Ballistics.Flat(-transform.forward) * 4f + Vector3.up * 3f + (GetComponent<Rigidbody>() ? GetComponent<Rigidbody>().linearVelocity * 0.5f : Vector3.zero);
@@ -593,6 +717,7 @@ namespace Naval
         /// <summary>Show the coming shot on the water, at the pirate or the ship under siege.</summary>
         void WarnTarget(byte kind)
         {
+            lastWarnAt = Time.time;
             if (!tele) return;
             Health h = sieging && siegeTarget != null ? siegeTarget.GetComponent<Health>() : target != null ? target.Health : null;
             tele.Warn(kind, h);

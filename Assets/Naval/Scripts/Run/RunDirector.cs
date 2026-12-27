@@ -51,10 +51,8 @@ namespace Naval
         public int maxPursuers = 6;
 
         [Header("Roaming packs")]
-        [Tooltip("Seconds between packs of enemy ships turning up near you.")]
+        [Tooltip("Seconds between packs of enemy ships turning up near you (how many come is the threat budget's call).")]
         public float waveInterval = 40f;
-        [Tooltip("No new packs while this many enemy ships are afloat.")]
-        public int maxEnemiesAlive = 18;
 
         /// <summary>The tutorial always raids a convoy; -1 picks at random.</summary>
         [HideInInspector] public int forcedEncounter = -1;
@@ -107,6 +105,54 @@ namespace Naval
         public int CaptainsTotal { get; private set; }
         public readonly List<string> TrinketsFound = new();
         public readonly List<string> TrinketsBroken = new();
+        /// <summary>Results: the break chance that applied (escaped with losses) or the share lost (all sunk).</summary>
+        public float BreakChanceApplied { get; private set; }
+        /// <summary>Results: how much less broke for a deep run (0.47 = 47% less).</summary>
+        public float EffortSaving { get; private set; }
+
+        // ---------- balance pass: threat budget ----------
+        static BalanceConfig Cfg => BalanceConfig.I;
+        CrewValue Crew => CrewValue.Instance;
+        float HullScale => Crew ? Crew.HullScale : 1f;
+        float DmgScale => Crew ? Crew.DmgScale : 1f;
+        int CrewN => Crew ? Crew.N : Mathf.Max(1, Captain.All.Count);
+        bool Unl(System.Func<CrewValue, bool> gate) => Crew == null || gate(Crew);
+        /// <summary>Ambient ships afloat (patrols, packs, pursuers, raiders) and their threat cost.</summary>
+        readonly Dictionary<Health, float> ambientShips = new();
+        /// <summary>Target ships afloat (the target's own, rivals, besiegers) and their threat cost.</summary>
+        readonly Dictionary<Health, float> targetShips = new();
+        readonly Dictionary<Health, float> farSince = new();
+        class PatrolLeg { public Vector3 point, dir; public bool spawned, done; public readonly List<Health> ships = new(); }
+        readonly List<PatrolLeg> legs = new();
+        float nextHousekeeping;
+        int siegeWavesLeft;
+        public float AmbientThreat => Sum(ambientShips);
+        public float TargetThreat => Sum(targetShips);
+        public float AmbientBudget => Crew ? Crew.AmbientBudget : 99f;
+        public float TargetBudget => Crew ? Crew.TargetBudget : 99f;
+        static float Sum(Dictionary<Health, float> d)
+        {
+            float t = 0f;
+            foreach (var kv in d) if (kv.Key != null && !kv.Key.IsDead) t += kv.Value;
+            return t;
+        }
+        static void Prune(Dictionary<Health, float> d)
+        {
+            List<Health> dead = null;
+            foreach (var kv in d) if (kv.Key == null || kv.Key.IsDead) (dead ??= new List<Health>()).Add(kv.Key);
+            if (dead != null) foreach (var h in dead) d.Remove(h);
+        }
+        /// <summary>Enemy ships afloat (not Tortuga, the prize or the practice hulk), for the safety cap.</summary>
+        public static int AliveEnemies()
+        {
+            int n = 0;
+            foreach (var ai in EnemyShipAI.All)
+                if (ai && ai.Hull && !ai.Hull.IsDead && ai.navy != Navy.Tortuga && !ai.towed && !ai.dummy) n++;
+            return n;
+        }
+        bool RoomUnderCap => AliveEnemies() < Cfg.maxEnemiesAlive;
+        /// <summary>Can an ambient ship of this cost come now?</summary>
+        bool AmbientRoom(float cost) => RoomUnderCap && AmbientThreat + cost <= AmbientBudget + 0.001f;
 
         Transform world;
         /// <summary>Parent for everything laid out during the run.</summary>
@@ -158,7 +204,7 @@ namespace Naval
         void Awake()
         {
             Instance = this;
-            killsForFullInfamy = Mathf.Min(killsForFullInfamy, 45);   // patch 3: gunners sharpen faster as you sink ships
+            if (!GetComponent<CrewValue>()) gameObject.AddComponent<CrewValue>();
             Time.timeScale = 1f;
             Time.fixedDeltaTime = 0.02f;
             GameUI.OpenMenus = 0;
@@ -233,6 +279,12 @@ namespace Naval
             if (Entry != StartEntry.Normal) DramaticEntry.GuardRemoteCrew();
             if (Net.IsServing) NetSession.Instance.HostSail(dir);
 
+            // The balance pass: crew value starts counting, and the attack director limits attackers per captain.
+            Crew.OnSetSail();
+            var director = GetComponent<AttackDirector>();
+            if (!director) director = gameObject.AddComponent<AttackDirector>();
+            director.enabled = true;
+
             StartMission(Vector3.zero, dir, distance);
             runStart = Time.time;
             nextWaveAt = runStart + waveInterval;
@@ -271,8 +323,13 @@ namespace Naval
             if (entry != StartEntry.Normal) DramaticEntry.Begin(c, entry == StartEntry.Sky);
         }
 
-        /// <summary>Playground: which mission the voyage is on (bigger escorts, flagships from 3).</summary>
-        public void PlaygroundSetMission(int mission) { if (Net.IsAuthority) Mission = Mathf.Max(1, mission); }
+        /// <summary>Playground / dev: force the curve's progress G (negative = back to the crew's own).</summary>
+        public void PlaygroundSetG(float g)
+        {
+            if (!Net.IsAuthority) return;
+            CrewValue.ForcedG = g;
+            if (Crew) Crew.Recompute();
+        }
 
         /// <summary>Playground: scrap the current target and put a fresh one (the forced type) ahead of the ship.</summary>
         public void PlaygroundRetarget(Vector3 from, Vector3 dir, float distance)
@@ -302,20 +359,22 @@ namespace Naval
         {
             lastTargetFrom = from;
             TargetPoint = from + dir * distance;
-            // Ghost fleets only from the second target on.
-            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, Mission >= 2 ? 6 : 5);
+            // What can come is the curve's call (balance pass 3.3), not the mission number. Ghost fleets,
+            // escorts and Tortuga once the crew is past learning; sea monsters later still.
+            bool midTargets = Unl(c => c.EscortTortugaGhostUnlocked);
+            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, midTargets ? 6 : 5);
             // Escorts: now and then the target is a prize to tow home.
             // ...and now and then Tortuga needs defending.
-            if (forcedEncounter < 0 && Mission >= 2)
+            if (forcedEncounter < 0 && midTargets)
             {
                 float roll = Random.value;
                 if (roll < 0.18f) EncounterType = Encounter.Escort;
                 else if (roll < 0.32f) EncounterType = Encounter.Tortuga;
             }
             // Sea monsters: a rare boss (the Leviathan, the giant whale or the kraken), only deep into a voyage.
-            if (forcedEncounter < 0 && Mission >= 3 && Random.value < 0.25f)
+            if (forcedEncounter < 0 && Unl(c => c.MonstersUnlocked) && Random.value < 0.25f)
                 EncounterType = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
-            EnemyNavy = forcedNavy >= 0 ? (Navy)forcedNavy : Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            EnemyNavy = forcedNavy >= 0 ? (Navy)forcedNavy : Threat.PickNavy();
             encounterShips.Clear();
             encounterCleared = false;
             treasureShip = null; treasureEscapeAt = -1f; treasureLost = false;
@@ -388,6 +447,89 @@ namespace Naval
                 nextWaveAt = Time.time + waveInterval;
                 SpawnWave(lead);
             }
+            // Patrols come last in the order (pursuers > raiders > packs > patrols); then the clean-up.
+            if (Time.time >= nextHousekeeping)
+            {
+                nextHousekeeping = Time.time + 1f;
+                Prune(ambientShips); Prune(targetShips);
+                UpdatePatrols();
+                DespawnStrays();
+            }
+        }
+
+        /// <summary>A leg's patrol turns up when the crew comes within range of it, paid from the ambient budget,
+        /// and leaves (refunding its cost) once the crew is well past.</summary>
+        void UpdatePatrols()
+        {
+            var b = Cfg;
+            foreach (var leg in legs)
+            {
+                if (leg.done) continue;
+                bool near = false, allPassed = true;
+                foreach (var c in Captain.All)
+                {
+                    if (c == null || c.IsSunk || c.Escaped) continue;
+                    Vector3 rel = Flat(c.transform.position - leg.point);
+                    if (rel.magnitude < b.patrolSpawnRange) near = true;
+                    if (Vector3.Dot(rel, leg.dir) < b.patrolDespawnPassed) allPassed = false;
+                }
+                if (!leg.spawned && near && !QuietSiteAny())
+                {
+                    float room = AmbientBudget - AmbientThreat;
+                    var navy = Threat.PickNavy();
+                    if (room >= Threat.Cost(navy, ShipSize.Small) - 0.001f && RoomUnderCap)
+                    {
+                        leg.spawned = true;
+                        var sizes = Threat.Fill(navy, room, true, Unl(c => c.LargeUnlocked) && Random.value < 0.25f ? ShipSize.Large : ShipSize.Medium, 3);
+                        Vector3 perp = Vector3.Cross(Vector3.up, leg.dir);
+                        Vector3[] offs = { perp * 30f, -perp * 30f, leg.dir * 40f };
+                        for (int i = 0; i < sizes.Count; i++)
+                        {
+                            if (!AmbientRoom(Threat.Cost(navy, sizes[i]))) break;
+                            var go = SpawnShip(navy, sizes[i], leg.point + offs[i % offs.Length], leg.point, 220f, 1, false, ambient: true);
+                            leg.ships.Add(go.GetComponent<Health>());
+                        }
+                    }
+                }
+                if (allPassed)
+                {
+                    // Left behind: patrols that aren't attacking go home.
+                    leg.done = true;
+                    foreach (var h in leg.ships)
+                    {
+                        if (h == null || h.IsDead) continue;
+                        var ai = h.GetComponent<EnemyShipAI>();
+                        if (ai && ai.Mode == EnemyShipAI.AttackMode.Active && ai.Assigned != null) continue;
+                        Despawn(h);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Any ambient ship far from every captain for a while sails off (and refunds its cost).</summary>
+        void DespawnStrays()
+        {
+            var b = Cfg;
+            var list = new List<Health>(ambientShips.Keys);
+            foreach (var h in list)
+            {
+                if (h == null || h.IsDead) { farSince.Remove(h); continue; }
+                float best = float.MaxValue;
+                foreach (var c in Captain.All)
+                    if (c && !c.IsSunk && !c.Escaped) best = Mathf.Min(best, Ballistics.FlatDistance(c.transform.position, h.transform.position));
+                if (best < b.strayDespawnRange) { farSince.Remove(h); continue; }
+                if (!farSince.TryGetValue(h, out float since)) { farSince[h] = Time.time; continue; }
+                if (Time.time - since >= b.strayDespawnTime) Despawn(h);
+            }
+        }
+
+        void Despawn(Health h)
+        {
+            ambientShips.Remove(h);
+            targetShips.Remove(h);
+            farSince.Remove(h);
+            pursuers.Remove(h);
+            if (h) Destroy(h.gameObject);
         }
 
         void UpdateObjective(Captain lead)
@@ -474,45 +616,22 @@ namespace Naval
             var ids = new List<string>();
             for (int i = 0; i < count; i++) ids.Add(Trinkets.RandomId());
 
-            if (escaped)
-            {
-                // Everyone home: every trinket survives. Each crewmate lost adds to the chance each one
-                // breaks, on a curve set by the share of the crew lost (in a crew of four: one lost 10%,
-                // two 25%, three 35%), so a crew of two that loses one has the same odds as four losing two.
-                float breakChance = BreakChance(CaptainsTotal - CaptainsReturned, CaptainsTotal);
-                foreach (var id in ids)
-                {
-                    if (Random.value < breakChance) TrinketsBroken.Add(id);
-                    else { TrinketsFound.Add(id); Trinkets.Add(id); }
-                }
-            }
-            else
-            {
-                // Everyone sank: half of what was found goes down with the ships.
-                int broken = Mathf.CeilToInt(ids.Count * 0.5f);
-                for (int i = 0; i < ids.Count; i++)
-                {
-                    if (i < broken) TrinketsBroken.Add(ids[i]);
-                    else { TrinketsFound.Add(ids[i]); Trinkets.Add(ids[i]); }
-                }
-            }
+            // Breaking (balance pass section 8): on the share of the crew lost, less for a deep run. A captain who
+            // disconnected counts neither as sunk nor in the crew.
+            int crew = Mathf.Max(1, Mathf.Min(CaptainsTotal, Captain.All.Count));
+            int sunk = 0;
+            foreach (var c in Captain.All) if (c && c.IsSunk && !returned.Contains(c)) sunk++;
+            var roll = TrinketBreak.Roll(ids, escaped, sunk, crew, MissionsCompleted, () => Random.value,
+                id => Trinkets.Get(id)?.tier ?? TrinketTier.Common, Cfg.effortPerTarget, Cfg.effortFloor);
+            foreach (var id in roll.kept) { TrinketsFound.Add(id); Trinkets.Add(id); }
+            TrinketsBroken.AddRange(roll.broken);
+            BreakChanceApplied = roll.chance;
+            EffortSaving = 1f - roll.effort;
             GameUI.OpenMenus++;
             SetObjective(escaped ? "Escaped!" : "All hands lost", HavenPoint, false);
             if (Net.IsServing) NetSession.Instance.HostResults();
         }
 
-        /// <summary>Chance each trinket found breaks when <paramref name="lost"/> of <paramref name="crew"/> captains sank
-        /// but the rest escaped: 0 with nobody lost, then 10% / 25% / 35% at a quarter / half / three
-        /// quarters of the crew lost (straight lines between).</summary>
-        public static float BreakChance(int lost, int crew)
-        {
-            if (lost <= 0 || crew <= 0) return 0f;
-            float f = Mathf.Clamp01(lost / (float)crew);
-            if (f <= 0.25f) return Mathf.Lerp(0f, 0.10f, f / 0.25f);
-            if (f <= 0.5f) return Mathf.Lerp(0.10f, 0.25f, (f - 0.25f) / 0.25f);
-            if (f <= 0.75f) return Mathf.Lerp(0.25f, 0.35f, (f - 0.5f) / 0.25f);
-            return Mathf.Lerp(0.35f, 0.45f, (f - 0.75f) / 0.25f);
-        }
 
         public void Restart()
         {
@@ -599,55 +718,73 @@ namespace Naval
                 // The bounding circle keeps a wide channel to everything already placed.
                 if (OpenWater(at, radius, 45f)) NetWorld.Island(at, radius, world);
             }
-            // Patrols along the way (none in the tutorial: it gets exactly the enemies it asks for).
+            // Patrol posts along the way (none in the tutorial: it gets exactly the enemies it asks for). Their
+            // ships come when the crew gets near (UpdatePatrols), paid from the ambient budget.
             if (!gentle && !PlaygroundCalm)
             foreach (float f in new[] { 0.3f, 0.55f, 0.8f })
             {
-                var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
                 Vector3 p = from + dir * (distance * f) + perp * Random.Range(-200f, 200f);
-                SpawnShip(navy, ShipSize.Small, p + perp * 30f, p, 220f, 1, false);
-                SpawnShip(navy, Random.value < 0.5f ? ShipSize.Small : ShipSize.Medium, p - perp * 30f, p, 220f, 1, false);
-                if (Random.value < 0.5f || Mission >= 2) SpawnShip(navy, ShipSize.Small, p + dir * 40f, p, 220f, 1, false);
+                legs.Add(new PatrolLeg { point = new Vector3(p.x, 0f, p.z), dir = dir });
             }
+        }
+
+        /// <summary>Ships around a point in a loose ring, the first at <paramref name="first"/> if given.</summary>
+        static Vector3 Ring(Vector3 t, int i, int n, float radius, float turn = 0f)
+        {
+            float a = (i + 0.5f) / Mathf.Max(1, n) * 360f + turn;
+            return t + Quaternion.Euler(0f, a, 0f) * Vector3.forward * radius;
+        }
+
+        /// <summary>A target's own ships from its budget (balance pass 5.2): the lead at <paramref name="leadAt"/>,
+        /// escorts in a ring. Returns the ships made.</summary>
+        List<GameObject> SpawnTargetGroup(Navy navy, float budget, Vector3 t, Vector3 leadAt, bool withLead, ShipSize leadCap,
+            float guard, int leadLoot, int escortLoot, float ring)
+        {
+            var made = new List<GameObject>();
+            var sizes = Threat.Fill(navy, budget, withLead, leadCap);
+            int escorts = withLead ? sizes.Count - 1 : sizes.Count;
+            float turn = Random.Range(0f, 360f);
+            for (int i = 0; i < sizes.Count; i++)
+            {
+                if (!RoomUnderCap) break;
+                bool lead = withLead && i == 0;
+                Vector3 at = lead ? leadAt : Ring(t, withLead ? i - 1 : i, escorts, ring, turn);
+                made.Add(SpawnShip(navy, sizes[i], at, t, guard, lead ? leadLoot : escortLoot, true, target: true));
+            }
+            return made;
         }
 
         void SpawnEncounter()
         {
             Vector3 t = TargetPoint;
-            // Later missions bring bigger escorts.
-            ShipSize escort = Mission >= 3 ? ShipSize.Large : Mission == 2 ? ShipSize.Medium : ShipSize.Small;
+            // The target's ships come from its budget: how many and how big follow the curve, not the mission.
+            float budget = TargetBudget;
             switch (EncounterType)
             {
                 case Encounter.Convoy when gentle:
                     // Two ships: one to plunder, one small escort.
                     SpawnShip(Navy.Merchant, ShipSize.Medium, t, t, 140f, 4, true);
-                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -90f), t, 160f, 1, true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -90f), t, 160f, 1, true, target: true);
                     break;
                 case Encounter.Convoy:
+                    // The merchants are the prize (no budget); their escorts are paid for.
                     SpawnShip(Navy.Merchant, ShipSize.Large, t, t, 140f, 4, true);
                     SpawnShip(Navy.Merchant, ShipSize.Medium, t + new Vector3(50f, 0f, 30f), t, 140f, 3, true);
                     SpawnShip(Navy.Merchant, ShipSize.Small, t + new Vector3(-50f, 0f, 20f), t, 140f, 2, true);
-                    SpawnShip(EnemyNavy, escort, t + new Vector3(0f, 0f, -90f), t, 160f, 1, true);
-                    SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(80f, 0f, -60f), t, 160f, 1, true);
-                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(-80f, 0f, -60f), t, 160f, 1, true);
+                    SpawnTargetGroup(EnemyNavy, budget, t, t + new Vector3(0f, 0f, -90f), true, ShipSize.Large, 160f, 1, 1, 95f);
                     break;
                 case Encounter.Fleet:
-                    // Later on the fleet is led by its nation's great galleon.
-                    SpawnShip(EnemyNavy, Mission >= 4 || (Mission >= 3 && Random.value < 0.5f) ? ShipSize.Flagship : ShipSize.Large, t, t, 150f, 5, true);
-                    SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(70f, 0f, -40f), t, 150f, 2, true);
-                    SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(-70f, 0f, -40f), t, 150f, 2, true);
-                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, -110f), t, 150f, 1, true);
-                    if (Mission >= 2) SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(0f, 0f, 110f), t, 150f, 1, true);
+                    // Later on the fleet is led by its nation's great galleon (when the budget runs to one).
+                    SpawnTargetGroup(EnemyNavy, budget, t, t, true, ShipSize.Flagship, 150f, 5, 2, 90f);
                     break;
                 case Encounter.Treasure:
                 {
-                    // A fat, fast merchant galleon full of gold, with a pair of escorts. It runs.
+                    // A fat, fast merchant galleon full of gold, with escorts. It runs.
                     var g = SpawnShip(Navy.Merchant, ShipSize.Flagship, t, t, 420f, 14, true);
                     treasureShip = g.GetComponent<Health>();
                     var gai = g.GetComponent<EnemyShipAI>();
                     gai.engageRange = 500f;
-                    SpawnShip(EnemyNavy, escort, t + new Vector3(70f, 0f, -60f), t, 220f, 1, true);
-                    SpawnShip(EnemyNavy, ShipSize.Medium, t + new Vector3(-70f, 0f, -60f), t, 220f, 1, true);
+                    SpawnTargetGroup(EnemyNavy, budget, t, t + new Vector3(70f, 0f, -60f), true, ShipSize.Large, 220f, 1, 1, 90f);
                     break;
                 }
                 case Encounter.Cove:
@@ -661,13 +798,8 @@ namespace Naval
                     }
                     NetWorld.Wreck(t + new Vector3(30f, 0f, 20f), world);
                     NetWorld.Wreck(t + new Vector3(-40f, 0f, -25f), world);
-                    int n = Mission >= 3 ? 5 : 4;
-                    for (int i = 0; i < n; i++)
-                    {
-                        float a = (i + 0.5f) / n * Mathf.PI * 2f;
-                        var s = SpawnShip(EnemyNavy, i == 0 ? escort : ShipSize.Small, t + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 110f, t, 170f, 2, true);
-                        s.GetComponent<EnemyShipAI>().tactic = Tactic.Ambush;
-                    }
+                    var ambushers = SpawnTargetGroup(EnemyNavy, budget, t, Ring(t, 0, 5, 110f), true, ShipSize.Large, 170f, 2, 2, 110f);
+                    foreach (var s in ambushers) s.GetComponent<EnemyShipAI>().tactic = Tactic.Ambush;
                     LootCrate.Scatter(t, 6, 25f);
                     break;
                 }
@@ -676,10 +808,11 @@ namespace Naval
                 case Encounter.Kraken:
                 {
                     var beast = EncounterType == Encounter.Leviathan ? Navy.Leviathan : EncounterType == Encounter.GiantWhale ? Navy.GiantWhale : Navy.Kraken;
+                    // The boss is free; it costs no budget and uses no tokens.
                     var m = SpawnShip(beast, ShipSize.Flagship, t, t, 320f, EncounterType == Encounter.Leviathan ? 20 : 22, true);
                     m.GetComponent<EnemyShipAI>().engageRange = 600f;
-                    // Two navy ships are already fighting it when the pirates arrive (playtest 10).
-                    if (!PlaygroundCalm) Rivals(m.transform, t, null);
+                    // Navy ships are already fighting it when the pirates arrive (playtest 10): half the budget.
+                    if (!PlaygroundCalm) Rivals(m.transform, t, null, budget * 0.5f);
                     break;
                 }
                 case Encounter.Escort:
@@ -689,12 +822,12 @@ namespace Naval
                     go.transform.SetParent(world, true);
                     go.name = "Captured Prize";
                     var ph = go.GetComponent<Health>();
-                    ph.SetMaxHealth(ph.maxHealth * 1.6f * Toughness, true);
+                    // An ally: its hull grows with the enemies' damage, and with the crew that guards it.
+                    ph.SetMaxHealth(ph.maxHealth * 1.6f * DmgScale * BalanceConfig.ByCrew(Cfg.allyCrew, CrewN), true);
                     prize = go.AddComponent<TowedPrize>();
                     BossEvents.Send(prize, ph, TowedPrize.EvPrize, null, t);
                     ph.Died += _ => PrizeLost();
-                    SpawnShip(EnemyNavy, escort, t + new Vector3(70f, 0f, -50f), t, 150f, 2, true);
-                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(-70f, 0f, -40f), t, 150f, 1, true);
+                    SpawnTargetGroup(EnemyNavy, budget, t, t + new Vector3(70f, 0f, -50f), true, ShipSize.Large, 150f, 2, 1, 80f);
                     // The rendezvous lies further on, roughly the way the voyage is heading.
                     Vector3 on = Flat(t - lastTargetFrom);
                     on = on.sqrMagnitude > 1f ? on.normalized : Vector3.forward;
@@ -708,51 +841,62 @@ namespace Naval
                     go.transform.SetParent(world, true);
                     go.name = "Tortuga";
                     var th = go.GetComponent<Health>();
-                    th.SetMaxHealth(2600f * Toughness, true);
+                    th.SetMaxHealth(2600f * DmgScale * BalanceConfig.ByCrew(Cfg.allyCrew, CrewN), true);
                     tortuga = go.GetComponent<Tortuga>();
                     th.Died += _ => TortugaLost();
-                    SpawnBesiegers(t, Mission >= 3 ? 4 : 3, 260f);
+                    // Five siege waves, each a quarter of the target budget: this one and four more later.
+                    siegeWavesLeft = 4;
+                    SpawnBesiegers(t, budget * 0.25f, 260f);
                     break;
                 }
                 case Encounter.Ghost:
                 {
-                    var lead = SpawnShip(Navy.Ghost, Mission >= 3 ? ShipSize.Flagship : ShipSize.Large, t, t, 220f, 6, true);
-                    var g1 = SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(80f, 0f, -50f), t, 220f, 3, true);
-                    var g2 = SpawnShip(Navy.Ghost, ShipSize.Medium, t + new Vector3(-80f, 0f, -50f), t, 220f, 3, true);
-                    if (!PlaygroundCalm) Rivals(lead.transform, t, new[] { g1, g2 });
+                    // The ghost lead is the "boss" (free); its escorts and the rival navy share the budget.
+                    var leadSize = Unl(c => c.FlagshipUnlocked) ? ShipSize.Flagship : Unl(c => c.LargeUnlocked) ? ShipSize.Large : ShipSize.Medium;
+                    var lead = SpawnShip(Navy.Ghost, leadSize, t, t, 220f, 6, true);
+                    var escorts = SpawnTargetGroup(Navy.Ghost, budget * 0.5f, t, t, false, leadSize > ShipSize.Small ? leadSize - 1 : ShipSize.Small, 220f, 3, 3, 90f);
+                    if (!PlaygroundCalm) Rivals(lead.transform, t, escorts.ToArray(), budget * 0.5f);
                     break;
                 }
                 default:
                     var fort = NetWorld.Fort(t, world);
                     var fh = fort.GetComponent<Health>();
-                    fh.SetMaxHealth(fh.maxHealth * Toughness * InfamyHealth, true);
+                    // A single structure takes fire from every captain: its hull grows with the crew's damage and size.
+                    fh.SetMaxHealth(fh.maxHealth * HullScale * BalanceConfig.ByCrew(Cfg.bossCrew, CrewN), true);
+                    fh.outgoingDamageMul = DmgScale;
                     var fg = fort.GetComponent<Fort>();
-                    if (fg) { fg.inaccuracyDeg *= Mathf.Lerp(1f, 0.45f, Infamy01); fg.wildShotChance = Mathf.Lerp(fg.wildShotChance, 0.08f, Infamy01); }
+                    if (fg && Crew)
+                    {
+                        float k = Crew.AccuracyT;
+                        fg.inaccuracyDeg *= Mathf.Lerp(Cfg.spreadMul.x, Cfg.spreadMul.y, k);
+                        fg.wildShotChance *= Mathf.Lerp(1f, Cfg.wildVolley.y / Mathf.Max(0.01f, Cfg.wildVolley.x), k);
+                    }
                     encounterShips.Add(fh);
+                    float fortXp = 200f * Mathf.Pow(HullScale, Cfg.xpExp);
                     fh.Died += _ =>
                     {
                         OnShipSunk();
-                        AwardKill(fh, 200f * Toughness, "the fort");
+                        AwardKill(fh, fortXp, "the fort");
                         CheckCleared();
                     };
-                    SpawnShip(EnemyNavy, escort, t + new Vector3(0f, 0f, -110f), t, 180f, 1, true);
-                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(90f, 0f, -80f), t, 180f, 1, true);
+                    SpawnTargetGroup(EnemyNavy, budget, t, t + new Vector3(0f, 0f, -110f), true, ShipSize.Large, 180f, 1, 1, 105f);
                     break;
             }
         }
 
-        /// <summary>Monster and ghost targets: two navy ships already locked in a fight with <paramref name="foe"/>
-        /// at the site. They don't have to be sunk to clear the target. Ghost ships in <paramref name="hunters"/>
-        /// turn on the navy ships in return (until a pirate comes close).</summary>
-        void Rivals(Transform foe, Vector3 t, GameObject[] hunters)
+        /// <summary>Monster and ghost targets: navy ships already locked in a fight with <paramref name="foe"/>
+        /// at the site, from <paramref name="budget"/>. They don't have to be sunk to clear the target. Ghost ships
+        /// in <paramref name="hunters"/> turn on the navy ships in return (until a pirate comes close).</summary>
+        void Rivals(Transform foe, Vector3 t, GameObject[] hunters, float budget)
         {
-            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
-            var sizes = new[] { Mission >= 3 ? ShipSize.Large : ShipSize.Medium, ShipSize.Medium };
-            for (int i = 0; i < 2; i++)
+            var navy = Threat.PickNavy();
+            var sizes = Threat.Fill(navy, Mathf.Max(budget, Threat.Cost(navy, ShipSize.Small)), true, ShipSize.Large, 4);
+            for (int i = 0; i < sizes.Count; i++)
             {
-                float a = Random.Range(0f, 360f) + i * 180f;
+                if (!RoomUnderCap) break;
+                float a = Random.Range(0f, 360f) + i * (360f / sizes.Count);
                 Vector3 p = t + Quaternion.Euler(0f, a, 0f) * Vector3.forward * 110f;
-                var go = SpawnShip(navy, sizes[i], p, t, 200f, 2, false);
+                var go = SpawnShip(navy, sizes[i], p, t, 200f, 2, false, target: true);
                 var ai = go.GetComponent<EnemyShipAI>();
                 ai.siegeTarget = foe;
                 ai.engageRange = 300f;
@@ -804,68 +948,63 @@ namespace Naval
             return h;
         }
 
-        /// <summary>Enemy health and XP multiplier for the current mission.</summary>
-        float Toughness => 1f + 0.2f * (Mission - 1);
+        /// <summary>No packs or patrols near a monster or ghost site while it's being fought (any captain's view).</summary>
+        bool QuietSiteAny() => QuietSite(LeadCaptain());
 
-        [Header("Infamy")]
-        [Tooltip("Every ship sunk makes the navies send tougher ships: this much extra health per kill.")]
-        public float healthPerKill = 0.02f;
-        [Tooltip("Kills at which infamy is full: the most health, the best gunners.")]
-        public int killsForFullInfamy = 45;
-
-        /// <summary>0..1: how hard the navies are trying, from the ships sunk this run.</summary>
-        public float Infamy01 => Mathf.Clamp01(ShipsSunk / (float)Mathf.Max(1, killsForFullInfamy));
-
-        /// <summary>Extra health for ships that spawn now (up to +120% at full infamy).</summary>
-        float InfamyHealth => 1f + Mathf.Min(ShipsSunk, killsForFullInfamy) * healthPerKill;
-
-        /// <summary>Sharper gunners as infamy grows: tighter spread, fewer wild volleys, quicker reloads.</summary>
-        void ApplyInfamy(EnemyShipAI ai)
+        /// <summary>How sharp the gunners are follows the curve (balance pass 4.4; infamy no longer counts):
+        /// tighter spread, fewer wild volleys and quicker reloads towards the peak, easing off in the relief.</summary>
+        void ApplyShape(EnemyShipAI ai)
         {
-            float f = Infamy01;
-            ai.inaccuracyDeg *= Mathf.Lerp(1f, 0.45f, f);
-            ai.wildVolleyChance = Mathf.Lerp(ai.wildVolleyChance, 0.08f, f);
-            ai.broadsideReload *= Mathf.Lerp(1f, 0.75f, f);
-            ai.swivelReload *= Mathf.Lerp(1f, 0.75f, f);
-            ai.mortarReload *= Mathf.Lerp(1f, 0.7f, f);
-            ai.chaseReload *= Mathf.Lerp(1f, 0.75f, f);
+            if (Crew == null) return;
+            var b = Cfg;
+            float k = Crew.AccuracyT;
+            ai.inaccuracyDeg *= Mathf.Lerp(b.spreadMul.x, b.spreadMul.y, k);
+            ai.wildVolleyChance *= Mathf.Lerp(1f, b.wildVolley.y / Mathf.Max(0.01f, b.wildVolley.x), k);
+            float reload = Mathf.Lerp(b.reloadMul.x, b.reloadMul.y, k);
+            ai.broadsideReload *= reload;
+            ai.swivelReload *= reload;
+            ai.mortarReload *= reload;
+            ai.chaseReload *= reload;
         }
 
-        void OnShipSunk()
-        {
-            ShipsSunk++;
-            int tier = killsForFullInfamy / 4;
-            if (tier > 0 && ShipsSunk % tier == 0 && ShipsSunk <= killsForFullInfamy)
-            {
-                string msg = ShipsSunk >= killsForFullInfamy
-                    ? "Your infamy is legend: the navies send their finest crews."
-                    : "Your infamy grows: the navies send tougher ships and sharper gunners.";
-                RunLog.Post(msg, new Color(1f, 0.55f, 0.3f));
-            }
-        }
+        /// <summary>Ships sunk this run (a stat for the HUD; it no longer touches any enemy value).</summary>
+        void OnShipSunk() => ShipsSunk++;
 
-        GameObject SpawnShip(Navy navy, ShipSize size, Vector3 pos, Vector3 guard, float guardRadius, int loot, bool encounter)
+        /// <param name="ambient">Patrol, pack, pursuer or raider: paid from the ambient budget, refunded when it goes.</param>
+        /// <param name="target">One of the target's own ships (paid from the target budget; counted for the overlay).</param>
+        GameObject SpawnShip(Navy navy, ShipSize size, Vector3 pos, Vector3 guard, float guardRadius, int loot, bool encounter, bool ambient = false, bool target = false)
         {
             var rot = Quaternion.Euler(0f, Random.value * 360f, 0f);
-            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, navy, size, encounter);
+            // Extra weapons are rolled less often while the crew is learning (sent to clients with the ship).
+            float weaponMul = Crew ? Mathf.Lerp(Cfg.extraWeaponMul.x, Cfg.extraWeaponMul.y, Crew.AccuracyT) : 1f;
+            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, navy, size, encounter, weaponMul);
             go.transform.SetParent(world, true);
             var ai = go.GetComponent<EnemyShipAI>();
             ai.guardPoint = guard;
             ai.guardRadius = guardRadius;
             ai.hasGuardPoint = true;
-            ApplyInfamy(ai);
+            ApplyShape(ai);
             var h = go.GetComponent<Health>();
-            float hp = Toughness * InfamyHealth;
-            if (gentle) { hp *= 0.6f; ai.inaccuracyDeg *= 1.8f; ai.broadsideReload *= 1.5f; }
-            h.SetMaxHealth(h.maxHealth * hp, true);
+            // Hull follows the crew's damage and damage follows the crew's hull (balance pass 4.1, 4.2), read
+            // once now and never changed on a live ship. A boss takes fire from every captain, so it grows with the crew.
+            float nationMult = h.maxHealth / Threat.BaseHull(size);
+            float hp = HullScale;
+            if (Threat.IsMonster(navy)) hp *= BalanceConfig.ByCrew(Cfg.bossCrew, CrewN);
+            float gentleMul = gentle ? 0.6f : 1f;
+            if (gentle) { ai.inaccuracyDeg *= 1.8f; ai.broadsideReload *= 1.5f; }
+            h.SetMaxHealth(h.maxHealth * hp * gentleMul, true);
+            h.outgoingDamageMul = DmgScale;
+            float cost = Threat.Cost(navy, size);
+            ai.ThreatCost = cost;
+            ai.Ambient = ambient;
+            if (ambient) ambientShips[h] = cost;
+            else if (target) targetShips[h] = cost;
             if (encounter) encounterShips.Add(h);
-            // Tougher ships are worth more: XP follows the hull they spawn with (mission and infamy) and
-            // how many guns they carry, so late-game kills keep levels coming.
-            float xp = size switch { ShipSize.Small => 50f, ShipSize.Medium => 95f, ShipSize.Large => 170f, _ => 420f };
+            // XP follows how tough the ship really is: its nation's hull and the crew's scaling (balance pass 7.1).
+            float xp = Threat.BaseXP(size) * Mathf.Pow(Mathf.Max(0.05f, nationMult * HullScale), Cfg.xpExp);
             if (navy == Navy.Merchant) xp *= 0.7f;
-            xp *= hp / (gentle ? 0.6f : 1f);
             xp *= 1f + 0.12f * ai.ExtraWeapons;
-            string what = $"a {size.ToString().ToLower()} {Navies.Style(navy).name} ship";
+            string what = Threat.IsMonster(navy) ? $"the {Navies.Style(navy).name}" : $"a {size.ToString().ToLower()} {Navies.Style(navy).name} ship";
             h.Died += _ =>
             {
                 OnShipSunk();
@@ -878,33 +1017,37 @@ namespace Naval
 
 
         /// <summary>
-        /// A pack of ships turns up a few hundred metres off, and the packs grow as the run goes on:
-        /// a steady stream of things to sink.
+        /// A pack of ships turns up a few hundred metres off, as many as the ambient budget allows: a steady
+        /// stream of things to sink that never piles up past what the crew can take.
         /// </summary>
         void SpawnWave(Captain lead)
         {
-            int alive = 0;
-            foreach (var h in Health.All) if (h != null && !h.IsDead && h.team != 0) alive++;
-            if (alive >= maxEnemiesAlive) return;
-
-            float minutes = Elapsed / 60f;
-            // Waves grow every 3 minutes (was 2): by minute 4 the old curve brought more hull than a sloop can sink.
-            int count = Mathf.Min(1 + Mathf.FloorToInt(minutes / 3f) + Random.Range(0, 2), 4);
-            count = Mathf.Min(count, maxEnemiesAlive - alive);
-            float mediumChance = Mathf.Clamp01(minutes / 10f);
-
-            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
-            // Penguins and dolphins come in flocks and pods; smaller ships, but more of them.
-            if (navy == Navy.Penguin || navy == Navy.Dolphin) { count = Mathf.Min(count + 2, maxEnemiesAlive - alive + 1); mediumChance *= 0.4f; }
+            var navy = Threat.PickNavy();
+            bool flock = navy == Navy.Penguin || navy == Navy.Dolphin;
+            int most = flock ? 6 : 4;
             // From off to one side or astern, never straight ahead into the route.
             Vector3 back = -Ballistics.Flat(lead.transform.forward);
             Vector3 dir = Quaternion.Euler(0f, Random.Range(-110f, 110f), 0f) * back;
             Vector3 p = lead.transform.position + dir * Random.Range(260f, 340f);
             Vector3 across = Vector3.Cross(Vector3.up, dir);
-            for (int i = 0; i < count; i++)
+            var sizes = new List<ShipSize>();
+            float room = AmbientBudget - AmbientThreat;
+            for (int i = 0; i < most; i++)
             {
-                var size = Random.value < mediumChance ? ShipSize.Medium : ShipSize.Small;
-                var go = SpawnShip(navy, size, p + across * ((i - (count - 1) * 0.5f) * 40f), lead.transform.position, 260f, 1, false);
+                var size = ShipSize.Small;
+                float r = Random.value;
+                if (!flock && Threat.Unlocked(ShipSize.Large) && r < 0.12f) size = ShipSize.Large;
+                else if (Threat.Unlocked(ShipSize.Medium) && r < (flock ? 0.15f : 0.4f)) size = ShipSize.Medium;
+                float cost = Threat.Cost(navy, size);
+                if (cost > room + 0.001f) { size = ShipSize.Small; cost = Threat.Cost(navy, size); }
+                if (cost > room + 0.001f) break;   // the budget is spent: skip, never queue
+                sizes.Add(size);
+                room -= cost;
+            }
+            for (int i = 0; i < sizes.Count; i++)
+            {
+                if (!AmbientRoom(Threat.Cost(navy, sizes[i]))) break;
+                var go = SpawnShip(navy, sizes[i], p + across * ((i - (sizes.Count - 1) * 0.5f) * 40f), lead.transform.position, 260f, 1, false, ambient: true);
                 go.GetComponent<EnemyShipAI>().engageRange = 450f;
             }
         }
@@ -915,16 +1058,14 @@ namespace Naval
             if (lead == null) return;
             int alive = 0;
             foreach (var h in pursuers) if (h != null && !h.IsDead) alive++;
-            var sizes = new List<ShipSize>();
-            int m = MissionsCompleted;
-            if (gentle) sizes.Add(ShipSize.Small);
-            else if (m <= 1) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Small); }
-            else if (m == 2) { sizes.Add(ShipSize.Small); sizes.Add(ShipSize.Medium); }
-            else { sizes.Add(ShipSize.Medium); sizes.Add(ShipSize.Medium); if (m >= 4) sizes.Add(m >= 6 && Random.value < 0.35f ? ShipSize.Flagship : ShipSize.Large); }
             int room = Mathf.Max(0, maxPursuers - alive);
             if (room == 0) return;
-
-            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            // As many as the ambient budget allows (pursuers come first when sources fire together), up to three,
+            // led by a flagship once the curve has unlocked them.
+            var navy = Threat.PickNavy();
+            float money = AmbientBudget - AmbientThreat;
+            if (money < Threat.Cost(navy, ShipSize.Small) - 0.001f || !RoomUnderCap) return;   // skipped, never queued
+            var sizes = gentle ? new List<ShipSize> { ShipSize.Small } : Threat.Fill(navy, money, true, ShipSize.Flagship, 3);
             PursuerName = Random.value < 0.5f ? "bounty hunters" : $"{Navies.Style(navy).name} hunters";
             // They come from astern, out of sight.
             Vector3 back = -Ballistics.Flat(lead.transform.forward);
@@ -933,7 +1074,8 @@ namespace Naval
             Vector3 across = Vector3.Cross(Vector3.up, back.normalized);
             for (int i = 0; i < sizes.Count && i < room; i++)
             {
-                var go = SpawnShip(navy, sizes[i], p + across * ((i - (sizes.Count - 1) * 0.5f) * 45f), lead.transform.position, 250f, 1, false);
+                if (!AmbientRoom(Threat.Cost(navy, sizes[i])) && !(gentle && i == 0)) break;
+                var go = SpawnShip(navy, sizes[i], p + across * ((i - (sizes.Count - 1) * 0.5f) * 45f), lead.transform.position, 250f, 1, false, ambient: true);
                 go.GetComponent<EnemyShipAI>().engageRange = 5000f;
                 pursuers.Add(go.GetComponent<Health>());
             }
@@ -1063,26 +1205,31 @@ namespace Naval
                 if (!tortugaSafe) TortugaSafe(at);
                 return false;
             }
-            if (Time.time >= nextSiegeWaveAt && tortuga.SecondsLeft > 15f)
+            if (Time.time >= nextSiegeWaveAt && tortuga.SecondsLeft > 15f && siegeWavesLeft > 0)
             {
                 nextSiegeWaveAt = Time.time + 24f;
-                SpawnBesiegers(at, Mission >= 3 ? 3 : 2, 320f);
+                siegeWavesLeft--;
+                SpawnBesiegers(at, TargetBudget * 0.25f, 320f);
             }
             SetObjective($"Escort Tortuga until it dives: {Mathf.CeilToInt(tortuga.SecondsLeft)} s, Tortuga hull {Mathf.RoundToInt(tortuga.Health.Normalized * 100f)}%", at, true);
             return true;
         }
 
-        /// <summary>A squadron that lays siege to Tortuga, coming in from one side.</summary>
-        void SpawnBesiegers(Vector3 at, int n, float distance)
+        /// <summary>A squadron that lays siege to Tortuga, coming in from one side: <paramref name="budget"/> of
+        /// the target budget (a quarter per wave).</summary>
+        void SpawnBesiegers(Vector3 at, float budget, float distance)
         {
             Vector3 from = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
             Vector3 p = at + from * distance;
             Vector3 across = Vector3.Cross(Vector3.up, from);
-            var navy = Navies.Warlike[Random.Range(0, Navies.Warlike.Length)];
+            var navy = Threat.PickNavy();
+            var sizes = Threat.Fill(navy, Mathf.Max(budget, Threat.Cost(navy, ShipSize.Small)), true, ShipSize.Large, 5);
+            int n = sizes.Count;
             for (int i = 0; i < n; i++)
             {
-                var size = i == 0 && Mission >= 3 ? ShipSize.Large : i == 0 ? ShipSize.Medium : ShipSize.Small;
-                var go = SpawnShip(navy, size, p + across * ((i - (n - 1) * 0.5f) * 45f), at, 200f, 1, false);
+                if (!RoomUnderCap) break;
+                var size = sizes[i];
+                var go = SpawnShip(navy, size, p + across * ((i - (n - 1) * 0.5f) * 45f), at, 200f, 1, false, target: true);
                 var ai = go.GetComponent<EnemyShipAI>();
                 ai.engageRange = 300f;
                 if (tortuga) ai.siegeTarget = tortuga.transform;
@@ -1098,7 +1245,7 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c == null || c.IsSunk) continue;
-                c.AddXP(220f * Toughness, "Tortuga saved");
+                c.AddXP(220f * Mathf.Pow(DmgScale, Cfg.xpExp), "Tortuga saved");
                 c.Health.Heal(c.Health.maxHealth);   // the castle's shipwrights patch you up
             }
             CheckCleared();
@@ -1118,11 +1265,16 @@ namespace Naval
             Vector3 from = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
             Vector3 p = at + from * 300f;
             Vector3 across = Vector3.Cross(Vector3.up, from);
-            int n = Mission >= 3 ? 3 : 2;
+            // Paid from the ambient budget: if it's spent, this wave of raiders is skipped.
+            float money = AmbientBudget - AmbientThreat;
+            if (money < Threat.Cost(EnemyNavy, ShipSize.Small) - 0.001f || !RoomUnderCap) return;
+            var sizes = Threat.Fill(EnemyNavy, money, true, ShipSize.Medium, 3);
+            int n = sizes.Count;
             for (int i = 0; i < n; i++)
             {
-                var size = i == 0 && Mission >= 3 ? ShipSize.Medium : ShipSize.Small;
-                var go = SpawnShip(EnemyNavy, size, p + across * ((i - (n - 1) * 0.5f) * 40f), at, 250f, 1, false);
+                var size = sizes[i];
+                if (!AmbientRoom(Threat.Cost(EnemyNavy, size))) break;
+                var go = SpawnShip(EnemyNavy, size, p + across * ((i - (n - 1) * 0.5f) * 40f), at, 250f, 1, false, ambient: true);
                 var ai = go.GetComponent<EnemyShipAI>();
                 ai.engageRange = 400f;
                 ai.cutTarget = prize.transform;
@@ -1136,7 +1288,7 @@ namespace Naval
             Vector3 at = prize.transform.position;
             RunLog.Post("The prize is delivered! Its cargo is yours.", new Color(0.5f, 1f, 0.6f));
             LootCrate.Scatter(at, 12 + 2 * Mission, 20f);
-            foreach (var c in Captain.All) if (c != null && !c.IsSunk) c.AddXP(180f * Toughness, "Prize delivered");
+            foreach (var c in Captain.All) if (c != null && !c.IsSunk) c.AddXP(180f * Mathf.Pow(DmgScale, Cfg.xpExp), "Prize delivered");
             FX.Splash(at, 2.5f);
             Destroy(prize.gameObject);
             prize = null;
@@ -1226,6 +1378,7 @@ namespace Naval
         {
             w.Write((byte)Phase); w.Write((short)CaptainsReturned); w.Write(CargoDelivered); w.Write((short)TrinketsEarned);
             w.Write(string.Join(",", TrinketsFound)); w.Write(string.Join(",", TrinketsBroken));
+            w.Write(BreakChanceApplied); w.Write(EffortSaving);
         }
 
         /// <summary>Client: the run is over. The trinkets found are this player's to keep too.</summary>
@@ -1234,6 +1387,7 @@ namespace Naval
             var phase = (RunPhase)r.ReadByte();
             CaptainsReturned = r.ReadInt16(); CargoDelivered = r.ReadInt32(); TrinketsEarned = r.ReadInt16();
             string found = r.ReadString(), broken = r.ReadString();
+            BreakChanceApplied = r.ReadSingle(); EffortSaving = r.ReadSingle();
             TrinketsFound.Clear(); TrinketsBroken.Clear();
             if (found.Length > 0) TrinketsFound.AddRange(found.Split(','));
             if (broken.Length > 0) TrinketsBroken.AddRange(broken.Split(','));

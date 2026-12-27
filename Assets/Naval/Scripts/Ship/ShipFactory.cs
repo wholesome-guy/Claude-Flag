@@ -92,7 +92,7 @@ namespace Naval
         /// gunnery and tactics (EnemyShipAI). Every ship also rolls a random set of extra weapons (swivels,
         /// a mortar, chase guns, a barrel rack), weighted by its navy's taste. This runs under the spawn's
         /// random seed, so every machine builds the same ship.</summary>
-        public static GameObject CreateEnemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size)
+        public static GameObject CreateEnemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size, float weaponMul = 1f)
         {
             var style = Navies.Style(navy);
             var design = ShipDesigns.For(navy);
@@ -118,7 +118,7 @@ namespace Naval
             b.ornament = design.ornament;
             b.hideRamLog = navy is Navy.Narwhal or Navy.Whale;
             // Extra weapons: small ships carry fewer, big ones more.
-            float sizeBoost = size switch { ShipSize.Small => 0.7f, ShipSize.Medium => 1f, ShipSize.Large => 1.3f, _ => 10f };
+            float sizeBoost = size switch { ShipSize.Small => 0.7f, ShipSize.Medium => 1f, ShipSize.Large => 1.3f, _ => 10f } * weaponMul;
             b.swivelGuns = Random.value < style.swivelChance * sizeBoost;
             b.mortar = (size != ShipSize.Small || navy == Navy.Scorpion) && Random.value < style.mortarChance * sizeBoost;
             b.chaseCannons = Random.value < style.chaseChance * sizeBoost;

@@ -1078,6 +1078,13 @@ namespace Naval
             }
             if (run.TrinketsFound.Count + run.TrinketsBroken.Count == 0)
                 UIKit.Text(new Rect(x + 8, y, w, 20), "None this time - each target beaten finds one.", 12, UIKit.Muted);
+            else if (run.BreakChanceApplied > 0.001f)
+            {
+                // What applied, and how much a deep run saved.
+                string chance = won ? $"Break chance {Mathf.RoundToInt(run.BreakChanceApplied * 100f)}% each" : $"About {Mathf.RoundToInt(run.BreakChanceApplied * 100f)}% lost with the ships, the least rare first";
+                string deep = run.EffortSaving > 0.005f ? $"   ·   Deep run: -{Mathf.RoundToInt(run.EffortSaving * 100f)}% breakage" : "";
+                UIKit.Text(new Rect(x + 8, y + 2, w - 16, 18), chance + deep, 12, UIKit.Muted);
+            }
             if (!won)
                 UIKit.Text(new Rect(x, r.yMax - 110, w, 18), $"Tip: after {run.havenOpensAfter} targets a haven opens - escape to keep every trinket.", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 

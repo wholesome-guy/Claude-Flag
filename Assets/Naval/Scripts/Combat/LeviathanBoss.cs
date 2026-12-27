@@ -186,7 +186,8 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c.IsSunk || Ballistics.HullDistance(c, head) > BiteRange) continue;
-                c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health);   // the shove is local, on breach
+                Health.TelegraphedHit = true;
+                try { c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health); } finally { Health.TelegraphedHit = false; }   // the shove is local, on breach
             }
             // Navy ships in reach are bitten too (playtest 10: monsters attack everyone).
             var navy = BossEvents.NearestNavy(head, BiteRange + 30f);

@@ -18,7 +18,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 
 ## PRIORITY (you)
 
-1. [ ] **Balance pass** over the whole game: enemy counts and fire rates (too many ships attack at once, from Playtest 11), boss health and damage, card and trinket numbers, XP curve, the too-easy late game, and the new nation tactics in real fights
+1. [x] **Balance pass** (system built 27 Dec, see `Docs/BalancePass.md`: crew value, curve, threat budget, attack director, hit caps, XP, trinket breaking; card and trinket numbers are follow-ups; co-op untested) over the whole game: enemy counts and fire rates (too many ships attack at once, from Playtest 11), boss health and damage, card and trinket numbers, XP curve, the too-easy late game, and the new nation tactics in real fights
 2. [ ] **"Number go up" feeling, polish and game juice**: rewards that visibly count up (XP, level, loot, goods), satisfying hit and sink feedback, screen shake, hit-stop, sound stings and UI pops, so every gain feels big
 
 ## Features to build now
@@ -39,6 +39,9 @@ Features first, then one balance pass over everything, then performance. Co-op p
   - [x] Giraffe: spots on the neck
   - [x] Whale: the bow reads as an oval, not a whale
   - [x] Leviathan: the body is good; the face is too blocky
+- [ ] **Solo and co-op split** (your idea, 27 Dec): solo has no upgrade timer, so a level-up's card choice comes at once; co-op keeps the timer
+- [ ] **Flagships for solo**: at the peak a solo target budget is 12 and a lead may cost at most half (6), so solo fleets top out at a Large lead (a flagship costs 8). Options: let solo leads take up to 70% of the budget, or a solo-only flagship chance once G passes the peak, or raise the solo budget. Decide with the solo split
+- [ ] Card and trinket retune (caps, stacking, Kite Rig, Diving Bell): balance-pass follow-ups, waiting on you
 - [ ] Music (optional): what we have is good. Search for or generate music and let you hear it first
 
 ## Release
@@ -86,7 +89,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Playground: the results button is "Back to playground" and opens the title with the playground panel
 - [x] Far horizon islands fade into the fog instead of popping, and drift with the camera so you rarely close on them
 - [x] Playground: sea monster and ghost targets come with no other ships (no patrols, waves, rival navies or avengers; leftovers cleared)
-- [ ] Balance: **too many ships attack at once and overwhelm the player** (raider and siege-wave rates, how many ships may fire at one player at a time)
+- [x] Balance: **too many ships attack at once and overwhelm the player** (attack director, 27 Dec) (raider and siege-wave rates, how many ships may fire at one player at a time)
 - [ ] Co-op check of all of the above
 
 ## Playtest 10 feedback (27 Dec)

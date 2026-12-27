@@ -547,7 +547,7 @@ namespace Naval
             Sfx.Play(Sfx.Kind.DeepImpact, at, 1f);
             ShipCamera.Shake(at, 0.6f, 260f);
             BossEvents.ShoveLocal(at, SlamRange + 12f, 16f, 4f);
-            if (hurt) BossEvents.HurtNear(at, SlamRange, SlamDamage, health);
+            if (hurt) BossEvents.HurtNear(at, SlamRange, SlamDamage, health, telegraphed: true);
         }
 
         public void OnBossEvent(byte kind, Health target, Vector3 pos)
@@ -656,7 +656,7 @@ namespace Naval
                         {
                             phase = Phase.Breach; phaseStart = Time.time; rising = true; riseAt = -1f;
                             Vector3 rv = rb.linearVelocity; rv.y = 26f; rb.linearVelocity = rv;
-                            BossEvents.HurtNear(new Vector3(rb.position.x, sea, rb.position.z), RiseRange, RiseDamage, health);
+                            BossEvents.HurtNear(new Vector3(rb.position.x, sea, rb.position.z), RiseRange, RiseDamage, health, telegraphed: true);
                         }
                         else if (since > SoundTime * 2.5f && riseAt < 0f) { if (buoy) buoy.enabled = true; phase = Phase.Cruise; phaseStart = Time.time; }
                         break;

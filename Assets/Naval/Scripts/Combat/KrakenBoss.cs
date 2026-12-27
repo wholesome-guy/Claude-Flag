@@ -466,7 +466,7 @@ namespace Naval
                 if (s.target && Net.IsAuthority && !s.target.IsDead)
                 {
                     if (!s.grab) s.target.TakeDamage(SlamDamage, deck, health);
-                    else if (s.primary) { s.target.TakeDamage(GrabDamage, deck, health); grabs.Add(new Grab { h = s.target, until = Time.time + s.hold, startY = FloatHeight(s.target.transform), born = Time.time }); }
+                    else if (s.primary) { Health.TelegraphedHit = true; try { s.target.TakeDamage(GrabDamage, deck, health); } finally { Health.TelegraphedHit = false; } grabs.Add(new Grab { h = s.target, until = Time.time + s.hold, startY = FloatHeight(s.target.transform), born = Time.time }); }
                 }
                 var me = Captain.Local;
                 if (me && s.target == me.Health)

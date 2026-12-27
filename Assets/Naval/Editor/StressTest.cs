@@ -68,7 +68,7 @@ namespace Naval.EditorTools
                     DebugPanel.God = true;
                     RunHUD.PassTitle();
                     var run = RunDirector.Instance;
-                    run.maxEnemiesAlive = 0;   // no natural waves: the load is ours alone
+                    run.waveInterval = 1e9f;   // no natural packs: the load is ours alone
                     if (run.Phase == RunPhase.Haven) run.SetSail();
                     Go(Step.WarmCalm);
                     break;

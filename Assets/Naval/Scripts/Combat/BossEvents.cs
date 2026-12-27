@@ -60,10 +60,17 @@ namespace Naval
             rb.AddForce(away.normalized * speed * k + Vector3.up * up, ForceMode.VelocityChange);
         }
 
-        /// <summary>Host: hurt every pirate whose hull is within range of a point, more the closer.</summary>
-        public static void HurtNear(Vector3 at, float range, float damage, Health source, float minShare = 0.35f)
+        /// <summary>Host: hurt every pirate whose hull is within range of a point, more the closer.
+        /// <paramref name="telegraphed"/>: a big hit the player was warned of (capped at 60% of hull, not 35%).</summary>
+        public static void HurtNear(Vector3 at, float range, float damage, Health source, float minShare = 0.35f, bool telegraphed = false)
         {
             if (!Net.IsAuthority) return;
+            Health.TelegraphedHit = telegraphed;
+            try { HurtNearInner(at, range, damage, source, minShare); } finally { Health.TelegraphedHit = false; }
+        }
+
+        static void HurtNearInner(Vector3 at, float range, float damage, Health source, float minShare)
+        {
             foreach (var c in Captain.All)
             {
                 if (c == null || c.IsSunk || c.Escaped) continue;

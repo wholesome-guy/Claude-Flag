@@ -10,7 +10,9 @@ namespace Naval
     public class ShipTelegraph : MonoBehaviour, IBossEvents
     {
         public const byte EvBroadsideRight = 220, EvBroadsideLeft = 221, EvChase = 222, EvRam = 223, EvRamEnd = 224;
-        public const byte First = EvBroadsideRight, Last = EvRamEnd;
+        /// <summary>The attack director put the ship in standby (amber pennant over it) or let it attack again.</summary>
+        public const byte EvStandby = 225, EvActive = 226;
+        public const byte First = EvBroadsideRight, Last = EvActive;
 
         /// <summary>Seconds between the warning and the guns going off.</summary>
         public const float BroadsideWindup = 1.0f, ChaseWindup = 0.7f;
@@ -18,6 +20,8 @@ namespace Naval
         ShipBuilder builder;
         Health health;
         Telegraph ram;
+        Transform pennant;
+        static Material pennantMat;
 
         void Awake()
         {
@@ -62,6 +66,12 @@ namespace Naval
                     if (ram) ram.Stop();
                     ram = null;
                     break;
+                case EvStandby:
+                    ShowPennant(true);
+                    break;
+                case EvActive:
+                    ShowPennant(false);
+                    break;
             }
         }
 
@@ -69,6 +79,34 @@ namespace Naval
         {
             // A ram run shows the path ahead; it ends when the ship sinks.
             if (ram && health && health.IsDead) { ram.Stop(); ram = null; }
+            if (pennant)
+            {
+                if (health && health.IsDead) { Destroy(pennant.gameObject); pennant = null; return; }
+                // A slow spin and bob, so it reads as a marker and not part of the rig.
+                pennant.localRotation = Quaternion.Euler(0f, Time.time * 90f, 45f);
+                pennant.localPosition = new Vector3(0f, PennantHeight + Mathf.Sin(Time.time * 2f) * 0.6f, 0f);
+            }
+        }
+
+        float PennantHeight => (builder ? builder.mastHeight + builder.freeboard : 26f) + 5f;
+
+        /// <summary>Standby tell: an amber diamond floating over the mast. Holding off, not attacking.</summary>
+        void ShowPennant(bool on)
+        {
+            if (!on) { if (pennant) pennant.gameObject.SetActive(false); return; }
+            if (!pennant)
+            {
+                if (!pennantMat) pennantMat = ShipMaterials.Emissive(new Color(1f, 0.68f, 0.12f), 2.2f);
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(go.GetComponent<Collider>());
+                go.name = "Standby Pennant";
+                go.GetComponent<MeshRenderer>().sharedMaterial = pennantMat;
+                go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                pennant = go.transform;
+                pennant.SetParent(transform, false);
+                pennant.localScale = Vector3.one * 2.6f;
+            }
+            pennant.gameObject.SetActive(true);
         }
     }
 }

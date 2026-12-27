@@ -1,0 +1,100 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0656120ca61e71e468ce74c5ec8fdb60, type: 3}
+  m_Name: BalanceConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Naval.BalanceConfig
+  dpsRef: 14.06
+  ehpRef: 220
+  crewMeanWeight: 0.6
+  crewMinWeight: 0.4
+  trinketNudge: 0.03
+  trinketNudgeCap: 5
+  mortarWeight: 0.5
+  progressPerTarget: 0.1
+  measuredWindow: 90
+  measuredMin: 20
+  measuredClamp: 3
+  updateInterval: 5
+  shapePoints:
+  - {x: 1, y: 0.3}
+  - {x: 1.4, y: 0.4}
+  - {x: 2.2, y: 0.75}
+  - {x: 3, y: 1}
+  - {x: 3.6, y: 0.82}
+  - {x: 4, y: 0.86}
+  peakG: 3
+  gateMedium: 0.4
+  gateLarge: 0.6
+  gateFlagship: 0.85
+  gateRamNations: 0.45
+  gateTrickNations: 0.55
+  gateEscortTortugaGhost: 0.45
+  gateMonsters: 0.7
+  hullExp: 0.7
+  hullScaleMax: 12
+  dmgExp: 0.6
+  dmgScaleMax: 6
+  hitCap: 0.35
+  telegraphedHitCap: 0.6
+  bossCrew:
+  - 1
+  - 1.6
+  - 2.1
+  - 2.6
+  allyCrew:
+  - 1
+  - 1.2
+  - 1.4
+  - 1.6
+  wildVolley: {x: 0.35, y: 0.15}
+  spreadMul: {x: 1, y: 0.6}
+  reloadMul: {x: 1, y: 0.85}
+  extraWeaponMul: {x: 0.5, y: 1}
+  crewFactor:
+  - 1
+  - 1.7
+  - 2.3
+  - 2.8
+  costSmall: 1
+  costMedium: 2
+  costLarge: 4
+  costFlagship: 8
+  costRam: 1
+  costTrick: 1
+  costPackMul: 0.7
+  costMerchantMul: 0.5
+  targetBudgetMult: 1.5
+  targetBudgetMin: 3
+  ambientBudgetMult: 1
+  maxEnemiesAlive: 30
+  maxTargetShips: 9
+  patrolSpawnRange: 600
+  patrolDespawnPassed: 800
+  strayDespawnRange: 1200
+  strayDespawnTime: 20
+  tokensMin: 2
+  tokensPeak: 8
+  tokenPowerClamp: {x: 0.6, y: 1.2}
+  allyTokenMult: 0.75
+  standbyRing: {x: 220, y: 320}
+  minActiveTime: 10
+  promoteCooldown: 8
+  firstShotDelay: 1.5
+  demoteMinIdle: 6
+  overflow: 1
+  overflowLate: 2
+  overflowLateShape: 0.85
+  tutorialShape: 0.2
+  tutorialTokens: 1
+  xpExp: 0.8
+  effortPerTarget: 0.15
+  effortFloor: 0.4

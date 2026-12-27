@@ -45,6 +45,8 @@ namespace Naval
             public List<Sample> samples = new();
             public List<string> weather = new();
             public List<string> events = new();
+            public List<string> damageBy = new();    // "source: total (hits, biggest)", largest first
+            public List<string> lastHits = new();    // the final hits before the run ended
         }
 
         public static PlaytestBot Instance { get; private set; }
@@ -68,8 +70,10 @@ namespace Naval
         int lastMission = -1, lastPerfect, lastRogues, lastWhirls;
         float inArcLeft, inArcRight, inArcChase;
         LootCrate[] crates = Array.Empty<LootCrate>();
-        float slowFor, unstickUntil; Vector3 unstickDir;
+        float slowFor, unstickUntil; Vector3 unstickDir, lastStuckAt = new(1e9f, 0f, 0f); int stuckStreak;
         float nextCrateScan;
+        readonly Dictionary<string, Vector3> dmgBy = new();   // x total, y hits, z biggest
+        readonly Queue<string> recentHits = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { Instance = null; Finished.Clear(); }
@@ -87,7 +91,10 @@ namespace Naval
         bool stopping;
         UnityEngine.Events.UnityAction<Scene, LoadSceneMode> onLoaded;
 
-        public static PlaytestBot Begin(int runs, float speed, float maxRealMinutes = 20f)
+        /// <summary>When set (> 0), every run raids this many targets and then escapes (balance-pass sets of 3/10/15/20).</summary>
+        public int targetsWanted = -1;
+
+        public static PlaytestBot Begin(int runs, float speed, float maxRealMinutes = 20f, int targetsWanted = -1)
         {
             // At once, not at end of frame: the old bot must put the real save back before the new one backs it up.
             if (Instance) DestroyImmediate(Instance.gameObject);
@@ -97,6 +104,9 @@ namespace Naval
             bot.runsWanted = runs;
             bot.speed = Mathf.Clamp(speed, 1f, 3f);
             bot.maxRealMinutes = Mathf.Clamp(maxRealMinutes, 1f, 30f);
+            bot.targetsWanted = targetsWanted;
+            // A long voyage is allowed about 4 game minutes per target before it's abandoned.
+            if (targetsWanted > 0) bot.maxRunGameMinutes = Mathf.Max(25f, targetsWanted * 4f);
             Finished.Clear();
             bot.Log($"begin: {runs} runs at {bot.speed}x, hard limit {bot.maxRealMinutes} real minutes");
             return bot;
@@ -173,8 +183,9 @@ namespace Naval
 #endif
         }
 
-        string Policy => (runIndex % 2 == 0) ? "cautious: escape when the haven opens" : "greedy: raid 2 more targets before escaping";
-        int EscapeAfter => (runIndex % 2 == 0) ? 3 : 5;
+        string Policy => targetsWanted > 0 ? $"raid {targetsWanted} targets, then escape"
+            : (runIndex % 2 == 0) ? "cautious: escape when the haven opens" : "greedy: raid 2 more targets before escaping";
+        int EscapeAfter => targetsWanted > 0 ? targetsWanted : (runIndex % 2 == 0) ? 3 : 5;
         float Now => Time.time - runStartGame;
 
         // ---------- events ----------
@@ -182,7 +193,19 @@ namespace Naval
         void OnDamaged(Health target, float amount, Vector3 point, Health source)
         {
             if (cur == null || cap == null || finalized) return;
-            if (target == cap.Health) { cur.dmgTaken += amount; lastDamageAt = Time.time; }
+            if (target == cap.Health)
+            {
+                cur.dmgTaken += amount; lastDamageAt = Time.time;
+                string who = source == null ? (ship && ship.Aground ? "world (aground/rock)" : $"world ({(WeatherDirector.Instance ? WeatherDirector.Instance.Current.ToString() : "?")})")
+                    : source.name.Replace("(Clone)", "").Trim();
+                if (Burning.Ticking) who += " [fire]";
+                else if (Health.SplashHit) who += " [splash]";
+                else if (Health.TelegraphedHit) who += " [telegraphed]";
+                dmgBy.TryGetValue(who, out var v);
+                dmgBy[who] = new Vector3(v.x + amount, v.y + 1, Mathf.Max(v.z, amount));
+                recentHits.Enqueue($"{Now:F1}s {who} {amount:F0} (hp {target.Current:F0}/{target.maxHealth:F0})");
+                while (recentHits.Count > 20) recentHits.Dequeue();
+            }
             else if (source == cap.Health)
             {
                 cur.dmgDealt += amount; lastDamageAt = Time.time;
@@ -213,7 +236,7 @@ namespace Naval
             {
                 nextHeartbeat = Time.realtimeSinceStartup + 30f;
                 Log(cap != null && run != null && cur != null
-                    ? $"run {runIndex} {run.Phase} t={Now:F0}s hp={cap.Health.Normalized:P0} lvl={cap.Level} missions={run.MissionsCompleted} enemies<300m={EnemiesWithin(300f)} sunk={run.ShipsSunk} infamy={run.Infamy01:P0}"
+                    ? $"run {runIndex} {run.Phase} t={Now:F0}s hp={cap.Health.Normalized:P0} lvl={cap.Level} missions={run.MissionsCompleted} enemies<300m={EnemiesWithin(300f)} sunk={run.ShipsSunk} G={(CrewValue.Instance ? CrewValue.Instance.G : 1f):F2}"
                     : "waiting for the scene");
             }
             try { Tick(); }
@@ -288,7 +311,7 @@ namespace Naval
             Hook();
             runIndex++;
             cur = new RunStats { run = runIndex, policy = Policy };
-            sunk.Clear(); xpLines.Clear(); pendingSince.Clear();
+            sunk.Clear(); xpLines.Clear(); pendingSince.Clear(); dmgBy.Clear(); recentHits.Clear();
             finalized = false; quietStart = combatStart = -1f; lastDamageAt = -99f; lastMission = -1;
             lastWeather = (Weather)(-1); lastPerfect = 0;
             lastRogues = RogueWave.All.Count; lastWhirls = 0;
@@ -312,6 +335,10 @@ namespace Naval
             cur.trinketsBroken = run.TrinketsBroken.Count;
             cur.levelsBanked = cap.PendingLevels;
             CloseStretches();
+            var byDmg = new List<KeyValuePair<string, Vector3>>(dmgBy);
+            byDmg.Sort((a, b) => b.Value.x.CompareTo(a.Value.x));
+            foreach (var kv in byDmg) cur.damageBy.Add($"{kv.Key}: {kv.Value.x:F0} ({kv.Value.y:F0} hits, biggest {kv.Value.z:F0})");
+            cur.lastHits.AddRange(recentHits);
             Finished.Add(cur);
             File.WriteAllText(Path.Combine(LogDir, $"run_{runIndex}.json"), JsonUtility.ToJson(cur, true));
             Log($"run {runIndex} {cur.outcome} after {cur.duration:F0}s: {cur.missionsBeaten} targets, level {cur.finalLevel}, {cur.shipsSunk} sunk, combat {cur.combat:F0}s, low hp {cur.lowHp:F0}s");
@@ -507,11 +534,42 @@ namespace Naval
             // keep sailing and only turn on ships that come close. Guns still fire at anything in arc.
             bool atTarget = run.Phase == RunPhase.Raid && !run.BetweenMissions && !escaping;
             float engageAt = atTarget || (escaping && run.HavenLocked) ? 260f : 130f;
+            var loosePrize = TowedPrize.Active;
+            if (run.EncounterType == Encounter.Escort && loosePrize != null && !loosePrize.Hooked && !escaping && run.Phase == RunPhase.Raid) engageAt = 90f;
+            // Like a player with a job: at the target, go after the ships that count (fleeing merchants
+            // included) and only turn on passers-by that come really close.
+            if (atTarget && enemy && !TargetShip.Is(enemy))
+            {
+                Health tgt = null; float td = float.MaxValue;
+                foreach (var t in TargetShip.All)
+                {
+                    if (t == null || t.IsDead) continue;
+                    float dd = Flat(t.transform.position - p).magnitude;
+                    if (dd < td) { td = dd; tgt = t; }
+                }
+                if (tgt && d > 90f)
+                {
+                    if (td < engageAt) { enemy = tgt; d = td; }
+                    else { desired = Flat(tgt.transform.position - p).normalized; goto steer; }
+                }
+            }
             if (enemy && d < engageAt)
                 desired = CombatHeading(enemy, d, fwd);
             else
             {
                 goal = escaping ? run.HavenPoint : run.TargetPoint;
+                // At the target, follow the objective marker (Tortuga swims, the treasure galleon runs, an
+                // escort's rendezvous moves the goal). A loose prize: sail for its bow to throw the chain.
+                if (!escaping && run.Phase == RunPhase.Raid && run.HasObjectivePoint) goal = run.ObjectivePoint;
+                var prize = TowedPrize.Active;
+                bool needHook = !escaping && run.EncounterType == Encounter.Escort && prize != null && !prize.Hooked
+                    && Flat(prize.transform.position - p).magnitude < 600f;
+                if (needHook)
+                {
+                    var pb = prize.GetComponent<ShipBuilder>();
+                    goal = prize.transform.position + Flat(prize.transform.forward).normalized * ((pb ? pb.length * 0.5f : 20f) + 6f);
+                }
+                if (needHook) { desired = Flat(goal - p).normalized; goto steer; }
                 if (Time.time >= nextCrateScan) { nextCrateScan = Time.time + 1f; crates = FindObjectsByType<LootCrate>(FindObjectsInactive.Exclude); }
                 if (cap.Cargo < cap.Capacity)
                 {
@@ -525,7 +583,10 @@ namespace Naval
                 }
                 desired = Flat(goal - p).normalized;
             }
-
+            // Low on hull with enemies close: pull away to let the carpenter work, like a player would.
+            if (cap.Health.Current < cap.Health.maxHealth * 0.3f && enemy && d < 200f && !(escaping && run.HavenLocked))
+                desired = Flat(p - enemy.transform.position).normalized;
+            steer:
             desired = Avoid(p, desired);
 
             // Stuck (barely moving at full sail): note it, then steer away from the nearest obstacle for a while.
@@ -543,7 +604,13 @@ namespace Naval
                     Obstacle near = null; float nd = float.MaxValue;
                     foreach (var o in Obstacle.All) { if (o == null) continue; float od = Flat(o.Center - p).magnitude - o.radius; if (od < nd) { nd = od; near = o; } }
                     unstickDir = near ? Flat(p - near.Center).normalized : -fwd;
-                    unstickUntil = Time.time + 4f;
+                    // Stuck in the same spot again: that way didn't work (it may not be an obstacle at all,
+                    // say a coast or another hull), so swing the escape round a bit further each time.
+                    stuckStreak = Flat(p - lastStuckAt).magnitude < 40f ? stuckStreak + 1 : 0;
+                    lastStuckAt = p;
+                    if (stuckStreak > 0)
+                        unstickDir = Quaternion.Euler(0f, (stuckStreak % 2 == 1 ? 1f : -1f) * (60f + 45f * ((stuckStreak - 1) / 2)), 0f) * -fwd;
+                    unstickUntil = Time.time + 4f + Mathf.Min(stuckStreak, 4);
                     slowFor = 0f;
                 }
             }
