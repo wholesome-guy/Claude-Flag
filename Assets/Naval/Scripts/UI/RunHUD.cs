@@ -350,13 +350,30 @@ namespace Naval
         void DrawCaptain(float W, float H)
         {
             var r = new Rect(W - UIKit.Pad - GaugeBox, H - UIKit.Pad - GaugeBox, GaugeBox, GaugeBox);
-            UIKit.Panel(r, null, 10f, UIKit.InkSoft);
+            // The same riveted card frame and wine backing as the ship health card (bottom left).
+            var lib = AssetLibrary.I;
+            bool steam = lib != null && lib.uiCardFrame != null;
+            float inset = 12f;
+            if (steam)
+            {
+                UIKit.Box(new Rect(r.x + 4f, r.y + 6f, r.width, r.height), new Color(0f, 0f, 0f, 0.3f), 18f);
+                if (lib.uiCardBacking != null)
+                    UIKit.NineSlice(new Rect(r.x + 8f, r.y + 8f, r.width - 16f, r.height - 16f), lib.uiCardBacking, 0.36f, true, new Color(1f, 0.62f, 0.58f, 0.9f));
+                // The frame is drawn exactly as wide as the box, so nothing stretches across; only the plain side
+                // bars get shorter. Its own slice border isn't usable, so the corners are set here (sprite pixels):
+                // the top keeps the bolt plate whole, the bottom keeps both corner pieces.
+                var f = lib.uiCardFrame;
+                UIKit.NineSlice(r, f.texture, f.textureRect, new Vector4(120f, 112f, 80f, 100f), r.width / f.rect.width, false, Color.white);
+                inset = 17f;
+            }
+            else UIKit.Panel(r, null, 10f, UIKit.InkSoft);
             bool repaint = Event.current.type == EventType.Repaint;   // timers advance once a frame, not per GUI event
-            const float dial = 108f;   // clear of the box's copper frame
-            gauge.DrawDial(new Rect(r.center.x - dial * 0.5f, r.center.y - dial * 0.5f, dial, dial), new Rect(r.x + 7f, r.y + 7f, r.width - 14f, r.height - 14f));
+            const float dial = 108f;   // clear of the box's frame
+            var inner = new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f);   // the dark inside, not the frame
+            gauge.DrawDial(new Rect(r.center.x - dial * 0.5f, r.center.y - dial * 0.5f, dial, dial), inner);
             var up = UpgradeDirector.Instance;
             bool eager = up != null && up.Running && !UpgradeDirector.Solo && up.TimeToNext < 5f;
-            gauge.DrawBank(new Vector2(r.xMax - 8f, r.yMax - 8f), me.PendingLevels, eager);
+            gauge.DrawBank(new Vector2(inner.xMax + 2f, inner.yMax + 2f), me.PendingLevels, eager);
 
             // Kill counter beside it: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }

@@ -179,15 +179,19 @@ namespace Naval
                 UIKit.Box(new Rect(c.x - gr, c.y - gr, gr * 2f, gr * 2f), new Color(1f, 0.72f, 0.3f, glow * 0.5f), gr);
             }
 
-            float fr = R * 0.86f;
             float u = r.width / 80f;   // sizes below were tuned on an 80-unit dial
             var lib = UIKit.Steam;
             bool pack = lib != null && lib.uiGauge != null && lib.uiGaugeNeedle != null;
+            // The pack's brass rim is wider than the drawn one: shrink its glass so the rim sits inside the box.
+            float fr = pack ? R * 0.74f : R * 0.86f;
             if (pack)
             {
-                // The pack's brass gauge: its glass face fills the dial, its gears and pipe run out to the box edge.
-                UIKit.Box(new Rect(c.x - R + 1f, c.y - R + 3f, R * 2f, R * 2f), new Color(0f, 0f, 0f, 0.4f), R);
-                DrawClipped(lib.uiGauge, c, GaugeFace, fr / GaugeGlassR, clip);
+                // The pack's brass gauge, its own marks wiped off the glass; the gears and pipe are cut off at the
+                // box's dark inside.
+                float k = fr / GaugeGlassR, rim = GaugeRimR * k;
+                UIKit.Box(new Rect(c.x - rim + 1f, c.y - rim + 3f, rim * 2f, rim * 2f), new Color(0f, 0f, 0f, 0.4f), rim);
+                var face = CleanGauge(lib.uiGauge);
+                DrawClipped(face, new Rect(0f, 0f, face.width, face.height), c, GaugeFace, k, clip);
             }
             else
             {
@@ -209,16 +213,22 @@ namespace Naval
                 Color col;
                 if (pack)
                 {
-                    // On the pale glass: dark ink marks, lit in deep gold and red.
-                    if (v <= needle + 0.001f) col = red ? Color.Lerp(UIKit.CrimsonBright, new Color(0.95f, 0.35f, 0.15f), pulse * ten) : new Color(0.62f, 0.4f, 0.08f);
-                    else if (v <= ghost) col = new Color(1f, 0.95f, 0.8f, 0.6f + 0.35f * Mathf.Sin(t * 14f + i));
-                    else col = red ? UIKit.WithAlpha(UIKit.Crimson, 0.55f) : new Color(0.15f, 0.12f, 0.12f, 0.25f);
+                    // On the pale glass: unlit marks in solid dark ink, lit ones in bright gold and red with a dark
+                    // edge (drawn below), so both read clearly against the light face.
+                    if (v <= needle + 0.001f) col = red ? Color.Lerp(UIKit.CrimsonBright, new Color(1f, 0.45f, 0.2f), pulse * ten) : new Color(1f, 0.72f, 0.12f);
+                    else if (v <= ghost) col = new Color(1f, 0.97f, 0.85f, 0.75f + 0.25f * Mathf.Sin(t * 14f + i));
+                    else col = red ? UnlitDanger : Unlit;
                 }
                 else if (v <= needle + 0.001f) col = red ? Color.Lerp(UIKit.CrimsonBright, new Color(1f, 0.55f, 0.3f), pulse * ten) : UIKit.Gold;
                 else if (v <= ghost) col = UIKit.WithAlpha(UIKit.Cream, 0.45f + 0.35f * Mathf.Sin(t * 14f + i));
                 else col = red ? UIKit.WithAlpha(UIKit.Crimson, 0.85f) : UIKit.WithAlpha(UIKit.GoldDeep, 0.45f);
                 float len = fr * (major ? 0.26f : 0.17f) * (pack ? 0.7f : 1f), w = (major ? 3f : 2f) * u;
                 Rotate(m, 135f + 270f * v + 90f, c);
+                if (pack && v <= ghost)
+                {
+                    float e = 0.8f * u;
+                    UIKit.Box(new Rect(c.x - w * 0.5f - e, c.y - fr * 0.9f - e, w + e * 2f, len + e * 2f), new Color(0.15f, 0.07f, 0.03f, 0.9f), 1f);
+                }
                 UIKit.Box(new Rect(c.x - w * 0.5f, c.y - fr * 0.9f, w, len), col, 1f);
             }
 
@@ -242,11 +252,12 @@ namespace Naval
                 var d = new Vector2(Mathf.Cos(NeedleSlant * Mathf.Deg2Rad), Mathf.Sin(NeedleSlant * Mathf.Deg2Rad));
                 var sp = lib.uiGaugeNeedle;
                 var origin = c - d * fr * 0.12f - NeedleBase * k;
-                UIKit.Sprite(new Rect(origin.x + 2f * u, origin.y + 2f * u, sp.rect.width * k, sp.rect.height * k), sp, new Color(0f, 0f, 0f, 0.45f));
                 UIKit.Sprite(new Rect(origin.x, origin.y, sp.rect.width * k, sp.rect.height * k), sp);
                 GUI.matrix = m;
-                float hr2 = fr * 0.13f;
-                UIKit.Plate(new Rect(c.x - hr2, c.y - hr2, hr2 * 2f, hr2 * 2f), UIKit.Gold, hr2);
+                // Crimson hub cap with a thin gold rim.
+                float hr2 = fr * 0.14f;
+                UIKit.Plate(new Rect(c.x - hr2, c.y - hr2, hr2 * 2f, hr2 * 2f), UIKit.Crimson, hr2);
+                UIKit.Outline(new Rect(c.x - hr2, c.y - hr2, hr2 * 2f, hr2 * 2f), UIKit.Gold, 1f, hr2);
                 float fl = Mathf.Clamp01(1f - sinceBurst * 4f);
                 if (fl > 0f) UIKit.Box(new Rect(c.x - R, c.y - R, R * 2f, R * 2f), new Color(1f, 0.96f, 0.85f, fl * 0.7f), R);
                 return;
@@ -333,19 +344,81 @@ namespace Naval
         // The pack gauge art, measured in its sprite (pixels from the sprite's top-left): the glass face's centre
         // and radius, and the needle's base point, slant (degrees, screen-down positive) and length base to tip.
         static readonly Vector2 GaugeFace = new(279f, 143.5f);
-        const float GaugeGlassR = 112f;
+        const float GaugeGlassR = 112f, GaugeRimR = 141f;
+
+        // Unlit ticks on the pack's pale glass: muted pewter, and a dusty rose for the danger zone (picked over slate
+        // and faded brass; the first dark brown was too heavy).
+        static readonly Color Unlit = new(0.50f, 0.47f, 0.43f, 0.8f);
+        static readonly Color UnlitDanger = new(0.58f, 0.38f, 0.36f, 0.8f);
+
+        static Texture2D cleanGauge;
+
+        /// <summary>The gauge sprite as its own texture with the 8 printed marks wiped off the glass: across the band
+        /// they sit in, each pixel is blended between the glass just inside and just outside it at the same angle.
+        /// Built once at runtime, so the third-party art stays untouched.</summary>
+        public static Texture2D CleanGauge(Sprite s)
+        {
+            if (cleanGauge != null) return cleanGauge;
+            var tr = s.textureRect;
+            int w = (int)tr.width, h = (int)tr.height;
+            // The pack texture isn't readable: copy it through a render texture.
+            var rt = RenderTexture.GetTemporary(s.texture.width, s.texture.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(s.texture, rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            // Linear: the bytes read back are already the colours as shown. Marked sRGB, they were decoded a second
+            // time and the whole gauge drew much darker (glass 94,118,128 on screen instead of 165,178,184).
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Clamp };
+            tex.ReadPixels(new Rect(tr.x, tr.y, w, h), 0, 0);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+
+            var src = tex.GetPixels();
+            var dst = (Color[])src.Clone();
+            // Face centre in texture pixels (y up); the marks run from radius ~84 to ~107.
+            float cx = GaugeFace.x, cy = h - GaugeFace.y;
+            const float rIn = 81f, rOut = 109f;
+            // A small averaged patch, so single noisy pixels don't streak along the radius.
+            Color At(float x, float y)
+            {
+                Color sum = Color.clear;
+                for (int oy = -2; oy <= 2; oy++)
+                    for (int ox = -2; ox <= 2; ox++)
+                    {
+                        int ix = Mathf.Clamp(Mathf.RoundToInt(x) + ox, 0, w - 1), iy = Mathf.Clamp(Mathf.RoundToInt(y) + oy, 0, h - 1);
+                        sum += src[iy * w + ix];
+                    }
+                return sum / 25f;
+            }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = x - cx, dy = y - cy, rr = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (rr <= rIn || rr >= rOut) continue;
+                    float ux = dx / rr, uy = dy / rr;
+                    var glass = Color.Lerp(At(cx + ux * rIn, cy + uy * rIn), At(cx + ux * rOut, cy + uy * rOut), (rr - rIn) / (rOut - rIn));
+                    // Only the marks change: pixels clearly darker than the glass around them. The rest keeps its
+                    // own texture.
+                    var o = src[y * w + x];
+                    float dark = glass.grayscale - o.grayscale;
+                    if (dark > 0.02f) dst[y * w + x] = Color.Lerp(o, glass, Mathf.Clamp01(dark / 0.06f));
+                }
+            tex.SetPixels(dst);
+            tex.Apply();
+            return cleanGauge = tex;
+        }
         static readonly Vector2 NeedleBase = new(5.5f, 3f);
         const float NeedleSlant = 73.1f, NeedleLen = 82.6f;
 
-        /// <summary>Draw sprite <paramref name="s"/> scaled by <paramref name="k"/> with its point <paramref name="anchor"/>
-        /// (sprite pixels from its top-left) on <paramref name="at"/>, cut off outside <paramref name="clip"/>.</summary>
-        static void DrawClipped(Sprite s, Vector2 at, Vector2 anchor, float k, Rect clip)
+        /// <summary>Draw the <paramref name="tr"/> part of <paramref name="tex"/> (texture pixels) scaled by <paramref name="k"/>,
+        /// with its point <paramref name="anchor"/> (pixels from its top-left) on <paramref name="at"/>, cut off outside
+        /// <paramref name="clip"/>.</summary>
+        static void DrawClipped(Texture tex, Rect tr, Vector2 at, Vector2 anchor, float k, Rect clip)
         {
-            var full = new Rect(at.x - anchor.x * k, at.y - anchor.y * k, s.rect.width * k, s.rect.height * k);
+            var full = new Rect(at.x - anchor.x * k, at.y - anchor.y * k, tr.width * k, tr.height * k);
             float x0 = Mathf.Max(full.x, clip.x), x1 = Mathf.Min(full.xMax, clip.xMax);
             float y0 = Mathf.Max(full.y, clip.y), y1 = Mathf.Min(full.yMax, clip.yMax);
             if (x1 <= x0 || y1 <= y0) return;
-            var tex = s.texture; var tr = s.textureRect;
             // Screen y runs down, texture v runs up.
             float u0 = tr.x + (x0 - full.x) / k, u1 = tr.x + (x1 - full.x) / k;
             float v1 = tr.yMax - (y0 - full.y) / k, v0 = tr.yMax - (y1 - full.y) / k;
