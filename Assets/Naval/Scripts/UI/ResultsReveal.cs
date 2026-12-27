@@ -38,10 +38,12 @@ namespace Naval
 
         /// <summary>For screenshots and tuning: when 0 or more, the reveal holds at this many seconds in.</summary>
         internal static float FreezeAt = -1f;
+        /// <summary>For tuning: plays the reveal slower (0.25 is quarter speed). Set it before the reveal starts.</summary>
+        internal static float Speed = 1f;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => FreezeAt = -1f;
+        static void ResetStatics() { FreezeAt = -1f; Speed = 1f; }
 
-        float T => startedAt < 0f ? 0f : FreezeAt >= 0f ? FreezeAt : Time.unscaledTime - startedAt;
+        float T => startedAt < 0f ? 0f : FreezeAt >= 0f ? FreezeAt : (Time.unscaledTime - startedAt) * Speed;
 
         /// <summary>The reveal is still playing (not finished, not skipped).</summary>
         public bool Active => startedAt >= 0f && !skipped && T < doneAt;
@@ -291,7 +293,7 @@ namespace Naval
                 else
                 {
                     UIKit.Text(top, snapped ? "BROKEN" : Trinkets.TierName(it.trinket.tier), 13, UIKit.WithAlpha(snapped ? UIKit.Red : hue, a), true, TextAnchor.MiddleCenter);
-                    UIKit.Text(big, it.trinket.title, 24, UIKit.WithAlpha(snapped ? UIKit.Red : UIKit.Gold, a), true, TextAnchor.MiddleCenter);
+                    UIKit.Text(big, it.trinket.title, 24, UIKit.WithAlpha(snapped ? UIKit.Red : hue, a), true, TextAnchor.MiddleCenter);
                 }
             }
         }

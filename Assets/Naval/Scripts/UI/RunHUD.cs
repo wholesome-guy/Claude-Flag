@@ -1079,7 +1079,7 @@ namespace Naval
             {
                 // Not yet: it looks like any find, so the loss lands when it breaks.
                 TrinketIcons.Draw(icon, t);
-                UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, UIKit.Gold, true);
+                UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, Trinkets.TierColor(t.tier), true);
                 UIKit.Text(new Rect(row.x + 196, row.y + 3, row.width - 196, 20), t.description, 12, UIKit.Cream);
                 return;
             }
@@ -1127,7 +1127,7 @@ namespace Naval
                 if (flash > 0f) UIKit.Box(new Rect(row.x - 4, row.y - 2, row.width + 8, row.height + 4), UIKit.WithAlpha(UIKit.Red, 0.35f * flash), 6f);
             }
             bool broken = p >= crackTime;
-            UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, broken ? red : UIKit.Gold, true);
+            UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, broken ? red : Trinkets.TierColor(t.tier), true);
             UIKit.Text(new Rect(row.x + 196, row.y + 3, row.width - 196, 20), broken ? (won ? "BROKEN in the escape" : "LOST with the ship") : t.description, 12, broken ? red : UIKit.Cream, broken);
         }
 
@@ -1265,7 +1265,7 @@ namespace Naval
                     if (!item.broken)
                     {
                         TrinketIcons.Draw(iconRect, t);
-                        UIKit.Text(new Rect(x + 36, y + 3, 180, 20), t.title, 14, UIKit.Gold, true);
+                        UIKit.Text(new Rect(x + 36, y + 3, 180, 20), t.title, 14, Trinkets.TierColor(t.tier), true);
                         UIKit.Text(new Rect(x + 196, y + 3, w - 196, 20), t.description, 12, UIKit.Cream);
                     }
                     else DrawBreaking(new Rect(x, y, w, 26), t, 99f, won, -1);   // already broken: the end state, no sound
