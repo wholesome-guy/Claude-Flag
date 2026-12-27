@@ -22,21 +22,21 @@ Features first, then one balance pass over everything, then performance. Co-op p
 2. [ ] **"Number go up" feeling, polish and game juice**: rewards that visibly count up (XP, level, loot, goods), satisfying hit and sink feedback, screen shake, hit-stop, sound stings and UI pops, so every gain feels big. Your list (27 Dec, evening):
    - [x] **Crate opening animation** (reworked to your design, 27 Dec): one big crate, the real loot-crate model rendered into the results window, drops in at 45° facing left. A crowbar prises the lid in two heaves, then it bursts open and white-gold light pours out. Each kind of goods rises out of it big, with its name and a count-up, then shrinks and flies to its small slot in the goods row. Lost runs open the crate too, with only the trinkets. A click (or Space/Enter) skips to the end. Seen frame by frame in Play mode
    - [x] **Trinket breaking animation** (reworked): each trinket rises big with a glow and rays in its tier colour. A broken one shakes and jagged cracks spread across it; the reveal freezes for a beat (hit-stop), then it shatters into nine spinning shards with a red flash, the window and camera jolt, and the greyed, cracked remains fly to the list. Names in the list use the tier colours. The crate is hollow inside (plank walls, a glowing gold hoard) and opened by a proper red crowbar. Seen frame by frame in Play mode; the sounds are the existing wood/loot/fanfare ones
-   - [x] **Record-hit slow-mo** (`HitCam`): first at 1,000 shown, then every +1,000 (`recordHitFirst`/`recordHitStep` in BalanceConfig); time slows to 0.2, the camera orbits the ship you hit with a NEW RECORD HIT banner, then snaps back. Setting: Cinematic hits ON/OFF (Controls). **Co-op:** the record is the crew's; the host spots it, slows everyone's game and every player sees the shot with the hitter's name under the number. The host's setting decides the slow-down, and each player's own setting decides their camera swing. Solo checked in Play mode; co-op compiled, not played
-   - [x] **Last-hit freeze frame**: the killing blow on a target's last ship freezes for 0.14 s, then a slow orbit of the wreck (not escort or Tortuga). In co-op everyone sees it with a FINAL BLOW banner and the name of the player who landed it. Same setting. Compiled, not seen in play
+   - [x] **Record-hit slow-mo** (`HitCam`): first at 1,000 shown, then every +1,000 (`recordHitFirst`/`recordHitStep` in BalanceConfig); time slows to 0.2, the camera orbits the ship you hit with a NEW RECORD HIT banner, then snaps back. Setting: Cinematic hits ON/OFF (Controls). **Co-op:** the record is the crew's; the host spots it, slows everyone's game and every player sees the shot with the hitter's name under the number. The host's setting decides the slow-down, and each player's own setting decides their camera swing. Solo checked in Play mode; co-op playtested 28 Dec
+   - [x] **Last-hit freeze frame**: the killing blow on a target's last ship freezes for 0.14 s, then a slow orbit of the wreck (not escort or Tortuga). In co-op everyone sees it with a FINAL BLOW banner and the name of the player who landed it. Same setting. Co-op playtested 28 Dec
    - [x] **XP gauge** (27 Dec, night): the XP bar is now a brass pressure gauge with the level in it. XP flies from the captain into the dial as gold sparks and moves the needle only when it lands (the needle is on a spring). A pale ghost mark shows where it's heading, past 78% the dial glows, the needle trembles and steam leaks. It sits bottom right in its own 150 square box, the dial clear of the frame, with the old turning gear level badge inside it and no XP numbers or text (your call, 27 Dec); the sail card and kill counter moved top left. The ticks were off centre because Unity's RotateAroundPivot ignores the UI scale; fixed there and in the LEVEL burst rays. At full it pins and rattles for 0.3 s, then the valve blows (flash, steam burst, fanfare, LEVEL pop, ship glints). Banked levels wait in the corner as face-down cards. Solo cards now wait 1.1 s (was 0.6) so the burst reads first. Seen in Play mode solo; the sounds weren't checked by ear; co-op untested
    - [x] **Stats panel on card picks** (27 Dec, night): down the left while cards are up. Hull (max hull, repairs, damage taken, top speed, turning, cargo), every gun with its icon, damage, reload and a CREW or HAND tag, the ram, one-use specials (Kite Rig, Diving Bell, summons with uses left) and passive traits (crits, double shot, lifesteal, auras, luck...). Hovering a card previews it: changed values show old → new in green, new rows say NEW, a new hull shows Sloop → Brig. Sits between the sail card and ship card, or takes the full height if it's long; hidden if the screen is too narrow. Seen in Play mode solo with Bow Gunners, Extra Guns and New Hull; co-op untested
-   - [ ] **Try-out: XP gauge in the Steampunk pack's own art** (27 Dec, overnight, its own commit so it reverts cleanly): the pack's brass gauge (glass face, gears and pipe, `Steampunk_UI_Loading_Bars_3`) and its gold needle (`_10`) replace the drawn dial; the ticks, gear badge, sparks, steam and burst are unchanged. Waiting on your call: keep it, or revert this commit to go back to the drawn gauge
+   - [x] **XP gauge in the Steampunk pack's own art** (kept, your call 28 Dec) (27 Dec, overnight, its own commit so it reverts cleanly): the pack's brass gauge (glass face, gears and pipe, `Steampunk_UI_Loading_Bars_3`) and its gold needle (`_10`) replace the drawn dial; the ticks, gear badge, sparks, steam and burst are unchanged. Kept
 
 ## Features to build now
 
 - [x] Damage and XP numbers: bigger, stylised, with game juice (pop, punch, colour by size, crits in gold). Bebas Neue with outline and bevel, arc and tilt, gold/orange/red by size, CRIT and SUNK! tags, LEVEL burst with rays
 - [x] Cargo is opened in the haven: metal, wood, spices, gold, gems, cloth. Trade them for trinkets in the shop (cosmetics later if the game catches on). New SHOP tab with 6 trinkets that restock after each run; buying is untested
 - [x] Remove the gold counter from the haven tab after a run (it does nothing). Replaced by the goods you opened
-- [x] Giant whale boss (like the serpent Leviathan: a body made in code that follows a hidden ship). Sperm whale that spouts, sounds deep and breaches under you, with a slam on landing. Played alone; damage numbers untuned, co-op untested
-- [x] Kraken boss: tentacles rise beside your hull, slam the deck and hold you, ink cloud and dive at 2/3 and 1/3 health. Played alone; co-op untested
-- [x] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment. 25 interlocking iron links that float at the surface; the prize steers after your stern and you sail at 78% speed while towing
-- [x] Escort target: tow a captured merchant prize home while enemies try to cut it loose. Raiders come every 30 s, hold alongside and cut the chain in 4 s; re-hook by sailing to its bow. Delivered: 14+ crates and XP. Played alone; co-op untested
+- [x] Giant whale boss (like the serpent Leviathan: a body made in code that follows a hidden ship). Sperm whale that spouts, sounds deep and breaches under you, with a slam on landing. Played alone; damage numbers untuned; co-op playtested 28 Dec
+- [x] Kraken boss: tentacles rise beside your hull, slam the deck and hold you, ink cloud and dive at 2/3 and 1/3 health. Co-op playtested 28 Dec
+- [x] Towing system: your Verlet rope simulation, with a simple metal chain link for each rope segment. 25 interlocking iron links that float at the surface; the prize steers after your stern and you sail at 78% speed while towing. Co-op playtested 28 Dec
+- [x] Escort target: tow a captured merchant prize home while enemies try to cut it loose. Raiders come every 30 s, hold alongside and cut the chain in 4 s; re-hook by sailing to its bow. Delivered: 14+ crates and XP. Co-op playtested 28 Dec
 - [x] Tortuga: a giant turtle with an ancient castle on its back; protect it from other navies until it sinks deep enough to dive away. Navies lay siege and fire at it; hold out 110 s; it dives, drops 20+ crates, gives XP and repairs every hull. Played alone; co-op untested
 - [x] Ship redesigns (to be done with Opus 5.6 if possible; a free 3D generator was also considered):
   - [x] Eagle: better wings, and an eagle beak at the bow
@@ -67,7 +67,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 
 ## Model rework (your review, 27 Dec)
 
-From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_2333.zip`): 97 models, 41 to rework, 56 perfect. Captures and reference photos are in the zip. Deck kit, sea monsters, world, clean-up and damage variants done 27-28 Dec. Left: one colour for dropped barrels, and your second look.
+From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_2333.zip`): 97 models, 41 to rework, 56 perfect. Captures and reference photos are in the zip. Deck kit, sea monsters, world, clean-up and damage variants done 27-28 Dec. Dropped barrels stay coloured (your call, 28 Dec). Left: your second look, now on hold (see Clean-up).
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
 - [x] **Mortar**: new Blender model (`Mortar` in ShipKit): timber bed, stepped cheeks with iron straps and bolts, gold trunnion rings, banded barrel with a fat lip and a hollow bore
@@ -79,7 +79,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] Checked in editor renders: 3 player hulls and all 27 catalogue navies as Brigs, plus a few Sloops, Frigates and flagships. Tortoise shares these parts, so it changed too. Not played, mortar aim from the new spot and frame rate not tested. Still hidden by the animal bodies: the mortar under Tortoise's shell, the stern barrels on Spider and Octopus, the chase cannons on Whale
 
 **Dropped barrels**
-- [ ] Fire, Shrapnel and Oil barrels (`BarrelModel.cs`) share one colour, matching the deck barrels. (Check they still read apart in play some other way, e.g. the fuse, a mark or the effect)
+- [x] ~~Fire, Shrapnel and Oil barrels share one colour~~: they keep their own colours so they read apart (your call, 28 Dec)
 
 **Sea monsters**
 - [x] **Giant Whale boss** (`WhaleBoss.cs`): the head is bulgy, like a beluga; make it one smooth line with the body, like a sperm whale. Bigger whale fins. Keep the scars, weapons and barnacles (you love those). Done: one smooth head-to-tail loft, big paddle fins that move, wider flukes
@@ -92,7 +92,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 **Clean-up**
 - [x] Remove the unused `Captain` model from `ShipKit.fbx` (`Tools/Blender/ship_kit.py`); the captain at the helm is the LowPolyPirate prefab
 - [x] Remove the unused FortBastion, FortGate, FortKeep and FortWall from `WorldKit.fbx` (`Tools/Blender/world_kit.py`). **Check first:** the brief lists them as used by Fort island; remove them only once the new fort no longer needs them
-- [ ] Re-capture the changed models in the Model Library and review them again
+- [ ] Re-capture the changed models in the Model Library and review them again. **On hold (28 Dec):** you had Opus 5.6 generate the new models and they look good, maybe too good, out of place next to the rest. You'll check them in a run; if they don't fit, the whole model library may be redone by Opus 5.6 so everything matches
 
 **Damage variants (your note, 27 Dec)**
 
@@ -108,7 +108,7 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 
 ## Release
 
-- [ ] Co-op playtest of everything marked "untested" (waits for your friends): patch 3 items, the bug-review fixes, new bosses and towing
+- [ ] Co-op playtest of everything marked "untested": new bosses (whale, kraken), towing, escort and cinematic hits done 28 Dec. Still to do: patch 3 items, the bug-review fixes, Tortuga, damage stages
 - [ ] Balance pass: now item 1 under PRIORITY at the top
 - [x] Performance and optimisation run (26 Dec): `Naval/Stress Test`, 24-ship battle went from 80 to about 150-158 fps and from 9,290 to 1,200-2,050 draw calls. Not yet measured: 4 real players, storm with tornadoes
 - [x] Joining and quitting: by design there are no late joiners. If a crewmate fails to connect after the host sets sail, the run goes on without them. If the host quits, everyone is sent back
@@ -123,7 +123,7 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 - [x] Ship health card redone with the Steampunk UI pack: copper frame, brass hull gauge with a needle, gun pictures
 - [x] Steampunk restyle: copper-framed panels across the HUD and menus, brass-capped buttons, copper main button, copper level-up cards; smaller hull card and gauge
 - [x] Cargo decided (27 Dec): opened in the haven as trade materials (see above)
-- [ ] Watch the Lion and Rhino tactics, and the new animal tactics, in real fights (part of the balance pass)
+- [ ] Watch the Lion and Rhino tactics in real fights (part of the balance pass). The new animal tactics were watched 28 Dec
 
 ## Future features (after 31 Dec, or if time allows)
 
@@ -176,7 +176,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 14b: between missions the line reads "Target beaten! Grab the Loot" after a win and nothing after a failure (no "next target coming up")
 - [x] Patch 14c: stopwatch a little bigger (96 -> 106 px); the failed-mission damage penalty is gone again; no whirlpool/waterspout warning banner; Tortuga holds 120 s and its hull is 1600 -> 500
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
-- [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: cinematic, audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
+- [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
 ## Playtest 11 feedback (27 Dec)
 
@@ -217,7 +217,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Icons for the new trinkets and cards: 68 generated on your Workers Paid plan and imported. The conch is still missing (Cloudflare's filter wrongly calls every conch prompt NSFW); its fallback shows
 - [x] New targets: treasure galleon in a storm (the storm is the 150 s clock), smuggler's cove (rocks and ambushers), ghost fleet at night (seen only close up or in lightning), the Leviathan (rare boss from target 3: dives, chases, surfaces with a bite, only hurt when up)
 - [x] ~~Mortar fort siege~~: cut, off the table (you). Escort and Tortuga are built
-- [ ] Watch every new nation in a real fight; tune numbers
+- [x] Watch every new nation in a real fight (28 Dec)
 - [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
 - [x] Patch 7 feedback: heavy splash approved; wind chimes drop to a third in a fight and swell back after; dragon fire only burns where the flames reach (~30 m, was 70); burning ships catch fire in 2-4 spots across the deck; PLAYGROUND on the title screen (F3 panel anywhere, only in the playground) with a TARGETS tab: pick the target type, the warships' nation and the mission, then sail or swap the current target
 - [x] Patch 8 feedback: whale spout shoves twice as hard (and further) and throws a tall column of water; deck fires sit on the deck; Kite Rig / Diving Bell are used up after one use (the card can come again); target ships carry a gold TARGET marker; both Leviathans have one continuous serpent body instead of spheres
