@@ -40,7 +40,8 @@ namespace Naval
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetCache() => clips.Clear();
 
-        public static void Play(Kind kind, Vector3 pos, float volume = 1f)
+        /// <param name="pitch">Fixed pitch; 0 keeps the usual small random spread.</param>
+        public static void Play(Kind kind, Vector3 pos, float volume = 1f, float pitch = 0f)
         {
             if (!Application.isPlaying) return;
             // Imported recordings (Resources/AssetLibrary) first, then Resources/Audio/Sfx, then synthesised.
@@ -54,7 +55,8 @@ namespace Naval
             src.transform.position = pos;
             src.clip = clip;
             src.volume = Mathf.Clamp01(volume * (lib != null ? lib.volume : SynthVolume(kind)));
-            src.pitch = lib != null ? Random.Range(lib.pitch.x, lib.pitch.y)
+            src.pitch = pitch > 0f ? pitch
+                : lib != null ? Random.Range(lib.pitch.x, lib.pitch.y)
                 : kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
             bool flat = Flat(kind);
             src.spatialBlend = flat ? 0f : 1f;

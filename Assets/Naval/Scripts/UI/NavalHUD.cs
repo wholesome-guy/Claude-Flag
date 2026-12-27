@@ -338,15 +338,18 @@ namespace Naval
                 n <= 0.25f ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
         }
 
-        /// <summary>Bottom-right: the sail setting and how far the sails are set.</summary>
+        /// <summary>Top-left: the sail setting and how far the sails are set (the XP gauge has the bottom right).</summary>
         void DrawSailCard(float W, float H)
         {
             string sail = player.sailLevel == 0 ? "FURLED" : player.sailLevel == player.MaxSailLevel ? "FULL SAIL" : "HALF SAIL";
-            var panel = new Rect(W - UIKit.Pad - 176, H - UIKit.Pad - 56, 176, 56);
+            var panel = new Rect(UIKit.Pad, UIKit.Pad, SailCardW, SailCardH);
             UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
             UIKit.Text(new Rect(panel.x + 16, panel.y + 9, panel.width - 32, 18), sail, 13, UIKit.Gold, true);
             UIKit.Pips(new Rect(panel.x + 16, panel.y + 33, panel.width - 32, 9), player.sailLevel, Mathf.Max(1, player.MaxSailLevel), UIKit.Cream, 4f);
         }
+
+        /// <summary>Size of the sail card in the top-left corner; the run HUD lines up beside and below it.</summary>
+        public const float SailCardW = 176f, SailCardH = 56f;
 
         /// <summary>Draw the hull silhouette between <paramref name="from"/> and <paramref name="to"/>
         /// (0 = stern, 1 = bow) in <paramref name="c"/>.</summary>

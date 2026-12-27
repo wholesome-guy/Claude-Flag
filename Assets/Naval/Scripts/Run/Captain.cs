@@ -58,9 +58,11 @@ namespace Naval
         public int Capacity => loadout.CargoCapacity;
         /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming. Past level 10 it grows
         /// by a flat 60 a level instead of quadratically: playtesters found levels 10+ crawled.</summary>
-        public float XPToNext => Level <= 10
-            ? 40f + 18f * (Level - 1) + 5f * (Level - 1) * (Level - 1)
-            : 607f + 60f * (Level - 10);
+        public float XPToNext => XPFor(Level);
+        /// <summary>XP needed to go from <paramref name="level"/> to the next.</summary>
+        public static float XPFor(int level) => level <= 10
+            ? 40f + 18f * (level - 1) + 5f * (level - 1) * (level - 1)
+            : 607f + 60f * (level - 10);
 
         /// <summary>Each level makes the guns hit harder and the hull a little stronger, so the numbers keep climbing.</summary>
         public float LevelDamageMul => 1f + 0.04f * (Level - 1);
@@ -219,7 +221,17 @@ namespace Naval
 
         float lastLevelFx = -99f;
 
+        /// <summary>The HUD plays this captain's level-up burst itself, when its XP gauge blows (a beat after
+        /// the level is earned), so the glints, flash and sound land with it.</summary>
+        public bool HudLevelFx { get; set; }
+
         void LevelUpFx()
+        {
+            if (!HudLevelFx) PlayLevelUpFx();
+        }
+
+        /// <summary>Gold glints and a flash round the ship (once, however many levels land together).</summary>
+        public void PlayLevelUpFx()
         {
             if (IsSunk || Time.time - lastLevelFx < 0.5f) return;   // several levels at once: one burst
             lastLevelFx = Time.time;

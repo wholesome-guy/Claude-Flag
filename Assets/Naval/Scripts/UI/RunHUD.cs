@@ -13,12 +13,21 @@ namespace Naval
         Camera cam;
         Captain me;
         SailingSkill skill;
-        float shownXP;
-        int lastLevel = -1;
+        readonly XpGauge gauge = new();
 
         void Start()
         {
             cam = GetComponent<Camera>() ? GetComponent<Camera>() : Camera.main;
+            gauge.Burst = OnGaugeBurst;
+        }
+
+        /// <summary>The XP gauge blew: now the level-up lands (the pop over the captain, fanfare, glints).</summary>
+        void OnGaugeBurst(int level)
+        {
+            if (me == null) return;
+            xpPops.Add(new XpPop { text = $"LEVEL {level}!", color = UIKit.Green, born = Time.unscaledTime, big = true });
+            Sfx.Play(Sfx.Kind.Fanfare, me.transform.position, 1f);
+            me.PlayLevelUpFx();
         }
 
         void FindMe()
@@ -31,11 +40,12 @@ namespace Naval
         void Update()
         {
             if (me == null) return;
-            // The XP bar fills smoothly; it empties instantly on a level up.
-            float target = me.XPToNext > 0f ? me.XP / me.XPToNext : 0f;
-            if (me.Level != lastLevel) { shownXP = 0f; lastLevel = me.Level; }
-            shownXP = Mathf.MoveTowards(shownXP, target, Time.unscaledDeltaTime * 1.5f);
+            var run = RunDirector.Instance;
+            bool atSea = run != null && run.Phase != RunPhase.Haven;
+            // At sea the gauge plays our level-up burst when it blows, a beat after the level is earned.
+            me.HudLevelFx = atSea;
             TrackXP();
+            if (atSea) gauge.Update(me); else gauge.Reset();
             UpdateSpectate();
         }
 
@@ -55,10 +65,8 @@ namespace Naval
             float gained = 0f;
             if (me.Level > seenLevel)
             {
+                // The LEVEL pop and fanfare wait for the gauge to blow (OnGaugeBurst).
                 gained = (seenToNext - seenXP) + me.XP;
-                var pop = new XpPop { text = $"LEVEL {me.Level}!", color = UIKit.Green, born = Time.unscaledTime, big = true };
-                xpPops.Add(pop);
-                Sfx.Play(Sfx.Kind.Fanfare, me.transform.position, 1f);
             }
             else if (me.XP > seenXP + 0.01f) gained = me.XP - seenXP;
             if (gained >= 0.5f)
@@ -67,15 +75,24 @@ namespace Naval
                 var last = xpPops.FindLast(p => !p.big);
                 if (last != null && Time.unscaledTime - last.born < 0.8f) { last.value += gained; last.born = Time.unscaledTime - 0.1f; }
                 else xpPops.Add(new XpPop { value = gained, color = UIKit.Gold, born = Time.unscaledTime, drift = Random.Range(-30f, 30f) });
+                // And it flies from the captain into the gauge as sparks.
+                Vector2? from = null;
+                if (cam != null && !me.IsSunk)
+                {
+                    var sp = UIKit.WorldToUI(cam, CaptainHead());
+                    if (sp.z > 0f) from = new Vector2(sp.x, sp.y - 24f);
+                }
+                gauge.Gain(gained, from);
             }
             seenXP = me.XP; seenLevel = me.Level; seenToNext = me.XPToNext;
         }
 
+        Vector3 CaptainHead() => (me.Builder && me.Builder.Captain ? me.Builder.Captain.position : me.transform.position + Vector3.up * 6f) + Vector3.up * 3f;
+
         void DrawXpPops()
         {
             if (cam == null || me == null || xpPops.Count == 0) return;
-            Vector3 head = (me.Builder && me.Builder.Captain ? me.Builder.Captain.position : me.transform.position + Vector3.up * 6f) + Vector3.up * 3f;
-            var sp = UIKit.WorldToUI(cam, head);
+            var sp = UIKit.WorldToUI(cam, CaptainHead());
             for (int i = xpPops.Count - 1; i >= 0; i--)
             {
                 var p = xpPops[i];
@@ -96,8 +113,8 @@ namespace Naval
                     var m = GUI.matrix;
                     for (int k = 0; k < 12; k++)
                     {
-                        GUI.matrix = m;
-                        GUIUtility.RotateAroundPivot(k * 30f + Time.unscaledTime * 25f, c);
+                        // About the true centre at any UI scale (RotateAroundPivot ignores the scale).
+                        GUI.matrix = m * Matrix4x4.TRS(c, Quaternion.Euler(0f, 0f, k * 30f + Time.unscaledTime * 25f), Vector3.one) * Matrix4x4.Translate(-c);
                         float len = 90f + 22f * Mathf.Sin(Time.unscaledTime * 6f + k);
                         UIKit.Box(new Rect(c.x - 3f, c.y - len, 6f, len - 24f), new Color(0.95f, 0.85f, 0.6f, 0.18f * rays), 3f);
                     }
@@ -258,14 +275,15 @@ namespace Naval
             DrawObjective(run, W);
             if (me != null)
             {
-                DrawCaptain(W);
-                DrawCrewList(68f);
+                DrawCaptain(W, H);
+                DrawCrewList(UIKit.Pad + NavalHUD.SailCardH + 24f);
                 DrawCargo(run, W);
                 if (!me.IsSunk) DrawTrim(W, H);
             }
             DrawFeed(W);
             DrawVoice(W, H);
             DrawXpPops();
+            if (me != null) gauge.DrawOverlay();
             if (me != null) DrawSpectate(W, H);
 
             var up = UpgradeDirector.Instance;
@@ -325,28 +343,25 @@ namespace Naval
         /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
         public static float TopCentreBottom { get; private set; } = 74f;
 
-        /// <summary>Top left: level, XP bar and XP needed.</summary>
-        void DrawCaptain(float W)
-        {
-            var r = new Rect(16, 16, 240f, 54f);
-            UIKit.Panel(r, null, 10f, UIKit.InkSoft);
-            // The level gear turns while level-ups are waiting to be picked.
-            bool repaint = Event.current.type == EventType.Repaint;   // timers advance once a frame, not per GUI event
-            if (me.PendingLevels > 0 && repaint) badgeSpin += Time.unscaledDeltaTime * 40f;
-            const float bsz = 40f;
-            var badge = new Rect(r.x + 7, r.y + r.height * 0.5f - bsz * 0.5f, bsz, bsz);
-            UIKit.LevelBadge(badge, me.Level, badgeSpin);
+        const float GaugeBox = 150f;
 
-            float x = badge.xMax + 8, w = r.xMax - 10 - x;
-            UIKit.Bar(new Rect(x, r.y + 15, w, 9), shownXP, UIKit.Gold);
-            UIKit.Text(new Rect(x, r.y + 28, w, 14), $"{Num.Show(Mathf.Floor(me.XP))} / {Num.Show(me.XPToNext)} XP", 10, UIKit.Muted);
-            if (me.PendingLevels > 0)
-                UIKit.Text(new Rect(x, r.y + 28, w, 14), $"+{me.PendingLevels} ready", 10, UIKit.Gold, true, TextAnchor.MiddleRight);
+        /// <summary>Bottom right: the XP gauge in its own square box, with the level in the dial and banked
+        /// levels as face-down cards in the corner. The kill counter sits top left, beside the sail card.</summary>
+        void DrawCaptain(float W, float H)
+        {
+            var r = new Rect(W - UIKit.Pad - GaugeBox, H - UIKit.Pad - GaugeBox, GaugeBox, GaugeBox);
+            UIKit.Panel(r, null, 10f, UIKit.InkSoft);
+            bool repaint = Event.current.type == EventType.Repaint;   // timers advance once a frame, not per GUI event
+            const float dial = 108f;   // clear of the box's copper frame
+            gauge.DrawDial(new Rect(r.center.x - dial * 0.5f, r.center.y - dial * 0.5f, dial, dial));
+            var up = UpgradeDirector.Instance;
+            bool eager = up != null && up.Running && !UpgradeDirector.Solo && up.TimeToNext < 5f;
+            gauge.DrawBank(new Vector2(r.xMax - 8f, r.yMax - 8f), me.PendingLevels, eager);
 
             // Kill counter beside it: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
             if (repaint) killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
-            var k = new Rect(r.xMax + 8, r.y, 84, r.height);
+            var k = new Rect(UIKit.Pad + NavalHUD.SailCardW + 8, UIKit.Pad, 84, NavalHUD.SailCardH);
             UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
             var skull = TrinketIcons.Load("HudIcons", "skull");
             int killSize = Mathf.RoundToInt(20f + 8f * killPop);
@@ -365,7 +380,6 @@ namespace Naval
             }
         }
 
-        float badgeSpin;
         int shownKills;
         float killPop;
 
@@ -1064,7 +1078,11 @@ namespace Naval
         readonly int[] goodsShown = new int[6];
         readonly ResultsReveal reveal = new ResultsReveal();
 
-        void OnDestroy() => reveal.Stop();
+        void OnDestroy()
+        {
+            reveal.Stop();
+            if (me != null) me.HudLevelFx = false;
+        }
 
         /// <summary>
         /// A trinket breaking in the results list: whole at first, then it shakes, cracks spread across it, it

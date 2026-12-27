@@ -413,6 +413,29 @@ namespace Naval
             CrispLabel(r, text, scratch, color);
         }
 
+        /// <summary>
+        /// How far to move centred text sideways so its visible ink, not its advance box, sits on the centre.
+        /// Matters for short numbers: a "1" sits well left of its own advance, so a lone digit looks off centre.
+        /// </summary>
+        public static float InkShiftX(string text, int size, bool bold = false)
+        {
+            var font = (scratch != null ? scratch.font : null) ?? GUI.skin.font;
+            if (font == null || !font.dynamic || string.IsNullOrEmpty(text)) return 0f;
+            // Measured at the pixel size CrispLabel draws at.
+            int px = Mathf.Max(1, Mathf.RoundToInt(size * Scale));
+            var st = bold ? FontStyle.Bold : FontStyle.Normal;
+            font.RequestCharactersInTexture(text, px, st);
+            float pen = 0f, minX = float.MaxValue, maxX = float.MinValue;
+            foreach (char ch in text)
+            {
+                if (!font.GetCharacterInfo(ch, out var ci, px, st)) return 0f;
+                minX = Mathf.Min(minX, pen + ci.minX);
+                maxX = Mathf.Max(maxX, pen + ci.maxX);
+                pen += ci.advance;
+            }
+            return (pen * 0.5f - (minX + maxX) * 0.5f) / Scale;
+        }
+
         public static float TextWidth(string text, int size, bool bold = false)
         {
             scratch ??= new GUIStyle(baseStyle);
@@ -569,7 +592,9 @@ namespace Naval
                 if (spin != 0f) GUI.matrix = m * Matrix4x4.TRS(r.center, Quaternion.Euler(0f, 0f, spin), Vector3.one) * Matrix4x4.Translate(-r.center);
                 Sprite(r, lib.uiGear);
                 GUI.matrix = m;
-                Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.42f), Gold, true, TextAnchor.MiddleCenter);
+                string num = level.ToString();
+                int size = Mathf.RoundToInt(r.height * 0.42f);
+                Text(new Rect(r.x + InkShiftX(num, size, true), r.y, r.width, r.height), num, size, Gold, true, TextAnchor.MiddleCenter);
                 return;
             }
             float rad = r.width * 0.5f;
@@ -585,7 +610,9 @@ namespace Naval
                 var c = r.center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad - 1.5f);
                 Box(new Rect(c.x - 3f, c.y - 3f, 6f, 6f), new Color(1f, 0.95f, 0.7f, 0.95f), 3f);
             }
-            Text(r, level.ToString(), Mathf.RoundToInt(r.height * 0.44f), Gold, true, TextAnchor.MiddleCenter);
+            string n2 = level.ToString();
+            int s2 = Mathf.RoundToInt(r.height * 0.44f);
+            Text(new Rect(r.x + InkShiftX(n2, s2, true), r.y, r.width, r.height), n2, s2, Gold, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Darken the whole screen behind a menu.</summary>

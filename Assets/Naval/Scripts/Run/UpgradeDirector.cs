@@ -30,8 +30,8 @@ namespace Naval
         public float warnTime = 3f;
         [Tooltip("Cards ignore clicks and keys for this long after they appear (stray clicks from firing).")]
         public float pickGuard = 0.7f;
-        [Tooltip("Solo: real seconds from a level-up to its cards, while the sea eases into slow motion (the LEVEL burst reads, and nobody is mid-click).")]
-        public float soloDelay = 0.6f;
+        [Tooltip("Solo: real seconds from a level-up to its cards, while the sea eases into slow motion (the XP sparks land, the gauge blows and the LEVEL burst reads; nobody is mid-click).")]
+        public float soloDelay = 1.1f;
 
         /// <summary>Playing alone: no upgrade timer, a level-up's cards come at once.</summary>
         public static bool Solo => !Net.Online;
