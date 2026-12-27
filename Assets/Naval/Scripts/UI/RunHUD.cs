@@ -10,6 +10,9 @@ namespace Naval
     /// </summary>
     public class RunHUD : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         Camera cam;
         Captain me;
         SailingSkill skill;
@@ -250,9 +253,17 @@ namespace Naval
             if (run.Phase == RunPhase.Haven)
             {
                 if (!titlePassed && !Net.Online) { DrawTitle(run, W, H); DrawNotice(W); return; }
+                // Settings sit over the haven and are modal. IMGUI gives input to whatever is drawn first,
+                // so for input events the overlay goes first and eats the rest; it's still painted on top.
+                bool modal = havenSettings && Event.current.type != EventType.Repaint;
+                if (modal)
+                {
+                    if (GameSettings.Overlay(size)) havenSettings = false;
+                    UIKit.SwallowPointer();
+                }
                 DrawHaven(run, W, H);
                 DrawVoice(W, H);
-                if (havenSettings && GameSettings.Overlay(size)) havenSettings = false;
+                if (havenSettings && !modal && GameSettings.Overlay(size)) havenSettings = false;
                 DrawNotice(W);
                 return;
             }

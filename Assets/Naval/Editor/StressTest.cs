@@ -19,7 +19,7 @@ namespace Naval.EditorTools
         const float SampleSeconds = 10f;
         public static int FleetSize = 24;
 
-        enum Step { Idle, WaitPlay, Sail, WarmCalm, SampleCalm, Spawn, WarmBattle, SampleBattle, Done }
+        enum Step { Idle, WaitPlay, Sail, WarmCalm, SampleCalm, Spawn, WarmBattle, SampleBattle, Ablate, Done }
         static Step step;
         static double stepStart, runStart;
         static readonly List<float> frames = new List<float>();
@@ -40,8 +40,19 @@ namespace Naval.EditorTools
         public static string LastReport;
 
         [MenuItem("Naval/Stress Test")]
-        public static void Run()
+        public static void Run() => Run(new string[0]);
+
+        /// <summary>The stress test, then the A/B timing of the usual per-ship and HUD scripts.</summary>
+        [MenuItem("Naval/Stress Test (with A-B timing)")]
+        public static void RunWithAblation() => Run(new[]
         {
+            "CaptainRig", "ShipWake", "SurfaceParticles", "Telegraph", "ShipCamera", "SeaAtmosphere",
+            "RunHUD", "NavalHUD", "DamageNumbers", "ShipController", "ShipWeapons", "EnemyShipAI", "LootCrate",
+        });
+
+        public static void Run(string[] ablations)
+        {
+            Ablations = ablations;
             if (step != Step.Idle) return;
             report.Clear();
             report.AppendLine($"Stress test {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}  fleet={FleetSize}  gpu={SystemInfo.graphicsDeviceName}");
@@ -88,9 +99,59 @@ namespace Naval.EditorTools
                     break;
                 case Step.SampleBattle:
                     Sample();
-                    if (InStep > SampleSeconds) { End($"BATTLE ({FleetSize} enemy ships closing and firing)"); Finish(); }
+                    if (InStep > SampleSeconds)
+                    {
+                        End($"BATTLE ({FleetSize} enemy ships closing and firing)");
+                        if (Ablations.Length == 0) Finish();
+                        else { report.AppendLine("ABLATION (1.5 s with each type on, then 1.5 s with it switched off; ms saved when off)"); abl = 0; Go(Step.Ablate); }
+                    }
+                    break;
+                case Step.Ablate:
+                    TickAblation();
                     break;
             }
+        }
+
+        /// <summary>
+        /// Opt-in A/B timing (set before running, e.g. from code): Unity gives per-script costs only to a full
+        /// profiler capture, which is heavy, so instead each listed type is switched off for a moment and the
+        /// frame time compared. Switching a type off changes the game, so this comes after the real samples.
+        /// </summary>
+        public static string[] Ablations = new string[0];
+        static int abl;
+        static readonly List<Behaviour> ablated = new List<Behaviour>();
+        static double ablOn, ablOff, ablLateOn, ablLateOff, ablUpdOn, ablUpdOff, ablGuiOn, ablGuiOff; static int ablNOn, ablNOff;
+
+        static void TickAblation()
+        {
+            if (abl >= Ablations.Length) { Finish(); return; }
+            float t = InStep;
+            if (Time.frameCount == lastFrame) return;
+            lastFrame = Time.frameCount;
+            double ms = Time.unscaledDeltaTime * 1000.0;
+            double late = markerRecs.Length > 1 && markerRecs[1].Valid ? markerRecs[1].LastValue / 1e6 : 0;
+            double upd = markerRecs.Length > 0 && markerRecs[0].Valid ? markerRecs[0].LastValue / 1e6 : 0;
+            double gui = markerRecs.Length > 6 && markerRecs[6].Valid ? markerRecs[6].LastValue / 1e6 : 0;
+            if (t < 0.3f) { ablOn = ablOff = ablLateOn = ablLateOff = ablUpdOn = ablUpdOff = ablGuiOn = ablGuiOff = 0; ablNOn = ablNOff = 0; return; }
+            if (t < 1.8f) { ablOn += ms; ablLateOn += late; ablUpdOn += upd; ablGuiOn += gui; ablNOn++; return; }
+            if (ablated.Count == 0 && t < 2.0f)
+            {
+                var type = System.Type.GetType("Naval." + Ablations[abl] + ", Assembly-CSharp");
+                if (type != null)
+                    foreach (var o in Object.FindObjectsByType(type, FindObjectsInactive.Exclude))
+                        if (o is Behaviour b && b.enabled) { b.enabled = false; ablated.Add(b); }
+                if (ablated.Count == 0) ablated.Add(null);   // nothing to switch off: still sample, to show the noise
+                return;
+            }
+            if (t < 2.3f) return;
+            if (t < 3.8f) { ablOff += ms; ablLateOff += late; ablUpdOff += upd; ablGuiOff += gui; ablNOff++; return; }
+            int count = 0;
+            foreach (var b in ablated) if (b) { b.enabled = true; count++; }
+            ablated.Clear();
+            if (ablNOn > 0 && ablNOff > 0)
+                report.AppendLine($"  {Ablations[abl],-18} x{count,-3} frame {ablOn / ablNOn:F2}->{ablOff / ablNOff:F2} (saves {ablOn / ablNOn - ablOff / ablNOff:F2})  update saves {ablUpdOn / ablNOn - ablUpdOff / ablNOff:F2}  late saves {ablLateOn / ablNOn - ablLateOff / ablNOff:F2}  gui saves {ablGuiOn / ablNOn - ablGuiOff / ablNOff:F2}");
+            abl++;
+            Go(Step.Ablate);
         }
 
         static void SpawnFleet()
@@ -175,6 +236,8 @@ namespace Naval.EditorTools
             EditorApplication.update -= Tick;
             gcRec.Dispose(); mainRec.Dispose();
             foreach (var r in markerRecs) r.Dispose();
+            foreach (var b in ablated) if (b) b.enabled = true;
+            ablated.Clear();
             step = Step.Idle;
             LastReport = report.ToString();
             Directory.CreateDirectory("Logs");

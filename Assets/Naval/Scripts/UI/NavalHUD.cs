@@ -6,6 +6,9 @@ namespace Naval
     /// <summary>Ship HUD: hull, sails and speed card, weapons card, crosshair, enemy health bars, swivel lock, controls.</summary>
     public class NavalHUD : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         public ShipController player;
 
         ShipWeapons weapons;

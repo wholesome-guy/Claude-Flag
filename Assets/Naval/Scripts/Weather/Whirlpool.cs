@@ -154,7 +154,7 @@ namespace Naval
                 if (r < radius * coreFraction)
                 {
                     // The core: the hull grinds, the ship rides half under, and after a few seconds it's spat out.
-                    if (Net.IsAuthority) h.TakeDamage(coreDamage * s * dt, rb.position, null);
+                    h.HazardDamage(coreDamage * s * dt, rb.position, true);
                     rb.AddForce(Vector3.down * 7f * s, ForceMode.Acceleration);
                     inCore.TryGetValue(rb, out float t);
                     t += dt;

@@ -155,7 +155,8 @@ namespace Naval
             // A chaser is a ship astern, fairly close, that is actually closing in (or keeping pace)
             // on us: not a fort, nor a ship we just sailed past.
             var myRb = Ship ? Ship.Body : null;
-            Vector3 myV = myRb ? Ballistics.FlatVec(myRb.linearVelocity) : Vector3.zero;
+            // Ships another machine simulates are kinematic puppets: their body reads zero, the puppet knows.
+            Vector3 myV = Health.Puppet ? Ballistics.FlatVec(Health.Puppet.Velocity) : myRb ? Ballistics.FlatVec(myRb.linearVelocity) : Vector3.zero;
             float best = 150f;
             // Only AI ships can chase: walk their list with its cached parts, not every hull with GetComponents.
             foreach (var ai in EnemyShipAI.All)
@@ -166,7 +167,8 @@ namespace Naval
                 float d = to.magnitude;
                 if (d >= best || d < 1f || Vector3.Dot(to / d, fwd) > -0.5f) continue;
                 var rb = ai.Body;
-                Vector3 hv = rb ? Ballistics.FlatVec(rb.linearVelocity) : Vector3.zero;
+                var pup = h.Puppet;
+                Vector3 hv = pup ? Ballistics.FlatVec(pup.Velocity) : rb ? Ballistics.FlatVec(rb.linearVelocity) : Vector3.zero;
                 if (Vector3.Dot(hv - myV, -to / d) < -0.5f) continue;   // falling behind: not chasing
                 if (Vector3.Dot(hv, fwd) < 2f) continue;                // not even heading our way
                 best = d; Chaser = h;

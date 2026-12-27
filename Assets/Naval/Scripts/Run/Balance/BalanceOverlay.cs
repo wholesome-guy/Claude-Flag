@@ -15,6 +15,9 @@ namespace Naval
     /// </summary>
     public class BalanceOverlay : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         static BalanceOverlay instance;
         bool show;
         static readonly float[] GSteps = { 1.0f, 1.4f, 1.8f, 2.2f, 2.6f, 3.0f, 3.6f, 4.0f, 4.5f };

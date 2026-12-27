@@ -12,6 +12,9 @@ namespace Naval
     /// </summary>
     public class DamageNumbers : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         public Health player;
         [Tooltip("Hits on one target within this many seconds merge into one number.")]
         public float mergeWindow = 0.6f;

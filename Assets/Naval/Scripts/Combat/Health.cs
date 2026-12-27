@@ -37,6 +37,38 @@ namespace Naval
         /// <summary>The network puppet (another machine simulates this ship), or null.</summary>
         public NetPuppet Puppet { get { if (!puppet) puppet = GetComponent<NetPuppet>(); return puppet; } }
 
+        float hazardPending, hazardSentAt;
+
+        /// <summary>
+        /// Damage from the sea itself (waterspouts, whirlpools, rogue waves). Each machine only moves the ships
+        /// it simulates, so the host hurts those and a client hurts its own ship (sent on to the host).
+        /// A steady trickle (<paramref name="steady"/>) is gathered on clients and sent a few times a second.
+        /// </summary>
+        public void HazardDamage(float amount, Vector3 point, bool steady = false)
+        {
+            if (amount <= 0f || IsDead) return;
+            if (Net.IsAuthority) { TakeDamage(amount, point, null); return; }
+            var me = Naval.Captain.Local;
+            if (me == null || me.Health != this) return;
+            if (!steady) { TakeDamage(amount, point, null); return; }
+            hazardPending += amount;
+            if (Time.time - hazardSentAt < 0.25f) return;
+            hazardSentAt = Time.time;
+            float a = hazardPending; hazardPending = 0f;
+            TakeDamage(a, point, null);
+        }
+
+        /// <summary>No single enemy hit takes more than a share of a captain's max hull (balance pass).</summary>
+        public float CapHit(float amount, Health source)
+        {
+            if (team == 0 && source != null && source.team != 0 && IsCaptain)
+            {
+                var b = BalanceConfig.I;
+                amount = Mathf.Min(amount, maxHealth * (TelegraphedHit ? b.telegraphedHitCap : b.hitCap));
+            }
+            return amount;
+        }
+
         void Awake() => Current = maxHealth;
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
@@ -93,11 +125,7 @@ namespace Naval
             if (Modify != null) { amount = Modify(this, amount, point, source); if (amount <= 0f || IsDead) return; }
             amount *= damageTakenMul;
             // No single enemy hit takes more than 35% of a captain's max hull (60% for telegraphed big hits).
-            if (team == 0 && source != null && source.team != 0 && IsCaptain)
-            {
-                var b = BalanceConfig.I;
-                amount = Mathf.Min(amount, maxHealth * (TelegraphedHit ? b.telegraphedHitCap : b.hitCap));
-            }
+            amount = CapHit(amount, source);
             amount = DebugPanel.Filter(this, amount, source);
             if (amount <= 0f) return;
             Current -= amount;

@@ -148,6 +148,8 @@ namespace Naval
                 wasBlocking = false;
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
+                // The Esc that just closed the menu mustn't also free the mouse again below.
+                return;
             }
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {

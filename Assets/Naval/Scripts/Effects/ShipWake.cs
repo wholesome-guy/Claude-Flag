@@ -22,13 +22,13 @@ namespace Naval
         Vector3 lastPos;
         float speed, lastGap, nextPlunge;
         bool near = true;
-        int frameOffset;
+        float rideAt;
 
         void Start()
         {
             builder = GetComponent<ShipBuilder>();
             captain = GetComponent<Captain>();
-            frameOffset = Random.Range(0, 3);
+            rideAt = Random.value * 0.05f;   // ships take turns, not all on the same frame
             foamStern = Foam("Wake Foam", 360, new Vector2(6f, 9.5f), 1.6f, 3.2f, 28f);
             foamBow = Foam("Bow Foam", 200, new Vector2(2.5f, 4.5f), 2f, 4f, 62f);
             sprayPort = Spray("Bow Spray Port", 1f);
@@ -66,8 +66,7 @@ namespace Naval
             if (Mathf.Abs(s) < 80f) speed = Mathf.Lerp(speed, s, 1f - Mathf.Exp(-dt * 4f));
             if (Time.frameCount % 30 == 0) Fit();
 
-            var cam = Camera.main;
-            near = !cam || (cam.transform.position - p).sqrMagnitude < FarDistance * FarDistance;
+            near = (OceanWaves.ViewPoint - p).sqrMagnitude < FarDistance * FarDistance;
             float v = near ? Mathf.Max(0f, speed) : 0f;
             float beamK = Beam / 8f;
 
@@ -102,10 +101,12 @@ namespace Naval
         void LateUpdate()
         {
             if (!near) return;
-            // Close ships every frame; further ones every third frame (the eye can't tell).
-            var cam = Camera.main;
-            bool close = !cam || (cam.transform.position - transform.position).sqrMagnitude < 200f * 200f;
-            if (!close && (Time.frameCount + frameOffset) % 3 != 0) return;
+            // Re-seating foam on the waves was this script's whole cost (about 1 ms a frame in a 24-ship fight).
+            // The sea moves a few centimetres in a 60th of a second, so close ships do it 60 times a second and
+            // far ones 20, whatever the frame rate; the eye can't tell. Paused or frozen time: nothing moves.
+            if (Time.time < rideAt) return;
+            bool close = (OceanWaves.ViewPoint - transform.position).sqrMagnitude < 200f * 200f;
+            rideAt = Time.time + (close ? 1f / 60f : 1f / 20f);
             Ride(foamStern);
             Ride(foamBow);
         }
@@ -115,13 +116,7 @@ namespace Naval
         {
             int n = ps.GetParticles(buffer);
             if (n == 0) return;
-            for (int i = 0; i < n; i++)
-            {
-                var q = buffer[i].position;
-                q.y = OceanWaves.HeightAtVisualFast(q) + 0.12f;
-                buffer[i].position = q;
-                var vel = buffer[i].velocity; vel.y = 0f; buffer[i].velocity = vel;
-            }
+            OceanWaves.RideParticles(buffer, n, 0.12f, transform.position);
             ps.SetParticles(buffer, n);
         }
 

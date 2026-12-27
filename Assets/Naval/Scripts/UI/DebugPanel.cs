@@ -12,6 +12,9 @@ namespace Naval
     /// </summary>
     public class DebugPanel : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         /// <summary>The local captain takes no damage (host or solo).</summary>
         public static bool God;
         /// <summary>The crew's shots sink anything they hit (host or solo).</summary>
@@ -143,6 +146,8 @@ namespace Naval
             string foot = Net.IsClient ? "You are a client: world cheats only work for the host." : Time.unscaledTime < noteUntil ? note : "";
             UIKit.Text(new Rect(r.x + 16, r.yMax - 36, r.width - 32, 24), Time.unscaledTime < noteUntil ? note : foot, 12,
                 Net.IsClient && Time.unscaledTime >= noteUntil ? UIKit.Red : UIKit.Green);
+            // Clicks on the panel's background must not reach the haven or card buttons under it.
+            UIKit.SwallowPointer(r);
         }
 
         // ---------- layout helpers ----------

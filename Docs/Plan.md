@@ -167,6 +167,24 @@ You found the crab biting from far away; three review agents then swept every da
 - [ ] Not changed (by design or low value): enemy balls pass through other enemies' hulls; the host trusts co-op clients' damage numbers
 - [ ] Play-tested: crab claws only. Everything else is compiled, not tested, and co-op is untested
 
+## Second bug review and optimisation pass (27 Dec)
+
+Four review agents read every runtime script; I checked each finding before fixing it, and a fifth agent reviewed my own diff.
+- [x] Co-op: client captains took no damage from waterspouts, whirlpools or rogue waves (only the host dealt it, and the host can't move a client's ship). New `Health.HazardDamage`: each machine hurts the ships it simulates, a client's trickle is sent about 4 times a second
+- [x] Co-op: "being chased" never worked for clients (it read the velocity of puppet ships, always zero), so Running Wind, Stern Gunners, Gale Force and the chase blessing were dead for them; the host also mis-read clients' speed for Cornered and Captain's Pipe
+- [x] Second Wind was spent on hits the 35% hit cap would have made survivable
+- [x] Co-op: a client picking a card when the run ended kept the picker open over the results
+- [x] Captains who had escaped to the haven still pulled in drifting loot crates
+- [x] Clicks went through the Esc menu (picking a card while paused), the haven Settings window (dragging the music slider took a trinket off) and the debug panel (could hit TITLE). New `UIKit.SwallowPointer` makes them modal
+- [x] Solo: keys 1-4 picked cards behind the Esc menu, and the 25 s auto-pick ran on while paused. My first fix also froze the clock online, which the self-review caught (it would have held the crew in slow motion); now solo only
+- [x] Closing the Esc menu with Esc could leave the mouse unlocked (no mouse look until you clicked)
+- [x] Kraken: one big hit from above 2/3 to below 1/3 health lost the second ink and dive
+- [x] A hull upgrade or flag recolour left the old gun muzzles and drop points on the ship for the rest of the run
+- [x] Editor only: animal sail emblems (Crocodile, Bear...) vanished from the second Play session on (cached meshes destroyed between sessions)
+- [ ] Not changed: the forced difficulty (F7/F8, debug) carries into the next voyage, which looks like a tuning convenience; the haven voice hint was dropped on purpose on 25 Dec
+- [x] Speed: the 24-ship stress battle went from **181 to 220 fps**, calm sea from **334 to 357 fps** (same seed, RTX 5090 laptop). Found with a new A/B step in the stress test (`Naval/Stress Test (with A-B timing)` switches each script type off for 1.5 s and compares): the ship wakes cost 1.1 ms a frame re-seating foam on the waves. Foam now rides 60 times a second close up and 20 far off, not every frame, with the wave fades worked out once per ship. IMGUI's unused Layout pass is off in all 9 HUD scripts
+- [ ] Next if more speed is wanted: the two HUDs (about 0.3-0.4 ms each), emblem renderers (288 in a big battle, would need a shader change). Co-op untested; foam and HUD checked by eye in Play mode, the menu fixes compiled, not clicked through
+
 ## Whole-codebase bug review and optimisation (26 Dec)
 
 Six review agents read the whole codebase; two more then reviewed my own fixes.

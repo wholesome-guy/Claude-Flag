@@ -220,7 +220,7 @@ namespace Naval
                 k.rb.linearVelocity = Vector3.Lerp(k.rb.linearVelocity, Vector3.ClampMagnitude(v, 60f), 0.25f);
                 // Spin with the wind and roll about, more the higher it goes.
                 k.rb.angularVelocity = new Vector3(Mathf.Sin(k.t * 2.3f) * 1.2f * u, 2.2f + 1.5f * u, Mathf.Cos(k.t * 1.7f) * 1.4f * u);
-                if (Net.IsAuthority) k.h.TakeDamage(coreDamage * dt, k.rb.position, null);
+                k.h.HazardDamage(coreDamage * dt, k.rb.position, true);
 
                 if (k.t >= CarryTime)
                 {
@@ -230,7 +230,7 @@ namespace Naval
                     k.rb.angularVelocity = new Vector3(Random.Range(-1.5f, 1.5f), Random.Range(-2f, 2f), Random.Range(-2f, 2f));
                     thrownUntil[k.rb] = Time.time + 7f;
                     if (!airborne.Contains(k.rb)) airborne.Add(k.rb);
-                    if (Net.IsAuthority) k.h.TakeDamage(coreDamage * 1.5f, k.rb.position, null);
+                    k.h.HazardDamage(coreDamage * 1.5f, k.rb.position);
                     caught.RemoveAt(i);
                 }
             }

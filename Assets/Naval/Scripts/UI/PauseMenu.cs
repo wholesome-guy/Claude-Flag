@@ -11,6 +11,9 @@ namespace Naval
     /// </summary>
     public class PauseMenu : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         public static bool Open { get; private set; }
 
         bool settings;
@@ -92,6 +95,13 @@ namespace Naval
             var run = RunDirector.Instance;
             if (!AtSea(run)) return;
             GUI.depth = -20;   // over the HUD and the tutorial
+            DrawMenu(run);
+            // Modal: a click that missed our buttons must not reach the card pick or HUD underneath.
+            if (Open) UIKit.SwallowPointer();
+        }
+
+        void DrawMenu(RunDirector run)
+        {
             var size = UIKit.Begin();
             if (settings)
             {

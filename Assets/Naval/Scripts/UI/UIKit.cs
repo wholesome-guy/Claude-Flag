@@ -58,6 +58,21 @@ namespace Naval
         static GUIStyle baseStyle;
         static Texture2D white;
 
+        /// <summary>
+        /// Eats a mouse event that a modal panel didn't use, so it can't fall through to the GUI
+        /// underneath (panel backgrounds are textures and take no input). Call it after the panel's own
+        /// controls, from the script with the lower GUI.depth (it sees input first). With a rect, only there.
+        /// </summary>
+        public static void SwallowPointer(Rect? within = null)
+        {
+            var e = Event.current;
+            if (e == null) return;
+            var t = e.type;
+            if (t != EventType.MouseDown && t != EventType.MouseUp && t != EventType.MouseDrag && t != EventType.ScrollWheel) return;
+            if (within.HasValue && !within.Value.Contains(e.mousePosition)) return;
+            e.Use();
+        }
+
         /// <summary>Set the scaled matrix and return the virtual screen size to lay out in.</summary>
         public static Vector2 Begin()
         {

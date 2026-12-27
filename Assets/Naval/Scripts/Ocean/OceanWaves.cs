@@ -294,6 +294,38 @@ namespace Naval
             finally { for (int i = 0; i < count; i++) o.waveFade[i] = 1f; }
         }
 
+        /// <summary>
+        /// Sets a batch of particles on the drawn sea (<see cref="HeightAtVisualFast"/> for each), with vertical
+        /// speed zeroed. The shader's distance fades are worked out once, at <paramref name="centre"/>: a ship's
+        /// foam spans a few tens of metres, over which they barely change, and per particle they were a large
+        /// share of the cost with hundreds of particles a ship.
+        /// </summary>
+        public static void RideParticles(ParticleSystem.Particle[] buf, int n, float offset, Vector3 centre)
+        {
+            var o = Instance;
+            if (n <= 0) return;
+            if (!o)
+            {
+                for (int i = 0; i < n; i++) { var q = buf[i].position; q.y = offset; buf[i].position = q; }
+                return;
+            }
+            float dx = centre.x - ViewPoint.x, dz = centre.z - ViewPoint.z;
+            float spacing = Mathf.Max(0.6f, Mathf.Sqrt(dx * dx + dz * dz) * 0.03f);   // as in Ocean.shader SampleWaves
+            int count = o.ActiveWaveCount;
+            for (int i = 0; i < count; i++) o.waveFade[i] = Mathf.Clamp01(o.waveLen[i] / (4f * spacing) - 1f);
+            try
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    var q = buf[i].position;
+                    q.y = o.GetHeight(q, 1) + offset;
+                    buf[i].position = q;
+                    var v = buf[i].velocity; v.y = 0f; buf[i].velocity = v;
+                }
+            }
+            finally { for (int i = 0; i < count; i++) o.waveFade[i] = 1f; }
+        }
+
         /// <summary>Where the main camera is (the shader fades waves by distance from it).</summary>
         public static Vector3 ViewPoint;
         Camera viewCam;

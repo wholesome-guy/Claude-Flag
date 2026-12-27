@@ -66,6 +66,7 @@ namespace Naval
 
         void Awake()
         {
+            useGUILayout = false;   // no GUILayout here: skip IMGUI's Layout pass
             captain = GetComponent<Captain>();
             summons = GetComponent<Summons>();
             rb = GetComponent<Rigidbody>();

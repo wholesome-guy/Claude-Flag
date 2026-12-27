@@ -213,13 +213,13 @@ namespace Naval
                 rb.AddForce(direction * push * c, ForceMode.Acceleration);
 
                 // The crest breaks over the ship once: side-on hurts, bow- or stern-on barely does.
-                if (Mathf.Abs(along) < front * 0.6f && c > 0.4f && struck.Add(h) && Net.IsAuthority)
+                if (Mathf.Abs(along) < front * 0.6f && c > 0.4f && struck.Add(h))
                 {
                     float broadside = 1f - Mathf.Abs(Vector3.Dot(Ballistics.Flat(rb.transform.forward), direction));
                     float dmg = height * broadsideDamage * broadside * Envelope;
                     if (dmg > 1f)
                     {
-                        h.TakeDamage(dmg, rb.position, null);
+                        h.HazardDamage(dmg, rb.position);
                         Sfx.Play(Sfx.Kind.Splash, rb.position, 1f);
                     }
                 }

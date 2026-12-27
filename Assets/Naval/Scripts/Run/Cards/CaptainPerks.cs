@@ -230,7 +230,7 @@ namespace Naval
                 source.TakeDamage(amount * L.thorns, source.transform.position + Vector3.up * 3f, victim);
 
             // Second Wind: once a voyage, a blow that would sink us leaves some hull instead.
-            if (L.secondWind > 0f && !vp.secondWindUsed && amount * victim.damageTakenMul >= victim.Current)
+            if (L.secondWind > 0f && !vp.secondWindUsed && victim.CapHit(amount * victim.damageTakenMul, source) >= victim.Current)
             {
                 vp.secondWindUsed = true;
                 float target = victim.maxHealth * L.secondWind;

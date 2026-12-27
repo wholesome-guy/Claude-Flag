@@ -17,14 +17,10 @@ namespace Naval
             int max = ps.main.maxParticles;
             if (buffer == null || buffer.Length < max) buffer = new ParticleSystem.Particle[max];
             int n = ps.GetParticles(buffer);
-            for (int i = 0; i < n; i++)
-            {
-                var p = buffer[i].position;
-                p.y = OceanWaves.HeightAtVisualFast(p) + offset;
-                buffer[i].position = p;
-                var v = buffer[i].velocity; v.y = 0f; buffer[i].velocity = v;
-            }
-            if (n > 0) ps.SetParticles(buffer, n);
+            if (n == 0) return;
+            // Foam patches and wreckage spread a few metres from where they were made: one fade set will do.
+            OceanWaves.RideParticles(buffer, n, offset, buffer[0].position);
+            ps.SetParticles(buffer, n);
         }
     }
 }

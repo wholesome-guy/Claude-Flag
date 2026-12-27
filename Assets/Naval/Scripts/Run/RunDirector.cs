@@ -1402,6 +1402,8 @@ namespace Naval
             if (found.Length > 0) TrinketsFound.AddRange(found.Split(','));
             if (broken.Length > 0) TrinketsBroken.AddRange(broken.Split(','));
             foreach (var id in TrinketsFound) Trinkets.Add(id);
+            // The host closes its picker in End; a crewmate mid-pick must not keep theirs over the results.
+            UpgradeDirector.Instance?.StopRun();
             if (Phase != RunPhase.Won && Phase != RunPhase.Lost)
             {
                 GameUI.OpenMenus++;

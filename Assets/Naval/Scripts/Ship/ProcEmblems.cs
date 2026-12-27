@@ -14,6 +14,9 @@ namespace Naval
     {
         static readonly Dictionary<string, (Mesh mesh, string[] slots)> cache = new();
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => cache.Clear();
+
         class Layers
         {
             public readonly List<Vector3> v = new();
@@ -80,7 +83,8 @@ namespace Naval
         public static bool TryGet(string name, out Mesh mesh, out string[] slots)
         {
             mesh = null; slots = null;
-            if (cache.TryGetValue(name, out var hit)) { mesh = hit.mesh; slots = hit.slots; return mesh != null; }
+            // A cached mesh can be gone (made in an earlier Play session in the editor): build it again.
+            if (cache.TryGetValue(name, out var hit) && (hit.slots == null || hit.mesh != null)) { mesh = hit.mesh; slots = hit.slots; return mesh != null; }
             var L = new Layers();
             switch (name)
             {

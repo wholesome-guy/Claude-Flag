@@ -19,6 +19,9 @@ namespace Naval
     /// </summary>
     public class HitCam : MonoBehaviour
     {
+        // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
+        void Awake() => useGUILayout = false;
+
         const float MergeWindow = 0.6f;
 
         static HitCam instance;

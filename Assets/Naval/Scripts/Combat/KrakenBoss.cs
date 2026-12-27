@@ -588,7 +588,9 @@ namespace Naval
             float h = health.Normalized;
             if (!inked && ((lastInkAt > 0.67f && h <= 0.67f) || (lastInkAt > 0.34f && h <= 0.34f)))
             {
-                lastInkAt = h;
+                // Remember the threshold crossed, not the health: one big hit from above 2/3 to below 1/3
+                // must still leave the second ink to come.
+                lastInkAt = lastInkAt > 0.67f ? 0.67f : 0.34f;
                 inkedUntil = Time.time + 6f;
                 if (buoy) buoy.enabled = false;
                 BossEvents.Send(this, health, EvInk, null, rb.position);

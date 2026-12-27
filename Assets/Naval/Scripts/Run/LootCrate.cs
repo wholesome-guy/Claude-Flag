@@ -206,7 +206,7 @@ namespace Naval
             Vector3 bestPoint = p;
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk || c.Cargo >= c.Capacity) continue;
+                if (c.IsSunk || c.Escaped || c.Cargo >= c.Capacity) continue;
                 var col = c.Health ? c.Health.HullCollider : null;
                 Vector3 nearest = col ? col.ClosestPoint(p) : c.transform.position;
                 float d = Vector3.Distance(new Vector3(nearest.x, 0f, nearest.z), new Vector3(p.x, 0f, p.z));

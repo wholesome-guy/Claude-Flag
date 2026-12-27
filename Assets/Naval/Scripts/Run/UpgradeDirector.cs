@@ -84,17 +84,22 @@ namespace Naval
 
         void Update()
         {
+            // Solo, the Esc menu freezes the game, so it stops the auto-pick clock too (that runs on real time).
+            // Online the sea doesn't stop for one player: the clock runs on, or the crew would wait in slow motion.
+            bool held = PauseMenu.Open && !Net.Online;
+            if (Choosing && held) choiceStart += Time.unscaledDeltaTime;
             if (Choosing)
             {
                 var kb = Keyboard.current;
-                if (kb != null)
+                // The Esc menu is over the cards: no picks through it.
+                if (kb != null && !PauseMenu.Open)
                 {
                     if (kb.digit1Key.wasPressedThisFrame) Pick(0);
                     else if (kb.digit2Key.wasPressedThisFrame) Pick(1);
                     else if (kb.digit3Key.wasPressedThisFrame) Pick(2);
                     else if (kb.digit4Key.wasPressedThisFrame) Pick(3);
                 }
-                if (Choosing && AutoPickRemaining <= 0f) Pick(Random.Range(0, Offer.Count));
+                if (Choosing && !held && AutoPickRemaining <= 0f) Pick(Random.Range(0, Offer.Count));
             }
 
             if (!Net.IsAuthority) return;

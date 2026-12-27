@@ -117,6 +117,8 @@ namespace Naval
             if (BowPoint) Destroy(BowPoint.gameObject);
             var ramCol = transform.Find("Ram Collider");
             if (ramCol) Destroy(ramCol.gameObject);
+            foreach (var m in mounts) if (m) Destroy(m.gameObject);
+            mounts.Clear();
             LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear(); EmblemLayers.Clear();
             Mortar = null; Captain = null; Wheel = null; BarrelDrop = null;
             IsBuilt = false;
@@ -979,9 +981,13 @@ namespace Naval
             go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        // Gun muzzles and drop points hang off the ship itself, not the model root: Rebuild clears them.
+        readonly List<Transform> mounts = new();
+
         Transform Mount(string name, Vector3 localPos, Quaternion localRot)
         {
             var t = new GameObject(name).transform;
+            mounts.Add(t);
             t.SetParent(transform, false);
             t.localPosition = localPos;
             t.localRotation = localRot;
