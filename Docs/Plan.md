@@ -183,6 +183,8 @@ Four review agents read every runtime script; I checked each finding before fixi
 - [x] Editor only: animal sail emblems (Crocodile, Bear...) vanished from the second Play session on (cached meshes destroyed between sessions)
 - [ ] Not changed: the forced difficulty (F7/F8, debug) carries into the next voyage, which looks like a tuning convenience; the haven voice hint was dropped on purpose on 25 Dec
 - [x] Speed: the 24-ship stress battle went from **181 to 220 fps**, calm sea from **334 to 357 fps** (same seed, RTX 5090 laptop). Found with a new A/B step in the stress test (`Naval/Stress Test (with A-B timing)` switches each script type off for 1.5 s and compares): the ship wakes cost 1.1 ms a frame re-seating foam on the waves. Foam now rides 60 times a second close up and 20 far off, not every frame, with the wave fades worked out once per ship. IMGUI's unused Layout pass is off in all 9 HUD scripts
+- [x] Patch 11 playtest zip built (`Builds/Jackdaw_Playtest_Patch11.zip`, 122 MB, from commit e780162): release build, launches cleanly. Co-op playtest with friends next
+- [ ] HUD speed-up running in a separate session on its own branch; merge and measure after the playtest
 - [ ] Next if more speed is wanted: the two HUDs (about 0.3-0.4 ms each), emblem renderers (288 in a big battle, would need a shader change). Co-op untested; foam and HUD checked by eye in Play mode, the menu fixes compiled, not clicked through
 
 ## Whole-codebase bug review and optimisation (26 Dec)
