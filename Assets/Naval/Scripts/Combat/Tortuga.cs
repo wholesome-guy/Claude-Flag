@@ -182,9 +182,12 @@ namespace Naval
             float diveT = Diving ? Time.time - diveStart : 0f;
             if (Diving) { vis = -DiveDepth * Mathf.Clamp01(diveT / DiveTime); settle = 3.5f; }   // the same straight line on every machine
             rig.position = new Vector3(transform.position.x, sea - 3f - settle + vis, transform.position.z);
+            // Dying: it lists onto its side and tips its head under as the hull goes down.
+            float sunk = dead ? Mathf.Clamp01(-y / 10f) : 0f;
+            float deathRoll = 38f * Mathf.SmoothStep(0f, 1f, sunk), deathPitch = 14f * sunk;
             float pitch = Diving ? 9f * Mathf.SmoothStep(0f, 1f, diveT / 2.5f) : 0f;   // tips its nose down once, then glides
             rig.rotation = Quaternion.LookRotation(Ballistics.Flat(transform.forward), Vector3.up)
-                * Quaternion.Euler(pitch, 0f, Mathf.Sin(Time.time * 0.4f) * 1.2f);
+                * Quaternion.Euler(pitch + deathPitch, 0f, Mathf.Sin(Time.time * 0.4f) * 1.2f + deathRoll);
 
             float t = Time.time;
             float stroke = dead ? 0.2f : Defending || Diving ? 1f : 0.45f;
@@ -196,7 +199,8 @@ namespace Naval
             if (head)
             {
                 // An old head that sways and looks about, and ducks in when it dives.
-                head.localRotation = Quaternion.Euler(Mathf.Sin(t * 0.5f) * 5f + (Diving ? 20f : 0f), Mathf.Sin(t * 0.23f) * 22f, 0f);
+                head.localRotation = dead ? Quaternion.Euler(30f, 0f, 0f)   // limp, drooping
+                    : Quaternion.Euler(Mathf.Sin(t * 0.5f) * 5f + (Diving ? 20f : 0f), Mathf.Sin(t * 0.23f) * 22f, 0f);
             }
             if (beacon) beacon.localScale = Vector3.one * (1.6f + Mathf.Sin(t * 7f) * 0.25f + Mathf.Sin(t * 11.3f) * 0.15f);
         }

@@ -64,8 +64,8 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hooks", title = "Grappling Hooks", description = "Floating loot is pulled in from 60% further away.", weight = 0.6f,
-                apply = L => L.lootPullMul *= 1.6f,
+                id = "hooks", title = "Grappling Hooks", description = "Floating loot is pulled in from twice as far away.", weight = 0.6f,
+                apply = L => L.lootPullMul *= 2f,
             },
             new UpgradeCard
             {
@@ -126,13 +126,13 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "winds", title = "Fair Winds", description = "+8% top speed.",
-                apply = L => L.speedMul *= 1.08f,
+                id = "winds", title = "Fair Winds", description = "+10% top speed.",
+                apply = L => L.speedMul *= 1.1f,
             },
             new UpgradeCard
             {
-                id = "rudder", title = "Sharp Rudder", description = "Turn 15% faster.", weight = 0.6f,
-                apply = L => L.turnMul *= 1.15f,
+                id = "rudder", title = "Sharp Rudder", description = "Turn 20% faster.", weight = 0.6f,
+                apply = L => L.turnMul *= 1.2f,
             },
             new UpgradeCard
             {
@@ -141,8 +141,8 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hold", title = "Deep Hold", description = "+30 cargo space.", weight = 0.6f,
-                apply = L => { L.cargoBonus += 30; },
+                id = "hold", title = "Deep Hold", description = "+40 cargo space.", weight = 0.6f,
+                apply = L => { L.cargoBonus += 40; },
             },
             new UpgradeCard
             {
@@ -332,8 +332,8 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "ballast", title = "Ballast Stones", description = "Take 15% less damage, but 6% slower.",
-                canOffer = L => L.damageTakenMul > 0.7f, apply = L => { L.damageTakenMul *= 0.85f; L.speedMul *= 0.94f; },
+                id = "ballast", title = "Ballast Stones", description = "Take 15% less damage, but 5% slower.",
+                canOffer = L => L.damageTakenMul > 0.7f, apply = L => { L.damageTakenMul *= 0.85f; L.speedMul *= 0.95f; },
             },
             new UpgradeCard
             {
@@ -376,7 +376,7 @@ namespace Naval
             new UpgradeCard
             {
                 id = "spikedhull", title = "Spiked Hull", description = "Enemies that hit you take 25% of that damage back.", minLevel = 3,
-                canOffer = L => L.thorns < 0.5f, apply = L => L.thorns += 0.25f,
+                canOffer = L => L.thorns < 0.4f, apply = L => L.thorns += 0.25f,
             },
             new UpgradeCard
             {
@@ -385,8 +385,8 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "weathereye", title = "Weather Eye", description = "12% chance to dodge a hit completely.", minLevel = 2,
-                canOffer = L => L.dodge < 0.3f, apply = L => L.dodge += 0.12f,
+                id = "weathereye", title = "Weather Eye", description = "10% chance to dodge a hit completely.", minLevel = 2,
+                canOffer = L => L.dodge < 0.2f, apply = L => L.dodge += 0.1f,
             },
             new UpgradeCard
             {
@@ -473,13 +473,13 @@ namespace Naval
             // One-time summons (Summons.cs): each card is one charge, used with E when you're in a deep mess.
             new UpgradeCard
             {
-                id = "leviathan", title = "Leviathan's Call", description = "One use: press E to blow the horn. A sea serpent rises and strikes the nearest enemies 6 times, knocking them about.",
+                id = "leviathan", title = "Leviathan's Call", description = "One use: press E to blow the horn. A sea serpent rises and strikes the nearest enemies 5 times, knocking them about.",
                 minLevel = 4, weight = 0.9f,
                 canOffer = L => L.sumLeviathan < 2, apply = L => L.sumLeviathan++,
             },
             new UpgradeCard
             {
-                id = "leviathanhunger", title = "Leviathan's Hunger", description = "One use: press E and an enraged, bigger serpent strikes 10 times, faster and harder.", minLevel = 6, weight = 0.7f,
+                id = "leviathanhunger", title = "Leviathan's Hunger", description = "One use: press E and an enraged, bigger serpent strikes 8 times, faster and harder.", minLevel = 6, weight = 0.7f,
                 canOffer = L => L.sumFury < 1, apply = L => L.sumFury++,
             },
             new UpgradeCard
@@ -490,7 +490,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "krakenpact", title = "Kraken's Pact", description = "One use: press E. Kraken arms rise from the deep and slam down on the nearest enemies 7 times.",
+                id = "krakenpact", title = "Kraken's Pact", description = "One use: press E. Kraken arms rise from the deep and slam down on the nearest enemies 6 times.",
                 minLevel = 4, weight = 0.8f,
                 canOffer = L => L.sumKraken < 2, apply = L => L.sumKraken++,
             },
@@ -502,7 +502,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "zeus", title = "Zeus's Prayer", description = "One use: press E. Lightning strikes the nearest enemies 8 times in quick succession.",
+                id = "zeus", title = "Zeus's Prayer", description = "One use: press E. Lightning strikes the nearest enemies 6 times in quick succession.",
                 minLevel = 3, weight = 0.8f,
                 canOffer = L => L.sumZeus < 2, apply = L => L.sumZeus++,
             },

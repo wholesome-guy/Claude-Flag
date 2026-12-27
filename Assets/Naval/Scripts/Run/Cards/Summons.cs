@@ -34,17 +34,17 @@ namespace Naval
         public static Spec Of(Summon s) => s switch
         {
             Summon.Leviathan => new Spec { name = "Leviathan's Call", shout = "The Leviathan answers the horn!", cue = Sfx.Kind.WarHorn,
-                strikes = 6, first = 1.6f, interval = 1.8f, damage = 0.7f, reach = 220f, color = new Color(0.4f, 0.95f, 0.85f) },
+                strikes = 5, first = 1.6f, interval = 1.8f, damage = 0.6f, reach = 220f, color = new Color(0.4f, 0.95f, 0.85f) },
             Summon.Fury => new Spec { name = "Leviathan's Hunger", shout = "The Leviathan rises in a fury!", cue = Sfx.Kind.WarHorn,
-                strikes = 10, first = 1.6f, interval = 1.2f, damage = 0.9f, reach = 260f, color = new Color(1f, 0.45f, 0.35f) },
+                strikes = 8, first = 1.6f, interval = 1.2f, damage = 0.75f, reach = 260f, color = new Color(1f, 0.45f, 0.35f) },
             Summon.Whale => new Spec { name = "Moby Dick", shout = "Thar she blows! Moby Dick fights for you!", cue = Sfx.Kind.WhaleMoan,
-                strikes = 3, first = 2.2f, interval = 3.4f, damage = 1.4f, reach = 220f, color = new Color(0.9f, 0.92f, 0.95f) },
+                strikes = 3, first = 2.2f, interval = 3.4f, damage = 1.05f, reach = 220f, color = new Color(0.9f, 0.92f, 0.95f) },
             Summon.Kraken => new Spec { name = "Kraken's Pact", shout = "Release the kraken!", cue = Sfx.Kind.EldritchHorn,
-                strikes = 7, first = 2f, interval = 1.4f, damage = 0.75f, reach = 200f, color = new Color(0.35f, 0.75f, 1f) },
+                strikes = 6, first = 2f, interval = 1.4f, damage = 0.6f, reach = 200f, color = new Color(0.35f, 0.75f, 1f) },
             Summon.Ghost => new Spec { name = "Ghost Ship", shout = "The dead sail with you!", cue = Sfx.Kind.GhostWhispers,
-                strikes = 7, first = 3f, interval = 2.6f, damage = 0.16f, reach = 200f, color = new Color(0.5f, 1f, 0.7f) },
+                strikes = 6, first = 3f, interval = 2.6f, damage = 0.13f, reach = 200f, color = new Color(0.5f, 1f, 0.7f) },
             _ => new Spec { name = "Zeus's Prayer", shout = "Zeus hears your prayer!", cue = Sfx.Kind.Thunder,
-                strikes = 8, first = 0.8f, interval = 0.45f, damage = 0.9f, reach = 220f, color = new Color(0.75f, 0.85f, 1f) },
+                strikes = 6, first = 0.8f, interval = 0.45f, damage = 0.75f, reach = 220f, color = new Color(0.75f, 0.85f, 1f) },
         };
 
         public static int Charges(ShipLoadout L, Summon s) => s switch

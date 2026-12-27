@@ -332,6 +332,7 @@ namespace Naval
 
         // ---------- in-run ----------
 
+        static readonly Color FailRed = new(0.92f, 0.17f, 0.19f);   // crimson, bright enough to read on ink
         string lastObjective = "";
         float objectiveShownAt = -99f;
 
@@ -347,16 +348,20 @@ namespace Naval
             if (up != null && up.Running && !UpgradeDirector.Solo)
             {
                 bool warn = up.Warning && !up.Choosing;
-                // The warning: the last seconds count down big and gold while the sea slows.
-                string t = warn ? Mathf.CeilToInt(up.TimeToNext).ToString() : UIKit.Clock(up.TimeToNext);
-                float w = warn ? 210f : 150f;
-                var r = new Rect(W * 0.5f - w * 0.5f, y, w, 52);
-                float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
-                UIKit.Panel(r, warn ? UIKit.WithAlpha(UIKit.Gold, pulse) : null, 10f, warn ? UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f) : UIKit.InkSoft);
-                UIKit.Text(new Rect(r.x, r.y + 9, r.width, 12), warn ? "UPGRADE INCOMING - HOLD FIRE" : "NEXT UPGRADE", 9, UIKit.Gold, true, TextAnchor.MiddleCenter);
-                bool soon = up.TimeToNext < 5f;
-                UIKit.Text(new Rect(r.x, r.y + 22, r.width, 22), t, warn ? 20 : 18, soon ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
-                y = r.yMax + 6;
+                var r = new Rect(W * 0.5f - ClockBox * 0.5f, y, ClockBox, ClockBox);
+                DrawUpgradeClock(r, up, warn);
+                y = r.yMax + 4;
+                if (warn)
+                {
+                    const string hold = "UPGRADE INCOMING - HOLD FIRE";
+                    float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f);
+                    float hw = UIKit.TextWidth(hold, 10, true) + 20f;
+                    var hr = new Rect(W * 0.5f - hw * 0.5f, y, hw, 22f);
+                    UIKit.Panel(hr, UIKit.WithAlpha(UIKit.Gold, pulse), 8f, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f));
+                    UIKit.Text(hr, hold, 10, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                    y = hr.yMax + 4;
+                }
+                y += 2;
             }
 
             if (run.PursuersLeft > 0)
@@ -367,16 +372,120 @@ namespace Naval
                 y += 27;
             }
 
-            // The objective, briefly, whenever it changes.
+            // A lost mission: a plain crimson MISSION FAILED box, held steady until the next target.
+            if (run.MissionFailed && run.BetweenMissions)
+            {
+                const float fw = 300f, fh = 54f;
+                var fr = new Rect(W * 0.5f - fw * 0.5f, y + 4f, fw, fh);
+                UIKit.Panel(fr, UIKit.CrimsonBright, 10f, UIKit.InkDeep);
+                UIKit.Text(new Rect(fr.x, fr.y + 7f, fr.width, 24f), "MISSION FAILED", 20, FailRed, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(fr.x, fr.y + 31f, fr.width, 16f), run.MissionFailedReason, 11, UIKit.Muted, false, TextAnchor.MiddleCenter);
+                y = fr.yMax + 4f;
+            }
+
+            // The objective. Timed and escort objectives stay up steadily (their countdown sits in a box below);
+            // others show for a few seconds whenever they change, then the markers keep pointing the way.
             if (run.Objective != lastObjective) { lastObjective = run.Objective; objectiveShownAt = Time.unscaledTime; }
             float age = Time.unscaledTime - objectiveShownAt;
-            if (age < 5f && !string.IsNullOrEmpty(run.Objective))
+            bool steady = !string.IsNullOrEmpty(run.ObjectiveTimerValue);
+            if ((steady || age < 5f) && !string.IsNullOrEmpty(run.Objective))
             {
-                float a = Mathf.Clamp01(5f - age) * Mathf.Clamp01(age * 4f);
+                float a = steady ? 1f : Mathf.Clamp01(5f - age) * Mathf.Clamp01(age * 4f);
                 UIKit.Text(new Rect(0, y + 4, W, 26), run.Objective, 18, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+            }
+            if (steady)
+            {
+                const float tw = 190f, th = 46f;
+                var tr = new Rect(W * 0.5f - tw * 0.5f, y + 32f, tw, th);
+                UIKit.Panel(tr, null, 8f, UIKit.InkSoft);
+                bool alarm = run.ObjectiveTimerLabel.EndsWith("!");
+                UIKit.Text(new Rect(tr.x, tr.y + 6f, tr.width, 12f), run.ObjectiveTimerLabel, 9, alarm ? UIKit.Red : UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(tr.x, tr.y + 19f, tr.width, 22f), run.ObjectiveTimerValue, 18, UIKit.Cream, true, TextAnchor.MiddleCenter);
+                y = tr.yMax - 28f;   // TopCentreBottom adds the objective line's room below
             }
             TopCentreBottom = y + 32f;   // room for the objective line even when it's faded out
             UIKit.Banner(UIKit.Lane.Top, 16f, TopCentreBottom - 16f);
+        }
+
+        const float ClockBox = 112f;
+        static Texture2D stopwatch;
+        static bool stopwatchLoaded;
+        // Where the dial sits in Stopwatch.png (from Tools/ImageGen/make_stopwatch.py), as fractions of its size.
+        const float DialU = 0.4995f, DialV = 0.5885f, DialR = 0.3415f;
+        float clockPeriod = 60f, clockLast = -1f;
+
+        /// <summary>The copper-riveted card (the same frame and wine backing as the ship and XP cards).
+        /// Returns the dark inside, clear of the frame.</summary>
+        static Rect RivetCard(Rect r, Color? tint = null)
+        {
+            var lib = AssetLibrary.I;
+            if (lib == null || lib.uiCardFrame == null)
+            {
+                UIKit.Panel(r, tint, 10f, UIKit.InkSoft);
+                return new Rect(r.x + 8f, r.y + 8f, r.width - 16f, r.height - 16f);
+            }
+            UIKit.Box(new Rect(r.x + 4f, r.y + 6f, r.width, r.height), new Color(0f, 0f, 0f, 0.3f), 18f);
+            if (lib.uiCardBacking != null)
+                UIKit.NineSlice(new Rect(r.x + 8f, r.y + 8f, r.width - 16f, r.height - 16f), lib.uiCardBacking, 0.36f, true, new Color(1f, 0.62f, 0.58f, 0.9f));
+            var f = lib.uiCardFrame;
+            UIKit.NineSlice(r, f.texture, f.textureRect, new Vector4(120f, 112f, 80f, 100f), r.width / f.rect.width, false, tint ?? Color.white);
+            const float inset = 13f;
+            return new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f);
+        }
+
+        /// <summary>The upgrade countdown as an antique stopwatch: the hand starts at 12 and makes one full turn
+        /// by the next upgrade, sweeping a crimson wedge behind it.</summary>
+        void DrawUpgradeClock(Rect r, UpgradeDirector up, bool warn)
+        {
+            float left = up.TimeToNext;
+            // The period is whatever the timer was when it last reset (the first upgrade comes sooner).
+            if (clockLast < 0f || left > clockLast + 0.5f) clockPeriod = Mathf.Max(1f, left);
+            clockLast = left;
+            float done = Mathf.Clamp01(1f - left / clockPeriod);
+
+            float pulse = warn ? 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
+            var inner = RivetCard(r, warn ? Color.Lerp(Color.white, UIKit.Gold, pulse) : null);
+            if (!stopwatchLoaded) { stopwatch = Resources.Load<Texture2D>("UI/Stopwatch"); stopwatchLoaded = true; }
+            float s = Mathf.Min(inner.width, inner.height) + 10f;   // the case may overlap the frame's lip a touch
+            var face = new Rect(inner.center.x - s * 0.5f, inner.center.y - s * 0.5f - 2f, s, s);
+            Vector2 c; float rad;
+            if (stopwatch != null)
+            {
+                GUI.DrawTexture(face, stopwatch, ScaleMode.ScaleToFit, true);
+                c = new Vector2(face.x + DialU * s, face.y + DialV * s);
+                rad = DialR * s;
+            }
+            else
+            {
+                c = face.center; rad = s * 0.4f;
+                UIKit.Box(new Rect(c.x - rad, c.y - rad, rad * 2f, rad * 2f), new Color(0.94f, 0.9f, 0.79f), rad);
+            }
+            if (Event.current.type != EventType.Repaint) return;
+
+            // The swept wedge: thin spokes from 12 o'clock round to the hand.
+            var m = GUI.matrix;
+            float sweep = done * 360f;
+            float wedge = warn ? 0.5f : 0.32f;
+            var wedgeCol = UIKit.WithAlpha(warn ? UIKit.CrimsonBright : UIKit.Crimson, wedge);
+            const float step = 2f;
+            float spoke = rad * 0.86f;
+            float thick = spoke * Mathf.Tan(step * Mathf.Deg2Rad) + 1.2f;
+            for (float a = 0f; a < sweep; a += step)
+            {
+                GUI.matrix = m * Matrix4x4.TRS(c, Quaternion.Euler(0f, 0f, a - 90f), Vector3.one);
+                GUI.DrawTexture(new Rect(0f, -thick * 0.5f, spoke, Mathf.Min(thick, (sweep - a) / step * thick + 0.5f)), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, wedgeCol, 0f, 0f);
+            }
+            // The hand, with a short tail, and a brass cap over the pivot.
+            GUI.matrix = m * Matrix4x4.TRS(c, Quaternion.Euler(0f, 0f, sweep - 90f), Vector3.one);
+            var handCol = new Color(0.16f, 0.09f, 0.06f);
+            GUI.DrawTexture(new Rect(-rad * 0.22f, -1.5f, rad * 1.1f, 3f), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, handCol, 0f, 0f);
+            GUI.DrawTexture(new Rect(rad * 0.62f, -2.5f, rad * 0.14f, 5f), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, handCol, 0f, 2.5f);
+            GUI.matrix = m;
+            UIKit.Box(new Rect(c.x - 4.5f, c.y - 4.5f, 9f, 9f), UIKit.GoldDeep, 4.5f);
+            UIKit.Box(new Rect(c.x - 2.5f, c.y - 2.5f, 5f, 5f), UIKit.Gold, 2.5f);
+            // The last seconds also count down in the dial.
+            if (left < 5f)
+                UIKit.Text(new Rect(c.x - 30f, c.y + rad * 0.18f, 60f, 22f), Mathf.CeilToInt(left).ToString(), 18, UIKit.CrimsonBright, true, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
@@ -836,10 +945,11 @@ namespace Naval
             const int font = 18;
             float gap = UIKit.Gap * 1.75f;
 #if UNITY_WEBGL
-            const int buttons = 4;
+            int buttons = 3;
 #else
-            const int buttons = 5;
+            int buttons = 4;
 #endif
+            if (DebugPanel.DevMode) buttons++;   // PLAYGROUND, only in developer mode
             float groupH = logoH + UIKit.Section * 1.5f + buttons * bh + (buttons - 1) * gap;
             float y = Mathf.Max(UIKit.Section, (H - groupH) * 0.5f);
 
@@ -850,11 +960,19 @@ namespace Naval
             Rect Next() { var b = new Rect(cx - bw * 0.5f, y, bw, bh); y += bh + gap; return b; }
             if (UIKit.Button(Next(), "SET OUT", true, font)) { titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
             if (UIKit.Button(Next(), "TUTORIAL", false, font)) { titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
-            if (UIKit.Button(Next(), "PLAYGROUND", DebugPanel.Playground, font)) { titleSettings = false; DebugPanel.EnterPlayground(); }
+            if (DebugPanel.DevMode && UIKit.Button(Next(), "PLAYGROUND", DebugPanel.Playground, font)) { titleSettings = false; DebugPanel.EnterPlayground(); }
             if (UIKit.Button(Next(), "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
 #if !UNITY_WEBGL
             if (UIKit.Button(Next(), "QUIT", false, font)) Application.Quit();
 #endif
+
+            float devAge = Time.unscaledTime - DebugPanel.DevModeChangedAt;
+            if (devAge < 2.5f)
+            {
+                string dm = DebugPanel.DevMode ? "DEVELOPER MODE ON" : "DEVELOPER MODE OFF";
+                float dw = UIKit.TextWidth(dm, 12, true) + 20f;
+                UIKit.Pill(cx - dw * 0.5f, y + 4f, dm, UIKit.WithAlpha(DebugPanel.DevMode ? new Color(0.1f, 0.25f, 0.15f) : UIKit.CrimsonDeep, 0.9f * Mathf.Clamp01(2.5f - devAge)), UIKit.Cream, 12);
+            }
 
             if (titleSettings)
             {

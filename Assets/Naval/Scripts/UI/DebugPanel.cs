@@ -21,6 +21,12 @@ namespace Naval
         public static bool OneShot;
         /// <summary>Playground mode: the debug panel opens with F3 anywhere. Off in a normal game.</summary>
         public static bool Playground;
+        /// <summary>Developer mode: shows the PLAYGROUND button on the title screen. Toggled with
+        /// Ctrl + Shift + D on the title screen (no game controls use that), and remembered between sessions.</summary>
+        public static bool DevMode;
+        /// <summary>When developer mode last changed, for the title screen's brief notice.</summary>
+        public static float DevModeChangedAt = -99f;
+        const string DevModeKey = "PirateRun.DevMode";
 
         static DebugPanel instance;
         bool open;
@@ -34,7 +40,7 @@ namespace Naval
         int pickEncounter = (int)Encounter.Treasure;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { God = false; OneShot = false; Playground = false; instance = null; }
+        static void ResetStatics() { God = false; OneShot = false; Playground = false; instance = null; DevMode = PlayerPrefs.GetInt(DevModeKey, 0) == 1; DevModeChangedAt = -99f; }
 
         /// <summary>Turn the playground on and open the panel on its TARGETS tab.</summary>
         public static void EnterPlayground()
@@ -94,6 +100,15 @@ namespace Naval
         void Update()
         {
             var kb = Keyboard.current;
+            // The secret: Ctrl + Shift + D on the title screen turns developer mode on or off.
+            if (kb != null && RunHUD.OnTitle && kb.dKey.wasPressedThisFrame && kb.ctrlKey.isPressed && kb.shiftKey.isPressed)
+            {
+                DevMode = !DevMode;
+                DevModeChangedAt = Time.unscaledTime;
+                PlayerPrefs.SetInt(DevModeKey, DevMode ? 1 : 0);
+                PlayerPrefs.Save();
+                if (!DevMode && Playground) { Playground = false; SetOpen(false); }
+            }
             if (!Playground) { if (open) SetOpen(false); return; }
             // The panel outlives scene loads, but a new run resets the menu count to 0: count ourselves again,
             // or clicks on the open panel would fire the guns and turn the camera.

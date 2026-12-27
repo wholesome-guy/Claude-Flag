@@ -5,15 +5,19 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// The game was renamed from "Claude Flag" to "Jackdaw". On Windows, PlayerPrefs live in a registry key
-    /// named after the product, so after the rename the trinkets, name, voice and settings saved under the old
+    /// The game was renamed from "Claude Flag" to "Jackdaw", and the company from "DefaultCompany" to
+    /// "WholesomeGuy&amp;Co". On Windows, PlayerPrefs live in a registry key named after company and product, so after a rename the trinkets, name, voice and settings saved under the old
     /// name would seem to vanish. Before anything reads PlayerPrefs, copy each value the new key lacks from the old key into the
     /// new one, once. The old key is left untouched, so nothing is ever lost.
     /// </summary>
     static class SaveMigration
     {
-        const string OldProduct = "Claude Flag";
-        const string Marker = "PirateRun.MigratedFromClaudeFlag";
+        // Older names the save may sit under, newest first: values already copied from a newer one win.
+        static readonly (string company, string product, string marker)[] OldNames =
+        {
+            ("DefaultCompany", "Jackdaw", "PirateRun.MigratedFromDefaultCompanyJackdaw"),
+            ("DefaultCompany", "Claude Flag", "PirateRun.MigratedFromClaudeFlag"),
+        };
 
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         static readonly UIntPtr HKCU = new UIntPtr(0x80000001u);
@@ -40,23 +44,26 @@ namespace Naval
             try
             {
                 string company = Application.companyName, product = Application.productName;
-                if (product == OldProduct) return;
                 string root = Application.isEditor ? @"Software\Unity\UnityEditor\" : @"Software\";
-                string oldPath = root + company + "\\" + OldProduct, newPath = root + company + "\\" + product;
-
-                if (RegOpenKeyEx(HKCU, oldPath, 0, KEY_READ, out var src) != 0) return;   // nothing saved under the old name
-                if (RegCreateKeyEx(HKCU, newPath, 0, null, 0, KEY_ALL, IntPtr.Zero, out var dst, out _) == 0)
+                string newPath = root + company + "\\" + product;
+                foreach (var (oldCompany, oldProduct, marker) in OldNames)
                 {
-                    int type, size = 0;
-                    if (RegQueryValueEx(dst, Marker, IntPtr.Zero, out type, IntPtr.Zero, ref size) != 0)
+                    if (oldCompany == company && oldProduct == product) continue;
+                    string oldPath = root + oldCompany + "\\" + oldProduct;
+                    if (RegOpenKeyEx(HKCU, oldPath, 0, KEY_READ, out var src) != 0) continue;   // nothing saved under that name
+                    if (RegCreateKeyEx(HKCU, newPath, 0, null, 0, KEY_ALL, IntPtr.Zero, out var dst, out _) == 0)
                     {
-                        if (CopyMissing(src, dst))
-                            RegSetValueEx(dst, Marker, 0, 4 /* REG_DWORD */, new byte[] { 1, 0, 0, 0 }, 4);
-                        else Debug.LogWarning("[SaveMigration] couldn't copy the old save");
+                        int type, size = 0;
+                        if (RegQueryValueEx(dst, marker, IntPtr.Zero, out type, IntPtr.Zero, ref size) != 0)
+                        {
+                            if (CopyMissing(src, dst))
+                                RegSetValueEx(dst, marker, 0, 4 /* REG_DWORD */, new byte[] { 1, 0, 0, 0 }, 4);
+                            else Debug.LogWarning("[SaveMigration] couldn't copy the save from " + oldPath);
+                        }
+                        RegCloseKey(dst);
                     }
-                    RegCloseKey(dst);
+                    RegCloseKey(src);
                 }
-                RegCloseKey(src);
             }
             catch (Exception e) { Debug.LogWarning("[SaveMigration] " + e.Message); }
         }

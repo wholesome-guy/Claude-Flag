@@ -118,6 +118,14 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 12 playtest zip built (`Builds/Jackdaw_Playtest_Patch12.zip`, 123 MB, from commit 099bd53): release build, launches cleanly (15 s, no errors in the log)
 - [x] Patch 13 fixes: stats panel text was missing below the guns at 1080p (a layout-unit clip hid screen-resolution text); tutorial mortar step needs a real hand-fired shell, and the next card waits until you leave the spyglass
 - [x] Patch 13 playtest zip built (`Builds/Jackdaw_Playtest_Patch13.zip`, 122 MB, from commit eec4855): release build, launches cleanly (15 s, no errors in the log)
+- [x] Patch 14: a failed mission (galleon escaped, prize sunk, Tortuga fallen) shows a crimson MISSION FAILED box with the reason, not "grab the loot"; the failure log line is red and the LOOT marker is gone
+- [x] Patch 14: timed objectives (treasure, escort, Tortuga) stay on screen steadily instead of blinking; the countdown (or distance) sits in its own box under the text
+- [x] Patch 14: Tortuga lists onto its side and drops its head as it sinks (it only sank before)
+- [x] Patch 14: the co-op upgrade timer is an antique stopwatch in the copper-riveted card; the hand starts at 12 and makes one full turn, sweeping a crimson wedge (`Resources/UI/Stopwatch.png`, `Tools/ImageGen/make_stopwatch.py`)
+- [x] Patch 14: company WholesomeGuy&Co (save migration extended so PlayerPrefs carry over), Unity logo off, the JACKDAW logo on the splash, new app icon (jackdaw head-on over a top-down galleon, `Art/AppIcon`)
+- [x] Patch 14: Playground hidden; Ctrl+Shift+D on the title screen toggles developer mode (remembered), which shows the PLAYGROUND button
+- [x] Patch 14: trinket and card rebalance; monster summons about 25-35% weaker, monster trinkets no longer stack, the young serpent strikes every 16 s (was 10) and the Pearl makes it 1.5x (was 2x)
+- [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: cinematic, audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
 ## Playtest 11 feedback (27 Dec)

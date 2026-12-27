@@ -12,7 +12,7 @@ namespace Naval
     /// </summary>
     public class HelperLeviathan : MonoBehaviour
     {
-        public const float Period = 10f, Reach = 170f, BaseDamage = 50f;
+        public const float Period = 16f, Reach = 170f, BaseDamage = 50f;   // 16 s (was 10): the serpent sits outside the crew-value scaling
         const float Duration = 2.4f, ArcHeight = 16f, ArcLength = 34f;
 
         Captain captain;
