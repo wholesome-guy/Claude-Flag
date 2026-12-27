@@ -129,3 +129,6 @@ __pycache__/
 
 # graphify output (rebuild with: graphify update .)
 graphify-out/
+
+# Model library notes, photos and exported briefs (local to this machine; see Docs/Plan.md)
+/ModelReview/

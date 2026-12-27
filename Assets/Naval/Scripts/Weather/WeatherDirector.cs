@@ -27,6 +27,13 @@ namespace Naval
         [Tooltip("No hurricanes before this many seconds of sailing.")]
         public float hurricaneAfter = 180f;
         public bool randomWeather = true;
+        [Tooltip("Off: no whirlpools, rogue waves or tornadoes (the model library's calm stage).")]
+        public bool hazards = true;
+        [Tooltip("Hold the time of day where it is (the model library).")]
+        public bool freezeClock;
+
+        /// <summary>Seconds into the day-night cycle: 0 is sunrise, dayLength sunset, then night.</summary>
+        public float Clock { get => clock; set => clock = value; }
 
         /// <summary>0..1.5: how hard the wind blows. Sails gust more often and the ship runs faster.</summary>
         public static float Wind => Instance ? Instance.cur.wind : 0f;
@@ -209,6 +216,7 @@ namespace Naval
             UpdateLightning();
             Apply();
             UpdateRain();
+            if (!hazards) return;
             UpdateWhirlpools();
             UpdateRogueWaves();
             UpdateTornadoes();
@@ -237,7 +245,7 @@ namespace Naval
 
         void UpdateClock()
         {
-            clock += Time.deltaTime;
+            if (!freezeClock) clock += Time.deltaTime;
             float total = dayLength + nightLength;
             clock = Mathf.Repeat(clock, total);
             // Day runs sun elevation 0 -> 70 -> 0 over dayLength, night 0 -> -60 -> 0 over nightLength.
