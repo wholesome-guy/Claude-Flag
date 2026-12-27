@@ -156,8 +156,9 @@ namespace Naval
 
         // ---------- drawing ----------
 
-        /// <summary>The dial in the square <paramref name="r"/>.</summary>
-        public void DrawDial(Rect r)
+        /// <summary>The dial in the square <paramref name="r"/>. With the Steampunk pack's gauge art, the art is cut
+        /// off at <paramref name="clip"/> (its gears and pipe reach past the dial).</summary>
+        public void DrawDial(Rect r, Rect clip)
         {
             if (level < 0) return;
             float t = Now, ten = Tension;
@@ -178,13 +179,24 @@ namespace Naval
                 UIKit.Box(new Rect(c.x - gr, c.y - gr, gr * 2f, gr * 2f), new Color(1f, 0.72f, 0.3f, glow * 0.5f), gr);
             }
 
-            // Brass bezel, dark face.
-            UIKit.Box(new Rect(c.x - R + 1f, c.y - R + 3f, R * 2f, R * 2f), new Color(0f, 0f, 0f, 0.4f), R);
-            UIKit.Plate(new Rect(c.x - R, c.y - R, R * 2f, R * 2f), UIKit.GoldDeep, R);
             float fr = R * 0.86f;
             float u = r.width / 80f;   // sizes below were tuned on an 80-unit dial
-            UIKit.Plate(new Rect(c.x - fr, c.y - fr, fr * 2f, fr * 2f), new Color(0.12f, 0.06f, 0.05f, 1f), fr);
-            UIKit.Outline(new Rect(c.x - fr, c.y - fr, fr * 2f, fr * 2f), UIKit.WithAlpha(UIKit.Gold, 0.5f), 1f, fr);
+            var lib = UIKit.Steam;
+            bool pack = lib != null && lib.uiGauge != null && lib.uiGaugeNeedle != null;
+            if (pack)
+            {
+                // The pack's brass gauge: its glass face fills the dial, its gears and pipe run out to the box edge.
+                UIKit.Box(new Rect(c.x - R + 1f, c.y - R + 3f, R * 2f, R * 2f), new Color(0f, 0f, 0f, 0.4f), R);
+                DrawClipped(lib.uiGauge, c, GaugeFace, fr / GaugeGlassR, clip);
+            }
+            else
+            {
+                // Brass bezel, dark face.
+                UIKit.Box(new Rect(c.x - R + 1f, c.y - R + 3f, R * 2f, R * 2f), new Color(0f, 0f, 0f, 0.4f), R);
+                UIKit.Plate(new Rect(c.x - R, c.y - R, R * 2f, R * 2f), UIKit.GoldDeep, R);
+                UIKit.Plate(new Rect(c.x - fr, c.y - fr, fr * 2f, fr * 2f), new Color(0.12f, 0.06f, 0.05f, 1f), fr);
+                UIKit.Outline(new Rect(c.x - fr, c.y - fr, fr * 2f, fr * 2f), UIKit.WithAlpha(UIKit.Gold, 0.5f), 1f, fr);
+            }
 
             // Ticks round a 270-degree sweep. Lit up to the needle; the band to the ghost mark glimmers.
             float ghost = Mathf.Clamp01((xp + InFlight()) / ToNext);
@@ -195,10 +207,17 @@ namespace Naval
                 float v = i / (ticks - 1f);
                 bool red = v >= TensionFrom, major = i % 3 == 0;
                 Color col;
-                if (v <= needle + 0.001f) col = red ? Color.Lerp(UIKit.CrimsonBright, new Color(1f, 0.55f, 0.3f), pulse * ten) : UIKit.Gold;
+                if (pack)
+                {
+                    // On the pale glass: dark ink marks, lit in deep gold and red.
+                    if (v <= needle + 0.001f) col = red ? Color.Lerp(UIKit.CrimsonBright, new Color(0.95f, 0.35f, 0.15f), pulse * ten) : new Color(0.62f, 0.4f, 0.08f);
+                    else if (v <= ghost) col = new Color(1f, 0.95f, 0.8f, 0.6f + 0.35f * Mathf.Sin(t * 14f + i));
+                    else col = red ? UIKit.WithAlpha(UIKit.Crimson, 0.55f) : new Color(0.15f, 0.12f, 0.12f, 0.25f);
+                }
+                else if (v <= needle + 0.001f) col = red ? Color.Lerp(UIKit.CrimsonBright, new Color(1f, 0.55f, 0.3f), pulse * ten) : UIKit.Gold;
                 else if (v <= ghost) col = UIKit.WithAlpha(UIKit.Cream, 0.45f + 0.35f * Mathf.Sin(t * 14f + i));
                 else col = red ? UIKit.WithAlpha(UIKit.Crimson, 0.85f) : UIKit.WithAlpha(UIKit.GoldDeep, 0.45f);
-                float len = fr * (major ? 0.26f : 0.17f), w = (major ? 3f : 2f) * u;
+                float len = fr * (major ? 0.26f : 0.17f) * (pack ? 0.7f : 1f), w = (major ? 3f : 2f) * u;
                 Rotate(m, 135f + 270f * v + 90f, c);
                 UIKit.Box(new Rect(c.x - w * 0.5f, c.y - fr * 0.9f, w, len), col, 1f);
             }
@@ -214,6 +233,24 @@ namespace Naval
 
             // The needle, trembling as it nears the stop and rattling while pinned.
             float tremble = ten * 1.6f * Mathf.Sin(t * 47f) + (hold >= 0f ? Random.Range(-3.5f, 3.5f) : 0f);
+            if (pack)
+            {
+                // The pack's gold needle, turned from its own slant to the reading, its base just behind the hub.
+                float ang = 135f + 270f * needle + tremble;
+                Rotate(m, ang - NeedleSlant, c);
+                float k = fr / NeedleLen;
+                var d = new Vector2(Mathf.Cos(NeedleSlant * Mathf.Deg2Rad), Mathf.Sin(NeedleSlant * Mathf.Deg2Rad));
+                var sp = lib.uiGaugeNeedle;
+                var origin = c - d * fr * 0.12f - NeedleBase * k;
+                UIKit.Sprite(new Rect(origin.x + 2f * u, origin.y + 2f * u, sp.rect.width * k, sp.rect.height * k), sp, new Color(0f, 0f, 0f, 0.45f));
+                UIKit.Sprite(new Rect(origin.x, origin.y, sp.rect.width * k, sp.rect.height * k), sp);
+                GUI.matrix = m;
+                float hr2 = fr * 0.13f;
+                UIKit.Plate(new Rect(c.x - hr2, c.y - hr2, hr2 * 2f, hr2 * 2f), UIKit.Gold, hr2);
+                float fl = Mathf.Clamp01(1f - sinceBurst * 4f);
+                if (fl > 0f) UIKit.Box(new Rect(c.x - R, c.y - R, R * 2f, R * 2f), new Color(1f, 0.96f, 0.85f, fl * 0.7f), R);
+                return;
+            }
             Rotate(m, 135f + 270f * needle + 90f + tremble, c);
             // It reaches across the whole tick band and has a dark outline and shadow, so it reads as lying on
             // top of the markings (a shorter, unoutlined needle blended into the lit ticks it pointed at).
@@ -292,6 +329,29 @@ namespace Naval
         /// but 1 it turns about the wrong point (the ticks came out off centre).</summary>
         static void Rotate(Matrix4x4 m, float deg, Vector2 pivot) =>
             GUI.matrix = m * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, deg), Vector3.one) * Matrix4x4.Translate(-pivot);
+
+        // The pack gauge art, measured in its sprite (pixels from the sprite's top-left): the glass face's centre
+        // and radius, and the needle's base point, slant (degrees, screen-down positive) and length base to tip.
+        static readonly Vector2 GaugeFace = new(279f, 143.5f);
+        const float GaugeGlassR = 112f;
+        static readonly Vector2 NeedleBase = new(5.5f, 3f);
+        const float NeedleSlant = 73.1f, NeedleLen = 82.6f;
+
+        /// <summary>Draw sprite <paramref name="s"/> scaled by <paramref name="k"/> with its point <paramref name="anchor"/>
+        /// (sprite pixels from its top-left) on <paramref name="at"/>, cut off outside <paramref name="clip"/>.</summary>
+        static void DrawClipped(Sprite s, Vector2 at, Vector2 anchor, float k, Rect clip)
+        {
+            var full = new Rect(at.x - anchor.x * k, at.y - anchor.y * k, s.rect.width * k, s.rect.height * k);
+            float x0 = Mathf.Max(full.x, clip.x), x1 = Mathf.Min(full.xMax, clip.xMax);
+            float y0 = Mathf.Max(full.y, clip.y), y1 = Mathf.Min(full.yMax, clip.yMax);
+            if (x1 <= x0 || y1 <= y0) return;
+            var tex = s.texture; var tr = s.textureRect;
+            // Screen y runs down, texture v runs up.
+            float u0 = tr.x + (x0 - full.x) / k, u1 = tr.x + (x1 - full.x) / k;
+            float v1 = tr.yMax - (y0 - full.y) / k, v0 = tr.yMax - (y1 - full.y) / k;
+            GUI.DrawTextureWithTexCoords(new Rect(x0, y0, x1 - x0, y1 - y0), tex,
+                new Rect(u0 / tex.width, v0 / tex.height, (u1 - u0) / tex.width, (v1 - v0) / tex.height), true);
+        }
 
         float InFlight()
         {

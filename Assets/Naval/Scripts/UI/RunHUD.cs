@@ -353,7 +353,7 @@ namespace Naval
             UIKit.Panel(r, null, 10f, UIKit.InkSoft);
             bool repaint = Event.current.type == EventType.Repaint;   // timers advance once a frame, not per GUI event
             const float dial = 108f;   // clear of the box's copper frame
-            gauge.DrawDial(new Rect(r.center.x - dial * 0.5f, r.center.y - dial * 0.5f, dial, dial));
+            gauge.DrawDial(new Rect(r.center.x - dial * 0.5f, r.center.y - dial * 0.5f, dial, dial), new Rect(r.x + 7f, r.y + 7f, r.width - 14f, r.height - 14f));
             var up = UpgradeDirector.Instance;
             bool eager = up != null && up.Running && !UpgradeDirector.Solo && up.TimeToNext < 5f;
             gauge.DrawBank(new Vector2(r.xMax - 8f, r.yMax - 8f), me.PendingLevels, eager);

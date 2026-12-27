@@ -59,6 +59,8 @@ namespace Naval
         [Tooltip("Dark rounded track for bars.")] public Sprite uiBarTrack;
         [Tooltip("Copper fill for bars.")] public Sprite uiBarFill;
         [Tooltip("Brass gear ring: the level badge.")] public Sprite uiGear;
+        [Tooltip("Brass gauge with a glass face and gears: the XP gauge (pack art version).")] public Sprite uiGauge;
+        [Tooltip("Gold needle for the gauge.")] public Sprite uiGaugeNeedle;
         [Tooltip("Bold display font for damage and XP numbers.")] public Font numberFont;
 
         static AssetLibrary instance;

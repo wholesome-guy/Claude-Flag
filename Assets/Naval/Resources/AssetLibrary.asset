@@ -208,4 +208,6 @@ MonoBehaviour:
   uiBarTrack: {fileID: -5672574732366779016, guid: 5d593e9186bddfa43930dcc3c3be5f84, type: 3}
   uiBarFill: {fileID: 7518163173404267975, guid: 5d593e9186bddfa43930dcc3c3be5f84, type: 3}
   uiGear: {fileID: -4374215236208778123, guid: 79a7402d737896e4fbd2bf9495d015cc, type: 3}
+  uiGauge: {fileID: 4970123726238727204, guid: f4db965472ca48f42a3f81acd2d684cc, type: 3}
+  uiGaugeNeedle: {fileID: 1952343433761082409, guid: f4db965472ca48f42a3f81acd2d684cc, type: 3}
   numberFont: {fileID: 12800000, guid: 1c78dba2a4c3669429e06c9196e5ae65, type: 3}
