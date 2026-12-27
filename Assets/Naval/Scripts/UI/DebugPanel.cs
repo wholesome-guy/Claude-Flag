@@ -24,6 +24,8 @@ namespace Naval
         /// <summary>Developer mode: shows the PLAYGROUND button on the title screen. Toggled with
         /// Ctrl + Shift + D on the title screen (no game controls use that), and remembered between sessions.</summary>
         public static bool DevMode;
+        /// <summary>Playground: run the co-op upgrade timer (the stopwatch) even offline. On by default in the editor.</summary>
+        public static bool CoopTimer;   // set in ResetStatics
         /// <summary>When developer mode last changed, for the title screen's brief notice.</summary>
         public static float DevModeChangedAt = -99f;
         const string DevModeKey = "PirateRun.DevMode";
@@ -40,7 +42,7 @@ namespace Naval
         int pickEncounter = (int)Encounter.Treasure;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { God = false; OneShot = false; Playground = false; instance = null; DevMode = PlayerPrefs.GetInt(DevModeKey, 0) == 1; DevModeChangedAt = -99f; }
+        static void ResetStatics() { God = false; OneShot = false; Playground = false; instance = null; DevMode = PlayerPrefs.GetInt(DevModeKey, 0) == 1; DevModeChangedAt = -99f; CoopTimer = Application.isEditor; }
 
         /// <summary>Turn the playground on and open the panel on its TARGETS tab.</summary>
         public static void EnterPlayground()
@@ -261,6 +263,11 @@ namespace Naval
             if (UIKit.Button(Cell(row, 0, 3), God ? "GOD MODE: ON" : "GOD MODE: OFF", God, 14, Host)) { God = !God; Say("God mode " + (God ? "on" : "off")); }
             if (UIKit.Button(Cell(row, 1, 3), OneShot ? "ONE-SHOT: ON" : "ONE-SHOT: OFF", OneShot, 14, Host)) { OneShot = !OneShot; Say("One-shot " + (OneShot ? "on" : "off")); }
             if (UIKit.Button(Cell(row, 2, 3), "FULL REPAIR", false, 14, Host)) { me.Health.Heal(me.Health.maxHealth); Say("Hull repaired"); }
+
+            Label("UPGRADES (offline)");
+            row = Row();
+            if (UIKit.Button(Cell(row, 0, 1), CoopTimer ? "CO-OP UPGRADE TIMER: ON (stopwatch, cards every minute)" : "CO-OP UPGRADE TIMER: OFF (solo: cards at each level-up)", CoopTimer, 14, !Net.Online))
+            { CoopTimer = !CoopTimer; Say(CoopTimer ? "Co-op upgrade timer on" : "Solo upgrades: cards at each level-up"); }
 
             Label("LEVELS (host / solo)");
             row = Row();

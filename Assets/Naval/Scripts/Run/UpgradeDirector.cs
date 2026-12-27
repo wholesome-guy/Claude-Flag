@@ -34,7 +34,9 @@ namespace Naval
         public float soloDelay = 1.1f;
 
         /// <summary>Playing alone: no upgrade timer, a level-up's cards come at once.</summary>
-        public static bool Solo => !Net.Online;
+        /// <summary>Solo: no timer, cards at each level-up. The Playground can run the co-op timer offline instead
+        /// (<see cref="DebugPanel.CoopTimer"/>), to see and test it without a crew.</summary>
+        public static bool Solo => !Net.Online && !(DebugPanel.Playground && DebugPanel.CoopTimer);
 
         public bool Running { get; set; }
         public bool Choosing { get; private set; }
