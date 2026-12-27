@@ -177,6 +177,38 @@ namespace Naval
         /// <summary>Re-time the guns (CaptainPerks calls this when a reload bonus starts or ends).</summary>
         public void RefreshWeaponTimings() => ApplyWeaponTimings();
 
+        /// <summary>The ship's numbers for a loadout at this captain's level: what <see cref="ApplyLoadout"/> would set.
+        /// The stats panel shows it for the real loadout and for a copy with a card on it. Reloads leave out the
+        /// moment-to-moment effects (Last Stand, frenzy, being chased).</summary>
+        public struct ShipStats
+        {
+            public float maxHull, regen, takenMul, speed, turn;
+            public float broadside, chase, swivel, mortar, barrel;
+            public float broadsideReload, chaseReload, swivelReload, mortarReload, barrelReload;
+            public int cannonsPerSide, cargo;
+        }
+
+        public ShipStats StatsFor(ShipLoadout L)
+        {
+            var spec = L.Spec;
+            float dmg = L.damageMul * LevelDamageMul, rl = L.reloadMul;
+            return new ShipStats
+            {
+                maxHull = spec.health * L.healthMul * LevelHealthMul,
+                regen = baseRegen + L.regen,
+                takenMul = L.damageTakenMul,
+                speed = spec.fullSail * L.speedMul,
+                turn = spec.turnRate * L.turnMul,
+                broadside = baseBroadsideDamage * dmg, chase = baseChaseDamage * dmg,
+                swivel = baseSwivelDamage * dmg, mortar = baseMortarDamage * dmg,
+                barrel = (Weapons ? Weapons.barrelDamage : 18f) * dmg * L.barrelMul,
+                broadsideReload = baseBroadsideReload * rl, chaseReload = baseChaseReload * rl,
+                swivelReload = baseSwivelReload * rl, mortarReload = baseMortarReload * rl * L.mortarReloadMul,
+                barrelReload = baseBarrelReload * rl * L.barrelReloadMul,
+                cannonsPerSide = L.CannonsPerSide, cargo = L.CargoCapacity,
+            };
+        }
+
         void ApplyWeaponTimings()
         {
             if (!Weapons) return;

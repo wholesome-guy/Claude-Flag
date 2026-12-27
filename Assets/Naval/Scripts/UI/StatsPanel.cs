@@ -1,0 +1,248 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Naval
+{
+    /// <summary>
+    /// The ship's stats down the left of the screen while upgrade cards are up: hull, speed and cargo, every
+    /// gun with its damage, reload and who fires it (the crew or you), one-use abilities and summons, and the
+    /// passive traits cards and trinkets gave. Hovering a card previews it: anything it would change shows
+    /// the current value, an arrow and the new value in green, and new rows are marked NEW.
+    /// </summary>
+    public static class StatsPanel
+    {
+        public const float Width = 290f;
+        const float RowH = 24f, HeadH = 26f, Pad = 18f;
+        /// <summary>Height of NavalHUD's ship card in the bottom-left corner.</summary>
+        const float ShipCardH = 262f;
+
+        static bool draw;
+        static float y, x0, w;
+
+        /// <summary>Draw it for <paramref name="c"/>; <paramref name="preview"/> is the hovered card (or null).
+        /// <paramref name="top"/> and <paramref name="bottom"/> are the screen's usable edges.</summary>
+        public static void Draw(Captain c, UpgradeCard preview, float top, float bottom)
+        {
+            if (c == null) return;
+            var L = c.loadout;
+            ShipLoadout P = null;
+            if (preview != null) { P = L.Clone(); preview.apply(P); }
+
+            // Measure, then draw in a panel that fits.
+            draw = false; y = 0f; x0 = 0f; w = Width - Pad * 2f;
+            Body(c, L, P);
+            float h = y + Pad * 2f;
+            // Between the sail card (top left) and the ship card (bottom left) when it fits there; otherwise it
+            // takes the whole height and covers the dimmed ship card.
+            float lo = top + NavalHUD.SailCardH + UIKit.Gap, hi = bottom - ShipCardH - UIKit.Gap;
+            if (h > hi - lo) { lo = top; hi = bottom; }
+            h = Mathf.Min(h, hi - lo);
+            var r = new Rect(UIKit.Pad, (lo + hi) * 0.5f - h * 0.5f, Width, h);
+            UIKit.Panel(r, preview != null ? UIKit.WithAlpha(UIKit.Gold, 0.8f) : null, 12f, UIKit.InkDeep);
+            draw = true; y = r.y + Pad; x0 = r.x + Pad;
+            GUI.BeginClip(new Rect(0f, 0f, 99999f, r.yMax - Pad * 0.5f));
+            Body(c, L, P);
+            GUI.EndClip();
+        }
+
+        static void Body(Captain c, ShipLoadout L, ShipLoadout P)
+        {
+            var now = c.StatsFor(L);
+            var then = P != null ? c.StatsFor(P) : now;
+            bool pv = P != null;
+
+            // Title: the hull and level.
+            string hull = L.Spec.name, hullThen = pv ? P.Spec.name : hull;
+            if (draw)
+            {
+                UIKit.Text(new Rect(x0, y, w, 22), "YOUR SHIP", 17, UIKit.Gold, true);
+                string sub = hull != hullThen ? $"{hull}  →  {hullThen}" : hull;
+                UIKit.Text(new Rect(x0, y + 22, w, 16), $"{sub}  ·  Level {c.Level}", 11, hull != hullThen ? UIKit.Green : UIKit.Muted, hull != hullThen);
+                if (pv) UIKit.Text(new Rect(x0, y + 2, w, 18), "PREVIEW", 10, UIKit.Gold, true, TextAnchor.MiddleRight);
+            }
+            y += 44f;
+
+            Head("HULL");
+            Row("CardIcons", "hull", "Max hull", Num.Show(now.maxHull), Num.Show(then.maxHull));
+            if (now.regen > 0.01f || then.regen > 0.01f)
+                Row("CardIcons", "carpenter", "Repairs", $"{Num.Show(now.regen)}/s", $"{Num.Show(then.regen)}/s", now.regen <= 0.01f);
+            if (now.takenMul < 0.999f || then.takenMul < 0.999f)
+                Row("CardIcons", "ironbands", "Damage taken", Pct(now.takenMul - 1f), Pct(then.takenMul - 1f), now.takenMul >= 0.999f);
+            Row("CardIcons", "winds", "Top speed", $"{now.speed * 1.944f:0} kn", $"{then.speed * 1.944f:0} kn");
+            Row("CardIcons", "rudder", "Turning", $"{now.turn:0}°/s", $"{then.turn:0}°/s");
+            Row("CardIcons", "hold", "Cargo hold", now.cargo.ToString(), then.cargo.ToString());
+
+            Head("GUNS");
+            var PL = pv ? P : L;
+            Gun("broadside", "Broadsides", true, true,
+                $"{Num.Show(now.broadside)} ×{now.cannonsPerSide}", $"{Num.Show(then.broadside)} ×{then.cannonsPerSide}",
+                now.broadsideReload, then.broadsideReload, L.autoBroadside, PL.autoBroadside);
+            Gun("chase", "Chase guns", L.HasChase, PL.HasChase, Num.Show(now.chase), Num.Show(then.chase),
+                now.chaseReload, then.chaseReload, L.autoChase, PL.autoChase);
+            Gun("swivel", "Swivel guns", L.HasSwivels, PL.HasSwivels, Num.Show(now.swivel), Num.Show(then.swivel),
+                now.swivelReload, then.swivelReload, L.autoSwivel, PL.autoSwivel);
+            Gun("mortar", "Mortar", L.HasMortar, PL.HasMortar,
+                Num.Show(now.mortar) + (L.extraShells > 0 ? $" ×{1 + L.extraShells}" : ""),
+                Num.Show(then.mortar) + (PL.extraShells > 0 ? $" ×{1 + PL.extraShells}" : ""),
+                now.mortarReload, then.mortarReload, L.autoMortar, PL.autoMortar);
+            Gun("barrel", "Barrels", L.HasBarrels, PL.HasBarrels,
+                Num.Show(now.barrel) + (L.barrelsPerDrop > 1 ? $" ×{L.barrelsPerDrop}" : ""),
+                Num.Show(then.barrel) + (PL.barrelsPerDrop > 1 ? $" ×{PL.barrelsPerDrop}" : ""),
+                now.barrelReload, then.barrelReload, false, false);
+            if (L.ram || PL.ram) Row("CardIcons", "ram", "Iron ram", "fitted", "fitted", !L.ram, "HAND");
+
+            // One-use abilities (E) and summons.
+            var a = Specials(L);
+            var b = pv ? Specials(P) : a;
+            if (a.Count > 0 || b.Count > 0)
+            {
+                Head("SPECIALS  (E)");
+                Merge(a, b);
+            }
+
+            var ta = Traits(L);
+            var tb = pv ? Traits(P) : ta;
+            if (ta.Count > 0 || tb.Count > 0)
+            {
+                Head("TRAITS");
+                Merge(ta, tb);
+            }
+        }
+
+        // ---------- rows ----------
+
+        static void Head(string text)
+        {
+            y += 6f;
+            if (draw)
+            {
+                UIKit.Text(new Rect(x0, y, w, 16), text, 10, UIKit.Muted, true);
+                UIKit.Line(new Rect(x0, y + 18, w, 1f), UIKit.WithAlpha(UIKit.Gold, 0.3f));
+            }
+            y += HeadH - 6f;
+        }
+
+        /// <summary>A gun row: icon, name, damage and CREW or HAND, with its reload on a small line under the name;
+        /// anything the card changes shows old → new.</summary>
+        static void Gun(string icon, string label, bool has, bool hasThen, string dmg, string dmgThen, float reload, float reloadThen, bool crew, bool crewThen)
+        {
+            if (!has && !hasThen) return;
+            string rl = $"{reload:0.0}s", rlThen = $"{reloadThen:0.0}s";
+            Row("GunIcons", icon, label, dmg, dmgThen, !has, crew ? "CREW" : "HAND", crewThen ? "CREW" : "HAND", rl != rlThen && has);
+            if (draw)
+            {
+                float lx = x0 + 26f, ly = y - 3f;
+                if (rl == rlThen || !has) UIKit.Text(new Rect(lx, ly, 140f, 13f), $"reload {rlThen}", 10, UIKit.Muted);
+                else UIKit.Text(new Rect(lx, ly, 160f, 13f), $"reload {rl}  →  {rlThen}", 10, UIKit.Green, true);
+            }
+            y += 11f;
+        }
+
+        /// <summary>One line. When <paramref name="then"/> differs from <paramref name="now"/> it shows "now → then"
+        /// in green; <paramref name="isNew"/> marks a row the card adds. <paramref name="tag"/> is CREW/HAND.</summary>
+        static void Row(string folder, string icon, string label, string now, string then, bool isNew = false, string tag = null, string tagThen = null, bool alsoChanged = false)
+        {
+            if (draw)
+            {
+                bool changed = now != then || isNew || alsoChanged || (tagThen != null && tag != tagThen);
+                var row = new Rect(x0 - 6f, y, w + 12f, RowH - 2f + (alsoChanged || folder == "GunIcons" ? 11f : 0f));
+                if (changed) UIKit.Box(row, new Color(UIKit.Green.r, UIKit.Green.g, UIKit.Green.b, 0.14f), 6f);
+                var tex = TrinketIcons.Load(folder, icon);
+                if (tex != null) GUI.DrawTexture(new Rect(x0, y + 1f, 20f, 20f), tex, ScaleMode.ScaleToFit, true);
+                float lx = x0 + 26f;
+                UIKit.Text(new Rect(lx, y, 120f, RowH - 2f), label, 12, UIKit.Cream);
+
+                // The CREW / HAND tag sits right, the value to its left.
+                float right = x0 + w;
+                string tg = tagThen ?? tag;
+                if (tg != null)
+                {
+                    bool tagChanged = tag != tg;
+                    var tc = tg == "CREW" ? (tagChanged ? UIKit.Green : new Color(0.62f, 0.8f, 0.86f)) : UIKit.Muted;
+                    float tw = UIKit.TextWidth(tg, 9, true) + 10f;
+                    var pr = new Rect(right - tw, y + 4f, tw, 14f);
+                    UIKit.Box(pr, UIKit.WithAlpha(tc, 0.18f), 7f);
+                    UIKit.Outline(pr, UIKit.WithAlpha(tc, 0.7f), 1f, 7f);
+                    UIKit.Text(pr, tg, 9, tc, true, TextAnchor.MiddleCenter);
+                    right = pr.x - 6f;
+                }
+                if (isNew)
+                {
+                    float nw = UIKit.TextWidth("NEW", 9, true) + 10f;
+                    var nr = new Rect(lx + UIKit.TextWidth(label, 12) + 6f, y + 4f, nw, 14f);
+                    UIKit.Box(nr, UIKit.WithAlpha(UIKit.Green, 0.85f), 7f);
+                    UIKit.Text(nr, "NEW", 9, new Color(0.04f, 0.15f, 0.06f), true, TextAnchor.MiddleCenter);
+                }
+                if (now == then || isNew)
+                    UIKit.Text(new Rect(right - 150f, y, 150f, RowH - 2f), then, 12, isNew ? UIKit.Green : UIKit.Gold, true, TextAnchor.MiddleRight);
+                else
+                {
+                    // "old → new": the new value in green, the old one muted before it.
+                    float nw = UIKit.TextWidth(then, 12, true);
+                    UIKit.Text(new Rect(right - nw, y, nw + 2f, RowH - 2f), then, 12, UIKit.Green, true, TextAnchor.MiddleRight);
+                    UIKit.Text(new Rect(right - nw - 22f, y, 20f, RowH - 2f), "→", 12, UIKit.Green, true, TextAnchor.MiddleCenter);
+                    float ow = UIKit.TextWidth(now, 11);
+                    UIKit.Text(new Rect(right - nw - 24f - ow, y, ow + 2f, RowH - 2f), now, 11, UIKit.Muted, false, TextAnchor.MiddleRight);
+                }
+            }
+            y += RowH;
+        }
+
+        struct Line { public string folder, icon, label, value; }
+
+        /// <summary>Rows from both lists by label: unchanged, changed (now → then) or new.</summary>
+        static void Merge(List<Line> now, List<Line> then)
+        {
+            foreach (var t in then)
+            {
+                var n = now.Find(x => x.label == t.label);
+                bool found = n.label != null;
+                Row(t.folder, t.icon, t.label, found ? n.value : t.value, t.value, !found);
+            }
+            // Anything a card would take away (a hull change can drop a fitting) still shows, unchanged.
+            foreach (var n in now)
+                if (!then.Exists(x => x.label == n.label)) Row(n.folder, n.icon, n.label, n.value, n.value);
+        }
+
+        static List<Line> Specials(ShipLoadout L)
+        {
+            var list = new List<Line>();
+            if (L.fly) list.Add(new Line { folder = "CardIcons", icon = "fly", label = "Kite Rig (leap)", value = "1 use" });
+            if (L.dive) list.Add(new Line { folder = "CardIcons", icon = "dive", label = "Diving Bell", value = "1 use" });
+            string[] icons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus" };
+            for (int i = 0; i < Summons.Count; i++)
+            {
+                int n = Summons.Charges(L, (Summon)i);
+                if (n > 0) list.Add(new Line { folder = "CardIcons", icon = icons[i], label = Summons.Of((Summon)i).name, value = n == 1 ? "1 use" : $"{n} uses" });
+            }
+            return list;
+        }
+
+        /// <summary>Passive effects worth knowing, from cards and trinkets.</summary>
+        static List<Line> Traits(ShipLoadout L)
+        {
+            var list = new List<Line>();
+            void Add(string icon, string label, string value) => list.Add(new Line { folder = "CardIcons", icon = icon, label = label, value = value });
+            if (L.critChance > 0f) Add("luckyshot", "Critical hits", $"{L.critChance * 100f:0}%");
+            if (L.doubleShot > 0f) Add("doubleload", "Double shot", $"{L.doubleShot * 100f:0}%");
+            if (L.fireShot) Add("heatedshot", "Fire shot", "on");
+            if (L.lifesteal > 0f) Add("leeches", "Lifesteal", $"{L.lifesteal * 100f:0}%");
+            if (L.healOnKill > 0f) Add("plunderer", "Repair on kill", $"{L.healOnKill * 100f:0}%");
+            if (L.dodge > 0f) Add("seaward", "Dodge", $"{L.dodge * 100f:0}%");
+            if (L.thorns > 0f) Add("spikedhull", "Thorns", $"{L.thorns * 100f:0}%");
+            if (L.lastStand) Add("laststand", "Last Stand", "on");
+            if (L.secondWind > 0f) Add("secondwind", "Second Wind", "once");
+            if (L.spotRange > 0f) Add("spotter", "Spotter", $"{L.spotRange:0} m");
+            if (L.warDrums > 0f) Add("wardrums", "War drums aura", Pct(L.warDrums));
+            if (L.surgeon > 0f) Add("surgeon", "Surgeon aura", $"{Num.Show(L.surgeon)}/s");
+            if (L.leviathan > 0f) Add("leviathan", "Helper serpent", "on");
+            if (L.salvager) Add("salvager", "Salvager", "on");
+            if (L.xpMul > 1.001f) Add("study", "XP bonus", Pct(L.xpMul - 1f));
+            if (L.killXpMul > 1.001f) Add("bounty", "Kill XP bonus", Pct(L.killXpMul - 1f));
+            if (L.luck > 0f) Add("luckycoin", "Luck", $"{L.luck:0}");
+            return list;
+        }
+
+        static string Pct(float v) => (v >= 0f ? "+" : "−") + $"{Mathf.Abs(v) * 100f:0}%";
+    }
+}

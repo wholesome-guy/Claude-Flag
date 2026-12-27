@@ -170,5 +170,8 @@ namespace Naval
         public bool HasMortar => mortar || Spec.mortar;
         public bool HasBarrels => barrelKinds != 0;
         public int CargoCapacity => Spec.cargoCapacity + cargoBonus;
+
+        /// <summary>A copy to try a card on (the stats panel's preview). Every field is a value, so a shallow copy is a full one.</summary>
+        public ShipLoadout Clone() => (ShipLoadout)MemberwiseClone();
     }
 }

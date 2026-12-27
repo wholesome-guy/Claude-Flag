@@ -572,12 +572,19 @@ namespace Naval
             string sub = $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
             UIKit.Text(new Rect(0, y - 40, W, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
+            // The ship's stats down the left; hovering a card previews what it would change.
+            int hovered = -1;
+            for (int i = 0; i < n; i++)
+                if (new Rect(x0 + i * (cw + gap), y, cw, ch).Contains(Event.current.mousePosition)) hovered = i;
+            if (x0 > StatsPanel.Width + UIKit.Pad * 2f)
+                StatsPanel.Draw(up.Chooser ? up.Chooser : me, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad);
+
             // Every card looks the same: the roll may lean on the captain's situation,
             // but that is never shown. Reading the cards is the player's job.
             for (int i = 0; i < n; i++)
             {
                 var hit = new Rect(x0 + i * (cw + gap), y, cw, ch);
-                bool hover = hit.Contains(Event.current.mousePosition);
+                bool hover = i == hovered;
                 var r = hover ? new Rect(hit.x, hit.y - 10, hit.width, hit.height) : hit;
                                 DrawCardFace(r, up.Offer[i], i, hover);
                 if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) up.Pick(i);
