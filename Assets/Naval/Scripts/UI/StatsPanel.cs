@@ -63,32 +63,35 @@ namespace Naval
             y += 44f;
 
             Head("HULL");
-            Row("CardIcons", "hull", "Max hull", Num.Show(now.maxHull), Num.Show(then.maxHull));
+            Row("CardIcons", "hull", "Max hull", Num.Show(now.maxHull), Num.Show(then.maxHull), worse: then.maxHull < now.maxHull);
             if (now.regen > 0.01f || then.regen > 0.01f)
-                Row("CardIcons", "carpenter", "Repairs", $"{Num.Show(now.regen)}/s", $"{Num.Show(then.regen)}/s", now.regen <= 0.01f);
+                Row("CardIcons", "carpenter", "Repairs", $"{Num.Show(now.regen)}/s", $"{Num.Show(then.regen)}/s", now.regen <= 0.01f, worse: then.regen < now.regen);
             if (now.takenMul < 0.999f || then.takenMul < 0.999f)
-                Row("CardIcons", "ironbands", "Damage taken", Pct(now.takenMul - 1f), Pct(then.takenMul - 1f), now.takenMul >= 0.999f);
-            Row("CardIcons", "winds", "Top speed", $"{now.speed * 1.944f:0} kn", $"{then.speed * 1.944f:0} kn");
-            Row("CardIcons", "rudder", "Turning", $"{now.turn:0}°/s", $"{then.turn:0}°/s");
-            Row("CardIcons", "hold", "Cargo hold", now.cargo.ToString(), then.cargo.ToString());
+                Row("CardIcons", "ironbands", "Damage taken", Pct(now.takenMul - 1f), Pct(then.takenMul - 1f), now.takenMul >= 0.999f, worse: then.takenMul > now.takenMul);   // lower is better
+            Row("CardIcons", "winds", "Top speed", $"{now.speed * 1.944f:0} kn", $"{then.speed * 1.944f:0} kn", worse: then.speed < now.speed);
+            Row("CardIcons", "rudder", "Turning", $"{now.turn:0}°/s", $"{then.turn:0}°/s", worse: then.turn < now.turn);
+            Row("CardIcons", "hold", "Cargo hold", now.cargo.ToString(), then.cargo.ToString(), worse: then.cargo < now.cargo);
 
             Head("GUNS");
             var PL = pv ? P : L;
             Gun("broadside", "Broadsides", true, true,
                 $"{Num.Show(now.broadside)} ×{now.cannonsPerSide}", $"{Num.Show(then.broadside)} ×{then.cannonsPerSide}",
-                now.broadsideReload, then.broadsideReload, L.autoBroadside, PL.autoBroadside);
+                now.broadsideReload, then.broadsideReload, L.autoBroadside, PL.autoBroadside,
+                now.broadside * now.cannonsPerSide, then.broadside * then.cannonsPerSide);
             Gun("chase", "Chase guns", L.HasChase, PL.HasChase, Num.Show(now.chase), Num.Show(then.chase),
-                now.chaseReload, then.chaseReload, L.autoChase, PL.autoChase);
+                now.chaseReload, then.chaseReload, L.autoChase, PL.autoChase, now.chase, then.chase);
             Gun("swivel", "Swivel guns", L.HasSwivels, PL.HasSwivels, Num.Show(now.swivel), Num.Show(then.swivel),
-                now.swivelReload, then.swivelReload, L.autoSwivel, PL.autoSwivel);
+                now.swivelReload, then.swivelReload, L.autoSwivel, PL.autoSwivel, now.swivel, then.swivel);
             Gun("mortar", "Mortar", L.HasMortar, PL.HasMortar,
                 Num.Show(now.mortar) + (L.extraShells > 0 ? $" ×{1 + L.extraShells}" : ""),
                 Num.Show(then.mortar) + (PL.extraShells > 0 ? $" ×{1 + PL.extraShells}" : ""),
-                now.mortarReload, then.mortarReload, L.autoMortar, PL.autoMortar);
+                now.mortarReload, then.mortarReload, L.autoMortar, PL.autoMortar,
+                now.mortar * (1 + L.extraShells), then.mortar * (1 + PL.extraShells));
             Gun("barrel", "Barrels", L.HasBarrels, PL.HasBarrels,
                 Num.Show(now.barrel) + (L.barrelsPerDrop > 1 ? $" ×{L.barrelsPerDrop}" : ""),
                 Num.Show(then.barrel) + (PL.barrelsPerDrop > 1 ? $" ×{PL.barrelsPerDrop}" : ""),
-                now.barrelReload, then.barrelReload, false, false);
+                now.barrelReload, then.barrelReload, false, false,
+                now.barrel * L.barrelsPerDrop, then.barrel * PL.barrelsPerDrop);
             if (L.ram || PL.ram) Row("CardIcons", "ram", "Iron ram", "fitted", "fitted", !L.ram, "HAND");
 
             // One-use abilities (E) and summons.
@@ -124,29 +127,35 @@ namespace Naval
 
         /// <summary>A gun row: icon, name, damage and CREW or HAND, with its reload on a small line under the name;
         /// anything the card changes shows old → new.</summary>
-        static void Gun(string icon, string label, bool has, bool hasThen, string dmg, string dmgThen, float reload, float reloadThen, bool crew, bool crewThen)
+        static void Gun(string icon, string label, bool has, bool hasThen, string dmg, string dmgThen, float reload, float reloadThen, bool crew, bool crewThen,
+            float total, float totalThen)
         {
             if (!has && !hasThen) return;
             string rl = $"{reload:0.0}s", rlThen = $"{reloadThen:0.0}s";
-            Row("GunIcons", icon, label, dmg, dmgThen, !has, crew ? "CREW" : "HAND", crewThen ? "CREW" : "HAND", rl != rlThen && has);
+            // Losing the gun, or less damage per shot (all balls counted), is worse; a longer reload is worse too.
+            bool worse = has && (!hasThen || totalThen < total - 0.01f);
+            Row("GunIcons", icon, label, dmg, dmgThen, !has, crew ? "CREW" : "HAND", crewThen ? "CREW" : "HAND", rl != rlThen && has, worse);
             if (draw)
             {
                 float lx = x0 + 26f, ly = y - 3f;
                 if (rl == rlThen || !has) UIKit.Text(new Rect(lx, ly, 140f, 13f), $"reload {rlThen}", 10, UIKit.Muted);
-                else UIKit.Text(new Rect(lx, ly, 160f, 13f), $"reload {rl}  →  {rlThen}", 10, UIKit.Green, true);
+                else UIKit.Text(new Rect(lx, ly, 160f, 13f), $"reload {rl}  →  {rlThen}", 10, reloadThen > reload ? UIKit.Red : UIKit.Green, true);
             }
             y += 11f;
         }
 
-        /// <summary>One line. When <paramref name="then"/> differs from <paramref name="now"/> it shows "now → then"
-        /// in green; <paramref name="isNew"/> marks a row the card adds. <paramref name="tag"/> is CREW/HAND.</summary>
-        static void Row(string folder, string icon, string label, string now, string then, bool isNew = false, string tag = null, string tagThen = null, bool alsoChanged = false)
+        /// <summary>One line. When <paramref name="then"/> differs from <paramref name="now"/> it shows "now → then",
+        /// green when it's better and red when <paramref name="worse"/>; <paramref name="isNew"/> marks a row the card
+        /// adds. <paramref name="tag"/> is CREW/HAND.</summary>
+        static void Row(string folder, string icon, string label, string now, string then, bool isNew = false, string tag = null, string tagThen = null,
+            bool alsoChanged = false, bool worse = false)
         {
             if (draw)
             {
                 bool changed = now != then || isNew || alsoChanged || (tagThen != null && tag != tagThen);
+                var hue = worse ? UIKit.Red : UIKit.Green;
                 var row = new Rect(x0 - 6f, y, w + 12f, RowH - 2f + (alsoChanged || folder == "GunIcons" ? 11f : 0f));
-                if (changed) UIKit.Box(row, new Color(UIKit.Green.r, UIKit.Green.g, UIKit.Green.b, 0.14f), 6f);
+                if (changed) UIKit.Box(row, new Color(hue.r, hue.g, hue.b, 0.14f), 6f);
                 var tex = TrinketIcons.Load(folder, icon);
                 if (tex != null) GUI.DrawTexture(new Rect(x0, y + 1f, 20f, 20f), tex, ScaleMode.ScaleToFit, true);
                 float lx = x0 + 26f;
@@ -177,10 +186,10 @@ namespace Naval
                     UIKit.Text(new Rect(right - 150f, y, 150f, RowH - 2f), then, 12, isNew ? UIKit.Green : UIKit.Gold, true, TextAnchor.MiddleRight);
                 else
                 {
-                    // "old → new": the new value in green, the old one muted before it.
+                    // "old → new": the new value in green (red if worse), the old one muted before it.
                     float nw = UIKit.TextWidth(then, 12, true);
-                    UIKit.Text(new Rect(right - nw, y, nw + 2f, RowH - 2f), then, 12, UIKit.Green, true, TextAnchor.MiddleRight);
-                    UIKit.Text(new Rect(right - nw - 22f, y, 20f, RowH - 2f), "→", 12, UIKit.Green, true, TextAnchor.MiddleCenter);
+                    UIKit.Text(new Rect(right - nw, y, nw + 2f, RowH - 2f), then, 12, hue, true, TextAnchor.MiddleRight);
+                    UIKit.Text(new Rect(right - nw - 22f, y, 20f, RowH - 2f), "→", 12, hue, true, TextAnchor.MiddleCenter);
                     float ow = UIKit.TextWidth(now, 11);
                     UIKit.Text(new Rect(right - nw - 24f - ow, y, ow + 2f, RowH - 2f), now, 11, UIKit.Muted, false, TextAnchor.MiddleRight);
                 }
@@ -197,11 +206,18 @@ namespace Naval
             {
                 var n = now.Find(x => x.label == t.label);
                 bool found = n.label != null;
-                Row(t.folder, t.icon, t.label, found ? n.value : t.value, t.value, !found);
+                Row(t.folder, t.icon, t.label, found ? n.value : t.value, t.value, !found, worse: found && Lead(t.value) < Lead(n.value));
             }
             // Anything a card would take away (a hull change can drop a fitting) still shows, unchanged.
             foreach (var n in now)
                 if (!then.Exists(x => x.label == n.label)) Row(n.folder, n.icon, n.label, n.value, n.value);
+        }
+
+        /// <summary>The first number in a trait or special's value ("3 uses", "+12%"), for telling a drop from a rise.</summary>
+        static float Lead(string v)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match((v ?? "").Replace(",", ""), @"-?\d+(\.\d+)?");
+            return m.Success && float.TryParse(m.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0f;
         }
 
         static List<Line> Specials(ShipLoadout L)
