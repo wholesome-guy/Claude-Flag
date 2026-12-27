@@ -1,0 +1,180 @@
+{
+  "title": "Jackdaw: what things are called",
+  "subtitle": "A picture glossary of the game's screens and objects, so feedback can name exactly what it means. Each page is a screenshot with numbered markers; the list beside it gives the word to use, what it is, and (in grey) its name in the code. Screenshots from 27 Dec 2026, after the patch 12 changes; two pages marked (before fix) are from the playtest build.",
+  "legend": {
+    "menu": "Menus and panels",
+    "hud": "On-screen HUD while sailing",
+    "moment": "Moments: level up, cinematic, pause",
+    "world": "Ships and the world",
+    "enemy": "Enemies, targets and hazards"
+  },
+  "pages": [
+    {
+      "title": "Title screen", "kind": "menu", "image": "Docs/Screenshots/glossary/01_title.png",
+      "intro": "The first screen after launch. Leaving it goes to the haven.",
+      "terms": [
+        {"at": [0.2, 0.3], "term": "Title art / logo", "what": "The JACKDAW logo with the bird.", "code": "RunHUD.DrawTitle, Resources/UI/TitleArt"},
+        {"at": [0.2, 0.494], "term": "SET OUT", "what": "Main button: go to the haven to get ready for a voyage.", "code": "RunHUD.DrawTitle"},
+        {"at": [0.2, 0.567], "term": "TUTORIAL", "what": "The short guided voyage with ten steps.", "code": "Tutorial"},
+        {"at": [0.2, 0.64], "term": "PLAYGROUND", "what": "Test mode with cheats; F3 opens the debug panel.", "code": "DebugPanel.EnterPlayground"},
+        {"at": [0.2, 0.713], "term": "SETTINGS", "what": "Volumes, voice chat, cinematic hits and graphics.", "code": "GameSettings"},
+        {"at": [0.5, 0.62], "term": "Your ship (stern view)", "what": "The captain's ship. The back is the stern, the front the bow, left is port and right is starboard.", "code": "Captain, ShipBuilder"}
+      ]
+    },
+    {
+      "title": "Safe haven: Equipment tab", "kind": "menu", "image": "Docs/Screenshots/glossary/02_haven_equipment.png",
+      "intro": "The between-voyages screen. Trinkets are permanent items you keep from voyage to voyage.",
+      "terms": [
+        {"at": [0.5, 0.125], "term": "Haven panel", "what": "The whole SAFE HAVEN window.", "code": "RunHUD.DrawHaven"},
+        {"at": [0.297, 0.12], "term": "TITLE / SETTINGS buttons", "what": "Small corner buttons: back to the title screen, or settings.", "code": "RunHUD.DrawHaven"},
+        {"at": [0.5, 0.231], "term": "Tabs", "what": "EQUIPMENT, SHOP and CREW (host or join a co-op room, voice chat).", "code": "RunHUD.HavenTab"},
+        {"at": [0.5, 0.342], "term": "Worn slots", "what": "The three trinkets you take on the voyage. Click one to take it off.", "code": "RunHUD.DrawEquipment"},
+        {"at": [0.295, 0.41], "term": "Collection", "what": "Every trinket in the game; ones not found yet are Undiscovered.", "code": "Trinkets"},
+        {"at": [0.671, 0.52], "term": "Trinket card", "what": "One trinket: rarity (COMMON...), name and effect.", "code": "Trinkets, Resources/TrinketIcons"},
+        {"at": [0.5, 0.856], "term": "SET SAIL", "what": "Starts the voyage.", "code": "RunDirector.SetSail"},
+        {"at": [0.705, 0.856], "term": "Wearing counter", "what": "How many trinkets are worn, out of 3.", "code": "RunHUD.DrawHaven"}
+      ]
+    },
+    {
+      "title": "Safe haven: Shop tab", "kind": "menu", "image": "Docs/Screenshots/glossary/03_haven_shop.png",
+      "intro": "Goods brought home in the hold are traded here for trinkets.",
+      "terms": [
+        {"at": [0.5, 0.32], "term": "Your goods", "what": "Goods in the hold: wood, metal, cloth, spices, gold, gems.", "code": "RunHUD.DrawGoodsRow"},
+        {"at": [0.293, 0.32], "term": "Goods chip", "what": "One kind of goods: a coloured gem and how many.", "code": "RunHUD.DrawGoodsIcon"},
+        {"at": [0.35, 0.406], "term": "Offer (for trade)", "what": "A trinket for sale, with its rarity colour (legendary gold, rare blue, common grey).", "code": "RunHUD.DrawShop"},
+        {"at": [0.293, 0.533], "term": "Price", "what": "The goods it costs.", "code": "RunHUD.DrawShop"},
+        {"at": [0.391, 0.533], "term": "TRADE", "what": "Buy the trinket.", "code": "RunHUD.DrawShop"},
+        {"at": [0.672, 0.373], "term": "Restock note", "what": "The stock changes after every voyage.", "code": "RunHUD.DrawShop"}
+      ]
+    },
+    {
+      "title": "At sea: the HUD", "kind": "hud", "image": "Docs/Screenshots/glossary/04_at_sea.png",
+      "intro": "HUD = heads-up display, everything drawn over the game while you sail.",
+      "terms": [
+        {"at": [0.035, 0.05], "term": "Kill counter", "what": "Ships you have sunk this voyage (top left).", "code": "NavalHUD"},
+        {"at": [0.5, 0.04], "term": "Objective line", "what": "What to do now, top centre. Also where the upgrade timer and hunters pill sit (the top-centre stack).", "code": "RunHUD.DrawObjective, UIKit.Lane.Top"},
+        {"at": [0.95, 0.04], "term": "Cargo counter", "what": "Goods in the hold / hold size.", "code": "RunHUD.DrawCargo"},
+        {"at": [0.95, 0.075], "term": "Haven counter", "what": "HAVEN IN 3 TARGETS: targets left before the haven opens.", "code": "RunDirector.TargetsToHaven"},
+        {"at": [0.91, 0.115], "term": "Message feed (run log)", "what": "Short news lines, top right: new target, upgrades, kills.", "code": "RunLog, RunHUD.DrawFeed"},
+        {"at": [0.313, 0.31], "term": "Target marker", "what": "Gold ring and distance to the current target. The haven gets a green one.", "code": "RunHUD.DrawMarkers"},
+        {"at": [0.11, 0.3], "term": "Enemy health bar", "what": "Red bar over an enemy ship.", "code": "NavalHUD"},
+        {"at": [0.125, 0.4], "term": "Loot crate / barrel", "what": "Floating cargo; sail through it to pick it up.", "code": "LootCrate"},
+        {"at": [0.066, 0.83], "term": "Ship card", "what": "Bottom left: your hull from above, gun badges and hull points (2,200 / 2,200). The hull fills red as you take damage.", "code": "NavalHUD ship card"},
+        {"at": [0.089, 0.76], "term": "Gun badge", "what": "A round icon per gun; dark and filling while it reloads, bright when ready. Ringed = what left-click fires.", "code": "NavalHUD gun badge"},
+        {"at": [0.942, 0.893], "term": "XP gauge", "what": "Bottom right brass pressure gauge: the needle fills with XP, the level number sits in the dial. It blows steam on level up.", "code": "XpGauge"}
+      ]
+    },
+    {
+      "title": "In battle (before fix)", "kind": "hud", "image": "Docs/Screenshots/glossary/11_battle_hud_old.jpg",
+      "intro": "From the playtest build. The XP bar (top left) and FURLED sail card (bottom right) have since been replaced or removed.",
+      "terms": [
+        {"at": [0.659, 0.325], "term": "Damage number", "what": "Red number where a hit lands (-120).", "code": "FX damage numbers"},
+        {"at": [0.77, 0.3], "term": "Record hit", "what": "A big gold number: your biggest hit so far. It can trigger a cinematic hit.", "code": "HitCam"},
+        {"at": [0.88, 0.66], "term": "Broadside arc", "what": "Red band on the water: where your side guns will land.", "code": "ShipWeapons aim arc"},
+        {"at": [0.5, 0.5], "term": "Crosshair", "what": "Aim point in the middle of the screen.", "code": "NavalHUD"},
+        {"at": [0.331, 0.97], "term": "Ability bar", "what": "One-use specials and summons (E KITE RIG, MOBY DICK, KRAKEN'S PACT...). TAB switches.", "code": "ShipAbility, Summons"},
+        {"at": [0.917, 0.115], "term": "Message feed", "what": "Here: 'The Leviathan answers the horn!' (a summon).", "code": "RunLog"},
+        {"at": [0.937, 0.948], "term": "Sail card (removed)", "what": "Showed FURLED / half / full sail. Removed from the HUD on 27 Dec.", "code": "commit 363d1c6"}
+      ]
+    },
+    {
+      "title": "Level up: the upgrade moment", "kind": "moment", "image": "Docs/Screenshots/glossary/05_upgrade_cards.png",
+      "intro": "Every minute the game slows down (slow motion) and anyone with a level to spend picks one of 3-4 cards.",
+      "terms": [
+        {"at": [0.5, 0.213], "term": "Upgrade moment", "what": "The slow-motion pause with LEVEL UP and the cards.", "code": "UpgradeDirector"},
+        {"at": [0.53, 0.3], "term": "Auto-pick timer", "what": "If nobody picks, a card is chosen for you after 25 s.", "code": "UpgradeDirector.AutoPickRemaining"},
+        {"at": [0.327, 0.53], "term": "Upgrade card", "what": "One choice. Hover it to preview the change in the stats panel.", "code": "UpgradeCards, RunHUD.DrawCards"},
+        {"at": [0.273, 0.38], "term": "Card number", "what": "Keys 1/2/3 pick it.", "code": "RunHUD.DrawCardFace"},
+        {"at": [0.5, 0.42], "term": "Card art", "what": "The picture at the top of the card.", "code": "Resources/CardIcons"},
+        {"at": [0.673, 0.6], "term": "Card text", "what": "What the card does.", "code": "UpgradeCard.desc"},
+        {"at": [0.1, 0.235], "term": "Stats panel (YOUR SHIP)", "what": "Left side while cards are up: hull, speed, turning, cargo, each gun, specials and traits. Green = better, red = worse with the hovered card.", "code": "StatsPanel"},
+        {"at": [0.168, 0.478], "term": "HAND / CREW tag", "what": "Whether you fire that gun yourself or your crew fires it.", "code": "StatsPanel.Gun"},
+        {"at": [0.965, 0.953], "term": "Banked levels", "what": "Face-down cards by the XP gauge: levels waiting to be spent.", "code": "XpGauge"}
+      ]
+    },
+    {
+      "title": "Pause menu", "kind": "moment", "image": "Docs/Screenshots/glossary/09_pause.png",
+      "intro": "Esc at sea. Esc now also steps back one level in every menu.",
+      "terms": [
+        {"at": [0.5, 0.32], "term": "Pause menu", "what": "PAUSED panel. Solo freezes the game; online the game carries on.", "code": "PauseMenu"},
+        {"at": [0.5, 0.435], "term": "RESUME", "what": "Back to the game.", "code": "PauseMenu"},
+        {"at": [0.5, 0.575], "term": "ABANDON VOYAGE", "what": "Back to the haven; asks twice (click again to confirm).", "code": "PauseMenu.Confirm"},
+        {"at": [0.5, 0.655], "term": "QUIT GAME", "what": "Closes the game.", "code": "PauseMenu"}
+      ]
+    },
+    {
+      "title": "Battle damage stages (new)", "kind": "world", "image": "Docs/Screenshots/glossary/06_battle_damage.jpg",
+      "intro": "Ships now look damaged as hull drops: stage 1 at 25% lost, 2 at 50%, 3 at 75%, 4 at 90%. Top: stage 3. Bottom: stage 4.",
+      "terms": [
+        {"at": [0.68, 0.417], "term": "Shot hole", "what": "Dark ragged hole in the hull side with light splinters (stage 1+).", "code": "ShipDamageVisuals"},
+        {"at": [0.51, 0.369], "term": "Deck scorch", "what": "Burn mark on the deck (stage 1+).", "code": "ShipDamageVisuals"},
+        {"at": [0.6, 0.03], "term": "Snapped topmast", "what": "Top of the foremast broken off, its upper yard gone (stage 3). Stage 4 snaps the aft one too.", "code": "ShipDamageVisuals"},
+        {"at": [0.53, 0.888], "term": "Fallen spar", "what": "A broken yard and sail scrap lying on deck (stage 3+).", "code": "ShipDamageVisuals"},
+        {"at": [0.525, 0.809], "term": "Deck smoke", "what": "Smoke rising from the deck (stage 4).", "code": "ShipDamageVisuals.MakeSmoke"},
+        {"at": [0.7, 0.918], "term": "List", "what": "The ship leans to one side (and bow-down at stage 4). Visual only.", "code": "ShipDamageVisuals.listTarget"},
+        {"term": "Hull / masts / yards / rigging", "what": "Hull = the wooden body. Masts = upright poles. Yards = crossbars the sails hang from. Rigging = the ropes. Figurehead = carving at the bow. Bowsprit = pole sticking out of the bow."}
+      ]
+    },
+    {
+      "title": "Enemies, targets and weather", "kind": "enemy", "image": "Docs/Screenshots/glossary/10_world_enemies.jpg",
+      "intro": "Top left: a giant whale fight. Top right: an enemy navy ship. Bottom left: ghost fleet. Bottom right: storm.",
+      "terms": [
+        {"at": [0.234, 0.284], "term": "Giant whale", "what": "Sea-monster target: rams, breaches under you, spouts.", "code": "WhaleBoss"},
+        {"at": [0.207, 0.24], "term": "Spout", "what": "Water column the whale blows; it throws ships.", "code": "WhaleBoss"},
+        {"at": [0.754, 0.173], "term": "Sail emblem", "what": "The nation's animal painted on the sails (bear, lion, eagle...).", "code": "ProcEmblems"},
+        {"at": [0.727, 0.301], "term": "Ram / figurehead", "what": "Armoured beast head on the bow of a ram ship.", "code": "ShipOrnaments"},
+        {"at": [0.281, 0.718], "term": "Ghost ship", "what": "Glowing green ship of the ghost fleet; only seen close up or in lightning.", "code": "Navy.Ghost"},
+        {"at": [0.414, 0.746], "term": "Shipwreck", "what": "Wreck run aground on a reef; solid, counts as a rock.", "code": "WorldProps"},
+        {"at": [0.73, 0.622], "term": "Lightning", "what": "Storm strike; lights up ghost ships.", "code": "WeatherDirector"},
+        {"at": [0.883, 0.637], "term": "Waterspout", "what": "Hazard: a spinning column that hurts ships inside it. A warning banner shows when near.", "code": "Tornado, UIKit.Lane.Hazard"},
+        {"at": [0.656, 0.75], "term": "Fleet", "what": "A group of navy ships: one target type.", "code": "Encounter.Fleet"}
+      ]
+    },
+    {
+      "title": "Escaped: the results panel (before fix)", "kind": "menu", "image": "Docs/Screenshots/glossary/12_escaped_old.jpg",
+      "intro": "Shown when you reach the haven. This is the playtest build, where BROKEN overlapped the trinket text (fixed now).",
+      "terms": [
+        {"at": [0.5, 0.153], "term": "Results panel", "what": "ESCAPED (or SUNK) at the end of a voyage.", "code": "RunHUD.DrawResults, ResultsReveal"},
+        {"at": [0.5, 0.27], "term": "Stat tiles", "what": "Time, targets beaten, ships sunk, level.", "code": "RunHUD.DrawResults"},
+        {"at": [0.47, 0.43], "term": "The hold is opened", "what": "Goods brought home for the shop.", "code": "ResultsReveal"},
+        {"at": [0.38, 0.533], "term": "Trinkets found", "what": "Trinkets from this voyage, each with its effect.", "code": "ResultsReveal"},
+        {"at": [0.52, 0.64], "term": "Broken in the escape", "what": "Trinkets that broke on the way home (break chance).", "code": "RunHUD.DrawBreaking"},
+        {"at": [0.5, 0.845], "term": "SAIL AGAIN", "what": "Back to the haven.", "code": "RunHUD.DrawResults"}
+      ]
+    },
+    {
+      "title": "Words for things you can't screenshot", "kind": "moment", "table": true,
+      "intro": "Names for systems, moments and ideas, to use in feedback.",
+      "terms": [
+        {"term": "Voyage / run", "what": "One trip from SET SAIL to escaping or sinking."},
+        {"term": "Target / mission", "what": "One objective on the route. Types: merchant convoy, navy fleet, fort, treasure galleon, smuggler's cove, ghost fleet, escort (tow a prize), Tortuga (defend the giant turtle), sea monsters (Leviathan, giant whale, kraken)."},
+        {"term": "Target ladder", "what": "New: target 1 is a convoy or fleet; 2 is cove, treasure, fort or ghost; 3 is Tortuga, a sea monster, treasure or escort; then random with no repeats (no XX, no XYX)."},
+        {"term": "Haven", "what": "The safe harbour that opens after 3 targets; sail in to escape and keep your loot."},
+        {"term": "Hunters / pursuers", "what": "Ships sent after you; they lock the haven until sunk."},
+        {"term": "Ambient pack / patrol", "what": "Enemy ships met between targets, not part of a target."},
+        {"term": "Nation / navy", "what": "Enemy faction with a flag animal and a fighting style (eagle flanks, lion charges head-on, rhino rams...)."},
+        {"term": "Broadside", "what": "All side guns firing together (left or right)."},
+        {"term": "Chase guns", "what": "Guns at the bow or stern that fire forward or back."},
+        {"term": "Swivel gun", "what": "Small gun on the rail that turns to aim; locks onto a target."},
+        {"term": "Mortar", "what": "Long-range gun that lobs shells; aimed through the spyglass view."},
+        {"term": "Barrels", "what": "Kegs dropped astern (behind you): powder, oil, nails."},
+        {"term": "Ram", "what": "Hitting a ship with your bow to damage it."},
+        {"term": "Trim / gust / golden window", "what": "Sail-trim skill: catch a wind gust at the right moment for a speed boost and XP."},
+        {"term": "Specials / summons", "what": "One-use abilities on the ability bar (Kite Rig, Moby Dick, Kraken's Pact...)."},
+        {"term": "Traits", "what": "Passive card effects that are always on."},
+        {"term": "Trinket", "what": "Permanent item kept between voyages; can break on escape."},
+        {"term": "Blessing", "what": "A hidden card chosen for your situation (low hull, chased). Never marked."},
+        {"term": "Cinematic hit (hit cam)", "what": "New: game eases into slow motion for 2 s, camera glides to the hit ship, holds, glides back, time returns to normal."},
+        {"term": "Slow motion / time scale", "what": "How fast the game runs; 1 = normal, 0.2 = slow-mo."},
+        {"term": "Difficulty curve phases", "what": "Learn, Ramp up, Peak, Plateau: how hard the game is right now, from your crew's power (CV) and progress (G)."},
+        {"term": "Attack tokens", "what": "How many enemies may attack one captain at once."},
+        {"term": "Accuracy / spread / lead", "what": "Enemy aim: spread is scatter, lead is aiming ahead of a moving ship."},
+        {"term": "Ducking (audio)", "what": "New: sounds get quieter while someone talks on voice chat."},
+        {"term": "Ambience", "what": "Background sea, gull, wind and rain sounds; quieter in combat now."},
+        {"term": "Top-centre stack", "what": "New: banners at the top centre (objective, tutorial, cinematic caption, hazard warning, waiting-for) stack instead of overlapping."},
+        {"term": "Host / client", "what": "Co-op: the host runs the game rules; the client joins their room."},
+        {"term": "Spectate", "what": "Watching crewmates after you sink or escape."}
+      ]
+    }
+  ]
+}

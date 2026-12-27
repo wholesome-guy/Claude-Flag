@@ -87,6 +87,9 @@ namespace Naval
         readonly List<float> outgoing = new();
         float[] resampleTail = Array.Empty<float>();
         float resamplePhase;
+        // Anti-alias low-pass ahead of the resampler (4th-order Butterworth as two biquads).
+        Biquad aa1, aa2;
+        int aaRate;
         VoiceCodec.State encoder;
         ushort seq;
         NetworkManager hookedOn;
@@ -126,6 +129,20 @@ namespace Naval
             if (!Instance || c == null) return false;
             if (c.IsLocal) return Instance.Talking;
             return Instance.players.TryGetValue(c.OwnerClientId, out var p) && p && p.Speaking;
+        }
+
+        /// <summary>
+        /// Is a crewmate's voice coming in right now? <see cref="AudioMix"/> ducks the rest of the sound under
+        /// it. Online only: the offline try-out (your own voice played back) doesn't duck anything.
+        /// </summary>
+        public static bool AnyCrewSpeaking
+        {
+            get
+            {
+                if (!Instance || !Net.Online) return false;
+                foreach (var p in Instance.players.Values) if (p && p.Speaking) return true;
+                return false;
+            }
         }
 
         static void Note(string text) { LastNote = text; LastNoteAt = Time.unscaledTime; }
@@ -183,6 +200,7 @@ namespace Naval
             outgoing.Clear();
             resampleTail = Array.Empty<float>();
             resamplePhase = 0f;
+            aaRate = 0;
             encoder = default;
             lastUse = Time.unscaledTime;
         }
@@ -232,10 +250,25 @@ namespace Naval
             }
         }
 
-        /// <summary>Linear resampling from the mic's rate to 16 kHz (most mics give 44.1 or 48 kHz).</summary>
+        /// <summary>
+        /// Resampling from the mic's rate to 16 kHz (most mics give 44.1 or 48 kHz). Going down, everything
+        /// above 8 kHz is filtered out first: plain linear interpolation folded the mic's highs back down
+        /// as a metallic fizz over the voice (aliasing), which the 4-bit codec then made worse.
+        /// </summary>
         float[] Resample(float[] input, int fromRate)
         {
             if (fromRate == Rate) return input;
+            if (fromRate > Rate)
+            {
+                if (aaRate != fromRate)
+                {
+                    // Cut at 7 kHz: just under the 8 kHz limit, and above anything speech needs.
+                    aa1 = Biquad.LowPass(fromRate, 7000f, 0.5412f);
+                    aa2 = Biquad.LowPass(fromRate, 7000f, 1.3066f);
+                    aaRate = fromRate;
+                }
+                for (int i = 0; i < input.Length; i++) input[i] = aa2.Run(aa1.Run(input[i]));
+            }
             float step = fromRate / (float)Rate;
             var src = new float[resampleTail.Length + input.Length];
             Array.Copy(resampleTail, src, resampleTail.Length);
@@ -254,6 +287,33 @@ namespace Naval
             Array.Copy(src, keep, resampleTail, 0, resampleTail.Length);
             resamplePhase = p - keep;
             return outList.ToArray();
+        }
+
+        /// <summary>A biquad filter (RBJ cookbook), direct form I.</summary>
+        struct Biquad
+        {
+            float b0, b1, b2, a1, a2, x1, x2, y1, y2;
+
+            public static Biquad LowPass(float rate, float cutoff, float q)
+            {
+                double w = 2.0 * Math.PI * cutoff / rate, cos = Math.Cos(w), alpha = Math.Sin(w) / (2.0 * q);
+                double a0 = 1.0 + alpha;
+                return new Biquad
+                {
+                    b0 = (float)((1.0 - cos) / 2.0 / a0),
+                    b1 = (float)((1.0 - cos) / a0),
+                    b2 = (float)((1.0 - cos) / 2.0 / a0),
+                    a1 = (float)(-2.0 * cos / a0),
+                    a2 = (float)((1.0 - alpha) / a0),
+                };
+            }
+
+            public float Run(float x)
+            {
+                float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                x2 = x1; x1 = x; y2 = y1; y1 = y;
+                return y;
+            }
         }
 
         // ---------- network ----------

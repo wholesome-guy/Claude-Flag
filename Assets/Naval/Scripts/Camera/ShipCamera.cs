@@ -163,11 +163,38 @@ namespace Naval
             }
         }
 
+        // The player's own view this frame, before any cinematic hit is blended over it.
+        Vector3 basePos; Quaternion baseRot = Quaternion.identity; float baseFov; bool hasBase;
+        // The cinematic hit's camera this frame, and how far we are towards it (0 = the player's view).
+        Vector3 shotPos, shotLook; float shotWeight;
+        const float ShotArc = 8f;   // metres the glide lifts at its midpoint, so it reads as a crane move
+
+        /// <summary>Show the player's view (pos, rot, fov), blended towards a cinematic hit's camera by its weight.</summary>
+        void Place(Vector3 pos, Quaternion rot, float fov)
+        {
+            basePos = pos; baseRot = rot; baseFov = fov; hasBase = true;
+            float w = shotWeight;
+            if (w > 0f)
+            {
+                Vector3 p = Vector3.Lerp(pos, shotPos, w) + Vector3.up * (Mathf.Sin(w * Mathf.PI) * ShotArc);
+                float water = OceanWaves.HeightAt(p) + 2f;
+                if (p.y < water) p.y = water;
+                Vector3 look = shotLook - p;
+                Quaternion shotRot = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look, Vector3.up) : rot;
+                pos = p;
+                rot = Quaternion.Slerp(rot, shotRot, w);
+                fov = Mathf.Lerp(fov, normalFov, w);
+            }
+            transform.SetPositionAndRotation(pos, rot);
+            cam.fieldOfView = fov;
+        }
+
         void LateUpdate()
         {
             if (!target) return;
-            // A cinematic hit (solo) has the camera for a moment; the normal view picks up where it left off.
-            if (HitCam.Pose(out var shotPos, out var shotRot)) { transform.SetPositionAndRotation(shotPos, shotRot); cam.fieldOfView = normalFov; return; }
+            // A cinematic hit glides the camera out to its shot and back; the player's own view keeps running
+            // underneath (and is what we blend from), so the glide back lands exactly on it.
+            shotWeight = HitCam.Pose(out shotPos, out shotLook, out float w) ? w : 0f;
             // A hull upgrade rebuilds the ship, captain included: pick the new captain up.
             if (followCaptain && follow == null && builder && builder.Captain) follow = builder.Captain;
             if (spectating != null && spectating.IsSunk) spectating = null;
@@ -185,10 +212,10 @@ namespace Naval
                 Vector3 wantPos = spectating.transform.position + spectating.ViewOffset;
                 Quaternion wantRot = Quaternion.Euler(spectating.ViewPitch, spectating.ViewYaw, 0f);
                 float s = 1f - Mathf.Exp(-12f * Time.deltaTime);
-                Vector3 p = Vector3.Lerp(transform.position, wantPos, s);
-                Quaternion q = Quaternion.Slerp(transform.rotation, wantRot, s);
-                transform.SetPositionAndRotation(p, q);
-                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, spectating.ViewFov, s);
+                Vector3 p = Vector3.Lerp(hasBase ? basePos : transform.position, wantPos, s);
+                Quaternion q = Quaternion.Slerp(hasBase ? baseRot : transform.rotation, wantRot, s);
+                float fov = Mathf.Lerp(hasBase ? baseFov : cam.fieldOfView, spectating.ViewFov, s);
+                Place(p, q, fov);
                 // Pick up from here smoothly when spectating ends.
                 yaw = targetYaw = q.eulerAngles.y;
                 pitch = targetPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, q.eulerAngles.x), minPitch, maxPitch);
@@ -198,7 +225,8 @@ namespace Naval
             float dt = Time.deltaTime;
             var mouse = Mouse.current;
 
-            if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView))
+            // While a cinematic hit has the camera the mouse doesn't steer the view hidden underneath it.
+            if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView) && !HitCam.Active)
             {
                 Vector2 d = mouse.delta.ReadValue();
                 float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
@@ -248,19 +276,19 @@ namespace Naval
             float water = OceanWaves.HeightAt(pos) + 1.5f;
             if (pos.y < water) pos.y = water;
 
-            transform.SetPositionAndRotation(pos, rot);
+            Place(pos, rot, Mathf.Lerp(Mathf.Lerp(normalFov, aimFov, blend), spyglassFov, sb));
             if (trauma > 0f)
             {
                 trauma = Mathf.Max(0f, trauma - Time.unscaledDeltaTime * 1.6f);
                 float shake = trauma * trauma, tt = Time.unscaledTime * 22f;
+                Quaternion shown = transform.rotation;
                 Vector3 off = new Vector3(Mathf.PerlinNoise(tt, 1.3f) - 0.5f, Mathf.PerlinNoise(2.1f, tt) - 0.5f, 0f) * 2f * MaxShakeMetres * shake;
-                transform.position += rot * off;
-                transform.rotation = rot * Quaternion.Euler(0f, 0f, (Mathf.PerlinNoise(tt * 0.7f, 5.5f) - 0.5f) * 2f * MaxShakeDegrees * shake);
+                transform.position += shown * off;
+                transform.rotation = shown * Quaternion.Euler(0f, 0f, (Mathf.PerlinNoise(tt * 0.7f, 5.5f) - 0.5f) * 2f * MaxShakeDegrees * shake);
             }
-            cam.fieldOfView = Mathf.Lerp(Mathf.Lerp(normalFov, aimFov, blend), spyglassFov, sb);
             // In the glass, clip away the nearest rigging (anything within a few metres of the lens).
             if (baseNear < 0f) baseNear = cam.nearClipPlane;
-            cam.nearClipPlane = Mathf.Lerp(baseNear, 6f, sb);
+            cam.nearClipPlane = Mathf.Lerp(Mathf.Lerp(baseNear, 6f, sb), baseNear, shotWeight);
 
             // Publish what we see, for crewmates spectating us.
             if (!watching && builder)

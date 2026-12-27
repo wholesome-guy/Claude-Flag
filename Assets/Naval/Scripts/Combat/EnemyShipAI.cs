@@ -646,6 +646,7 @@ namespace Naval
                 LastFired = Time.time;
                 if (builder.RightCannons.Count > 0) WarnTarget(ShipTelegraph.EvBroadsideRight);
                 StartCoroutine(Volley(builder.RightCannons));
+                RotateAfterBroadside();
             }
             else if (Time.time >= nextLeft && Vector3.Angle(-right, dirP) < fireArc)
             {
@@ -653,7 +654,25 @@ namespace Naval
                 LastFired = Time.time;
                 if (builder.LeftCannons.Count > 0) WarnTarget(ShipTelegraph.EvBroadsideLeft);
                 StartCoroutine(Volley(builder.LeftCannons));
+                RotateAfterBroadside();
             }
+        }
+
+        /// <summary>Attack rotation: after a broadside, the ship's other guns (swivels, chase guns, mortar,
+        /// barrels) come round sooner, by up to 40% of their reload but never within 1.2 s, so the next shot
+        /// is more often a different weapon rather than broadside after broadside (playtest: "one attack").
+        /// The other broadside is put back by a moment too, so the two sides don't fire back to back.</summary>
+        void RotateAfterBroadside()
+        {
+            if (builder == null) return;
+            float soon = Time.time + 1.2f;
+            if (builder.Swivels.Count > 0) nextSwivel = Mathf.Min(nextSwivel, Mathf.Max(soon, nextSwivel - 0.4f * swivelReload));
+            if (builder.ChaseCannons.Count > 0) nextChase = Mathf.Min(nextChase, Mathf.Max(soon, nextChase - 0.4f * chaseReload));
+            if (builder.Mortar != null) nextMortar = Mathf.Min(nextMortar, Mathf.Max(soon, nextMortar - 0.4f * mortarReload));
+            if (builder.BarrelDrop != null) nextBarrel = Mathf.Min(nextBarrel, Mathf.Max(soon, nextBarrel - 0.4f * barrelReload));
+            float gap = Time.time + ShipTelegraph.BroadsideWindup + 1.5f;
+            nextLeft = Mathf.Max(nextLeft, gap);
+            nextRight = Mathf.Max(nextRight, gap);
         }
 
         /// <summary>Swivels at close range, chase guns at anything ahead, the mortar at long range and
@@ -747,7 +766,7 @@ namespace Naval
             // Gun crews misjudge: the lead is rarely perfect, and some volleys go well wide.
             bool wild = Random.value < wildVolleyChance;
             float spread = inaccuracyDeg * (wild ? 3f : 1f);
-            float leadFactor = wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.7f, 1.1f);
+            float leadFactor = wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.78f, 1.1f);
             Vector3 volleyOffset = wild ? Random.insideUnitSphere * 12f : Vector3.zero;
             foreach (var m in cannons)
             {

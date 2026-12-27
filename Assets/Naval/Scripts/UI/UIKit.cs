@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Naval
 {
@@ -251,6 +251,15 @@ namespace Naval
                 if (edge.HasValue) Outline(new Rect(r.x + inset - 1f, r.y + inset - 1f, r.width - inset * 2f + 2f, r.height - inset * 2f + 2f), edge.Value, 1.5f, Mathf.Max(2f, radius * 0.5f));
                 return;
             }
+            PlainPanel(r, edge, radius, fill);
+        }
+
+        /// <summary>
+        /// The plain panel, never the riveted copper frame: shadow, wine-black fill, a thin brass edge. For small
+        /// overlays where the frame's bolts crowd the text (playtest 11: the "still choosing" taunt).
+        /// </summary>
+        public static void PlainPanel(Rect r, Color? edge = null, float radius = 10f, Color? fill = null)
+        {
             Box(new Rect(r.x + 2, r.y + 5, r.width, r.height), new Color(0f, 0f, 0f, 0.32f), radius + 2);
             Box(r, fill ?? Ink, radius);
             // A faint warm band at the top.
@@ -472,6 +481,77 @@ namespace Naval
             float k = Scale;
             scratch.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
             return scratch.CalcHeight(Measure(text), width * k) / k;
+        }
+
+        /// <summary>
+        /// <paramref name="text"/> cut down with "..." to fit <paramref name="width"/> on one line, measured at the
+        /// size it's drawn at. Labels overflow their rect (no clipping), so anything that could run into a
+        /// neighbour goes through here.
+        /// </summary>
+        public static string Fit(string text, int size, float width, bool bold = false)
+        {
+            if (string.IsNullOrEmpty(text) || TextWidth(text, size, bold) <= width) return text;
+            int lo = 0, hi = text.Length - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (TextWidth(text.Substring(0, mid).TrimEnd() + "...", size, bold) <= width) lo = mid; else hi = mid - 1;
+            }
+            return lo <= 0 ? "..." : text.Substring(0, lo).TrimEnd() + "...";
+        }
+
+        // ---------- the top-centre banner stack ----------
+
+        /// <summary>
+        /// The banners that share the top centre of the screen, top to bottom. Each asks <see cref="Banner"/> for
+        /// its y: it gets its preferred y unless a banner above it reaches lower, and then it sits under that one.
+        /// So a hazard warning never hides behind a cinematic caption, and the "still choosing" panel never sits
+        /// on either (playtest 11).
+        /// </summary>
+        public enum Lane
+        {
+            /// <summary>RunHUD: upgrade timer, hunters pill and the objective line.</summary>
+            Top,
+            /// <summary>Tutorial: the reminder of the step in progress.</summary>
+            Tutorial,
+            /// <summary>HitCam's slow-motion caption (record hit, final blow); RunHUD claims it while HitCam.Active.</summary>
+            Cinematic,
+            /// <summary>NavalHUD: whirlpool and waterspout warnings.</summary>
+            Hazard,
+            /// <summary>NavalHUD: "Crew will handle the ..." when you try to aim a gun your crew is busy with.</summary>
+            Crew,
+            /// <summary>RunHUD: who the crew is still waiting for in the upgrade moment.</summary>
+            Waiting,
+            /// <summary>NavalHUD: YOUR SHIP IS GOING DOWN.</summary>
+            Sinking,
+            Count,
+        }
+
+        static readonly float[] laneMin = new float[(int)Lane.Count], laneH = new float[(int)Lane.Count];
+        static readonly int[] laneFrame = { -9, -9, -9, -9, -9, -9, -9 };
+
+        /// <summary>
+        /// Claim <paramref name="lane"/> for this frame, <paramref name="height"/> tall, ideally at
+        /// <paramref name="preferredY"/>; returns the y to draw at. Lanes claimed this frame or the last count
+        /// (the scripts draw in no fixed order), so a banner that appears pushes the ones below it at most a frame late.
+        /// </summary>
+        public static float Banner(Lane lane, float preferredY, float height)
+        {
+            int i = (int)lane;
+            laneMin[i] = preferredY;
+            laneH[i] = height;
+            laneFrame[i] = Time.frameCount;
+            return Mathf.Max(preferredY, BannerBottomAbove(lane));
+        }
+
+        /// <summary>Where everything in the stack above <paramref name="lane"/> ends, gap included (0 when nothing is up).</summary>
+        public static float BannerBottomAbove(Lane lane)
+        {
+            float bottom = 0f;
+            int now = Time.frameCount;
+            for (int k = 0; k < (int)lane; k++)
+                if (now - laneFrame[k] <= 1) bottom = Mathf.Max(laneMin[k], bottom) + laneH[k] + Gap;
+            return bottom;
         }
 
         /// <summary>A rounded pill sized to its text, drawn at (x, y). Returns its rect.</summary>

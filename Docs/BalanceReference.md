@@ -496,3 +496,37 @@ Defined in `Run/UpgradeCards.cs:21-453`.
     - Rum Flask and Davy Jones' Heart regen only out of combat, but their text doesn't say so.
     - The infamy tooltip says +120% hull; the code gives +90%.
     - Ability text says F; the key is E.
+
+## 9. Difficulty bump after the 27 Dec playtest (solo + 2-player co-op)
+
+Feedback: "too easy, dying was rare", "enemy accuracy needs a little bump", "enemies feel like they have one attack". Aim: about +10-20% pressure from Ramp up on, Learn left gentle. Values live in `Run/Balance/BalanceConfig.cs` **and** `Resources/BalanceConfig.asset` (the asset wins when it exists, so both were changed).
+
+### Why enemies seemed to have one attack
+- Every ship has one tactic, set by its nation (`Ship/ShipFactory.cs`), and all ships of one target are one nation. In practice the broadside is the attack for most of them.
+- Extra weapons (swivel, chase guns, mortar, barrels) were rolled at **×0.5** while learning, and Small ships roll at ×0.7 more, so ~35% of the nation's chance. A Small Lion ship had about 10% swivels, 9% chase guns, 4% barrels and no mortar, so about 80% of early ships had broadsides only.
+- Ram nations unlocked at Shape 0.45 and trick nations at 0.55, so the first ~10 minutes were all broadside nations.
+- `Threat.PickNavy` was plain random, so the same nation (same tactic) could come twice in a row.
+- A ship's guns fired whenever each was loaded, with nothing steering it to alternate.
+
+### What changed
+
+| Number | Before | After | Effect |
+|---|---|---|---|
+| `tokensPeak` | 8 | 9 | Attackers per captain: Shape 0.68 5→6, Plateau (0.86) 7→8, Peak 8→9. Budgets follow (×1.5 target, ×1 ambient), so ~12% more ships late. Learn still 2 tokens. |
+| `spreadMul` (Shape 0.30 → 1.00) | 1 → 0.6 | 1 → 0.52 | Learn unchanged; Plateau spread ×0.68→×0.62, Peak ×0.6→×0.52. |
+| `wildVolley` (wild-volley chance) | 0.35 → 0.15 | 0.35 → 0.12 | Learn unchanged; Plateau 19%→17%, Peak 15%→12%. |
+| Volley lead (`EnemyShipAI.Volley`, aimed volleys) | ×0.7-1.1 | ×0.78-1.1 | Less under-leading of a moving ship (mean 0.90→0.94). All phases. |
+| `extraWeaponMul` | 0.5 → 1 | 0.75 → 1.1 | More ships carry a second weapon early; slightly more late. |
+| `gateRamNations` | 0.45 | 0.40 | Rams join as soon as Learn ends (G 1.4). |
+| `gateTrickNations` | 0.55 | 0.48 | Trick nations join a little earlier in Ramp up. |
+| `crewFactor` (N = 1..4) | 1, 1.7, 2.3, 2.8 | 1, 1.85, 2.45, 2.95 | Co-op budgets +9% for 2 players. |
+| `progressPerTarget` | 0.10 | 0.15 | G floor per target cleared. 3 targets: 1.30→1.45 (out of Learn); 9 targets: 1.90→2.35. Mainly speeds up co-op, whose curve barely moved. Solo G is usually above the floor anyway. |
+
+New behaviour, not a single number:
+- **Nation rotation** (`Run/Balance/Threat.cs`, `PickNavy`): never one of the last 3 nations picked while others are unlocked.
+- **Attack rotation** (`Combat/EnemyShipAI.cs`, `RotateAfterBroadside`): after a broadside, the ship's other weapons reload sooner, by up to 40% of their reload but never within 1.2 s. The opposite broadside waits at least 2.5 s. The next shot is more often a different weapon. Ships with extras fire them somewhat more often, which adds a little pressure.
+
+### Co-op note from the logs
+In all three co-op runs the client captain's `Dn` stayed at exactly 1.00 (a fresh sloop's DPS) for 30 minutes, apart from short measured-DPS spikes. Their `Hn` did rise. The host most likely never sees the client's gun upgrades and levels in `LoadoutDps`. That pulls the 0.6 mean + 0.4 min blend down, so co-op spent ~16 min in Learn and never got past Shape 0.68. The client also got fewer tokens (`tokenPowerClamp`). The `progressPerTarget` change only softens this. The real fix is syncing the client's loadout or weapons to the host (Net/Captain code).
+
+Not yet playtested.

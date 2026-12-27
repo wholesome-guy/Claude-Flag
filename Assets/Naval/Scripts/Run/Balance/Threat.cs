@@ -43,8 +43,15 @@ namespace Naval
         public static float BaseXP(ShipSize s) => s switch { ShipSize.Small => 50f, ShipSize.Medium => 95f, ShipSize.Large => 170f, _ => 420f };
 
         static readonly List<Navy> pool = new();
+        /// <summary>The last nations picked, newest first: the next pick avoids them so fights don't repeat.</summary>
+        static readonly List<Navy> recent = new();
+        const int RecentMemory = 3;
 
-        /// <summary>A warlike nation the curve has unlocked (rams and tricks come later).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => recent.Clear();
+
+        /// <summary>A warlike nation the curve has unlocked (rams and tricks come later), never one of the
+        /// last three picked while others are available, so the same way of fighting doesn't come back to back.</summary>
         public static Navy PickNavy()
         {
             var cv = CrewValue.Instance;
@@ -53,10 +60,14 @@ namespace Naval
             {
                 if (cv != null && IsRam(n) && !cv.RamsUnlocked) continue;
                 if (cv != null && IsTrick(n) && !cv.TricksUnlocked) continue;
+                if (recent.Contains(n)) continue;
                 pool.Add(n);
             }
             if (pool.Count == 0) pool.AddRange(Navies.Warlike);
-            return pool[Random.Range(0, pool.Count)];
+            var pick = pool[Random.Range(0, pool.Count)];
+            recent.Insert(0, pick);
+            if (recent.Count > RecentMemory) recent.RemoveAt(recent.Count - 1);
+            return pick;
         }
 
         /// <summary>Is this ship size unlocked yet?</summary>

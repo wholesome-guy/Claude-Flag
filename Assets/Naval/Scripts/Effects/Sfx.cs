@@ -54,7 +54,9 @@ namespace Naval
             if (src == null) return;
             src.transform.position = pos;
             src.clip = clip;
-            src.volume = Mathf.Clamp01(volume * (lib != null ? lib.volume : SynthVolume(kind)));
+            float level = Mathf.Clamp01(volume * (lib != null ? lib.volume : SynthVolume(kind)));
+            poolLevel[src] = level;
+            src.volume = level * (Heavy(kind) ? heavyGain : sfxGain);
             src.pitch = pitch > 0f ? pitch
                 : lib != null ? Random.Range(lib.pitch.x, lib.pitch.y)
                 : kind == Kind.Thunder ? Random.Range(0.7f, 1f) : Random.Range(0.9f, 1.1f);
@@ -74,16 +76,38 @@ namespace Naval
         const int MaxPerKind = 6;          // a broadside of nine guns sounds the same with six, and clearer
         static readonly List<AudioSource> pool = new();
         static readonly Dictionary<AudioSource, Kind> poolKind = new();
+        /// <summary>Each pooled sound's own volume, before the mix (voice ducking) scales it.</summary>
+        static readonly Dictionary<AudioSource, float> poolLevel = new();
         static GameObject poolRoot;
+        static float sfxGain = 1f, heavyGain = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetPool() { pool.Clear(); poolKind.Clear(); poolRoot = null; }
+        static void ResetPool() { pool.Clear(); poolKind.Clear(); poolLevel.Clear(); poolRoot = null; sfxGain = heavyGain = 1f; }
+
+        /// <summary>Guns and blasts: ducked hardest under voice chat so a broadside can't bury a callout.</summary>
+        static bool Heavy(Kind k) => k is Kind.Cannon or Kind.Mortar or Kind.Explosion or Kind.Swivel or Kind.Thunder or Kind.DeepImpact or Kind.HeavySplash;
+
+        /// <summary>
+        /// Called every frame by <see cref="AudioMix"/>: scales the sounds already playing (and the next
+        /// ones) by the voice-chat duck. Does nothing while the gains are steady.
+        /// </summary>
+        public static void ApplyMix(float sfx, float heavy)
+        {
+            if (Mathf.Approximately(sfx, sfxGain) && Mathf.Approximately(heavy, heavyGain)) return;
+            sfxGain = sfx; heavyGain = heavy;
+            foreach (var s in pool)
+            {
+                if (s == null || !s.isPlaying) continue;
+                if (!poolLevel.TryGetValue(s, out float level) || !poolKind.TryGetValue(s, out var k)) continue;
+                s.volume = level * (Heavy(k) ? heavy : sfx);
+            }
+        }
 
         static AudioSource Voice(Kind kind)
         {
             if (poolRoot == null)
             {
-                pool.Clear(); poolKind.Clear();
+                pool.Clear(); poolKind.Clear(); poolLevel.Clear();
                 poolRoot = new GameObject("Sfx Pool");
                 Object.DontDestroyOnLoad(poolRoot);
             }

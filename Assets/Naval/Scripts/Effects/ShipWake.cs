@@ -18,6 +18,7 @@ namespace Naval
         Captain captain;
         ParticleSystem foamStern, foamBow, sprayPort, sprayStarboard, mist;
         AudioSource wash;
+        float washLevel;
         ParticleSystem.Particle[] buffer;
         Vector3 lastPos;
         float speed, lastGap, nextPlunge;
@@ -135,7 +136,8 @@ namespace Naval
                 wash.Play();
             }
             float target = Mathf.Clamp01((v - 1f) / 14f);
-            wash.volume = Mathf.MoveTowards(wash.volume, target * 0.42f, Time.deltaTime * 0.5f);
+            washLevel = Mathf.MoveTowards(washLevel, target * 0.42f, Time.deltaTime * 0.5f);
+            wash.volume = washLevel * AudioMix.AmbienceGain;   // ducks under a crewmate's voice
             wash.pitch = 0.9f + target * 0.25f;
         }
 

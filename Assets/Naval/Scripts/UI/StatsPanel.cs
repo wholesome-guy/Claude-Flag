@@ -32,17 +32,23 @@ namespace Naval
             draw = false; y = 0f; x0 = 0f; w = Width - Pad * 2f;
             Body(c, L, P);
             float h = y + Pad * 2f;
-            // Between the sail card (top left) and the ship card (bottom left) when it fits there; otherwise it
-            // takes the whole height and covers the dimmed ship card.
+            // Between the kill counter (top left) and the ship card (bottom left) when it fits there; otherwise it
+            // takes the whole height and covers the dimmed ship card. A ship with more traits than even that holds
+            // is drawn smaller (down to 75%) rather than cut off; past that the bottom is clipped.
             float lo = top + NavalHUD.TopRowH + UIKit.Gap, hi = bottom - ShipCardH - UIKit.Gap;
-            if (h > hi - lo) { lo = top; hi = bottom; }
-            h = Mathf.Min(h, hi - lo);
-            var r = new Rect(UIKit.Pad, (lo + hi) * 0.5f - h * 0.5f, Width, h);
+            float s = 1f;
+            if (h > hi - lo) { lo = top; hi = bottom; if (h > hi - lo) s = Mathf.Max(0.75f, (hi - lo) / h); }
+            float hu = Mathf.Min(h, (hi - lo) / s);   // panel height before the shrink
+            var r = new Rect(UIKit.Pad, (lo + hi) * 0.5f - hu * s * 0.5f, Width, hu);
+            var m = GUI.matrix;
+            if (s < 1f)
+                GUI.matrix = m * Matrix4x4.Translate(new Vector3(r.x, r.y, 0f)) * Matrix4x4.Scale(new Vector3(s, s, 1f)) * Matrix4x4.Translate(new Vector3(-r.x, -r.y, 0f));
             UIKit.Panel(r, preview != null ? UIKit.WithAlpha(UIKit.Gold, 0.8f) : null, 12f, UIKit.InkDeep);
             draw = true; y = r.y + Pad; x0 = r.x + Pad;
             GUI.BeginClip(new Rect(0f, 0f, 99999f, r.yMax - Pad * 0.5f));
             Body(c, L, P);
             GUI.EndClip();
+            GUI.matrix = m;
         }
 
         static void Body(Captain c, ShipLoadout L, ShipLoadout P)
@@ -57,7 +63,7 @@ namespace Naval
             {
                 UIKit.Text(new Rect(x0, y, w, 22), "YOUR SHIP", 17, UIKit.Gold, true);
                 string sub = hull != hullThen ? $"{hull}  →  {hullThen}" : hull;
-                UIKit.Text(new Rect(x0, y + 22, w, 16), $"{sub}  ·  Level {c.Level}", 11, hull != hullThen ? UIKit.Green : UIKit.Muted, hull != hullThen);
+                UIKit.Text(new Rect(x0, y + 22, w, 16), UIKit.Fit($"{sub}  ·  Level {c.Level}", 11, w, hull != hullThen), 11, hull != hullThen ? UIKit.Green : UIKit.Muted, hull != hullThen);
                 if (pv) UIKit.Text(new Rect(x0, y + 2, w, 18), "PREVIEW", 10, UIKit.Gold, true, TextAnchor.MiddleRight);
             }
             y += 44f;
@@ -150,51 +156,66 @@ namespace Naval
         static void Row(string folder, string icon, string label, string now, string then, bool isNew = false, string tag = null, string tagThen = null,
             bool alsoChanged = false, bool worse = false)
         {
+            // Laid out right to left, measured at the size the text is drawn at (font sizes round differently at
+            // 1280x720, 1920x1080 and 2560x1440): the CREW/HAND tag, the value, the NEW badge; the label gets what's
+            // left and wraps onto a second line rather than run under the value (playtest 11: long special and trait
+            // names overlapped their values at 1920x1080). Both passes run this, so the measured height is exact.
+            float lx = x0 + 26f, right = x0 + w;
+            string tg = tagThen ?? tag;
+            float tagW = tg != null ? UIKit.TextWidth(tg, 9, true) + 10f : 0f;
+            if (tg != null) right -= tagW + 6f;
+            bool arrow = now != then && !isNew;
+            float thenW = UIKit.TextWidth(then, 12, true);
+            float nowW = arrow ? UIKit.TextWidth(now, 11) : 0f;
+            float newW = isNew ? UIKit.TextWidth("NEW", 9, true) + 10f : 0f;
+            float labelW = UIKit.TextWidth(label, 12);
+            float LabelRoom(float valueW) => right - valueW - 8f - lx - (isNew ? newW + 6f : 0f);
+            float room = LabelRoom(arrow ? thenW + 24f + nowW : thenW);
+            // Tight: the old value goes (the arrow and its colour still say it changed) before the label wraps.
+            bool showOld = arrow;
+            if (arrow && labelW > room) { showOld = false; room = LabelRoom(thenW + 24f); }
+            room = Mathf.Max(60f, room);
+            bool wraps = labelW > room;
+            float h = RowH - 2f;
+            if (wraps) h = Mathf.Max(h, UIKit.TextHeight(label, 12, room) + 4f);
+            float mid = y + h * 0.5f;
+
             if (draw)
             {
                 bool changed = now != then || isNew || alsoChanged || (tagThen != null && tag != tagThen);
                 var hue = worse ? UIKit.Red : UIKit.Green;
-                var row = new Rect(x0 - 6f, y, w + 12f, RowH - 2f + (alsoChanged || folder == "GunIcons" ? 11f : 0f));
+                var row = new Rect(x0 - 6f, y, w + 12f, h + (alsoChanged || folder == "GunIcons" ? 11f : 0f));
                 if (changed) UIKit.Box(row, new Color(hue.r, hue.g, hue.b, 0.14f), 6f);
                 var tex = TrinketIcons.Load(folder, icon);
-                if (tex != null) GUI.DrawTexture(new Rect(x0, y + 1f, 20f, 20f), tex, ScaleMode.ScaleToFit, true);
-                float lx = x0 + 26f;
-                UIKit.Text(new Rect(lx, y, 120f, RowH - 2f), label, 12, UIKit.Cream);
+                if (tex != null) GUI.DrawTexture(new Rect(x0, mid - 10f, 20f, 20f), tex, ScaleMode.ScaleToFit, true);
+                UIKit.Text(new Rect(lx, y, wraps ? room : labelW + 4f, h), label, 12, UIKit.Cream, false, TextAnchor.MiddleLeft, wraps);
 
-                // The CREW / HAND tag sits right, the value to its left.
-                float right = x0 + w;
-                string tg = tagThen ?? tag;
                 if (tg != null)
                 {
                     bool tagChanged = tag != tg;
                     var tc = tg == "CREW" ? (tagChanged ? UIKit.Green : new Color(0.62f, 0.8f, 0.86f)) : UIKit.Muted;
-                    float tw = UIKit.TextWidth(tg, 9, true) + 10f;
-                    var pr = new Rect(right - tw, y + 4f, tw, 14f);
+                    var pr = new Rect(x0 + w - tagW, mid - 7f, tagW, 14f);
                     UIKit.Box(pr, UIKit.WithAlpha(tc, 0.18f), 7f);
                     UIKit.Outline(pr, UIKit.WithAlpha(tc, 0.7f), 1f, 7f);
                     UIKit.Text(pr, tg, 9, tc, true, TextAnchor.MiddleCenter);
-                    right = pr.x - 6f;
                 }
                 if (isNew)
                 {
-                    float nw = UIKit.TextWidth("NEW", 9, true) + 10f;
-                    var nr = new Rect(lx + UIKit.TextWidth(label, 12) + 6f, y + 4f, nw, 14f);
+                    var nr = new Rect(lx + Mathf.Min(labelW, room) + 6f, mid - 7f, newW, 14f);
                     UIKit.Box(nr, UIKit.WithAlpha(UIKit.Green, 0.85f), 7f);
                     UIKit.Text(nr, "NEW", 9, new Color(0.04f, 0.15f, 0.06f), true, TextAnchor.MiddleCenter);
                 }
-                if (now == then || isNew)
-                    UIKit.Text(new Rect(right - 150f, y, 150f, RowH - 2f), then, 12, isNew ? UIKit.Green : UIKit.Gold, true, TextAnchor.MiddleRight);
+                if (!arrow)
+                    UIKit.Text(new Rect(right - thenW - 2f, y, thenW + 2f, h), then, 12, isNew ? UIKit.Green : UIKit.Gold, true, TextAnchor.MiddleRight);
                 else
                 {
                     // "old → new": the new value in green (red if worse), the old one muted before it.
-                    float nw = UIKit.TextWidth(then, 12, true);
-                    UIKit.Text(new Rect(right - nw, y, nw + 2f, RowH - 2f), then, 12, hue, true, TextAnchor.MiddleRight);
-                    UIKit.Text(new Rect(right - nw - 22f, y, 20f, RowH - 2f), "→", 12, hue, true, TextAnchor.MiddleCenter);
-                    float ow = UIKit.TextWidth(now, 11);
-                    UIKit.Text(new Rect(right - nw - 24f - ow, y, ow + 2f, RowH - 2f), now, 11, UIKit.Muted, false, TextAnchor.MiddleRight);
+                    UIKit.Text(new Rect(right - thenW - 2f, y, thenW + 2f, h), then, 12, hue, true, TextAnchor.MiddleRight);
+                    UIKit.Text(new Rect(right - thenW - 22f, y, 20f, h), "→", 12, hue, true, TextAnchor.MiddleCenter);
+                    if (showOld) UIKit.Text(new Rect(right - thenW - 24f - nowW, y, nowW + 2f, h), now, 11, UIKit.Muted, false, TextAnchor.MiddleRight);
                 }
             }
-            y += RowH;
+            y += h + 2f;
         }
 
         struct Line { public string folder, icon, label, value; }

@@ -19,7 +19,7 @@ MonoBehaviour:
   trinketNudge: 0.03
   trinketNudgeCap: 5
   mortarWeight: 0.5
-  progressPerTarget: 0.1
+  progressPerTarget: 0.15
   measuredWindow: 90
   measuredMin: 20
   measuredClamp: 3
@@ -35,8 +35,8 @@ MonoBehaviour:
   gateMedium: 0.4
   gateLarge: 0.6
   gateFlagship: 0.85
-  gateRamNations: 0.45
-  gateTrickNations: 0.55
+  gateRamNations: 0.4
+  gateTrickNations: 0.48
   gateEscortTortugaGhost: 0.45
   gateMonsters: 0.7
   hullExp: 0.7
@@ -55,15 +55,15 @@ MonoBehaviour:
   - 1.2
   - 1.4
   - 1.6
-  wildVolley: {x: 0.35, y: 0.15}
-  spreadMul: {x: 1, y: 0.6}
+  wildVolley: {x: 0.35, y: 0.12}
+  spreadMul: {x: 1, y: 0.52}
   reloadMul: {x: 1, y: 0.85}
-  extraWeaponMul: {x: 0.5, y: 1}
+  extraWeaponMul: {x: 0.75, y: 1.1}
   crewFactor:
   - 1
-  - 1.7
-  - 2.3
-  - 2.8
+  - 1.85
+  - 2.45
+  - 2.95
   costSmall: 1
   costMedium: 2
   costLarge: 4
@@ -82,7 +82,7 @@ MonoBehaviour:
   strayDespawnRange: 1200
   strayDespawnTime: 20
   tokensMin: 2
-  tokensPeak: 8
+  tokensPeak: 9
   tokenPowerClamp: {x: 0.6, y: 1.2}
   allyTokenMult: 0.75
   standbyRing: {x: 220, y: 320}

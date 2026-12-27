@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -229,7 +229,22 @@ namespace Naval
         {
             IsLocal = false;
             OwnerClientId = owner;
+            // A remote copy has no guns of its own, so its base gun numbers were never read. Every captain
+            // starts on the same guns: take them from ours, so StatsFor (and the balance pass) see its real damage.
+            var t = Local;
+            if (t && t != this && !Weapons && t.baseBroadsideDamage > 0f)
+            {
+                baseBroadsideReload = t.baseBroadsideReload; baseChaseReload = t.baseChaseReload;
+                baseSwivelReload = t.baseSwivelReload; baseMortarReload = t.baseMortarReload;
+                baseBroadsideDamage = t.baseBroadsideDamage; baseChaseDamage = t.baseChaseDamage;
+                baseSwivelDamage = t.baseSwivelDamage; baseMortarDamage = t.baseMortarDamage;
+                baseMortarRange = t.baseMortarRange; baseBarrelReload = t.baseBarrelReload;
+                BaseMortarShells = t.Weapons ? t.Weapons.mortarShells : 3;
+            }
         }
+
+        /// <summary>Mortar shells per salvo, for a remote copy that has no guns (see <see cref="MarkRemote"/>).</summary>
+        public int BaseMortarShells { get; private set; } = 3;
 
         public void AddXP(float amount, string reason, bool skill = false)
         {

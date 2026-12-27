@@ -1,4 +1,4 @@
-# JACKDAW: plan to 31 December 2026
+﻿# JACKDAW: plan to 31 December 2026
 
 **Deadline: Thursday 31 Dec 2026.** The goal is a complete, stable, production-quality co-op build with minimal bugs.
 
@@ -96,6 +96,24 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - Lobby browser to see open rooms (today you share a room code)
 - More crew outfits from the pirate pack (deckhand, shirtless) for crew on deck
 - Funny idea (you, 27 Dec): ragdoll crew, thrown around the deck by hits and blasts
+
+## Co-op playtest feedback, 2 players (27 Dec, patch 12)
+
+Five helper agents in parallel, each on its own files; I did the mission ladder, a co-op balance bug, the PDF and the Play-mode check.
+- [x] Esc steps back one level in every menu (playground panel, settings, confirm, haven tabs, haven to title)
+- [x] Stats panel shows in solo, co-op and the tutorial (it was hidden when the cards came within its width, on 16:10 screens); rows measure their text, so 1080p no longer garbles specials and traits
+- [x] Text overlaps: a shared top-centre stack (objective, tutorial reminder, cinematic caption, hazard warning, waiting-for, sinking) plus feed, markers, BOOST pill, voice pill, results panel fixes
+- [x] Escaped panel: break-chance line no longer overlaps; long trinket names no longer run under their text
+- [x] Taunt chooser in the upgrade moment uses the plain box, not the riveted frame
+- [x] Voice chat first: sounds duck while a crewmate talks; sea, gulls and wind drop in combat and come back in calm sailing (new `AudioMix`). Voice quality: removed double limiting, anti-alias filter before downsampling, softer leveller, click-free gaps
+- [x] Cinematic hits: 2 s ease into slow motion, camera glides out to the hit ship, holds, glides back, time eases back. No cuts
+- [x] Battle damage: four stages at 25/50/75/90% hull lost (holes, scorches, torn sails, broken rails, snapped topmasts, fallen spar, smoke, list). Checked in Play mode on the player ship
+- [x] Difficulty a little up (+20% from Ramp up on, Learn unchanged): accuracy, extra weapons earlier, rams and trick nations earlier, more attackers, 2-player budget +9%. Enemies alternate weapons after a broadside; a nation doesn't repeat within 3 picks
+- [x] Co-op bug found in your logs: the host rated a client's damage as a fresh sloop all run (remote copies have no guns), which kept co-op in the easy phase. Fixed
+- [x] Missions: target 1 convoy or fleet; 2 cove, treasure, fort or ghost; 3 Tortuga, a sea monster, treasure or escort; then random, never XX or XYX
+- [x] Crew-manned guns: you can't aim (or hand-fire) a gun your crew mans while it has an enemy in range; "Crew will handle the broadsides" (chase guns, mortar, swivel gun) shows at the top centre with the hazard warnings (stacked under them). With nothing in the crew's range you aim as usual. Checked in Play mode
+- [x] `Docs/Glossary.pdf`: dark picture glossary of the screens and objects and their names (`Tools/Glossary`)
+- [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: cinematic, audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
 ## Playtest 11 feedback (27 Dec)
 

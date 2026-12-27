@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -285,6 +285,7 @@ namespace Naval
             if (!director) director = gameObject.AddComponent<AttackDirector>();
             director.enabled = true;
 
+            recentEncounters.Clear();
             StartMission(Vector3.zero, dir, distance);
             runStart = Time.time;
             nextWaveAt = runStart + waveInterval;
@@ -355,26 +356,52 @@ namespace Naval
             }
         }
 
+        // Playtest 27 Dec: a voyage opens with a set ladder so the good targets come early, then picks at
+        // random, never the same target twice in a row nor one from two targets ago (XYZ fine; XXY, XYX not).
+        static readonly Encounter[] FirstTargets = { Encounter.Convoy, Encounter.Fleet };
+        static readonly Encounter[] SecondTargets = { Encounter.Cove, Encounter.Treasure, Encounter.Fort, Encounter.Ghost };
+        static readonly Encounter[] ThirdTargets = { Encounter.Tortuga, Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken, Encounter.Treasure, Encounter.Escort };
+        static readonly Encounter[] LaterTargets =
+        {
+            Encounter.Convoy, Encounter.Fleet, Encounter.Fort, Encounter.Treasure, Encounter.Cove, Encounter.Ghost,
+            Encounter.Escort, Encounter.Tortuga, Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken,
+        };
+        static bool IsMonster(Encounter e) => e == Encounter.Leviathan || e == Encounter.GiantWhale || e == Encounter.Kraken;
+        readonly List<Encounter> recentEncounters = new();
+        readonly List<Encounter> encounterPool = new();
+
+        Encounter PickEncounter()
+        {
+            int n = recentEncounters.Count;
+            var pool = n == 0 ? FirstTargets : n == 1 ? SecondTargets : n == 2 ? ThirdTargets : LaterTargets;
+            encounterPool.Clear();
+            foreach (var e in pool)
+            {
+                bool recent = false;
+                for (int k = Mathf.Max(0, n - 2); k < n; k++)
+                    if (recentEncounters[k] == e || (IsMonster(e) && IsMonster(recentEncounters[k]))) recent = true;
+                if (!recent) encounterPool.Add(e);
+            }
+            if (encounterPool.Count == 0) encounterPool.AddRange(pool);
+            // The third target's sea monsters count as one pick among four (Tortuga, monster, treasure, escort).
+            if (n == 2)
+            {
+                bool monsterOk = encounterPool.Exists(IsMonster);
+                encounterPool.RemoveAll(IsMonster);
+                if (monsterOk) encounterPool.Add((Encounter)(-1));
+            }
+            var pick = encounterPool[Random.Range(0, encounterPool.Count)];
+            if ((int)pick == -1) pick = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
+            return pick;
+        }
+
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
         void StartMission(Vector3 from, Vector3 dir, float distance)
         {
             lastTargetFrom = from;
             TargetPoint = from + dir * distance;
-            // What can come is the curve's call (balance pass 3.3), not the mission number. Ghost fleets,
-            // escorts and Tortuga once the crew is past learning; sea monsters later still.
-            bool midTargets = Unl(c => c.EscortTortugaGhostUnlocked);
-            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : (Encounter)Random.Range(0, midTargets ? 6 : 5);
-            // Escorts: now and then the target is a prize to tow home.
-            // ...and now and then Tortuga needs defending.
-            if (forcedEncounter < 0 && midTargets)
-            {
-                float roll = Random.value;
-                if (roll < 0.18f) EncounterType = Encounter.Escort;
-                else if (roll < 0.32f) EncounterType = Encounter.Tortuga;
-            }
-            // Sea monsters: a rare boss (the Leviathan, the giant whale or the kraken), only deep into a voyage.
-            if (forcedEncounter < 0 && Unl(c => c.MonstersUnlocked) && Random.value < 0.25f)
-                EncounterType = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
+            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : PickEncounter();
+            recentEncounters.Add(EncounterType);
             EnemyNavy = forcedNavy >= 0 ? (Navy)forcedNavy : Threat.PickNavy();
             encounterShips.Clear();
             encounterCleared = false;

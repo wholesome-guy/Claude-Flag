@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Naval
@@ -84,7 +84,10 @@ namespace Naval
                 {
                     float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 8f);
                     float w = UIKit.TextWidth(warn, 15, true) + 40f;
-                    var r = new Rect(W * 0.5f - w * 0.5f, H * 0.2f, w, 34f);
+                    // In the top-centre stack: under the timer and objective, and under a cinematic shot's caption
+                    // while one runs (it used to draw straight through it, playtest 11). 40 tall with the brass plate.
+                    float wy = UIKit.Banner(UIKit.Lane.Hazard, H * 0.2f, 40f) + 3f;
+                    var r = new Rect(W * 0.5f - w * 0.5f, wy, w, 34f);
                     if (UIKit.Steam != null)
                     {
                         // The brass plate with a pulsing crimson inside.
@@ -98,12 +101,26 @@ namespace Naval
                     }
                     UIKit.Text(r, warn, 15, UIKit.WithAlpha(UIKit.Cream, pulse + 0.2f), true, TextAnchor.MiddleCenter);
                 }
+
+                // Aiming or firing a gun the crew is busy with: said up here with the warnings, in the stack under them.
+                string crew = weapons ? weapons.CrewNote : "";
+                if (crew.Length > 0)
+                {
+                    string text = crew.ToUpperInvariant();
+                    float w = UIKit.TextWidth(text, 15, true) + 40f;
+                    float cy = UIKit.Banner(UIKit.Lane.Crew, H * 0.2f, 40f) + 3f;
+                    var r = new Rect(W * 0.5f - w * 0.5f, cy, w, 34f);
+                    // Plain wine box with a brass edge: news, not danger, so no crimson.
+                    UIKit.PlainPanel(r);
+                    UIKit.Text(r, text, 15, UIKit.Cream, true, TextAnchor.MiddleCenter);
+                }
             }
 
             if (health.IsDead && ShipCamera.Spectating == null)
             {
-                UIKit.Box(new Rect(0, H * 0.28f, W, 64), new Color(0.3f, 0.02f, 0.02f, 0.45f));
-                UIKit.Text(new Rect(0, H * 0.28f, W, 64), run != null ? "YOUR SHIP IS GOING DOWN" : "YOUR SHIP IS GOING DOWN... REFITTING SHORTLY", 30, UIKit.Cream, true, TextAnchor.MiddleCenter);
+                float sy = UIKit.Banner(UIKit.Lane.Sinking, H * 0.28f, 64f);
+                UIKit.Box(new Rect(0, sy, W, 64), new Color(0.3f, 0.02f, 0.02f, 0.45f));
+                UIKit.Text(new Rect(0, sy, W, 64), run != null ? "YOUR SHIP IS GOING DOWN" : "YOUR SHIP IS GOING DOWN... REFITTING SHORTLY", 30, UIKit.Cream, true, TextAnchor.MiddleCenter);
             }
         }
 
@@ -533,7 +550,7 @@ namespace Naval
                 { "Space", "trim as a gust fills the sails (boost)" },
                 { "1 2 3", "pick an upgrade card" },
                 { "Scroll", "zoom" },
-                { "Esc", "free the cursor" },
+                { "Esc", "menu; in menus, back" },
                 { "H", "hide this" },
             };
             int n = rows.GetLength(0);

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Naval
@@ -258,7 +258,18 @@ namespace Naval
         {
             var w = c.Weapons;
             var L = c.loadout;
-            if (w == null || L == null) return Cfg.dpsRef;
+            if (L == null) return Cfg.dpsRef;
+            if (w == null)
+            {
+                // Host's copy of a co-op crewmate: no guns here, so work it out from the loadout. Before this
+                // fix it returned dpsRef, so every client rated as a fresh sloop (Dn 1.00) all run (playtest 27 Dec).
+                var st = c.StatsFor(L);
+                if (st.broadside <= 0f) return Cfg.dpsRef;
+                float k = (1f + L.damagePerTrinket * L.trinketsWorn) * (1f + 2f * Mathf.Clamp01(L.critChance));
+                float bs = st.cannonsPerSide * st.broadside * k / Mathf.Max(0.2f, st.broadsideReload);
+                float mo = L.HasMortar ? c.BaseMortarShells * st.mortar * k / Mathf.Max(0.5f, st.mortarReload) * Cfg.mortarWeight : 0f;
+                return bs + mo;
+            }
             int guns = c.Builder ? c.Builder.cannonsPerSide : 5;
             float stat = (1f + L.damagePerTrinket * L.trinketsWorn) * (1f + 2f * Mathf.Clamp01(L.critChance));
             float broadside = guns * w.broadsideDamage * stat * (1f + w.extraShotChance) / Mathf.Max(0.2f, w.broadsideReload);

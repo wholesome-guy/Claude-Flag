@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -336,7 +336,7 @@ namespace Naval
             float textW = UIKit.TextWidth(label, 16, true);
             float w = iconW + textW + 52f;
             // Under whatever the HUD stacks at the top centre (upgrade timer, hunters pill, objective).
-            var r = new Rect(W * 0.5f - w * 0.5f, Mathf.Max(74f, RunHUD.TopCentreBottom + 8f), w, 46f);
+            var r = new Rect(W * 0.5f - w * 0.5f, UIKit.Banner(UIKit.Lane.Tutorial, Mathf.Max(74f, RunHUD.TopCentreBottom + 8f), 46f), w, 46f);
             // Wine-black with a brass edge like every other HUD panel; green when done, because green means
             // "you did it" (affirmation), whatever the theme.
             UIKit.Box(r, done ? new Color(0.1f, 0.3f, 0.14f, 0.9f) : UIKit.WithAlpha(UIKit.InkDeep, 0.92f), 12f);

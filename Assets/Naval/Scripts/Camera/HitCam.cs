@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Naval
@@ -7,10 +7,12 @@ namespace Naval
     /// Cinematic hits:
     /// <list type="bullet">
     /// <item>A new record hit (a merged damage number past <see cref="BalanceConfig.recordHitFirst"/>, then every
-    /// <see cref="BalanceConfig.recordHitStep"/> more): the sea slows, the camera swings round the ship that was hit
-    /// so you see the number big, and snaps back.</item>
-    /// <item>The killing blow on the last ship of a target: a freeze frame, then a slow orbit of the wreck.</item>
+    /// <see cref="BalanceConfig.recordHitStep"/> more).</item>
+    /// <item>The killing blow on the last ship of a target.</item>
     /// </list>
+    /// Both play the same shot, with no cuts: the sea eases into slow motion over two seconds (like the upgrade
+    /// moment), the camera glides from the player's view out to the ship that was hit and orbits it for a beat,
+    /// glides back to the player's view, and the sea eases back to full speed.
     /// The host spots both (it applies all damage) for every captain; the record is the crew's. Online the host's
     /// time scale is everyone's, so the host slows the game and tells every client to play the same shot, with the
     /// captain's name under it. The host's Cinematic hits setting decides whether the crew's game slows at all;
@@ -23,6 +25,20 @@ namespace Naval
         void Awake() => useGUILayout = false;
 
         const float MergeWindow = 0.6f;
+
+        // The shot's timeline, in real seconds from the hit.
+        const float SlowIn = 2f;          // the sea eases into slow motion; the camera stays with the player
+        const float TravelOut = 1.2f;     // the camera glides out to the ship that was hit
+        const float HoldTime = 1.4f;      // a slow orbit of it
+        const float TravelBack = 1.2f;    // the camera glides back to the player's view
+        const float SlowOut = 1f;         // the sea eases back to full speed, starting halfway through the trip back
+        const float OutAt = SlowIn, HoldAt = OutAt + TravelOut, BackAt = HoldAt + HoldTime, HomeAt = BackAt + TravelBack;
+        const float RecoverAt = BackAt + TravelBack * 0.5f;
+        const float EndAt = RecoverAt + SlowOut > HomeAt ? RecoverAt + SlowOut : HomeAt;
+        const float AbortTime = 0.7f;     // a menu cut in: glide back this fast
+        const float Cooldown = 2.5f;      // no shot straight after another
+        const float PendingFor = 4f;      // a final blow that landed during a shot waits this long for its turn
+        const float SlowScale = 0.2f;
 
         static HitCam instance;
         static float nextRecord = -1f;
@@ -39,16 +55,36 @@ namespace Naval
             instance = go.AddComponent<HitCam>();
         }
 
-        /// <summary>A new run: records start again from the first threshold.</summary>
-        public static void ResetRun() => nextRecord = -1f;
+        /// <summary>A new run: records start again from the first threshold, and any shot under way is dropped.</summary>
+        public static void ResetRun()
+        {
+            nextRecord = -1f;
+            if (instance == null) return;
+            if (Active && instance.ownsTime) UpgradeDirector.ApplyTimeScale(1f);
+            instance.shotStart = -1f;
+            instance.focus = null;
+            instance.restoreTime = false;
+            instance.pendingTarget = null;
+            instance.lastEnd = -100f;
+        }
 
         // The shot under way.
         Transform focus;
         Vector3 focusPoint;
-        float shotStart = -1f, shotLength, freezeLength, slowScale, yaw0, distance;
+        float shotStart = -1f, yaw0, distance;
         string banner, bannerWho;
         float bannerAmount;
         bool restoreTime;
+        float lastEnd = -100f;
+
+        // A menu cut the shot short: glide back from where the camera was, and hand time back.
+        bool aborting;
+        float abortAt, abortWeight, abortScale;
+
+        // A final blow that landed while another shot had the camera.
+        Health pendingTarget;
+        Captain pendingBy;
+        float pendingAt;
 
         // The machine that owns time (solo, or the host) slows it; a client follows the host's time scale.
         bool ownsTime;
@@ -64,7 +100,10 @@ namespace Naval
 
         static bool LocalAllowed => GameSettings.CinematicHits && !Tutorial.Active;
 
+        /// <summary>A shot has the camera (and, on the machine that owns time, the time scale).</summary>
         public static bool Active => instance != null && instance.shotStart >= 0f;
+
+        float T => Time.unscaledTime - shotStart;
 
         void OnDamaged(Health victim, float amount, Vector3 point, Health source)
         {
@@ -92,14 +131,22 @@ namespace Naval
                 nextRecord = Mathf.Max(cfg.recordHitFirst, (Mathf.Floor(shown / step) + 1f) * step);
                 Trigger(KindRecord, victim, m.amount, by);
             }
-            else if (dead && run != null && run.IsLastTargetShip(victim) && HostCanStart())
-                Trigger(KindLastHit, victim, 0f, by);
+            else if (dead && run != null && run.IsLastTargetShip(victim))
+            {
+                if (HostCanStart()) Trigger(KindLastHit, victim, 0f, by);
+                else if (Active || Time.unscaledTime - lastEnd < Cooldown)
+                {
+                    // Another shot has the camera: play this one when it's done, if the wreck is still there.
+                    pendingTarget = victim; pendingBy = by; pendingAt = Time.unscaledTime;
+                }
+            }
         }
 
-        /// <summary>Solo or host: nothing else has the moment (menus, cards, a slow-down already on).</summary>
+        /// <summary>Solo or host: nothing else has the moment (menus, cards, a slow-down already on, a shot just played).</summary>
         static bool HostCanStart()
         {
             if (instance == null || Active || GameUI.Blocking || PauseMenu.Open || DramaticEntry.Active) return false;
+            if (Time.unscaledTime - instance.lastEnd < Cooldown) return false;
             var up = UpgradeDirector.Instance;
             if (up != null && (up.CrewChoosing || up.Warning)) return false;
             return Time.timeScale >= 0.99f;
@@ -109,6 +156,7 @@ namespace Naval
 
         void Trigger(byte kind, Health target, float amount, Captain by)
         {
+            pendingTarget = null;
             string who = Net.Online ? NameOf(by) : null;
             Begin(kind, target, amount, who, true);
             if (Net.Online) NetSession.HostHitCam(target, kind, amount, who ?? "");
@@ -125,101 +173,163 @@ namespace Naval
         void Begin(byte kind, Health target, float amount, string who, bool owner)
         {
             bool record = kind == KindRecord;
-            float length = record ? 1.5f : 1.6f, freeze = record ? 0f : 0.14f, slow = record ? 0.2f : 0.25f;
             string label = record ? "NEW RECORD HIT" : (who != null ? "FINAL BLOW" : null);
-            var cam = Camera.main;
             focus = target.transform;
             focusPoint = focus.position;
             shotStart = Time.unscaledTime;
-            shotLength = length;
-            freezeLength = freeze;
-            slowScale = slow;
+            aborting = false;
             banner = label;
             bannerAmount = amount;
             bannerWho = who;
             ownsTime = owner;
-            // Start from the side the camera already looks from, so the swing reads as one move.
-            Vector3 fromCam = cam ? cam.transform.position - focusPoint : -target.transform.forward;
-            yaw0 = Mathf.Atan2(fromCam.x, fromCam.z) * Mathf.Rad2Deg + 35f;
+            AimFromCamera();
             var b = target.GetComponent<ShipBuilder>();
             distance = Mathf.Clamp((b ? b.length * target.transform.lossyScale.z : 30f) * 1.4f, 32f, 90f);
-            if (ownsTime)
-            {
-                UpgradeDirector.ApplyTimeScale(freeze > 0f ? 0.02f : slow);
-                restoreTime = true;
-            }
+            if (ownsTime) restoreTime = true;   // time eases down from here (Update)
             var at = focusPoint;
             Sfx.Play(Sfx.Kind.DeepImpact, at, label != null ? 0.6f : 0.8f);
             if (record) Sfx.Play(Sfx.Kind.Fanfare, at, 0.5f);
             ShipCamera.Shake(at, 0.35f);
         }
 
+        /// <summary>Start the orbit from the side the player's camera already looks from, so the glide reads as one move.</summary>
+        void AimFromCamera()
+        {
+            var cam = Camera.main;
+            Vector3 fromCam = cam ? cam.transform.position - focusPoint : (focus ? -focus.forward : Vector3.back);
+            yaw0 = Mathf.Atan2(fromCam.x, fromCam.z) * Mathf.Rad2Deg + 35f;
+        }
+
         void Update()
         {
             if (shotStart < 0f)
             {
-                // A shot that was cut short (a menu opened) leaves time slowed: put it back once the menu is gone.
+                // A shot that was cut short by a menu leaves time slowed: put it back once the menu is gone.
                 if (restoreTime && !GameUI.Blocking && !PauseMenu.Open && Time.timeScale > 0f)
                 {
                     var up = UpgradeDirector.Instance;
                     if (up == null || (!up.Choosing && !up.Warning)) UpgradeDirector.ApplyTimeScale(1f);
                     restoreTime = false;
                 }
+                // A final blow that waited for the last shot to finish.
+                if (!ReferenceEquals(pendingTarget, null))
+                {
+                    if (pendingTarget == null || Time.unscaledTime - pendingAt > PendingFor || !LocalAllowed) pendingTarget = null;
+                    else if (HostCanStart()) Trigger(KindLastHit, pendingTarget, 0f, pendingBy);
+                }
                 return;
             }
-            float t = Time.unscaledTime - shotStart;
-            if (GameUI.Blocking || (PauseMenu.Open && ownsTime) || t >= shotLength)
+
+            // Solo, frozen (the Esc menu): the shot holds where it is and carries on when the game does.
+            if (!Net.Online && Time.timeScale <= 0f)
             {
-                End();
+                shotStart += Time.unscaledDeltaTime;
+                if (aborting) abortAt += Time.unscaledDeltaTime;
                 return;
             }
+
+            float t = T;
+            // Any menu but the (online, unfrozen) Esc menu cuts the shot short; glide back rather than cut.
+            bool menu = GameUI.Blocking && !(PauseMenu.Open && GameUI.OpenMenus <= 1);
+            if (menu && !aborting) Abort(t);
+
             if (focus != null) focusPoint = Vector3.Lerp(focusPoint, focus.position, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
-            if (!ownsTime) return;
-            // Freeze, then slow motion easing back to full speed over the last third.
-            float scale = t < freezeLength ? 0.02f : Mathf.Lerp(slowScale, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(shotLength * 0.65f, shotLength, t)));
-            if (Mathf.Abs(Time.timeScale - scale) > 0.005f) UpgradeDirector.ApplyTimeScale(scale);
+            if (!aborting && t < OutAt) AimFromCamera();   // keep the orbit's start on the player's side until we leave
+
+            bool done = aborting ? t - abortAt >= AbortTime : t >= EndAt;
+            if (ownsTime) SetTime(t, menu);
+            if (done) End();
+        }
+
+        void Abort(float t)
+        {
+            abortWeight = Weight(t);
+            abortScale = Time.timeScale;
+            abortAt = t;
+            aborting = true;
+        }
+
+        /// <summary>Solo or host: ease into slow motion, hold it, ease back out.</summary>
+        void SetTime(float t, bool menu)
+        {
+            var up = UpgradeDirector.Instance;
+            // The upgrade moment is waiting in the wings: leave the sea slow for it rather than speed up and drop again.
+            bool upgradeWantsSlow = up != null && (up.CrewChoosing || up.Warning);
+            float scale;
+            if (aborting)
+            {
+                if (menu) return;   // the menu (cards, results) sets its own time; Update puts it back after if not
+                scale = Mathf.Lerp(abortScale, upgradeWantsSlow ? Mathf.Min(abortScale, SlowScale) : 1f, Mathf.SmoothStep(0f, 1f, (t - abortAt) / AbortTime));
+            }
+            else if (t < SlowIn) scale = Mathf.Lerp(1f, SlowScale, Mathf.SmoothStep(0f, 1f, t / SlowIn));
+            else if (t < RecoverAt || upgradeWantsSlow) scale = SlowScale;
+            else scale = Mathf.Lerp(SlowScale, 1f, Mathf.SmoothStep(0f, 1f, (t - RecoverAt) / SlowOut));
+            if (Mathf.Abs(Time.timeScale - scale) > 0.003f) UpgradeDirector.ApplyTimeScale(scale);
         }
 
         void End()
         {
             shotStart = -1f;
             focus = null;
+            aborting = false;
+            lastEnd = Time.unscaledTime;
             if (ownsTime && !GameUI.Blocking && !PauseMenu.Open)
             {
-                UpgradeDirector.ApplyTimeScale(1f);
+                var up = UpgradeDirector.Instance;
+                if (up == null || (!up.CrewChoosing && !up.Warning)) UpgradeDirector.ApplyTimeScale(1f);
                 restoreTime = false;
             }
         }
 
-        /// <summary>The camera's pose while a shot runs (ShipCamera asks every frame); false when there's none.</summary>
-        public static bool Pose(out Vector3 pos, out Quaternion rot)
+        static float Smoother(float x) { x = Mathf.Clamp01(x); return x * x * x * (x * (x * 6f - 15f) + 10f); }
+
+        /// <summary>How far the camera is from the player's view (0) to the shot (1) at time t.</summary>
+        float Weight(float t)
         {
-            pos = default; rot = Quaternion.identity;
-            if (!Active) return false;
+            if (aborting) return abortWeight * (1f - Smoother((t - abortAt) / AbortTime));
+            if (t < OutAt) return 0f;
+            if (t < HoldAt) return Smoother((t - OutAt) / TravelOut);
+            if (t < BackAt) return 1f;
+            return 1f - Smoother((t - BackAt) / TravelBack);
+        }
+
+        /// <summary>
+        /// The shot's camera while one runs (ShipCamera asks every frame, then blends from the player's own view by
+        /// weight); false when there's none, or the camera is still with the player.
+        /// </summary>
+        public static bool Pose(out Vector3 pos, out Vector3 look, out float weight)
+        {
+            pos = look = default; weight = 0f;
+            if (!Active || !LocalAllowed) return false;
             var h = instance;
-            float t = Time.unscaledTime - h.shotStart;
-            float k = t / h.shotLength;
+            float t = h.T;
+            weight = h.Weight(t);
+            if (weight <= 0f) return false;
+            float k = Mathf.InverseLerp(OutAt, HomeAt, t);
             // A slow orbit, pushing in a little, looking a touch down on the ship.
             float yaw = h.yaw0 + 40f * Mathf.SmoothStep(0f, 1f, k);
             float dist = h.distance * Mathf.Lerp(1.1f, 0.85f, k);
-            Vector3 look = h.focusPoint + Vector3.up * 5f;
+            look = h.focusPoint + Vector3.up * 5f;
             Vector3 dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             pos = look + dir * dist + Vector3.up * dist * 0.35f;
             float water = OceanWaves.HeightAt(pos) + 2f;
             if (pos.y < water) pos.y = water;
-            rot = Quaternion.LookRotation(look - pos, Vector3.up);
             return true;
         }
 
         void OnGUI()
         {
-            if (!Active || banner == null) return;
+            if (!Active || banner == null || aborting || GameUI.Blocking || !LocalAllowed) return;
+            float t = T;
+            // The banner shows while the camera is out at the ship.
+            float showFrom = OutAt + TravelOut * 0.5f, showTo = BackAt + TravelBack * 0.3f;
+            if (t < showFrom || t > showTo) return;
             var size = UIKit.Begin();
-            float t = Time.unscaledTime - shotStart;
-            float a = Mathf.Clamp01(t / 0.15f) * Mathf.Clamp01((shotLength - t) / 0.3f);
-            float punch = 1f + 0.35f * Mathf.Exp(-t * 9f) * Mathf.Cos(t * 30f);
+            float s = t - showFrom;
+            float a = Mathf.Clamp01(s / 0.2f) * Mathf.Clamp01((showTo - t) / 0.4f);
+            float punch = 1f + 0.35f * Mathf.Exp(-s * 9f) * Mathf.Cos(s * 30f);
             int big = Mathf.RoundToInt(44f * punch);
-            var r = new Rect(0f, size.y * 0.16f, size.x, 60f);
+            var r = new Rect(0f, UIKit.Banner(UIKit.Lane.Cinematic, size.y * 0.16f, 104f), size.x, 60f);
             UIKit.Text(new Rect(r.x, r.y, r.width, 22), banner, 16, UIKit.WithAlpha(UIKit.Gold, a), true, TextAnchor.MiddleCenter);
             // A record shows the number big and who hit it; a final blow shows who landed it big.
             string main = bannerAmount > 0f ? Num.Show(Mathf.Round(bannerAmount)) : bannerWho;

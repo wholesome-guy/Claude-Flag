@@ -25,6 +25,9 @@ namespace Naval
 
         readonly Dictionary<Mood, AudioClip[]> music = new();
         AudioSource musicA, musicB, sea, wind, rain;
+        // Each source's level before AudioMix scales it (voice ducking, quieter ambience in a fight).
+        // Kept apart from AudioSource.volume so the slow fades here and the fast duck don't fight.
+        float seaLevel, windLevel, rainLevel, levelA, levelB;
         bool aActive = true;
         bool synthAmbience;
         float lastBattle = -100f;
@@ -79,10 +82,14 @@ namespace Naval
             // Ambience fades in gently at the start instead of starting at full blast.
             float k = Time.deltaTime * 0.12f;
             float bed = synthAmbience ? 0.4f : 1f;
-            sea.volume = Mathf.MoveTowards(sea.volume, ambienceVolume * bed * (0.3f + w * 0.2f), k);
-            wind.volume = Mathf.MoveTowards(wind.volume, ambienceVolume * bed * (0.05f + w * 0.35f), k);
+            seaLevel = Mathf.MoveTowards(seaLevel, ambienceVolume * bed * (0.3f + w * 0.2f), k);
+            windLevel = Mathf.MoveTowards(windLevel, ambienceVolume * bed * (0.05f + w * 0.35f), k);
             wind.pitch = 0.95f + Mathf.PerlinNoise(Time.time * 0.1f, 0f) * 0.15f + w * 0.05f;
-            rain.volume = Mathf.MoveTowards(rain.volume, ambienceVolume * bed * rainAmt * 0.5f, k);
+            rainLevel = Mathf.MoveTowards(rainLevel, ambienceVolume * bed * rainAmt * 0.5f, k);
+            // In a fight the sea bed (its gulls) and the wind drop back; all duck under a crewmate's voice.
+            sea.volume = seaLevel * AudioMix.SeaGain;
+            wind.volume = windLevel * AudioMix.WindGain;
+            rain.volume = rainLevel * AudioMix.RainGain;
 
             // Music follows the action.
             Current = PickMood();
@@ -102,15 +109,21 @@ namespace Naval
                 (active, other) = (other, active);
                 active.clip = set[i];
                 active.loop = false;
+                if (aActive) levelA = 0f; else levelB = 0f;
                 active.volume = 0f;
                 active.Play();
             }
             float step = Time.deltaTime / Mathf.Max(0.1f, fadeTime) * musicVolume;
             float scale = GameSettings.MusicVolume;
             float want = (Current == Mood.Battle ? battleVolume : musicVolume) * scale;
-            active.volume = Mathf.MoveTowards(active.volume, set.Length > 0 ? want : 0f, step);
-            other.volume = Mathf.MoveTowards(other.volume, 0f, step);
-            if (other.volume <= 0f && other.isPlaying) other.Stop();
+            ref float activeLevel = ref aActive ? ref levelA : ref levelB;
+            ref float otherLevel = ref aActive ? ref levelB : ref levelA;
+            activeLevel = Mathf.MoveTowards(activeLevel, set.Length > 0 ? want : 0f, step);
+            otherLevel = Mathf.MoveTowards(otherLevel, 0f, step);
+            float duck = AudioMix.MusicGain;
+            active.volume = activeLevel * duck;
+            other.volume = otherLevel * duck;
+            if (otherLevel <= 0f && other.isPlaying) other.Stop();
         }
 
         /// <summary>A fight is on near our ship (or just ended): the battle music is playing.</summary>

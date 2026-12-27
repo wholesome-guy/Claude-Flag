@@ -63,9 +63,10 @@ namespace Naval
             float chimeWant = golden ? (AudioDirector.InBattle ? 0.18f : 0.55f) : 0f;
             chimeVol = Mathf.MoveTowards(chimeVol, chimeWant, dt * (chimeWant > chimeVol ? 3f : 1.2f));
 
-            wind.volume = windVol;
+            // Quieter in a fight, and under a crewmate's voice (AudioMix).
+            wind.volume = windVol * AudioMix.GustWindGain;
             wind.pitch = windPitch;
-            chimes.volume = chimeVol;
+            chimes.volume = chimeVol * AudioMix.AmbienceGain;
         }
 
         // ---------- synthesis ----------

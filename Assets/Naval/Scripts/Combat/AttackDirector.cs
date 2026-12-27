@@ -5,7 +5,7 @@ namespace Naval
 {
     /// <summary>
     /// Limits how many ships may attack each captain at once (balance pass section 6). Every captain has
-    /// attack tokens (2 while learning, 8 at the peak, fewer for a captain weaker than the crew); an
+    /// attack tokens (2 while learning, 9 at the peak, fewer for a captain weaker than the crew); an
     /// attacking ship uses tokens equal to its threat cost. Ships without a token wait in standby, holding
     /// off without firing. Shooting a standby ship makes it attack at once (self-defence); the director then
     /// stands another ship down when one can be, so the total settles back to the limit.

@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -199,11 +199,16 @@ namespace Naval
             bool wantAim = mouse.rightButton.isPressed || debugAlwaysAim;
             if (!wantAim || !Aiming) Zone = ComputeZone();
             Aiming = wantAim && HasBattery(Zone);
+            // A gun the crew mans is theirs while they have something to shoot at: you can't aim it then
+            // (playtest 12). With nothing in their range, you can aim it as usual.
+            if (Aiming && CrewBusy(Zone)) { Aiming = false; SayCrew(Zone); }
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
             MortarAiming = kb.qKey.isPressed && builder.Mortar != null;
+            if (MortarAiming && CrewBusyMortar()) { MortarAiming = false; SayCrew("mortar"); }
             SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0;
+            if (SwivelAiming && CrewBusySwivel()) { SwivelAiming = false; SayCrew("swivel gun"); }
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
             SwivelInRange = SwivelTarget != null && SwivelDistance(SwivelTarget) <= swivelRange;
@@ -232,6 +237,7 @@ namespace Naval
                     FireSwivel(SwivelTarget);
                 }
             }
+            else if (fire && CrewBusy(Zone)) SayCrew(Zone);
             else if (fire)
             {
                 switch (Zone)
@@ -253,6 +259,41 @@ namespace Naval
 
 
             UpdatePreviews();
+        }
+
+        // ---------- guns the crew mans ----------
+
+        /// <summary>"Crew will handle the ..." while you try to aim or fire a gun your crew is busy with; empty otherwise.</summary>
+        public string CrewNote => Time.unscaledTime < crewNoteUntil ? crewNote : "";
+        string crewNote = "";
+        float crewNoteUntil = -1f;
+
+        void SayCrew(string gun) { crewNote = "Crew will handle the " + gun; crewNoteUntil = Time.unscaledTime + 1.5f; }
+        void SayCrew(AimZone z) => SayCrew(z == AimZone.Front ? "chase guns" : "broadsides");
+
+        /// <summary>The crew mans this battery and has an enemy in its arc and range (loaded or not).</summary>
+        public bool CrewBusy(AimZone z)
+        {
+            if (Submerged) return false;
+            Vector3 pos = transform.position;
+            switch (z)
+            {
+                case AimZone.Left: return autoBroadside && builder.LeftCannons.Count > 0 && NearestEnemy(pos, autoBroadsideRange, -transform.right, maxBroadsideYaw);
+                case AimZone.Right: return autoBroadside && builder.RightCannons.Count > 0 && NearestEnemy(pos, autoBroadsideRange, transform.right, maxBroadsideYaw);
+                case AimZone.Front: return autoChase && builder.ChaseCannons.Count > 0 && NearestEnemy(pos, autoChaseRange, Ballistics.Flat(transform.forward), chaseMaxYaw);
+                default: return false;   // nobody drops the barrels for you
+            }
+        }
+
+        bool CrewBusyMortar() => autoMortar && !Submerged && builder.Mortar != null
+            && NearestEnemy(transform.position, mortarMaxRange, Vector3.zero, 180f, mortarMinRange);
+
+        bool CrewBusySwivel()
+        {
+            if (!autoSwivel || Submerged || builder.Swivels.Count == 0) return false;
+            foreach (var h in Health.All)
+                if (IsFoe(h) && SwivelDistance(h) < swivelRange) return true;
+            return false;
         }
 
         /// <summary>Does the ship carry guns that fire into this zone?</summary>

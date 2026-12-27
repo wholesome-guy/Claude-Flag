@@ -47,6 +47,9 @@ namespace Naval
 
         public static void Close() { if (instance) instance.SetOpen(false); }
 
+        /// <summary>The panel is showing (Esc closes it before anything else).</summary>
+        public static bool IsOpen => instance != null && instance.open;
+
         void SetOpen(bool on)
         {
             if (on == open) return;

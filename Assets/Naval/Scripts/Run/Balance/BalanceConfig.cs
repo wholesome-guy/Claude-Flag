@@ -32,7 +32,7 @@ namespace Naval
         [Tooltip("Mortar damage counts at this share in loadout DPS: its shells miss far more than balls.")]
         public float mortarWeight = 0.5f;
         [Tooltip("Floor for G: 1 + this x targets cleared (anti-sandbagging). 0 = off.")]
-        public float progressPerTarget = 0.10f;
+        public float progressPerTarget = 0.15f;
         public float measuredWindow = 90f, measuredMin = 20f, measuredClamp = 3f;
         [Tooltip("Seconds between crew-value updates on the host.")]
         public float updateInterval = 5f;
@@ -47,7 +47,7 @@ namespace Naval
 
         [Header("Phase gates (Shape at which each unlocks; unlocked stays unlocked)")]
         public float gateMedium = 0.40f, gateLarge = 0.60f, gateFlagship = 0.85f;
-        public float gateRamNations = 0.45f, gateTrickNations = 0.55f;
+        public float gateRamNations = 0.40f, gateTrickNations = 0.48f;
         public float gateEscortTortugaGhost = 0.45f, gateMonsters = 0.70f;
 
         [Header("Enemy stats (section 4)")]
@@ -57,13 +57,13 @@ namespace Naval
         public float[] bossCrew = { 1f, 1.6f, 2.1f, 2.6f };
         public float[] allyCrew = { 1f, 1.2f, 1.4f, 1.6f };
         [Tooltip("Accuracy from Shape: values at Shape 0.30 (x) and 1.00 (y).")]
-        public Vector2 wildVolley = new(0.35f, 0.15f);
-        public Vector2 spreadMul = new(1f, 0.6f);
+        public Vector2 wildVolley = new(0.35f, 0.12f);
+        public Vector2 spreadMul = new(1f, 0.52f);
         public Vector2 reloadMul = new(1f, 0.85f);
-        public Vector2 extraWeaponMul = new(0.5f, 1f);
+        public Vector2 extraWeaponMul = new(0.75f, 1.1f);
 
         [Header("Threat budget (section 5)")]
-        public float[] crewFactor = { 1f, 1.7f, 2.3f, 2.8f };
+        public float[] crewFactor = { 1f, 1.85f, 2.45f, 2.95f };
         public float costSmall = 1f, costMedium = 2f, costLarge = 4f, costFlagship = 8f;
         public float costRam = 1f, costTrick = 1f, costPackMul = 0.7f, costMerchantMul = 0.5f;
         public float targetBudgetMult = 1.5f, targetBudgetMin = 3f, ambientBudgetMult = 1f;
@@ -82,7 +82,7 @@ namespace Naval
         public float strayDespawnRange = 1200f, strayDespawnTime = 20f;
 
         [Header("Attack director (section 6)")]
-        public float tokensMin = 2f, tokensPeak = 8f;
+        public float tokensMin = 2f, tokensPeak = 9f;
         public Vector2 tokenPowerClamp = new(0.6f, 1.2f);
         public float allyTokenMult = 0.75f;
         public Vector2 standbyRing = new(220f, 320f);
@@ -111,7 +111,7 @@ namespace Naval
             return p[p.Length - 1].y;
         }
 
-        /// <summary>Attack tokens for one average captain at this Shape (2 at learn, 8 at the peak).</summary>
+        /// <summary>Attack tokens for one average captain at this Shape (2 at learn, 9 at the peak).</summary>
         public int AttackTokens(float shape)
             => Mathf.Max(1, Mathf.RoundToInt(tokensMin + (tokensPeak - tokensMin) * (shape - 0.30f) / 0.70f));
 

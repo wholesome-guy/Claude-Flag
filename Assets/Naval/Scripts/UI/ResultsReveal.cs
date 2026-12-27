@@ -225,7 +225,8 @@ namespace Naval
 
             float hint = Mathf.Clamp01((t - 0.6f) / 0.4f) * fade;
             if (hint > 0f)
-                UIKit.Text(new Rect(win.x, win.yMax - 30f, win.width, 18f), "click to skip", 11, UIKit.WithAlpha(UIKit.Muted, hint), false, TextAnchor.MiddleCenter);
+                // Under the SAIL AGAIN button (it ends 26 above the window's foot), not on it.
+                UIKit.Text(new Rect(win.x, win.yMax - 22f, win.width, 16f), "click to skip", 11, UIKit.WithAlpha(UIKit.Muted, hint), false, TextAnchor.MiddleCenter);
         }
 
         void DrawItem(int i, float t, Vector2 mouth, Vector2 show, Rect win)
@@ -308,7 +309,9 @@ namespace Naval
                 float a = Mathf.Clamp01(h / 0.15f) * Mathf.Clamp01((it.hold - h) / 0.15f);
                 var top = new Rect(show.x - 250f, show.y - Big * 0.5f - 44f, 500f, 18f);
                 var big = new Rect(show.x - 250f, show.y - Big * 0.5f - 26f, 500f, 30f);
-                UIKit.Box(new Rect(show.x - 170f, top.y - 6f, 340f, 62f), new Color(0.06f, 0.02f, 0.03f, 0.85f * a), 12f);
+                // Wide enough for a long trinket name (it used to spill past the plate's edges).
+                float plate = it.isGoods ? 340f : Mathf.Clamp(UIKit.TextWidth(it.trinket.title, 24, true) + 48f, 340f, 500f);
+                UIKit.Box(new Rect(show.x - plate * 0.5f, top.y - 6f, plate, 62f), new Color(0.06f, 0.02f, 0.03f, 0.85f * a), 12f);
                 if (it.isGoods)
                 {
                     int n = Mathf.RoundToInt(it.amount * Mathf.SmoothStep(0f, 1f, h / Mathf.Max(0.05f, it.hold * 0.6f)));
@@ -318,7 +321,7 @@ namespace Naval
                 else
                 {
                     UIKit.Text(top, snapped ? "BROKEN" : Trinkets.TierName(it.trinket.tier), 13, UIKit.WithAlpha(snapped ? UIKit.Red : hue, a), true, TextAnchor.MiddleCenter);
-                    UIKit.Text(big, it.trinket.title, 24, UIKit.WithAlpha(snapped ? UIKit.Red : hue, a), true, TextAnchor.MiddleCenter);
+                    UIKit.Text(big, UIKit.Fit(it.trinket.title, 24, 480f, true), 24, UIKit.WithAlpha(snapped ? UIKit.Red : hue, a), true, TextAnchor.MiddleCenter);
                 }
             }
         }

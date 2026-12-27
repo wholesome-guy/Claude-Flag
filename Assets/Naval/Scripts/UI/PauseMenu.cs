@@ -42,8 +42,12 @@ namespace Naval
             if (!AtSea(run)) { if (Open) Close(); return; }
             var kb = Keyboard.current;
             if (kb == null || !kb.escapeKey.wasPressedThisFrame) return;
+            // Esc steps back one level: the playground panel, then settings, then an armed "click again" button,
+            // then the menu itself.
+            if (DebugPanel.IsOpen) { DebugPanel.Close(); return; }
             if (!Open) Show();
             else if (settings) settings = false;
+            else if (confirming != null && Time.unscaledTime < confirmUntil) confirming = null;
             else Close();
         }
 

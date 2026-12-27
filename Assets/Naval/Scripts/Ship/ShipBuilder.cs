@@ -91,6 +91,32 @@ namespace Naval
         /// <summary>The merged hull and fittings (null if nothing merged). Disabled = the hull is hidden.</summary>
         public Renderer HullRenderer { get; private set; }
 
+        /// <summary>One mast as built: where it stands, how it leans, and where a snapped topmast breaks off.</summary>
+        public struct MastInfo
+        {
+            /// <summary>Foot of the mast on the deck (model space; the model root sits on the ship's origin).</summary>
+            public Vector3 basePos;
+            /// <summary>The rake: the mast's axis is lean * up.</summary>
+            public Quaternion lean;
+            public float height;
+            /// <summary>Distance up the axis from the foot to just above the fighting top (the lower sail stays below it).</summary>
+            public float breakAt;
+            /// <summary>Half the widest yard, so a box around the mast takes the upper yard with it.</summary>
+            public float yardHalf;
+            /// <summary>Half the box's length fore and aft (longer for a lateen yard, kept clear of the next mast).</summary>
+            public float zHalf;
+        }
+        /// <summary>The masts, fore to aft (read by <see cref="ShipDamageVisuals"/>).</summary>
+        public readonly List<MastInfo> Masts = new();
+        /// <summary>Stern castle side rails: z from A to B, at height y, x = +-halfW. Forecastle front rail at foreZ.</summary>
+        public float SternRailZA { get; private set; }
+        public float SternRailZB { get; private set; }
+        public float SternRailY { get; private set; }
+        public float SternRailHalfW { get; private set; }
+        public float ForeRailZ { get; private set; }
+        public float ForeRailY { get; private set; }
+        public float ForeRailHalfW { get; private set; }
+
         /// <summary>Raised after <see cref="Rebuild"/> replaces the ship's model (hull upgrades).</summary>
         public event System.Action Rebuilt;
 
@@ -119,7 +145,7 @@ namespace Naval
             if (ramCol) Destroy(ramCol.gameObject);
             foreach (var m in mounts) if (m) Destroy(m.gameObject);
             mounts.Clear();
-            LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear(); EmblemLayers.Clear();
+            LeftCannons.Clear(); RightCannons.Clear(); ChaseCannons.Clear(); Swivels.Clear(); Sails.Clear(); EmblemLayers.Clear(); Masts.Clear();
             Mortar = null; Captain = null; Wheel = null; BarrelDrop = null;
             IsBuilt = false;
             EnsureBuilt();
@@ -250,6 +276,9 @@ namespace Naval
             HullRenderer = merged ? merged.GetComponent<Renderer>() : null;
 
             if (!string.IsNullOrEmpty(ornament)) ShipOrnaments.Build(this, root, ornament);
+
+            // Battle damage stages (holes, torn sails, a snapped topmast) follow the hull's health.
+            if (Application.isPlaying) ShipDamageVisuals.Attach(this, root);
         }
 
         /// <summary>A material in this ship's colours for a kit slot (hull, trim, deck, wood, iron, dark, glow, sail, rope).</summary>
@@ -280,6 +309,7 @@ namespace Naval
             Rail(new Vector3(-rw * 0.5f, topY, zA), new Vector3(-rw * 0.5f, topY, zB));
             Rail(new Vector3(rw * 0.5f, topY, zA), new Vector3(rw * 0.5f, topY, zB));
             Rail(new Vector3(-rw * 0.5f, topY, zA), new Vector3(rw * 0.5f, topY, zA));
+            SternRailZA = zA; SternRailZB = zB; SternRailY = topY; SternRailHalfW = rw * 0.5f;
 
             if (!kitCastle)
             {
@@ -321,6 +351,7 @@ namespace Naval
                 Part(PrimitiveType.Cube, fCenter, Vector3.zero, new Vector3(fw, fh, fB - fA), hullMat, "Forecastle");
             Part(PrimitiveType.Cube, new Vector3(0f, fTop + 0.03f, (fA + fB) * 0.5f), Vector3.zero, new Vector3(fw * 0.92f, 0.08f, (fB - fA) * 0.97f), deckMat, "Foredeck");
             Rail(new Vector3(-fw * 0.47f, fTop, fA), new Vector3(fw * 0.47f, fTop, fA));
+            ForeRailZ = fA; ForeRailY = fTop; ForeRailHalfW = fw * 0.47f;
 
             if (chaseCannons)
             {
@@ -553,6 +584,14 @@ namespace Naval
                 float lowY = (bottomY + upY) * 0.5f;
                 float topsY = lowY + 0.3f;
                 float lowW = beam * 1.75f * mastScale[m] * sailWidthMul, upW = beam * 1.3f * mastScale[m] * sailWidthMul;
+                Masts.Add(new MastInfo
+                {
+                    basePos = baseP, lean = lean, height = h,
+                    // Two-tier rigs break above the top (the course stays); single sails lose their upper part.
+                    breakAt = oneSail ? h * 0.6f : Mathf.Min(h * 0.85f, topsY - deck + 0.9f),
+                    yardHalf = Mathf.Max(lowW, upW) * 0.5f,
+                    zHalf = Mathf.Min(foreAft ? Mathf.Max(2.3f, Mathf.Min(length * 0.42f, lowW * 0.95f) * 0.6f) : 2.3f, NearestMastGap(mastZn, m) * 0.8f),
+                });
 
                 if (oneSail)
                 {
@@ -622,6 +661,15 @@ namespace Naval
             Part(PrimitiveType.Cylinder, bowBase + dir * spritLen * 0.5f, Quaternion.FromToRotation(Vector3.up, dir).eulerAngles, new Vector3(0.35f, spritLen * 0.5f, 0.35f), woodMat, "Bowsprit");
             Vector3 tip = bowBase + dir * spritLen;
             Rope(tip, foreTop);
+        }
+
+        /// <summary>Distance along the deck to the nearest other mast (a whole hull length for a single mast).</summary>
+        float NearestMastGap(float[] mastZn, int m)
+        {
+            float best = length;
+            for (int i = 0; i < mastZn.Length; i++)
+                if (i != m) best = Mathf.Min(best, Mathf.Abs(ZOf(mastZn[i]) - ZOf(mastZn[m])));
+            return best;
         }
 
         Transform AddSail(Vector3 topCenter, float wTop, float wBot, float height, float billow)

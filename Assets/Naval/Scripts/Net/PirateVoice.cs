@@ -80,10 +80,12 @@ namespace Naval
             float hp = x - dcIn + 0.995f * dcOut;
             dcIn = x; dcOut = hp;
             float a = Math.Abs(hp);
-            env += (a > env ? 0.01f : 0.0004f) * (a - env);
-            float gain = Math.Clamp(0.22f / Math.Max(env, 1e-4f), 0.5f, 10f);
+            // Fast to catch a shout (~6 ms), slow to let go (~0.8 s): a quicker release pumped the gain
+            // back up between words and lifted the room's hiss with it.
+            env += (a > env ? 0.01f : 0.00008f) * (a - env);
+            float gain = Math.Clamp(0.22f / Math.Max(env, 1e-4f), 0.5f, 6f);
             // Don't lift silence into hiss.
-            if (env < 0.004f) gain *= env / 0.004f;
+            if (env < 0.006f) gain *= env / 0.006f;
             x = hp * gain;
             if (bypass) return Limit(x);
 

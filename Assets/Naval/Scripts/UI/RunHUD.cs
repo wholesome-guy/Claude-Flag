@@ -42,6 +42,7 @@ namespace Naval
 
         void Update()
         {
+            EscBack();
             if (me == null) return;
             var run = RunDirector.Instance;
             bool atSea = run != null && run.Phase != RunPhase.Haven;
@@ -50,6 +51,25 @@ namespace Naval
             TrackXP();
             if (atSea) gauge.Update(me); else gauge.Reset();
             UpdateSpectate();
+        }
+
+        /// <summary>
+        /// Esc on the title screen and in the haven steps back one level (at sea the pause menu has Esc):
+        /// the playground panel, then a text box's focus, then Settings, then a haven tab back to Equipment,
+        /// then the haven back to the title screen (alone; a crew has no title screen).
+        /// </summary>
+        void EscBack()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null || !kb.escapeKey.wasPressedThisFrame) return;
+            var run = RunDirector.Instance;
+            if (run == null || run.Phase != RunPhase.Haven) return;
+            if (DebugPanel.IsOpen) { DebugPanel.Close(); return; }
+            if (Typing) { GUIUtility.keyboardControl = 0; typingUntil = -1f; return; }
+            if (!titlePassed && !Net.Online) { titleSettings = false; return; }
+            if (havenSettings) { havenSettings = false; return; }
+            if (havenTab != HavenTab.Equipment) { havenTab = HavenTab.Equipment; havenRow = 0; return; }
+            if (!Net.Online) titlePassed = false;
         }
 
         // ---------- XP and level pop-ups ----------
@@ -220,9 +240,13 @@ namespace Naval
             int pick = Mathf.Abs(who.GetHashCode() + Mathf.FloorToInt(Time.unscaledTime / 4f)) % Taunts.Length;
             string jab = names.Count == 1 ? $"{names[0]} {Taunts[pick]}" : "the crew is waiting on them";
 
-            float w = Mathf.Max(UIKit.TextWidth(who.ToUpperInvariant(), 20, true), UIKit.TextWidth(jab, 13)) + 60f;
-            var r = new Rect(W * 0.5f - w * 0.5f, H * 0.24f, w, 84f);
-            UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 14f, UIKit.WithAlpha(UIKit.Ink, 0.88f));
+            float w = Mathf.Min(Mathf.Max(UIKit.TextWidth(who.ToUpperInvariant(), 20, true), UIKit.TextWidth(jab, 13)) + 60f, W - 2f * StatsPanel.Width);
+            who = UIKit.Fit(who.ToUpperInvariant(), 20, w - 40f, true);
+            jab = UIKit.Fit(jab, 13, w - 40f);
+            // Stacks under the cinematic caption and hazard warnings instead of on them.
+            var r = new Rect(W * 0.5f - w * 0.5f, UIKit.Banner(UIKit.Lane.Waiting, H * 0.24f, 84f), w, 84f);
+            // The plain box, not the riveted copper frame (playtest 11: the bolts crowded the taunt).
+            UIKit.PlainPanel(r, UIKit.WithAlpha(UIKit.Gold, 0.6f), 12f, UIKit.WithAlpha(UIKit.Ink, 0.88f));
             UIKit.Text(new Rect(r.x, r.y + 10, w, 14), "SLOW SEAS  ·  STILL CHOOSING", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 26, w, 28), who.ToUpperInvariant(), 20, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 56, w, 18), jab, 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
@@ -281,9 +305,12 @@ namespace Naval
             resultsAt = -1f;
             if (revealSig != -2) { reveal.Stop(); revealSig = -2; }
 
+            DrawObjective(run, W);
+            // HitCam draws its caption at a fixed spot (16% down, about 104 tall) while a shot runs: claim that band
+            // so hazard warnings and the "still choosing" panel stack under it instead of behind it.
+            if (HitCam.Active) UIKit.Banner(UIKit.Lane.Cinematic, H * 0.16f, 104f);
             DrawMarkers(run, W, H);
             DrawCrewTags();
-            DrawObjective(run, W);
             if (me != null)
             {
                 DrawCaptain(W, H);
@@ -349,6 +376,7 @@ namespace Naval
                 UIKit.Text(new Rect(0, y + 4, W, 26), run.Objective, 18, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             }
             TopCentreBottom = y + 32f;   // room for the objective line even when it's faded out
+            UIKit.Banner(UIKit.Lane.Top, 16f, TopCentreBottom - 16f);
         }
 
         /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
@@ -488,7 +516,8 @@ namespace Naval
             Vector2 p = new(sp.x, sp.y);
             if (behind) p = new Vector2(W - p.x, H - p.y);
             const float m = 48f;
-            float top = 120f, bottom = 190f;
+            // Edge markers keep under the top-centre stack (timer, hunters pill, objective), not on it.
+            float top = Mathf.Max(120f, TopCentreBottom + 24f), bottom = 190f;
             bool off = behind || p.x < m || p.x > W - m || p.y < top || p.y > H - bottom;
             float alpha = primary ? 1f : 0.8f;
             float s = primary ? 1f : 0.8f;
@@ -530,6 +559,9 @@ namespace Naval
         {
             float y = 92f; // below the cargo panel and the haven status line, with a gap
             int shown = 0;
+            // Kept clear of the top-centre banners (about 260 either side of the middle), and a long line wraps
+            // inside its box instead of running past it.
+            float maxW = Mathf.Clamp(W * 0.5f - 300f, 200f, W * 0.4f);
             for (int i = RunLog.Entries.Count - 1; i >= 0 && shown < 6; i--)
             {
                 var e = RunLog.Entries[i];
@@ -537,13 +569,15 @@ namespace Naval
                 if (age > 6f) continue;
                 float a = Mathf.Clamp01(6f - age) * Mathf.Clamp01(age * 6f + 0.3f);
                 float slide = Mathf.Clamp01(1f - age * 5f) * 30f;
-                float tw = Mathf.Min(UIKit.TextWidth(e.text, 13, true), W * 0.4f);
-                var r = new Rect(W - 16 - tw - 24 + slide, y, tw + 24, 24);
+                float full = UIKit.TextWidth(e.text, 13, true);
+                float tw = Mathf.Min(full, maxW);
+                float th = full > maxW ? UIKit.TextHeight(e.text, 13, tw, true) + 6f : 24f;
+                var r = new Rect(W - 16 - tw - 24 + slide, y, tw + 24, Mathf.Max(24f, th));
                 UIKit.Box(r, UIKit.WithAlpha(UIKit.InkDeep, 0.9f * a), 6f); // solid enough to stay wine-dark over a bright sky
                 UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f * a), 1f, 6f);
                 UIKit.Box(new Rect(r.x, r.y + 4, 3, r.height - 8), UIKit.WithAlpha(e.color, a), 1.5f);
-                UIKit.Text(new Rect(r.x + 12, r.y, r.width - 16, r.height), e.text, 13, UIKit.WithAlpha(e.color, a), true);
-                y += 28;
+                UIKit.Text(new Rect(r.x + 12, r.y, full > maxW ? tw : tw + 4, r.height), e.text, 13, UIKit.WithAlpha(e.color, a), true, TextAnchor.MiddleLeft, full > maxW);
+                y += r.height + 4;
                 shown++;
             }
         }
@@ -555,7 +589,9 @@ namespace Naval
         void DrawTrim(float W, float H)
         {
             if (skill == null) return;
-            float cx = W * 0.5f, y = H - 74f;
+            // Bottom centre, from the bottom up: the ability bar (ShipAbility, H-38), BOOST (H-66), the trim hint
+            // (H-88) with the key and the trim result above it; the voice pill sits over all of them.
+            float cx = W * 0.5f, y = H - 86f;
 
             if (Time.time - skill.LastTrimTime < 1.4f)
             {
@@ -576,14 +612,25 @@ namespace Naval
                 UIKit.Text(new Rect(0, y - 2, W, 18), "Wait for a gust to fill the sails, then press Space", 12, UIKit.WithAlpha(UIKit.Muted, 0.8f), false, TextAnchor.MiddleCenter);
 
             if (skill.BoostRemaining > 0f && skill.LastTrimResult != "LUFFED")
-                UIKit.Pill(cx - 42, H - 44, $"BOOST  {skill.BoostRemaining:0.0}s", UIKit.Gold, new Color(0.2f, 0.12f, 0.03f), 11);
+                UIKit.Pill(cx - 42, H - 66, $"BOOST  {skill.BoostRemaining:0.0}s", UIKit.Gold, new Color(0.2f, 0.12f, 0.03f), 11);
         }
 
         static void CardLayout(int n, Vector2 size, out float cw, out float ch, out float gap, out float x0, out float y)
         {
             cw = n > 3 ? 220f : 250f; ch = 360f; gap = n > 3 ? 20f : 28f;
             y = size.y * 0.5f - ch * 0.5f + 30f;
-            x0 = size.x * 0.5f - (n * cw + (n - 1) * gap) * 0.5f;
+            // The stats panel has the left edge in every mode. The cards stay centred when that leaves the panel
+            // clear; on narrower screens (16:10 and 4:3: the panel used to vanish there, playtest 11) they move
+            // right just enough, and get narrower if they still don't fit.
+            float left = UIKit.Pad + StatsPanel.Width + UIKit.Section, right = size.x - UIKit.Pad;
+            float total = n * cw + (n - 1) * gap;
+            if (total > right - left)
+            {
+                cw = Mathf.Max(170f, (right - left - (n - 1) * gap) / n);
+                total = n * cw + (n - 1) * gap;
+            }
+            x0 = Mathf.Max(size.x * 0.5f - total * 0.5f, left);
+            if (x0 + total > right) x0 = Mathf.Max(UIKit.Pad, right - total);
         }
 
         void DrawCards(UpgradeDirector up, Vector2 size)
@@ -604,8 +651,9 @@ namespace Naval
             int hovered = -1;
             for (int i = 0; i < n; i++)
                 if (new Rect(x0 + i * (cw + gap), y, cw, ch).Contains(Event.current.mousePosition)) hovered = i;
-            if (x0 > StatsPanel.Width + UIKit.Pad * 2f)
-                StatsPanel.Draw(up.Chooser ? up.Chooser : me, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad);
+            // Always: solo, crew (host and client) and the tutorial. It used to be skipped whenever the cards came
+            // within its width, which on a 16:10 screen was every time. The chooser is the local captain.
+            StatsPanel.Draw(up.Chooser ? up.Chooser : me, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad);
 
             // Every card looks the same: the roll may lean on the captain's situation,
             // but that is never shown. Reading the cards is the player's job.
@@ -1132,8 +1180,7 @@ namespace Naval
             {
                 // Not yet: it looks like any find, so the loss lands when it breaks.
                 TrinketIcons.Draw(icon, t);
-                UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, Trinkets.TierColor(t.tier), true);
-                UIKit.Text(new Rect(row.x + 196, row.y + 3, row.width - 196, 20), t.description, 12, UIKit.Cream);
+                TrinketRowText(row, t.title, Trinkets.TierColor(t.tier), t.description, UIKit.Cream, false);
                 return;
             }
             if (Event.current.type == EventType.Repaint && p >= crackTime && index >= breaksSounded)
@@ -1177,8 +1224,20 @@ namespace Naval
                 if (flash > 0f) UIKit.Box(new Rect(row.x - 4, row.y - 2, row.width + 8, row.height + 4), UIKit.WithAlpha(UIKit.Red, 0.35f * flash), 6f);
             }
             bool broken = p >= crackTime;
-            UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, broken ? red : Trinkets.TierColor(t.tier), true);
-            UIKit.Text(new Rect(row.x + 196, row.y + 3, row.width - 196, 20), broken ? (won ? "BROKEN in the escape" : "LOST with the ship") : t.description, 12, broken ? red : UIKit.Cream, broken);
+            TrinketRowText(row, t.title, broken ? red : Trinkets.TierColor(t.tier),
+                broken ? (won ? "BROKEN in the escape" : "LOST with the ship") : t.description, broken ? red : UIKit.Cream, broken);
+        }
+
+        /// <summary>A results row's name and its note beside it. The name gets its measured width (long names used to
+        /// run under the note), the note starts after it and is cut with "..." at the row's end.</summary>
+        static void TrinketRowText(Rect row, string title, Color titleColor, string note, Color noteColor, bool noteBold)
+        {
+            float tx = row.x + 36f;
+            float tw = Mathf.Min(UIKit.TextWidth(title, 14, true), row.width * 0.45f);
+            UIKit.Text(new Rect(tx, row.y + 3, tw + 4f, 20), UIKit.Fit(title, 14, tw + 1f, true), 14, titleColor, true);
+            float nx = Mathf.Max(row.x + 196f, tx + tw + 16f);
+            float nw = row.xMax - nx;
+            if (nw > 30f) UIKit.Text(new Rect(nx, row.y + 3, nw, 20), UIKit.Fit(note, 12, nw, noteBold), 12, noteColor, noteBold);
         }
 
         /// <summary>Dark cracks spreading from a point on the icon; <paramref name="k"/> 0-1 is how far they've run. Same pattern at any size.</summary>
@@ -1294,12 +1353,22 @@ namespace Naval
             UIKit.Heading(new Rect(x, y, w, 14), "TRINKETS FOUND", UIKit.WithAlpha(UIKit.Gold, listA));
             y += 22;
             var rows = reveal.TrinketItems;
-            float bottom = r.yMax - (won ? 90 : 120);
+            // The break-chance note goes under the list: its line(s) are kept free, so the list can't run into it
+            // (playtest 11: on a long escape list the percentage sat on top of the last rows and the "+n more").
+            string chance = null;
+            if (run.TrinketsFound.Count + run.TrinketsBroken.Count > 0 && run.BreakChanceApplied > 0.001f)
+            {
+                chance = won ? $"Break chance {Mathf.RoundToInt(run.BreakChanceApplied * 100f)}% each" : $"About {Mathf.RoundToInt(run.BreakChanceApplied * 100f)}% lost with the ships, the least rare first";
+                if (run.EffortSaving > 0.005f) chance += $"   ·   Deep run: -{Mathf.RoundToInt(run.EffortSaving * 100f)}% breakage";
+            }
+            float chanceH = chance == null ? 0f : Mathf.Max(18f, UIKit.TextHeight(chance, 12, w - 16f)) + 6f;
+            float bottom = r.yMax - (won ? 90 : 120) - chanceH;
             for (int i = 0; i < rows.Count; i++)
             {
                 var item = reveal.Get(rows[i]);
                 var t = item.trinket;
-                if (y + 30 > bottom - 20 && i < rows.Count - 1)
+                // This row and a "+n more" line under it must fit; the last row only needs itself.
+                if (i < rows.Count - 1 ? y + 30 + 22 > bottom : y + 30 > bottom)
                 {
                     // The rest fly into the "+n more".
                     var more = new Rect(x + 8, y, w, 20);
@@ -1307,6 +1376,7 @@ namespace Naval
                     int landed = 0;
                     for (int j = i; j < rows.Count; j++) if (reveal.Landed(rows[j], out _)) landed++;
                     if (landed > 0) UIKit.Text(more, $"+{landed} more", 12, UIKit.Muted);
+                    y += 22;
                     break;
                 }
                 var iconRect = new Rect(x + 2, y, 26, 26);
@@ -1319,8 +1389,7 @@ namespace Naval
                     if (!item.broken)
                     {
                         TrinketIcons.Draw(iconRect, t);
-                        UIKit.Text(new Rect(x + 36, y + 3, 180, 20), t.title, 14, Trinkets.TierColor(t.tier), true);
-                        UIKit.Text(new Rect(x + 196, y + 3, w - 196, 20), t.description, 12, UIKit.Cream);
+                        TrinketRowText(new Rect(x, y, w, 26), t.title, Trinkets.TierColor(t.tier), t.description, UIKit.Cream, false);
                     }
                     else DrawBreaking(new Rect(x, y, w, 26), t, 99f, won, -1);   // already broken: the end state, no sound
                 }
@@ -1328,13 +1397,9 @@ namespace Naval
             }
             if (run.TrinketsFound.Count + run.TrinketsBroken.Count == 0)
                 UIKit.Text(new Rect(x + 8, y, w, 20), "None this time - each target beaten finds one.", 12, UIKit.Muted);
-            else if (run.BreakChanceApplied > 0.001f)
-            {
-                // What applied, and how much a deep run saved.
-                string chance = won ? $"Break chance {Mathf.RoundToInt(run.BreakChanceApplied * 100f)}% each" : $"About {Mathf.RoundToInt(run.BreakChanceApplied * 100f)}% lost with the ships, the least rare first";
-                string deep = run.EffortSaving > 0.005f ? $"   ·   Deep run: -{Mathf.RoundToInt(run.EffortSaving * 100f)}% breakage" : "";
-                UIKit.Text(new Rect(x + 8, y + 2, w - 16, 18), chance + deep, 12, UIKit.Muted);
-            }
+            else if (chance != null)
+                // What applied, and how much a deep run saved: in the room kept for it, wrapping if it must.
+                UIKit.Text(new Rect(x + 8, y + 2, w - 16, chanceH - 4f), chance, 12, UIKit.Muted, false, TextAnchor.UpperLeft, true);
             if (!won)
                 UIKit.Text(new Rect(x, r.yMax - 110, w, 18), $"Tip: after {run.havenOpensAfter} targets a haven opens - escape to keep every trinket.", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
@@ -1464,6 +1529,9 @@ namespace Naval
         {
             var vc = VoiceChat.Instance;
             if (vc == null) return;
+            // Over the trim line and BOOST; over the spectate card when there is one.
+            float pillY = H - 160f;
+            if (shipCam != null && shipCam.spectating != null) pillY = Mathf.Min(pillY, H - 132f - UIKit.Gap - 24f);
             if (haven && !vc.Talking)
             {
                 string how = VoiceChat.OpenMic ? "open mic: just talk to nearby crew" : "hold V to talk to nearby crew";
@@ -1475,7 +1543,7 @@ namespace Naval
                 string t = "SPEAKING  ·  " + PirateVoice.Names[(int)VoiceChat.Preset].ToUpperInvariant() + (Net.Online ? "" : "  (only you hear this)");
                 float w = UIKit.TextWidth(t, 11, true) + 34f;
                 float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 12f);
-                var r = new Rect(W * 0.5f - w * 0.5f, H - 150f, w, 24f);
+                var r = new Rect(W * 0.5f - w * 0.5f, pillY, w, 24f);
                 UIKit.Box(r, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.9f), 12f);
                 UIKit.Box(new Rect(r.x + 10, r.y + 8, 8, 8), UIKit.WithAlpha(UIKit.Gold, pulse), 4f);
                 UIKit.Text(new Rect(r.x + 24, r.y, r.width - 28, r.height), t, 11, UIKit.Gold, true, TextAnchor.MiddleCenter);
@@ -1486,7 +1554,7 @@ namespace Naval
                 string t = VoiceChat.LastNote + (VoiceChat.OpenMic ? "   (open mic, B to change)" : "   (hold V to talk, B to change)");
                 float w = UIKit.TextWidth(t, 12, true) + 24f;
                 float a = Mathf.Clamp01((2.5f - age) * 2f);
-                var r = new Rect(W * 0.5f - w * 0.5f, H - 182f, w, 24f);
+                var r = new Rect(W * 0.5f - w * 0.5f, pillY - 32f, w, 24f);
                 UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.75f * a), 12f);
                 UIKit.Text(r, t, 12, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             }
