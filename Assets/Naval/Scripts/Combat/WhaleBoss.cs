@@ -37,6 +37,7 @@ namespace Naval
         Transform rig, spout;
         readonly List<Transform> spine = new();
         readonly List<float> spineZ = new();
+        readonly List<Transform> fins = new();
         bool hidden, airborne;
         float risesAt = -99f;   // every machine: when the last rise-from-below breaks the surface (its fall is not a second slam)
         enum Phase { Cruise, Sound, Breach }
@@ -53,7 +54,7 @@ namespace Naval
             ai = GetComponent<EnemyShipAI>();
             phaseStart = Time.time;
             nextSpout = Time.time + 4f;
-            BuildWhale();
+            rig = BuildModel(false, spine, spineZ, fins, out spout);
             lastPos = transform.position;
             Sfx.Play(Sfx.Kind.CreatureRoar, transform.position, 1f);
         }
@@ -61,34 +62,120 @@ namespace Naval
         void OnDestroy()
         {
             if (rig == null) return;
-            // The merged detail meshes are made for this whale alone.
-            foreach (var mf in rig.GetComponentsInChildren<MeshFilter>(true))
-                if (mf.sharedMesh && mf.sharedMesh.name == DetailName) Destroy(mf.sharedMesh);
-            Destroy(rig.gameObject);
+            FreeModel(rig);
+        }
+
+        /// <summary>Destroys a whale made by <see cref="BuildModel"/>, with the meshes made for it alone.</summary>
+        internal static void FreeModel(Transform model)
+        {
+            if (model == null) return;
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.sharedMesh && (mf.sharedMesh.name == DetailName || mf.sharedMesh.name == "Serpent Body")) Destroy(mf.sharedMesh);
+            Destroy(model.gameObject);
         }
 
         // ---------- the model ----------
 
         const string DetailName = "Whale Detail";
-        // The head: a huge blunt block (a squared-off blob) over the front of the body, in Spine 0's space.
-        static readonly Vector3 HeadC = new(0f, 1.2f, -3.5f), HeadS = new(12.4f, 12f, 17f);
-        const float HeadP = 3.6f, HeadTX = 0.9f, HeadTY = 0.95f;
+        // The head and shoulders are one smooth loft from the blunt snout back to spine 4 (z = 4), where its section
+        // is exactly the body tube's, so the head runs into the body with no step. Sections at five even stations
+        // from z = 4 to 33 (rig space): half width, half height, centre height and squareness (2 = an ellipse).
+        const float LoftZ0 = 4f, LoftZ1 = 33f, CapZ = 29f, TipZ = 33.2f;
+        static readonly float[] LoftW = { 5.7f, 5.85f, 5.7f, 5.1f, 4.5f }, LoftH = { 5.016f, 5.35f, 5.65f, 5.6f, 5.3f },
+            LoftY = { 0f, 0.2f, 0.55f, 0.85f, 1f }, LoftP = { 2f, 2.2f, 2.6f, 3f, 3.2f };
+        static readonly Vector3 HeadC = new(0f, 0.7f, 20f), HeadS = new(5.5f, 5.6f, 12f);
+
+        static float Station(float[] v, float z)
+        {
+            float t = Mathf.Clamp01((z - LoftZ0) / (LoftZ1 - LoftZ0)) * (v.Length - 1);
+            int i = Mathf.Min((int)t, v.Length - 2);
+            float f = t - i, a = v[Mathf.Max(i - 1, 0)], b = v[i], c = v[i + 1], d = v[Mathf.Min(i + 2, v.Length - 1)];
+            return 0.5f * (2f * b + (c - a) * f + (2f * a - 5f * b + 4f * c - d) * f * f + (3f * b - a - 3f * c + d) * f * f * f);
+        }
+
+        /// <summary>How far the section has closed toward the snout (1 along the head, 0 at the tip).</summary>
+        static float SnoutScale(float z)
+        {
+            float t = Mathf.Clamp01((z - CapZ) / (TipZ - CapZ));
+            return Mathf.Pow(1f - t * t * t, 1f / 3f);
+        }
+
+        /// <summary>A point of the head loft at length z and angle a (0 = right flank, 90 degrees = top), in rig space.</summary>
+        static Vector3 LoftPoint(float z, float a)
+        {
+            float p = Station(LoftP, z), k = SnoutScale(z), c = Mathf.Cos(a), s = Mathf.Sin(a);
+            return new Vector3(Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), 2f / p) * Station(LoftW, z) * k,
+                Station(LoftY, z) + Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), 2f / p) * Station(LoftH, z) * k, z);
+        }
+
+        /// <summary>Below 0 inside the head loft, above 0 outside (rig space).</summary>
+        static float LoftField(Vector3 q)
+        {
+            if (q.z >= TipZ) return q.z - TipZ + 0.01f;
+            float p = Station(LoftP, q.z);
+            return Mathf.Pow(Mathf.Pow(Mathf.Abs(q.x) / Station(LoftW, q.z), p) + Mathf.Pow(Mathf.Abs(q.y - Station(LoftY, q.z)) / Station(LoftH, q.z), p), 1f / p) - SnoutScale(q.z);
+        }
+
+        static Vector3 LoftNormal(Vector3 q)
+        {
+            const float e = 0.05f;
+            var g = new Vector3(LoftField(q + Vector3.right * e) - LoftField(q - Vector3.right * e),
+                LoftField(q + Vector3.up * e) - LoftField(q - Vector3.up * e), LoftField(q + Vector3.forward * e) - LoftField(q - Vector3.forward * e));
+            return g.sqrMagnitude > 1e-10f ? g.normalized : Vector3.forward;
+        }
+
+        /// <summary>The head loft as two meshes (skin over the top, pale belly below) sharing one set of smooth normals.</summary>
+        static void AddHeadLoft(MeshKit kit, Material skin, Material belly, float originZ)
+        {
+            const int sides = 28;   // twice the body tube's, so the rings meet at the join
+            float[] zs = { 3.2f, 4f, 6f, 8f, 10f, 12f, 14f, 16f, 18f, 20f, 22f, 24f, 26f, 28f, 29f, 30f, 31f, 31.8f, 32.4f, 32.8f, 33.05f, 33.17f };
+            var v = new List<Vector3>();
+            foreach (float z in zs)
+                for (int s = 0; s < sides; s++)
+                {
+                    var p = LoftPoint(Mathf.Max(z, LoftZ0), s / (float)sides * Mathf.PI * 2f);
+                    if (z < LoftZ0) { p.x *= 0.985f; p.y *= 0.985f; }   // the last ring tucks just under the body tube
+                    v.Add(new Vector3(p.x, p.y, z - originZ));
+                }
+            int tip = v.Count;
+            v.Add(new Vector3(0f, Station(LoftY, TipZ), TipZ - originZ));
+            List<int> top = new(), under = new();
+            for (int r = 0; r < zs.Length; r++)
+                for (int s = 0; s < sides; s++)
+                {
+                    var l = Mathf.Sin((s + 0.5f) / sides * Mathf.PI * 2f) < -0.4f && zs[r] < 31f ? under : top;
+                    int a = r * sides + s, b = r * sides + (s + 1) % sides;
+                    if (r == zs.Length - 1) { l.Add(a); l.Add(b); l.Add(tip); continue; }
+                    int c = a + sides, d = b + sides;
+                    l.Add(a); l.Add(b); l.Add(c); l.Add(b); l.Add(d); l.Add(c);
+                }
+            var n = new List<Vector3>();
+            for (int i = 0; i < v.Count; i++) n.Add(LoftNormal(v[i] + Vector3.forward * originZ));
+            for (int m = 0; m < 2; m++)
+            {
+                var mesh = new Mesh { name = "Whale Head" };
+                mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetTriangles(m == 0 ? top : under, 0);
+                kit.Add(mesh, m == 0 ? skin : belly, Matrix4x4.identity, true);
+            }
+        }
 
         /// <summary>
-        /// Moby Dick: an old pale bull sperm whale, grey-white and battered. A massive square head scored with
+        /// Moby Dick: an old pale bull sperm whale, grey-white and battered. A massive blunt head running smoothly into the body, scored with
         /// scars and squid-sucker rings and crusted with barnacles, a long narrow lower jaw hanging open over rows
         /// of teeth, a small red-rimmed eye low on the head, a corrugated hide, a jagged hump and knuckles along
         /// the back, old harpoons and trailing rope in its back and tattered flukes. The body is one tube over the
         /// spine (animated by Update); every detail is merged into one mesh per spine segment and rides on it, the
-        /// lower jaw on its own "Jaw" pivot under Spine 0.
+        /// lower jaw on its own "Jaw" pivot under Spine 0 and the pectoral fins on pivots under Spine 3.
+        /// <paramref name="white"/> is the summoned Moby Dick: the same whale in white with the small details left out.
+        /// Free it with <see cref="FreeModel"/>.
         /// </summary>
-        void BuildWhale()
+        internal static Transform BuildModel(bool white, List<Transform> spine, List<float> spineZ, List<Transform> fins, out Transform spout)
         {
-            rig = new GameObject("Giant Whale").transform;
-            var skin = ShipMaterials.Lit(new Color(0.55f, 0.57f, 0.55f), 0.3f);
-            var belly = ShipMaterials.Lit(new Color(0.8f, 0.79f, 0.74f), 0.25f);
-            var hide = ShipMaterials.Lit(new Color(0.46f, 0.49f, 0.48f), 0.3f);
-            var scar = ShipMaterials.Lit(new Color(0.78f, 0.78f, 0.75f), 0.1f);
+            var rig = new GameObject(white ? "Moby Dick" : "Giant Whale").transform;
+            var skin = ShipMaterials.Lit(white ? new Color(0.9f, 0.9f, 0.86f) : new Color(0.55f, 0.57f, 0.55f), 0.3f);
+            var belly = ShipMaterials.Lit(white ? new Color(0.97f, 0.96f, 0.92f) : new Color(0.8f, 0.79f, 0.74f), 0.25f);
+            var hide = ShipMaterials.Lit(white ? new Color(0.78f, 0.78f, 0.75f) : new Color(0.46f, 0.49f, 0.48f), 0.3f);
+            var scar = ShipMaterials.Lit(white ? new Color(0.62f, 0.6f, 0.57f) : new Color(0.78f, 0.78f, 0.75f), 0.1f);
             var gum = ShipMaterials.Lit(new Color(0.45f, 0.13f, 0.14f), 0.5f);
             var tooth = ShipMaterials.Lit(new Color(0.93f, 0.89f, 0.77f), 0.35f);
             var dark = ShipMaterials.Lit(new Color(0.04f, 0.04f, 0.05f), 0.7f);
@@ -99,8 +186,9 @@ namespace Naval
 
             // A spine of 11 points from the blunt head back to the tail stock, and a tube over it.
             float[] z = { 27f, 22f, 16f, 10f, 4f, -2f, -8f, -14f, -19f, -23f, -26f };
-            // A sperm whale: a huge blunt head a third of its length, then the body narrows to the tail.
-            float[] radii = { 4.8f, 5.7f, 5.9f, 5.7f, 4.9f, 4.4f, 3.8f, 3.1f, 2.3f, 1.5f, 0.9f };
+            // A sperm whale: a huge blunt head a third of its length, full shoulders, then a long taper to the tail.
+            // (Ahead of spine 4 the tube only fills the inside of the head loft.)
+            float[] radii = { 3f, 4f, 4.7f, 5f, 5.7f, 5.5f, 4.9f, 4.1f, 3.1f, 2.1f, 1.3f };
             for (int i = 0; i < z.Length; i++)
             {
                 var t = BossEvents.Empty(rig, "Spine " + i, new Vector3(0f, 0f, z[i]));
@@ -111,7 +199,6 @@ namespace Naval
             var kit = new MeshKit[spine.Count];
             for (int i = 0; i < kit.Length; i++) kit[i] = new MeshKit();
             var rnd = new System.Random(7);
-            float R() => (float)rnd.NextDouble();
             float Rr(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
 
             // The body tube's radius at length z (as the tube mesh lerps it between spine points).
@@ -124,22 +211,30 @@ namespace Naval
             // A point on the body around spine i (deg 90 is the top, 0 the right flank), lifted off the skin.
             Vector3 Body(int i, float deg, float dz, float lift, out Vector3 n)
             {
-                float r = RadiusAt(z[i] + dz), a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                if (z[i] + dz > LoftZ0)
+                {
+                    var q = LoftPoint(z[i] + dz, a);
+                    n = LoftNormal(q);
+                    return q - Vector3.forward * z[i] + n * lift;
+                }
+                float r = RadiusAt(z[i] + dz);
                 n = new Vector3(c / r, s / (0.88f * r), 0f).normalized;
                 return new Vector3(c * r, s * r * 0.88f, dz) + n * lift;
             }
-            // A point on the head block in the direction d from its centre (blob space), lifted off the skin.
+            // A point on the head in the direction d from its middle, lifted off the skin (Spine 0's space).
             Vector3 Head(Vector3 d, float lift, out Vector3 n)
             {
-                d.Normalize();
-                float s = Mathf.Pow(Mathf.Pow(Mathf.Abs(d.x), HeadP) + Mathf.Pow(Mathf.Abs(d.y), HeadP) + Mathf.Pow(Mathf.Abs(d.z), HeadP), -1f / HeadP);
-                Vector3 u = d * s * 0.5f;
-                n = new Vector3(Mathf.Sign(u.x) * Mathf.Pow(Mathf.Abs(u.x) * 2f, HeadP - 1f) / HeadS.x,
-                    Mathf.Sign(u.y) * Mathf.Pow(Mathf.Abs(u.y) * 2f, HeadP - 1f) / HeadS.y,
-                    Mathf.Sign(u.z) * Mathf.Pow(Mathf.Abs(u.z) * 2f, HeadP - 1f) / HeadS.z).normalized;
-                float f = Mathf.InverseLerp(-0.5f, 0.5f, u.z);
-                u.x *= Mathf.Lerp(1f, HeadTX, f); u.y *= Mathf.Lerp(1f, HeadTY, f);
-                return HeadC + Vector3.Scale(u, HeadS) + n * lift;
+                var dir = Vector3.Scale(d.normalized, HeadS);
+                float lo = 0f, hi = 3f;
+                for (int i = 0; i < 24; i++)
+                {
+                    float m = (lo + hi) * 0.5f;
+                    if (LoftField(HeadC + dir * m) < 0f) lo = m; else hi = m;
+                }
+                var q = HeadC + dir * lo;
+                n = LoftNormal(q);
+                return q - Vector3.forward * z[0] + n * lift;
             }
             System.Func<float, float> Thin(float r) => f => r * (0.25f + 0.75f * Mathf.Sin(f * Mathf.PI));
             void Barnacle(MeshKit k, Vector3 p, Vector3 n, float r)
@@ -160,15 +255,9 @@ namespace Naval
                 k.Tube(scar, ring, 0.06f, 0.06f, 4);
             }
 
-            // ---- The great square head ----
+            // ---- The great blunt head ----
             var hk = kit[0];
-            hk.Blob(skin, HeadC, HeadS, Quaternion.identity, HeadP, HeadTX, HeadTY);
-            // A battered brow: long low folds of healed-over hide across the blunt front and over the top.
-            for (int j = 0; j < 7; j++)
-            {
-                var p = Head(new Vector3(Rr(-0.6f, 0.6f), Rr(-0.05f, 0.85f), j < 4 ? 1f : Rr(0.3f, 0.7f)), -0.3f, out var n);
-                hk.Blob(skin, p, new Vector3(Rr(3.4f, 5f), Rr(1f, 1.5f), 0.8f), Quaternion.LookRotation(n, Vector3.up) * Quaternion.Euler(0f, 0f, Rr(-12f, 12f)), 2.4f, 1f, 1f, true);
-            }
+            AddHeadLoft(hk, skin, belly, z[0]);
             // Scars: long pale scores running back along the head (harpoon lines and squid beaks), often in rakes.
             for (int i = 0; i < 8; i++)
             {
@@ -194,7 +283,7 @@ namespace Naval
                 for (int q = 0; q < pts.Length; q++) pts[q] = Head(d0 + new Vector3(q * 0.09f - 0.22f, -q * 0.03f, 0f), 0.03f, out _);
                 hk.Tube(scar, pts, Thin(0.09f), 4);
             }
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < (white ? 0 : 4); i++)
             {
                 var p = Head(new Vector3((i % 2 == 0 ? 1f : -1f) * Rr(0.7f, 1f), Rr(-0.5f, 0.5f), Rr(-0.5f, 0.6f)), 0.03f, out var n);
                 SuckerScar(hk, p, n, Rr(0.4f, 0.8f));
@@ -202,7 +291,7 @@ namespace Naval
             // Barnacle crusts on the snout and around the head.
             Vector3[] crusts = { new(0.55f, 0.75f, 1f), new(-0.5f, 0.6f, 1f), new(0.1f, 1f, 0.7f), new(0.95f, -0.3f, 0.95f), new(-0.95f, -0.45f, 0.9f), new(1f, 0.4f, 0.1f), new(-1f, 0.2f, -0.3f), new(-0.3f, 0.2f, 1f) };
             foreach (var c0 in crusts)
-                for (int j = 0, nb = 4 + rnd.Next(0, 4); j < nb; j++)
+                for (int j = 0, nb = white ? 2 : 4 + rnd.Next(0, 4); j < nb; j++)
                 {
                     var p = Head(c0 + new Vector3(Rr(-0.12f, 0.12f), Rr(-0.12f, 0.12f), Rr(-0.12f, 0.12f)), 0f, out var n);
                     Barnacle(hk, p, n, Rr(0.2f, 0.55f));
@@ -215,7 +304,7 @@ namespace Naval
                 spout = BossEvents.Empty(spine[0], "Spout", p + Vector3.up * 0.6f);
             }
             // The roof of the mouth, red where the jaw hangs open.
-            hk.Blob(gum, new Vector3(0f, -4.4f, -2.8f), new Vector3(5.2f, 0.8f, 10f), Quaternion.identity, 2.4f, 0.6f, 1f);
+            hk.Blob(gum, new Vector3(0f, -4.6f, -3.2f), new Vector3(5.2f, 0.9f, 11f), Quaternion.identity, 2.4f, 0.6f, 1f);
             // Small eyes low and far back on the head, red-rimmed and scarred, under wrinkled brows.
             foreach (float s in new[] { -1f, 1f })
             {
@@ -243,7 +332,7 @@ namespace Naval
             }
 
             // ---- The long narrow lower jaw, hanging open on its hinge ----
-            var jaw = BossEvents.Empty(spine[0], "Jaw", new Vector3(0f, -4.3f, -10f));
+            var jaw = BossEvents.Empty(spine[0], "Jaw", new Vector3(0f, -4.7f, -10f));
             jaw.localRotation = Quaternion.Euler(8f, 0f, 0f);
             var jk = new MeshKit();
             const float JawP = 2.4f, JawTX = 0.5f, JawTY = 0.7f;
@@ -287,7 +376,7 @@ namespace Naval
 
             // ---- The body: a corrugated hide, scars and barnacles ----
             // Short, irregular folds all over the flanks: the prune-skin corrugation of an old sperm whale.
-            for (int w = 0; w < 46; w++)
+            for (int w = 0; w < (white ? 0 : 46); w++)
             {
                 int seg = 2 + rnd.Next(0, 8);
                 float deg = Rr(10f, 170f), span = Rr(14f, 30f), dz = Rr(-2.5f, 2.5f), slant = Rr(-0.8f, 0.8f);
@@ -299,7 +388,7 @@ namespace Naval
                 }
                 kit[seg].Tube(hide, pts, Thin(0.2f * Mathf.Clamp(radii[seg] / 4f, 0.5f, 1.1f)), 4);
             }
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < (white ? 6 : 12); i++)
             {
                 int seg = 2 + rnd.Next(0, 6);
                 float deg = Rr(25f, 155f), drift = Rr(-4f, 4f), dz0 = Rr(-1f, 2f);
@@ -311,13 +400,13 @@ namespace Naval
                     kit[seg].Tube(scar, pts, Thin(0.1f), 4);
                 }
             }
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < (white ? 0 : 8); i++)
             {
                 int seg = 2 + rnd.Next(0, 5);
                 var p = Body(seg, Rr(20f, 160f), Rr(-2f, 2f), 0.03f, out var n);
                 SuckerScar(kit[seg], p, n, Rr(0.35f, 0.7f));
             }
-            for (int c = 0; c < 7; c++)
+            for (int c = 0; c < (white ? 2 : 7); c++)
             {
                 int seg = 1 + rnd.Next(0, 6);
                 float deg = Rr(30f, 150f), dz = Rr(-1.5f, 1.5f);
@@ -352,8 +441,10 @@ namespace Naval
             }
             // Old harpoons from the ships that hunted it, some snapped off, trailing their lines.
             (int seg, float deg, float dz, bool broken)[] harpoons = { (3, 72f, 1f, false), (4, 108f, -1.5f, true), (4, 62f, 2.2f, false), (5, 120f, 0.5f, false), (6, 74f, -2f, true), (2, 112f, -1f, false), (7, 100f, 0.6f, true) };
+            int left = white ? 3 : harpoons.Length;
             foreach (var h in harpoons)
             {
+                if (left-- <= 0) break;
                 var p = Body(h.seg, h.deg, h.dz, 0f, out var n);
                 float side = h.deg < 90f ? 1f : -1f;
                 var dir = (n + Vector3.back * Rr(0.5f, 0.9f) + Vector3.right * side * Rr(0f, 0.25f)).normalized;
@@ -380,21 +471,39 @@ namespace Naval
                 k.Tube(rope, rp, 0.085f, 0.07f, 5);
             }
 
-            // ---- Pectoral fins ----
+            // ---- Pectoral fins: broad paddles, each on its own pivot at the shoulder so it can sweep ----
+            Vector2[] paddle =
+            {
+                new(-0.8f, 2f), new(2f, 2.5f), new(5f, 2.4f), new(8f, 1.7f), new(10.2f, 0.5f), new(11.2f, -0.9f), new(10.9f, -2f),
+                new(9.4f, -2.7f), new(6.6f, -2.8f), new(3.6f, -2.5f), new(1.2f, -2.1f), new(-0.8f, -1.8f)
+            };
             foreach (float s in new[] { -1f, 1f })
             {
-                var d = new Vector3(s, -0.5f, -0.35f).normalized;
-                kit[3].Blob(skin, new Vector3(s * 4.6f, -3.1f, 0f) + d * 3f, new Vector3(2.8f, 0.6f, 6.6f), Quaternion.LookRotation(d, Vector3.up), 2.2f, 0.55f, 0.6f);
+                var fin = BossEvents.Empty(spine[3], s < 0f ? "Left Fin" : "Right Fin", new Vector3(s * 4.9f, -2.5f, 0f));
+                fins.Add(fin);
+                var fk = new MeshKit();
+                var right = new Vector3(s * 0.8f, -0.4f, -0.45f).normalized;
+                var ahead = Vector3.Cross(Vector3.Cross(right, Vector3.forward), right).normalized;
+                fk.Blob(skin, right * 0.6f, new Vector3(4.6f, 1.5f, 4.8f), Quaternion.LookRotation(ahead, Vector3.up), 2.2f);
+                fk.Plate(skin, Vector3.zero, right, ahead, paddle, 0.75f);
+                // Knuckle ridges under the skin and an old rake of scars.
+                var up = Vector3.Cross(ahead, right) * s;
+                if (up.y < 0f) up = -up;
+                for (int j = 0; j < 3; j++)
+                    fk.Tube(j == 1 ? scar : hide, new[] { right * 2f + ahead * (1.2f - j) + up * 0.38f, right * 5.5f + ahead * (0.9f - j) + up * 0.42f, right * 8.6f + ahead * (0.1f - j * 0.8f) + up * 0.38f }, Thin(j == 1 ? 0.12f : 0.2f), 4);
+                if (!white) for (int j = 0; j < 4; j++) Barnacle(fk, right * Rr(2.5f, 8f) + ahead * Rr(1f, 1.6f) + up * 0.3f, up, Rr(0.2f, 0.35f));
+                fk.Build(fin, DetailName);
             }
 
             // ---- The tail stock keel and the tattered flukes ----
-            kit[9].Blob(skin, new Vector3(0f, 0f, -1f), new Vector3(1.6f, 2.8f, 5f), Quaternion.identity, 2.3f, 1f, 1f, true);
-            kit[10].Blob(skin, new Vector3(0f, 0f, -0.8f), new Vector3(1.4f, 1.9f, 3.4f), Quaternion.identity, 2.3f, 1f, 1f, true);
+            kit[9].Blob(skin, new Vector3(0f, 0f, -1f), new Vector3(2.2f, 4.6f, 6f), Quaternion.identity, 2.3f, 1f, 1f, true);
+            kit[10].Blob(skin, new Vector3(0f, 0f, -0.8f), new Vector3(1.9f, 2.7f, 4f), Quaternion.identity, 2.3f, 1f, 1f, true);
             Vector2[] lobe =
             {
                 new(0f, 1.3f), new(3f, 1.5f), new(6.5f, 0.8f), new(9.5f, -0.6f), new(11.5f, -3.2f), new(9.6f, -2.7f),
                 new(8.2f, -3.05f), new(6.4f, -2.2f), new(4.6f, -2.65f), new(2.6f, -1.9f), new(0f, -1.6f)
             };
+            lobe = lobe.Scaled(1.2f);
             foreach (float s in new[] { -1f, 1f })
             {
                 var right = new Vector3(s, 0f, -0.3f).normalized;
@@ -408,6 +517,7 @@ namespace Naval
 
             for (int i = 0; i < kit.Length; i++) kit[i].Build(spine[i], DetailName);
             jk.Build(jaw, DetailName);
+            return rig;
         }
 
         // ---------- every frame, on every machine ----------
@@ -445,6 +555,13 @@ namespace Naval
                 float lift = Mathf.Sin(Time.time * 1.6f * beat - i * 0.5f) * 1.8f * k * k + arch * k * k * k;
                 spine[i].localPosition = new Vector3(0f, lift, spineZ[i]);
                 spine[i].localRotation = Quaternion.Euler(Mathf.Cos(Time.time * 1.6f * beat - i * 0.5f) * 14f * k * k - arch * 6f * k * k, 0f, 0f);
+            }
+
+            // The fins scull slowly, and spread wide when it leaps.
+            for (int i = 0; i < fins.Count; i++)
+            {
+                float s = i == 0 ? -1f : 1f;
+                fins[i].localRotation = Quaternion.Euler(Mathf.Cos(Time.time * 0.9f) * 6f, 0f, s * (Mathf.Sin(Time.time * 0.9f) * 9f + (airborne ? 22f : 0f)));
             }
 
             // The crash: it was up in the air and is back in the water.

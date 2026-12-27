@@ -1,5 +1,5 @@
 """
-Builds the ship part kit (cannons, gunports, castles, rigging pieces, figurehead, captain...)
+Builds the ship part kit (cannons, gunports, castles, rigging pieces, figurehead...)
 and exports it as one FBX for Unity. Every piece is written in Unity coordinates
 (x right, y up, z forward) and converted on the way in, so the numbers below match
 the ones in ShipBuilder.cs.
@@ -42,6 +42,91 @@ def cannon():
             p.append(rod((s * 0.4, -0.37, z), (s * 0.42, -0.37, z), 0.06, 0.06, "iron", 8))
     p.append(obox((0, -0.32, -0.05), (0.56, 0.08, 1.12), "wood", bevel=0.015))
     return piece("Cannon", p, 35)
+
+
+def mortar():
+    """Squat sea mortar on a timber bed. Origin on the deck under the trunnions, muzzle up and forward (+Z)."""
+    p = []
+    e = math.radians(66)
+    d = (0, math.sin(e), math.cos(e))
+    c = (0, 0.86, 0)  # trunnion axis
+
+    def at(t, x=0.0, r=0.0):  # t along the bore, r out on the forward side
+        return (x, c[1] + d[1] * t - d[2] * r, d[2] * t + d[1] * r)
+
+    # Barrel: rounded breech, chamber, reinforcing bands, a fat lip and a hollow bore.
+    p.append(lathe(c, d, [(-0.56, 0.12), (-0.52, 0.24), (-0.42, 0.34), (-0.28, 0.39), (0.12, 0.4), (0.12, 0.37), (0.68, 0.39),
+                          (0.7, 0.47), (0.76, 0.5), (0.86, 0.5), (0.9, 0.46), (0.9, 0.31), (0.45, 0.29)], "iron", 24))
+    p.append(rod(at(0.46), at(0.47), 0.285, 0.285, "dark", 20))
+    for t, r, m in ((-0.2, 0.425, "iron"), (0.12, 0.43, "trim"), (0.42, 0.415, "iron"), (0.67, 0.43, "trim")):
+        # Open hoops, so they don't plug the bore.
+        p.append(lathe(c, d, [(t - 0.04, 0.36), (t - 0.04, r), (t + 0.04, r), (t + 0.04, 0.36)], m, 24, cap=False))
+    # Vent, and two lifting loops on top of the barrel.
+    p.append(rod(at(-0.3, 0, -0.36), at(-0.3, 0, -0.45), 0.05, 0.04, "trim", 8))
+    for s in (-1, 1):
+        p.append(ring(at(0.27, s * 0.13, -0.38), (1, 0, 0), 0.075, 0.022, "iron", 12, 5))
+    p.append(rod((-0.72, c[1], 0), (0.72, c[1], 0), 0.12, 0.12, "iron", 14))
+    # Cheeks: stepped timber sides with a rounded head, iron straps and a gold trunnion cap.
+    for s in (-1, 1):
+        x = s * 0.55
+        p.append(obox((x, 0.42, 0), (0.2, 0.36, 1.3), "wood", bevel=0.03))
+        p.append(obox((x, 0.66, 0), (0.2, 0.26, 0.86), "wood", bevel=0.03))
+        p.append(rod((x - 0.1, c[1], 0), (x + 0.1, c[1], 0), 0.31, 0.31, "wood", 18))
+        o = s * 0.66
+        p.append(ring((o, c[1], 0), (1, 0, 0), 0.24, 0.035, "trim", 20, 6))
+        p.append(rod((o - s * 0.02, c[1], 0), (o + s * 0.03, c[1], 0), 0.17, 0.15, "iron", 14))
+        for z in (-0.5, 0.5):
+            p.append(obox((x, 0.42, z), (0.235, 0.385, 0.11), "iron", bevel=0.012))
+            for y in (0.32, 0.52):
+                p.append(ellip((s * 0.67, y, z), (0.03, 0.035, 0.035), "trim", 8, 5))
+    # Bed: two cross timbers under a thick plank platform, iron corners, and a wedge under the breech.
+    p.append(obox((0, 0.16, 0), (1.5, 0.2, 1.6), "wood", bevel=0.03))
+    for z in (-0.6, 0.6):
+        p.append(obox((0, 0.05, z), (1.66, 0.12, 0.26), "wood", bevel=0.02))
+    for s in (-1, 1):
+        for z in (-0.72, 0.72):
+            p.append(obox((s * 0.68, 0.16, z), (0.2, 0.23, 0.2), "iron", bevel=0.015))
+            p.append(ellip((s * 0.68, 0.285, z), (0.05, 0.03, 0.05), "trim", 8, 5))
+    p.append(obox((0, 0.34, 0.42), (0.8, 0.18, 0.2), "wood", bevel=0.03))
+    p.append(obox((0, 0.33, -0.36), (0.44, 0.16, 0.36), "wood", bevel=0.03))
+    return piece("Mortar", p, 35)
+
+
+def swivel_gun():
+    """Blunderbuss-like swivel gun. Origin at the pivot, barrel along +Z (muzzle at 0.86), foot at y = -1.2."""
+    p = []
+    f = (0, 0, 1)
+    # Barrel with a flared, hollow muzzle.
+    p.append(lathe((0, 0, 0), f, [(-0.36, 0.1), (-0.32, 0.15), (0.02, 0.145), (0.06, 0.115), (0.6, 0.1), (0.74, 0.135), (0.84, 0.2),
+                                  (0.86, 0.2), (0.86, 0.15), (0.7, 0.075)], "iron", 18))
+    p.append(rod((0, 0, 0.71), (0, 0, 0.72), 0.075, 0.075, "dark", 14))
+    p.append(ring((0, 0, 0.845), f, 0.195, 0.022, "trim", 20, 6))
+    p.append(rod((0, 0, -0.02), (0, 0, 0.05), 0.165, 0.165, "trim", 18))
+    # Flintlock on the breech.
+    p.append(obox((0, 0.15, -0.2), (0.12, 0.06, 0.24), "iron", bevel=0.012))
+    p.append(rod((0.06, 0.16, -0.24), (0.06, 0.3, -0.3), 0.025, 0.02, "iron", 8))
+    p.append(ellip((0.06, 0.31, -0.3), (0.035, 0.035, 0.035), "trim", 8, 5))
+    # Wooden fore-stock strapped under the barrel.
+    p.append(obox((0, -0.1, 0.36), (0.17, 0.13, 0.5), "wood", bevel=0.03))
+    for z in (0.18, 0.36, 0.54):
+        p.append(ring((0, -0.035, z), f, 0.135, 0.02, "iron", 16, 5))
+    # Grip: a curved wooden tiller the gunner swings it by.
+    pts = [(0, -0.02, -0.32), (0, -0.01, -0.52), (0, -0.06, -0.7), (0, -0.17, -0.84), (0, -0.31, -0.91)]
+    rad = [0.1, 0.085, 0.075, 0.08, 0.095]
+    for i in range(len(pts) - 1):
+        p.append(rod(pts[i], pts[i + 1], rad[i], rad[i + 1], "wood", 12))
+        p.append(ellip(pts[i + 1], (rad[i + 1],) * 3, "wood", 12, 6))
+    p.append(rod((0, -0.01, -0.4), (0, -0.01, -0.34), 0.115, 0.125, "trim", 14))
+    # Yoke, post and foot.
+    p.append(rod((-0.23, 0, 0.1), (0.23, 0, 0.1), 0.045, 0.045, "iron", 10))
+    for s in (-1, 1):
+        p.append(obox((s * 0.2, -0.13, 0.1), (0.05, 0.36, 0.1), "iron", bevel=0.012))
+        p.append(ellip((s * 0.235, 0, 0.1), (0.035, 0.055, 0.055), "trim", 10, 5))
+    p.append(obox((0, -0.3, 0.1), (0.45, 0.06, 0.12), "iron", bevel=0.012))
+    p.append(rod((0, -0.42, 0.1), (0, -0.3, 0.1), 0.09, 0.07, "trim", 12))
+    p.append(rod((0, -1.15, 0.1), (0, -0.4, 0.1), 0.085, 0.06, "wood", 12))
+    p.append(rod((0, -1.2, 0.1), (0, -1.12, 0.1), 0.17, 0.15, "iron", 14))
+    return piece("SwivelGun", p, 35)
 
 
 def gunport():
@@ -369,39 +454,9 @@ def baluster():
     return piece("Baluster", p, 50)
 
 
-def captain():
-    """Feet at the origin, facing +Z, hands on a wheel 0.85 ahead."""
-    p = []
-    for s in (-1, 1):
-        p.append(obox((s * 0.13, 0.17, 0.04), (0.17, 0.34, 0.27), "dark", bevel=0.03))
-        p.append(rod((s * 0.12, 0.32, 0), (s * 0.12, 0.72, 0), 0.09, 0.1, "dark", 8))
-    p.append(rod((0, 0.5, 0), (0, 1.0, 0), 0.38, 0.3, "coat", 12))
-    p.append(rod((0, 1.0, 0), (0, 1.5, 0), 0.3, 0.32, "coat", 12))
-    p.append(rod((0, 0.94, 0), (0, 1.04, 0), 0.32, 0.32, "dark", 12))
-    p.append(obox((0, 0.99, 0.32), (0.12, 0.09, 0.03), "trim"))
-    p.append(obox((0, 1.3, 0.28), (0.15, 0.34, 0.06), "shirt"))
-    for s in (-1, 1):
-        p.append(ellip((s * 0.3, 1.5, 0), (0.13, 0.06, 0.13), "trim", 10, 5))
-        shoulder, elbow, hand = (s * 0.34, 1.45, 0.02), (s * 0.38, 1.22, 0.3), (s * 0.3, 1.24, 0.64)
-        p.append(rod(shoulder, elbow, 0.095, 0.085, "coat", 8))
-        p.append(rod(elbow, hand, 0.085, 0.08, "coat", 8))
-        p.append(ellip(hand, (0.075, 0.075, 0.075), "skin", 8, 5))
-        p.append(ellip((s * 0.075, 1.83, 0.18), (0.028, 0.03, 0.02), "dark", 6, 4))
-    p.append(rod((0, 1.5, 0), (0, 1.62, 0), 0.1, 0.1, "skin", 8))
-    p.append(ellip((0, 1.78, 0), (0.21, 0.22, 0.2), "skin", 14, 8))
-    p.append(ellip((0, 1.76, 0.2), (0.05, 0.05, 0.05), "skin", 8, 5))
-    p.append(ellip((0, 1.65, 0.09), (0.18, 0.12, 0.14), "dark", 12, 6))
-    # Tricorn hat: a triangular brim with a point at the front.
-    tri = [(0.0, 0.36), (0.34, -0.22), (-0.34, -0.22)]
-    p.append(prism(tri, 1.92, 2.04, "dark", scale_top=1.08))
-    p.append(rod((0, 1.92, 0), (0, 2.12, 0), 0.18, 0.15, "dark", 10))
-    p.append(ring((0, 1.97, 0), (0, 1, 0), 0.18, 0.02, "trim", 14, 4))
-    return piece("Captain", p, 35)
-
-
-ALL = (cannon, gunport, stern_castle, forecastle, crows_nest, yard, mast, wheel,
+ALL = (cannon, mortar, swivel_gun, gunport, stern_castle, forecastle, crows_nest, yard, mast, wheel,
        lantern, figurehead_serpent, figurehead_eagle, figurehead_lion, figurehead_scroll,
-       ram_head, baluster, captain, emblem_skull, emblem_eagle, emblem_lion, emblem_rhino, emblem_coin)
+       ram_head, baluster, emblem_skull, emblem_eagle, emblem_lion, emblem_rhino, emblem_coin)
 
 if __name__ == "__main__":
     OUT = out_path("ShipKit.fbx")

@@ -65,6 +65,47 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] **HUD icons**: skull and crossbones for kills, a crate for cargo (Cloudflare). Seen in Play mode
 - [x] **Remove the Attack warnings setting**: now that the attack director stops enemies all attacking at once, the warnings are always on
 
+## Model rework (your review, 27 Dec)
+
+From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_2333.zip`): 97 models, 41 to rework, 56 perfect. Captures and reference photos are in the zip. Deck kit, sea monsters, world, clean-up and damage variants done 27-28 Dec. Left: one colour for dropped barrels, and your second look.
+
+**Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
+- [x] **Mortar**: new Blender model (`Mortar` in ShipKit): timber bed, stepped cheeks with iron straps and bolts, gold trunnion rings, banded barrel with a fat lip and a hollow bore
+- [x] **Mortar placement**: mid-deck on the centreline of every ship, halfway between two masts so it never clips one (your call after seeing it on the bow, which got too crowded). Sized to the ship. The Scorpion still fires from its stinger
+- [x] **Swivel gun**: new Blender model (`SwivelGun`) after your reference: flared muzzle, strapped wooden stock, flintlock, curved grip, yoke and post. Moved just inside the rails so it fires over them
+- [x] **Deck barrels**: all wood, iron hoops kept, no coloured band
+- [x] **Deck barrels float on some navies**: they now stand on the quarterdeck whatever its height (it ignored each nation's castle height)
+- [x] **Bear navy**: same cause; its barrels were sunk into the tall castle
+- [x] Checked in editor renders: 3 player hulls and all 27 catalogue navies as Brigs, plus a few Sloops, Frigates and flagships. Tortoise shares these parts, so it changed too. Not played, mortar aim from the new spot and frame rate not tested. Still hidden by the animal bodies: the mortar under Tortoise's shell, the stern barrels on Spider and Octopus, the chase cannons on Whale
+
+**Dropped barrels**
+- [ ] Fire, Shrapnel and Oil barrels (`BarrelModel.cs`) share one colour, matching the deck barrels. (Check they still read apart in play some other way, e.g. the fuse, a mark or the effect)
+
+**Sea monsters**
+- [x] **Giant Whale boss** (`WhaleBoss.cs`): the head is bulgy, like a beluga; make it one smooth line with the body, like a sperm whale. Bigger whale fins. Keep the scars, weapons and barnacles (you love those). Done: one smooth head-to-tail loft, big paddle fins that move, wider flukes
+- [x] **Moby Dick summon** (`Summons.cs` WhaleStrike.BuildWhite): "this is no whale". Build it from the Giant Whale model instead, smaller, with some detail taken off. Done: shares the boss model, at 58% scale in white
+
+**World**
+- [x] **Haven island** (`WorldProps.cs` Haven()): too empty. Make it a pirate bay: harbour with docked ships, shops, a tavern. Done: `PirateBay.cs` (quay, tavern, two shops, crane, piers, a moored brig and sloop, rowing boats, houses). The quay, piers and moored ships are solid. Untested: enemy ships steering round it in a long run
+- [x] **Fort island** (`WorldProps.cs` FortIsland(), `Fort.cs`): looks like a Disney castle. Give it a military naval feel: low thick walls and bastions with cannons and mortars. Done: six walls, six arrowhead bastions (the same six guns fire), a blockhouse with a signal mast. The five yard mortars and the casemate guns are for show. The hitbox is 12 m high instead of 18, to match the lower walls
+
+**Clean-up**
+- [x] Remove the unused `Captain` model from `ShipKit.fbx` (`Tools/Blender/ship_kit.py`); the captain at the helm is the LowPolyPirate prefab
+- [x] Remove the unused FortBastion, FortGate, FortKeep and FortWall from `WorldKit.fbx` (`Tools/Blender/world_kit.py`). **Check first:** the brief lists them as used by Fort island; remove them only once the new fort no longer needs them
+- [ ] Re-capture the changed models in the Model Library and review them again
+
+**Damage variants (your note, 27 Dec)**
+
+The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, with shot holes, scorch, torn sails, broken rails, snapped topmasts, a list and smoke at the last stage) barely shows in the game camera. It needs to be obvious at a glance that a ship is hurt.
+- [x] Look at each stage from the real game camera, at battle distance, and note what can't be seen
+- [x] Bigger, darker shot holes and scorch, with splintered planks that stick out past the hull outline
+- [x] Smoke from stage 2 (thin), thicker and darker at 3 and 4; small fires on deck at stage 4
+- [x] Sails visibly shredded and hanging loose; a stronger list at stages 3 and 4, and lower in the water
+- [x] Darken or char the hull colour as health drops, so it reads even at long range
+- [x] Debris and loose planks floating behind a badly hurt ship
+- [x] Check it on big ships and within the frame budget: Rhino flagship looked right; 24-ship battle 4.93 ms (203 fps) against 4.54 ms (220 fps) before this work, and 5.31 ms (188 fps) with all 24 at stage 3-4 (`Naval/Stress Test (battered fleet)`)
+- [ ] Check it with two real machines in co-op. It uses only the health the host sends, and setting a ship's health through that same call worked, but two connected players were not tried
+
 ## Release
 
 - [ ] Co-op playtest of everything marked "untested" (waits for your friends): patch 3 items, the bug-review fixes, new bosses and towing

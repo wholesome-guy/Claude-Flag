@@ -6,18 +6,21 @@ namespace Naval
     /// <summary>
     /// Battle damage you can see. A ship's look steps through four stages as its hull is lost, and back again
     /// when it is repaired:
-    ///   1 (25% lost): a few shot holes with splintered edges, scorch marks on the hull and deck.
-    ///   2 (50% lost): more holes, torn sails, a broken stretch of the stern castle rail.
-    ///   3 (75% lost): the fore topmast snaps (upper yard, top sail and stays gone, a broken spar on deck),
-    ///                 more holes, the forecastle rail broken, all sails torn, a slight list.
-    ///   4 (90% lost): a second topmast gone, sails in tatters, holes everywhere, smoke, a heavy list.
+    ///   1 (25% lost): shot holes punched through the planking, splinters sticking out, scorched hull, a holed sail or two.
+    ///   2 (50% lost): more holes, sails torn, stern rail broken, thin smoke, sooty timber, the start of a lean.
+    ///   3 (75% lost): the fore topmast snaps (upper yard, top sail and stays gone, a broken spar on deck), holes in
+    ///                 the deck, sails in tatters, thick smoke, a clear lean, low in the water, planks adrift astern.
+    ///   4 (90% lost): a second topmast gone, sails shredded to strips, charred hull, black smoke, fires on deck, a
+    ///                 heavy lean with the deck near the water.
     /// Driven only by <see cref="Health.Normalized"/>, which every machine has (clients are told it by the host),
     /// so co-op players all see the same stage. The holes are placed from a seed made of the hull's own
     /// measurements, so they land in the same places on every machine too.
     ///
     /// Cost: one float compare per ship per frame. Everything is built the first time a stage is reached:
     /// one small overlay mesh per stage, one copy of each merged hull mesh (its triangles and a few vertices
-    /// are rewritten at stages 2 to 4), and a holed copy of each sail. Nothing is allocated per frame.
+    /// are rewritten at stages 2 to 4), and a holed copy of each sail. Nothing is allocated per frame. The darkened
+    /// timber materials are shared by every ship.
+    /// The lean and the settling move only the look: guns, colliders and steering hang off the ship itself.
     /// The meshes are owned by the ship (<see cref="MeshOwner"/>), so they go with it or with a hull rebuild.
     /// </summary>
     public class ShipDamageVisuals : MonoBehaviour
@@ -27,7 +30,7 @@ namespace Naval
         /// <summary>Repairs must climb this far past a line before the ship looks better (no flicker while regenerating).</summary>
         const float Hysteresis = 0.03f;
         /// <summary>Shot holes per stage (cumulative) and deck scorch marks per stage.</summary>
-        static readonly int[] HoleCount = { 0, 3, 6, 10, 15 };
+        static readonly int[] HoleCount = { 0, 5, 9, 14, 20 };
         static readonly int[] DeckScorchCount = { 0, 2, 3, 5, 7 };
 
         ShipBuilder builder;
@@ -61,14 +64,32 @@ namespace Naval
             public GameObject go;
             public Vector3 pivot;
             public Mesh original;
-            public readonly Mesh[] torn = new Mesh[3];
+            public readonly Mesh[] torn = new Mesh[4];
+            public Transform[] emblem;      // painted layers, taken down once the cloth behind them is in strips
+            public Vector3[] emblemScale;
         }
         readonly List<SailPart> sails = new();
         readonly List<GameObject> hiddenByMast = new();   // sails and the flag a snapped topmast took down
 
-        // ---- list and smoke ----
+        // ---- darkened timber ----
+        class Painted
+        {
+            public MeshRenderer r;
+            public Material[] clean;
+            public readonly Material[][] dark = new Material[5][];
+        }
+        readonly List<Painted> painted = new();
+        /// <summary>How much of its colour the timber keeps at each stage.</summary>
+        static readonly float[] Shade = { 1f, 0.94f, 0.84f, 0.7f, 0.54f };
+        static readonly Dictionary<(Material, int), Material> darkCache = new();
+        int shadeShown;
+
+        // ---- lean, settling, smoke, fire, wreckage ----
         Quaternion listTarget = Quaternion.identity;
-        ParticleSystem smoke;
+        float sinkTarget;
+        ParticleSystem smoke, wreckage;
+        readonly List<ParticleSystem> fires = new();
+        bool effectsStopped;
 
         int seed;
         float k;   // ship size factor (1 = the player's 34 m hull)
@@ -80,7 +101,7 @@ namespace Naval
             d.ModelBuilt(b, modelRoot);
         }
 
-        static Material scorchMat, holeMat, splinterMat;
+        static Material scorchMat, holeMat, splinterMat, emberMat;
 
         void ModelBuilt(ShipBuilder b, Transform modelRoot)
         {
@@ -92,9 +113,14 @@ namespace Naval
             merged.Clear();
             sails.Clear();
             hiddenByMast.Clear();
-            smoke = null;
+            painted.Clear();
+            fires.Clear();
+            smoke = wreckage = null;
             shownStage = -1;
+            shadeShown = 0;
+            effectsStopped = false;
             listTarget = Quaternion.identity;
+            sinkTarget = 0f;
 
             k = Mathf.Clamp(b.length / 34f, 0.6f, 1.9f);
             seed = Hash(b.length, b.beam, b.mastCount, (int)b.sailCut, b.cannonsPerSide);
@@ -105,13 +131,19 @@ namespace Naval
             {
                 scorchMat = ShipMaterials.Lit(new Color(0.07f, 0.05f, 0.04f), 0.05f, true);
                 holeMat = ShipMaterials.Lit(new Color(0.015f, 0.012f, 0.01f), 0.0f, true);
-                splinterMat = ShipMaterials.Lit(new Color(0.78f, 0.62f, 0.40f), 0.1f, true);   // fresh-broken wood
+                // Fresh-broken wood: glows a little so it still shows on the shaded side of a dark hull.
+                splinterMat = new Material(ShipMaterials.Lit(new Color(0.95f, 0.76f, 0.5f), 0.1f, true)) { name = "Splintered Wood" };
+                splinterMat.EnableKeyword("_EMISSION");
+                splinterMat.SetColor("_EmissionColor", new Color(0.26f, 0.19f, 0.11f));
+                emberMat = new Material(ShipMaterials.Lit(new Color(0.7f, 0.18f, 0.03f), 0f, true)) { name = "Hull Embers" };
+                emberMat.EnableKeyword("_EMISSION");
+                emberMat.SetColor("_EmissionColor", new Color(1.25f, 0.34f, 0.04f));
             }
             overlay = new GameObject("Battle Damage");
             overlay.transform.SetParent(root, false);
             overlayFilter = overlay.AddComponent<MeshFilter>();
             var r = overlay.AddComponent<MeshRenderer>();
-            r.sharedMaterials = new[] { scorchMat, holeMat, splinterMat };
+            r.sharedMaterials = new[] { scorchMat, holeMat, splinterMat, emberMat };
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             overlay.SetActive(false);
 
@@ -120,7 +152,21 @@ namespace Naval
                     merged.Add(new MergedPart { filter = mf, original = mf.sharedMesh });
             foreach (var s in b.Sails)
                 if (s && s.TryGetComponent(out MeshFilter sf) && sf.sharedMesh)
-                    sails.Add(new SailPart { filter = sf, go = s.gameObject, pivot = s.localPosition, original = sf.sharedMesh });
+                {
+                    var layers = new List<Transform>();
+                    foreach (var (t, _) in b.EmblemLayers) if (t && t.IsChildOf(s)) layers.Add(t);
+                    sails.Add(new SailPart
+                    {
+                        filter = sf, go = s.gameObject, pivot = s.localPosition, original = sf.sharedMesh,
+                        emblem = layers.ToArray(), emblemScale = layers.ConvertAll(t => t.localScale).ToArray(),
+                    });
+                }
+
+            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr == r || (b.Captain && mr.transform.IsChildOf(b.Captain))) continue;
+                painted.Add(new Painted { r = mr, clean = mr.sharedMaterials });
+            }
 
             if (health != null) Apply();   // a rebuilt hull keeps the damage it had
         }
@@ -150,9 +196,24 @@ namespace Naval
             if (s != stage) { stage = s; Apply(); }
             else if (shownStage != stage) Apply();
 
-            // Ease into (or out of) the list.
+            // Ease into (or out of) the lean, and settle in the water.
             if (root.localRotation != listTarget)
-                root.localRotation = Quaternion.RotateTowards(root.localRotation, listTarget, 1.5f * Time.deltaTime);
+                root.localRotation = Quaternion.RotateTowards(root.localRotation, listTarget, 2.5f * Time.deltaTime);
+            var at = root.localPosition;
+            if (at.y != sinkTarget)
+            {
+                at.y = Mathf.MoveTowards(at.y, sinkTarget, 0.25f * Time.deltaTime);
+                root.localPosition = at;
+            }
+
+            // Going down: the sea puts the fires out.
+            if (health.IsDead && !effectsStopped && root.position.y < OceanWaves.SeaLevel - builder.freeboard)
+            {
+                effectsStopped = true;
+                Run(smoke, false);
+                Run(wreckage, false);
+                foreach (var f in fires) Run(f, false);
+            }
         }
 
         /// <summary>Shows the current stage: overlay mesh, hull variant, sails, list and smoke.</summary>
@@ -173,20 +234,87 @@ namespace Naval
             ApplyMastObjects();
             ApplySails();
 
+            ApplyShade();
+
             float side = (seed & 1) == 0 ? 1f : -1f;
+            // Narrow hulls lean further before the rail goes under, so the angles suit every size.
             listTarget = stage switch
             {
-                3 => Quaternion.Euler(0f, 0f, 2.5f * side),
-                4 => Quaternion.Euler(1.5f, 0f, 4.5f * side),
+                2 => Quaternion.Euler(0f, 0f, 2f * side),
+                3 => Quaternion.Euler(1.5f, 0f, 5.5f * side),
+                4 => Quaternion.Euler(2.5f, 0f, 9f * side),
                 _ => Quaternion.identity,
             };
+            sinkTarget = -builder.freeboard * stage switch { 2 => 0.06f, 3 => 0.17f, 4 => 0.3f, _ => 0f };
 
-            if (stage >= 4 && smokeAllowed)
+            if (!smokeAllowed || effectsStopped) return;
+            if (stage >= 2 && smoke == null) smoke = MakeSmoke();
+            if (smoke)
             {
-                if (smoke == null) smoke = MakeSmoke();
-                if (smoke && !smoke.isEmitting) smoke.Play();
+                if (stage >= 2) SetSmoke(stage);
+                Run(smoke, stage >= 2);
             }
-            else if (smoke && smoke.isEmitting) smoke.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (stage >= 3 && wreckage == null) wreckage = MakeWreckage();
+            Run(wreckage, stage >= 3);
+            if (stage >= 4 && fires.Count == 0)
+            {
+                // One amidships and one aft; a third forward on the long hulls.
+                int n = builder.length > 30f ? 3 : 2;
+                for (int i = 0; i < n; i++)
+                {
+                    float zn = i switch { 0 => -0.12f, 1 => -0.45f, _ => 0.3f };
+                    float x = builder.beam * 0.2f * ((i & 1) == 0 ? side : -side);
+                    fires.Add(FX.CreateFire(root, new Vector3(x, builder.DeckY(zn) + 0.1f, builder.ZOf(zn)), 0.75f * Mathf.Min(k, 1.4f)));
+                }
+            }
+            foreach (var f in fires) Run(f, stage >= 4);
+        }
+
+        static void Run(ParticleSystem ps, bool on)
+        {
+            if (!ps) return;
+            if (on) { if (!ps.isPlaying || !ps.isEmitting) ps.Play(true); }
+            else ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
+        /// <summary>Soot and char: the timber darkens stage by stage (lamps keep glowing, cloth only gets a little grey).</summary>
+        void ApplyShade()
+        {
+            // A ghost ship already wears its own tinted copies of the materials.
+            if (shadeShown == stage || !smokeAllowed) return;
+            shadeShown = stage;
+            foreach (var p in painted)
+            {
+                if (!p.r) continue;
+                if (stage == 0) { p.r.sharedMaterials = p.clean; continue; }
+                if (p.dark[stage] == null)
+                {
+                    bool cloth = false;
+                    foreach (var s in sails) if (s.go == p.r.gameObject) { cloth = true; break; }
+                    float shade = cloth ? Mathf.Lerp(1f, Shade[stage], 0.35f) : Shade[stage];
+                    var set = new Material[p.clean.Length];
+                    for (int i = 0; i < set.Length; i++) set[i] = Darkened(p.clean[i], shade);
+                    p.dark[stage] = set;
+                }
+                p.r.sharedMaterials = p.dark[stage];
+            }
+        }
+
+        static Material Darkened(Material m, float shade)
+        {
+            if (m == null || m.IsKeywordEnabled("_EMISSION") || !m.HasProperty("_BaseColor")) return m;
+            var key = (m, Mathf.RoundToInt(shade * 100f));
+            if (darkCache.TryGetValue(key, out var d) && d != null) return d;
+            d = new Material(m) { name = m.name + " (charred)" };
+            var c = m.GetColor("_BaseColor");
+            // Towards soot rather than plain dimming: the colour greys as it darkens.
+            float grey = c.grayscale;
+            var soot = Color.Lerp(new Color(grey, grey * 0.95f, grey * 0.9f), c, 0.35f + 0.65f * shade) * shade;
+            soot.a = c.a;
+            d.SetColor("_BaseColor", soot);
+            d.SetColor("_Color", soot);
+            darkCache[key] = d;
+            return d;
         }
 
         // ================= snapped masts and broken rails =================
@@ -223,14 +351,16 @@ namespace Naval
             {
                 float side = (seed & 4) == 0 ? 1f : -1f;
                 float hw = builder.ForeRailHalfW;
-                var c = new Vector3(side * hw * 0.55f, builder.ForeRailY + 0.55f, builder.ForeRailZ);
-                boxes[n++] = new Bounds(c, new Vector3(hw * 0.9f, 1f, 0.8f));
+                var c = new Vector3(side * hw * 0.55f, builder.ForeRailY + 0.65f, builder.ForeRailZ);
+                boxes[n++] = new Bounds(c, new Vector3(hw * 0.9f, 0.8f, 0.8f));
             }
             return n;
         }
 
+        // The boxes start a little above the castle deck: a face goes if any corner is inside, so touching the deck
+        // would take its planks too.
         static Bounds RailBox(float side, float halfW, float y, float z0, float z1)
-            => new Bounds(new Vector3(side * halfW, y + 0.55f, (z0 + z1) * 0.5f), new Vector3(0.9f, 1f, z1 - z0));
+            => new Bounds(new Vector3(side * halfW, y + 0.65f, (z0 + z1) * 0.5f), new Vector3(0.9f, 0.8f, z1 - z0));
 
         static readonly Bounds[] railBoxes = new Bounds[4];
 
@@ -326,9 +456,10 @@ namespace Naval
                 if (sp.filter == null) continue;
                 int level = stage switch
                 {
-                    2 => i % 2 == 0 ? 1 : 0,
-                    3 => 1,
-                    4 => 2,
+                    1 => i % 3 == 0 ? 1 : 0,
+                    2 => i % 2 == 0 ? 2 : 1,
+                    3 => i % 2 == 0 ? 3 : 2,
+                    4 => 3,
                     _ => 0,
                 };
                 Mesh want = sp.original;
@@ -338,24 +469,34 @@ namespace Naval
                     want = sp.torn[level];
                 }
                 if (sp.filter.sharedMesh != want) sp.filter.sharedMesh = want;
+                // By scale: ShipController already switches the emblem renderers on and off by distance.
+                for (int e = 0; e < sp.emblem.Length; e++)
+                    if (sp.emblem[e]) sp.emblem[e].localScale = level >= 3 ? Vector3.zero : sp.emblemScale[e];
             }
         }
 
-        /// <summary>A copy of a sail with shot holes (level 1) or in tatters (level 2): cells of the cloth grid are left out.</summary>
+        /// <summary>A copy of a sail with shot holes (level 1), in tatters (2) or in strips (3): cells of the cloth grid are left out.</summary>
         static Mesh TearSail(Mesh src, int level, int seed)
         {
             var rng = new System.Random(seed);
             var uv = src.uv;
             var t = src.triangles;
-            int holes = level == 1 ? 2 : 5;
+            int holes = level switch { 1 => 3, 2 => 6, _ => 9 };
             var hu = new float[holes]; var hv = new float[holes]; var hr = new float[holes];
             for (int h = 0; h < holes; h++)
             {
                 hu[h] = 0.15f + 0.7f * (float)rng.NextDouble();
                 hv[h] = 0.2f + 0.65f * (float)rng.NextDouble();
-                hr[h] = (level == 1 ? 0.08f : 0.1f) + 0.06f * (float)rng.NextDouble();
+                hr[h] = (level == 1 ? 0.07f : 0.08f) + 0.07f * (float)rng.NextDouble();
             }
-            float slitU = 0.25f + 0.5f * (float)rng.NextDouble();
+            // Long rips up from the foot.
+            int slits = level switch { 1 => 0, 2 => 2, _ => 4 };
+            var su = new float[slits]; var sTop = new float[slits];
+            for (int i = 0; i < slits; i++)
+            {
+                su[i] = (i + 0.3f + 0.4f * (float)rng.NextDouble()) / slits;
+                sTop[i] = 0.4f + 0.45f * (float)rng.NextDouble();
+            }
             float ragPhase = (float)rng.NextDouble() * 10f;
 
             var keep = new List<int>(t.Length);
@@ -370,9 +511,11 @@ namespace Naval
                 }
                 if (level >= 2 && !gone)
                 {
-                    // A ragged foot and a long rip up from it.
-                    float rag = 0.08f + 0.14f * (0.5f + 0.5f * Mathf.Sin(c.x * 29f + ragPhase) * Mathf.Sin(c.x * 11f + ragPhase * 0.7f));
-                    gone = c.y < rag || (Mathf.Abs(c.x - slitU) < 0.045f && c.y < 0.55f);
+                    // A ragged foot, higher the worse it is, and rips that narrow towards their top.
+                    float wave = 0.5f + 0.5f * Mathf.Sin(c.x * 29f + ragPhase) * Mathf.Sin(c.x * 11f + ragPhase * 0.7f);
+                    gone = c.y < (level == 2 ? 0.08f + 0.16f * wave : 0.12f + 0.38f * wave);
+                    for (int q = 0; q < slits && !gone; q++)
+                        gone = c.y < sTop[q] && Mathf.Abs(c.x - su[q]) < 0.055f * (1.15f - c.y / sTop[q]);
                 }
                 if (!gone) { keep.Add(t[i]); keep.Add(t[i + 1]); keep.Add(t[i + 2]); }
             }
@@ -387,8 +530,8 @@ namespace Naval
 
         readonly List<Vector3> ov = new();
         readonly List<Vector3> on = new();
-        readonly List<int>[] ot = { new List<int>(), new List<int>(), new List<int>() };
-        const int Scorch = 0, Hole = 1, Splinter = 2;
+        readonly List<int>[] ot = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+        const int Scorch = 0, Hole = 1, Splinter = 2, Ember = 3;
 
         /// <summary>Everything painted on for a stage (each stage includes the ones before it).</summary>
         Mesh BuildOverlay(int st)
@@ -403,11 +546,13 @@ namespace Naval
             {
                 float side = h % 2 == 0 ? 1f : -1f;
                 if ((seed >> 3 & 1) == 1) side = -side;
-                float zn = Mathf.Lerp(-0.78f, 0.78f, (float)rng.NextDouble());
-                float top = b.Sheer(zn) - 0.4f;
-                float y = Mathf.Lerp(Mathf.Min(0.6f, top - 0.3f), top, (float)rng.NextDouble());
-                float r = (0.32f + 0.22f * (float)rng.NextDouble()) * k;
-                HullPatch(zn, y, side, r, rng);
+                // Spread along the side (a golden-ratio step), so the holes never bunch up and hide each other.
+                float along = Mathf.Repeat((h / 2) * 0.618f + (h % 2) * 0.31f + (seed % 97) / 97f, 1f);
+                float zn = Mathf.Lerp(-0.76f, 0.7f, along);
+                float top = b.Sheer(zn) - 0.5f * k;
+                float y = Mathf.Lerp(Mathf.Min(0.7f * k, top - 0.3f), top, (float)rng.NextDouble());
+                float r = (0.5f + 0.3f * (float)rng.NextDouble()) * k;
+                HullPatch(zn, y, side, r, st >= 4 && h % 3 == 0, rng);
             }
 
             // Scorched planks on the open deck.
@@ -416,7 +561,8 @@ namespace Naval
                 float zn = Mathf.Lerp(-0.45f, 0.4f, (float)rng.NextDouble());
                 float x = (float)(rng.NextDouble() - 0.5) * b.beam * 0.5f;
                 var c = new Vector3(x, b.DeckY(zn) + 0.06f, b.ZOf(zn));
-                Blob(c, Vector3.up, Vector3.forward, (0.6f + 0.5f * (float)rng.NextDouble()) * k, 9, 0.3f, Scorch, rng);
+                Blob(c, Vector3.up, Vector3.forward, (0.9f + 0.5f * (float)rng.NextDouble()) * k, 9, 0.3f, Scorch, rng);
+                if (st >= 3 && d % 2 == 0) DeckHole(c, 0.55f * k, rng);
             }
 
             // Broken rails: splinters standing up where the posts were.
@@ -429,7 +575,7 @@ namespace Naval
                     float f = sIdx / 3f;
                     var basePt = new Vector3(
                         Mathf.Lerp(bx.min.x, bx.max.x, bx.size.x > bx.size.z ? f : 0.5f),
-                        bx.min.y - 0.05f,
+                        bx.min.y - 0.25f,
                         Mathf.Lerp(bx.min.z, bx.max.z, bx.size.z >= bx.size.x ? f : 0.5f));
                     var dir = (Vector3.up + 0.4f * new Vector3((float)rng.NextDouble() - 0.5f, 0f, (float)rng.NextDouble() - 0.5f)).normalized;
                     Spike(basePt, dir, (0.35f + 0.35f * (float)rng.NextDouble()) * Mathf.Min(k, 1.3f), 0.07f, Splinter);
@@ -464,14 +610,14 @@ namespace Naval
             var mesh = new Mesh { name = "Battle Damage " + st };
             mesh.SetVertices(ov);
             mesh.SetNormals(on);
-            mesh.subMeshCount = 3;
-            for (int i = 0; i < 3; i++) mesh.SetTriangles(ot[i], i, false);
+            mesh.subMeshCount = 4;
+            for (int i = 0; i < 4; i++) mesh.SetTriangles(ot[i], i, false);
             mesh.RecalculateBounds();
             return mesh;
         }
 
         /// <summary>A hole on the hull side at (zn, y): scorch, the dark hole, and splinters around its rim.</summary>
-        void HullPatch(float zn, float y, float side, float r, System.Random rng)
+        void HullPatch(float zn, float y, float side, float r, bool burning, System.Random rng)
         {
             var b = builder;
             const float e = 0.02f;
@@ -484,15 +630,69 @@ namespace Naval
             if (n.x * side < 0f) n = -n;
             var p = new Vector3(side * x, y, b.ZOf(zn));
 
-            Blob(p + n * 0.05f, n, tz, r * 2.1f, 10, 0.35f, Scorch, rng);
-            Blob(p + n * 0.09f, n, tz, r, 8, 0.45f, Hole, rng);
-            int spikes = 5;
+            // Scorch, then a rim of fresh broken wood, then the dark hole: the pale rim is what reads at range.
+            HullBlob(zn, y, side, n, r * 2.2f, 0.06f, 11, 0.4f, Scorch, rng);
+            HullBlob(zn, y, side, n, r * 1.5f, 0.1f, 11, 0.6f, Splinter, rng);
+            HullBlob(zn, y, side, n, r, 0.14f, 9, 0.4f, Hole, rng);
+            if (burning) HullBlob(zn, y - r * 0.2f, side, n, r * 0.6f, 0.17f, 7, 0.6f, Ember, rng);
+            int spikes = 7;
+            float w = 0.1f * Mathf.Min(k, 1.5f);
             for (int i = 0; i < spikes; i++)
             {
                 float a = (i + (float)rng.NextDouble() * 0.6f) / spikes * Mathf.PI * 2f;
                 var radial = tz * Mathf.Cos(a) + Vector3.Cross(n, tz) * Mathf.Sin(a);
-                var dir = (n * 0.9f + radial * 0.6f).normalized;
-                Spike(p + n * 0.06f + radial * r * 0.9f, dir, (0.3f + 0.3f * (float)rng.NextDouble()) * Mathf.Min(k, 1.4f), 0.06f * Mathf.Min(k, 1.4f), Splinter);
+                var dir = (n * 0.8f + radial * 0.7f).normalized;
+                Spike(p + n * 0.05f + radial * r * 0.95f, dir, (0.5f + 0.6f * (float)rng.NextDouble()) * Mathf.Min(k, 1.5f), w, Splinter);
+            }
+            // A plank or two knocked loose, hanging across the hole.
+            if (rng.NextDouble() < 0.6)
+            {
+                var rot = Quaternion.LookRotation((tz + ty * ((float)rng.NextDouble() * 1.4f - 0.7f)).normalized, n);
+                Box(p + n * 0.3f + ty * r * 0.4f, rot * Quaternion.Euler(12f, 0f, 0f), new Vector3(0.24f, 0.09f, r * 2.3f), Splinter);
+            }
+        }
+
+        /// <summary>A ragged patch that follows the curve of the hull side, standing <paramref name="lift"/> off it.</summary>
+        void HullBlob(float zn, float y, float side, Vector3 n, float r, float lift, int points, float jag, int sub, System.Random rng)
+        {
+            var b = builder;
+            float half = b.length * 0.5f;
+            int b0 = ov.Count;
+            Vector3 At(float dz, float dy)
+            {
+                float zz = Mathf.Clamp(zn + dz / half, -0.97f, 0.97f);
+                float yy = Mathf.Min(y + dy, b.Sheer(zz) - 0.05f);
+                return new Vector3(side * b.ProfileX(zz, yy), yy, b.ZOf(zz)) + n * lift;
+            }
+            ov.Add(At(0f, 0f)); on.Add(n);
+            // Two rings, so a wide patch bends with the hull instead of cutting into it.
+            for (int ring = 0; ring < 2; ring++)
+                for (int i = 0; i < points; i++)
+                {
+                    float a = i / (float)points * Mathf.PI * 2f;
+                    float rr = ring == 0 ? r * 0.5f : r * (1f - jag * 0.5f + jag * (float)rng.NextDouble());
+                    ov.Add(At(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr)); on.Add(n);
+                }
+            var t = ot[sub];
+            for (int i = 0; i < points; i++)
+            {
+                int j = (i + 1) % points, i0 = b0 + 1 + i, j0 = b0 + 1 + j, i1 = i0 + points, j1 = j0 + points;
+                t.Add(b0); t.Add(i0); t.Add(j0);
+                t.Add(i0); t.Add(i1); t.Add(j1);
+                t.Add(i0); t.Add(j1); t.Add(j0);
+            }
+        }
+
+        /// <summary>A shot hole through the deck planks, splinters standing round it.</summary>
+        void DeckHole(Vector3 c, float r, System.Random rng)
+        {
+            Blob(c + Vector3.up * 0.03f, Vector3.up, Vector3.forward, r * 1.3f, 9, 0.5f, Splinter, rng);
+            Blob(c + Vector3.up * 0.06f, Vector3.up, Vector3.forward, r, 8, 0.4f, Hole, rng);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = (i + (float)rng.NextDouble() * 0.6f) / 5f * Mathf.PI * 2f;
+                var radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Spike(c + radial * r, (Vector3.up + radial * 0.5f).normalized, 0.4f + 0.4f * (float)rng.NextDouble(), 0.08f, Splinter);
             }
         }
 
@@ -556,7 +756,69 @@ namespace Naval
             }
         }
 
-        // ================= smoke =================
+        // ================= smoke and wreckage =================
+
+        /// <summary>Thin and grey at stage 2, thick at 3, black and tall at 4.</summary>
+        void SetSmoke(int st)
+        {
+            var main = smoke.main;
+            float dark = st switch { 2 => 0.36f, 3 => 0.18f, _ => 0.05f };
+            float alpha = st switch { 2 => 0.7f, 3 => 0.85f, _ => 1f };
+            float size = st switch { 2 => 0.9f, 3 => 1.4f, _ => 1.9f };
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(dark, dark * 0.95f, dark * 0.9f, alpha), new Color(dark + 0.12f, dark + 0.11f, dark + 0.1f, alpha * 0.85f));
+            main.startSize = new ParticleSystem.MinMaxCurve(2.2f * k * size, 3.6f * k * size);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f + st * 0.5f, 3f + st * 0.7f);
+            var em = smoke.emission;
+            em.rateOverTime = st switch { 2 => 5f, 3 => 8f, _ => 11f };
+        }
+
+        /// <summary>Broken planks left floating in the wake of a badly holed ship.</summary>
+        ParticleSystem MakeWreckage()
+        {
+            var b = builder;
+            var go = new GameObject("Wreckage Astern");
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = new Vector3(0f, 0.2f, b.ZOf(-0.8f));
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(9f, 13f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 1f);
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(0.35f * k, 0.65f * k);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(1.6f * k, 3.4f * k);
+            main.startSizeZ = 1f;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.6f, 0.43f, 0.25f), new Color(0.36f, 0.24f, 0.14f));
+            main.maxParticles = 26;
+            var em = ps.emission;
+            em.rateOverTime = 0.5f;
+            em.rateOverDistance = 0.16f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = b.beam * 0.6f;
+            var rol = ps.rotationOverLifetime;
+            rol.enabled = true;
+            rol.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
+            var lv = ps.limitVelocityOverLifetime;
+            lv.enabled = true;
+            lv.drag = 0.5f;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.8f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            r.sharedMaterial = FX.TrailMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.AddComponent<SurfaceParticles>().offset = 0.22f;
+            return ps;
+        }
 
         ParticleSystem MakeSmoke()
         {
@@ -572,12 +834,12 @@ namespace Naval
             main.duration = 5f;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(3f, 4.5f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 3f);
             main.startSize = new ParticleSystem.MinMaxCurve(2.2f * k, 3.6f * k);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.16f, 0.15f, 0.14f, 0.6f), new Color(0.3f, 0.28f, 0.26f, 0.5f));
-            main.maxParticles = 30;
+            main.maxParticles = 60;
             var em = ps.emission;
             em.rateOverTime = 5f;
             var shape = ps.shape;

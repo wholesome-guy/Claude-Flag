@@ -155,6 +155,33 @@ def tube(c, radius, height, thickness, material, verts=16):
     return o
 
 
+def lathe(origin, axis, profile, material, verts=20, cap=True):
+    """Surface of revolution: profile is a list of (distance along axis, radius), Unity coords."""
+    a = B(axis).normalized()
+    u = a.orthogonal().normalized()
+    v = a.cross(u)
+    o0 = B(origin)
+    me = bpy.data.meshes.new("lathe")
+    bm = bmesh.new()
+    rows = []
+    for t, r in profile:
+        rows.append([bm.verts.new(o0 + a * t + (u * math.cos(2 * math.pi * i / verts) + v * math.sin(2 * math.pi * i / verts)) * r)
+                     for i in range(verts)])
+    for lo, hi in zip(rows, rows[1:]):
+        for i in range(verts):
+            j = (i + 1) % verts
+            bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    if cap:
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("lathe", me)
+    bpy.context.collection.objects.link(o)
+    return _finish_prim(o, material)
+
+
 PIECES = []
 
 

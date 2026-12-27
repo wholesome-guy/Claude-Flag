@@ -406,37 +406,26 @@ namespace Naval
                 return true;
             }
 
-            /// <summary>The white whale: a blunt square head, a long tapering body, flukes and a pale scarred hide.</summary>
+            /// <summary>The white whale: the giant whale's own model in white, smaller and with the small details left
+            /// out, its tail hanging in the curve of the leap.</summary>
             static Transform BuildWhite()
             {
-                var root = new GameObject("Moby Dick").transform;
-                var hide = ShipMaterials.Lit(new Color(0.9f, 0.9f, 0.86f), 0.3f);
-                var scar = ShipMaterials.Lit(new Color(0.72f, 0.7f, 0.66f), 0.15f);
-                var dark = ShipMaterials.Lit(new Color(0.04f, 0.04f, 0.05f), 0.7f);
-                var tooth = ShipMaterials.Lit(new Color(0.97f, 0.94f, 0.85f), 0.3f);
-                var iron = ShipMaterials.Lit(new Color(0.25f, 0.17f, 0.12f), 0.35f);
-                // Forward is +z. The head is the blunt front third.
-                Part(root, ShipOrnaments.BlobMesh(3f, 0.95f, 0.9f), hide, new Vector3(0f, 0f, 5f), new Vector3(7f, 6.5f, 13f), Quaternion.identity);
-                Part(root, ShipOrnaments.BlobMesh(2.2f, 0.6f, 0.65f), hide, new Vector3(0f, -0.2f, -6f), new Vector3(6.2f, 5.6f, 18f), Quaternion.identity);
-                Part(root, ShipOrnaments.BlobMesh(2f, 0.5f, 0.5f), hide, new Vector3(0f, 0f, -15f), new Vector3(2.4f, 2.2f, 8f), Quaternion.identity);
-                // Lower jaw with a row of teeth.
-                Part(root, ShipOrnaments.BlobMesh(2.2f, 0.6f, 0.8f), scar, new Vector3(0f, -3f, 6.5f), new Vector3(2f, 1f, 9f), Quaternion.Euler(-6f, 0f, 0f));
-                for (int i = 0; i < 6; i++)
-                    for (int side = -1; side <= 1; side += 2)
-                        Part(root, ShipOrnaments.BlobMesh(2f, 0.5f, 0.5f), tooth, new Vector3(side * 0.6f, -2.3f, 3.5f + i * 1.1f), new Vector3(0.3f, 0.7f, 0.3f), Quaternion.identity);
-                for (int side = -1; side <= 1; side += 2)
+                var spine = new List<Transform>();
+                var z = new List<float>();
+                var fins = new List<Transform>();
+                var root = WhaleBoss.BuildModel(true, spine, z, fins, out _);
+                for (int i = 0; i < spine.Count; i++)
                 {
-                    Part(root, ShipOrnaments.BlobMesh(2f, 1f, 1f), dark, new Vector3(side * 3.1f, -0.8f, 4f), new Vector3(0.5f, 0.5f, 0.6f), Quaternion.identity);
-                    // Flippers and flukes.
-                    Part(root, ShipOrnaments.BlobMesh(2.4f, 0.5f, 0.3f), hide, new Vector3(side * 3.6f, -2.2f, 1f), new Vector3(4f, 0.4f, 2.2f), Quaternion.Euler(0f, side * 25f, side * -20f));
-                    Part(root, ShipOrnaments.BlobMesh(2.4f, 0.4f, 0.3f), hide, new Vector3(side * 3.2f, 0f, -19.5f), new Vector3(6.5f, 0.45f, 3.2f), Quaternion.Euler(0f, side * -30f, 0f));
-                    // Old harpoons and scars down the flank.
-                    Part(root, ShipOrnaments.BlobMesh(2f, 1f, 1f), scar, new Vector3(side * 3.15f, 1f, -2f - side), new Vector3(0.15f, 0.4f, 4f), Quaternion.Euler(0f, side * 6f, 0f));
+                    float k = Mathf.Clamp01((i - 4f) / 6f);
+                    spine[i].localPosition = new Vector3(0f, -5f * k * k, z[i]);
+                    spine[i].localRotation = Quaternion.Euler(-22f * k, 0f, 0f);
                 }
-                for (int i = 0; i < 3; i++)
-                    Part(root, ShipOrnaments.BlobMesh(2f, 1f, 1f), iron, new Vector3(-1f + i, 3.4f, -3f - i * 2.5f), new Vector3(0.18f, 3.5f, 0.18f), Quaternion.Euler(-35f + i * 10f, i * 20f, 0f));
+                for (int i = 0; i < fins.Count; i++) fins[i].localRotation = Quaternion.Euler(0f, 0f, i == 0 ? -18f : 18f);
+                root.localScale = Vector3.one * 0.58f;
                 return root;
             }
+
+            public override void Free() { WhaleBoss.FreeModel(rig); rig = null; }
         }
 
         /// <summary>A kraken arm rises beside the target, rears up and slams down across its deck.</summary>
@@ -647,17 +636,6 @@ namespace Naval
                     p.Owner = s.Owner.Health;
                 }
             }
-        }
-
-        static void Part(Transform parent, Mesh mesh, Material mat, Vector3 pos, Vector3 scale, Quaternion rot)
-        {
-            var go = new GameObject("Part");
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
-            go.transform.localRotation = rot;
-            go.transform.localScale = scale;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
         }
     }
 }

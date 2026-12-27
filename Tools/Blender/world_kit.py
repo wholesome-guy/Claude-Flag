@@ -1,5 +1,5 @@
 """
-Builds the world kit (rocks, islands, palms, lighthouse, fort pieces) and exports one FBX.
+Builds the world kit (rocks, islands, palms, lighthouse, naval battery, pirate bay) and exports one FBX.
 Pieces are written in Unity coordinates; WorldProps.cs places them and maps the material
 slots (rock, sand, grass, stone, roof...) to real materials.
 
@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit_common import *  # noqa: E402,F401,F403
-from kit_common import B, PIECES, _activate  # noqa: E402
+from kit_common import B, PIECES, _activate, _finish_prim  # noqa: E402
 from mathutils import noise  # noqa: E402
 
 OUT = out_path("WorldKit.fbx")
@@ -244,65 +244,466 @@ def lighthouse():
     return piece("Lighthouse", p, 30.0)
 
 
-def fort_wall(name, gate=False):
-    """24 long (x), 8 tall (y -4..4), outer face toward +z."""
+# ---------------------------------------------------------------- naval battery (the fort island)
+# Low, thick, sloping walls built to take cannon fire: no towers, no battlements, guns everywhere.
+
+
+def gun_barrel(p, x, y, z, s=1.0):
+    """A gun run out toward +z; (x, y, z) is where it leaves the wall."""
+    p.append(rod((x, y, z - 1.2 * s), (x, y, z + 1.0 * s), 0.34 * s, 0.26 * s, "iron", 12))
+    p.append(rod((x, y, z + 0.9 * s), (x, y, z + 1.2 * s), 0.29 * s, 0.33 * s, "iron", 12))
+    p.append(rod((x, y, z + 1.195 * s), (x, y, z + 1.21 * s), 0.19 * s, 0.19 * s, "dark", 10))
+
+
+def shot_pile(p, x, y, z, r=0.24):
+    for lvl, n in enumerate((3, 2, 1)):
+        for i in range(n):
+            for j in range(n):
+                o = (n - 1) * 0.5
+                p.append(ellip((x + (i - o) * 2 * r, y + r + lvl * r * 1.42, z + (j - o) * 2 * r), (r, r, r), "iron", 8, 6))
+
+
+def battery_wall(name, gate=False):
+    """A 24 m curtain wall, base at y = 0, wall walk at 5.6, outer face toward +z, guns run out of casemates."""
     p = []
-    bottom = [(-12.05, -4, -1.7), (12.05, -4, -1.7), (12.05, -4, 1.7), (-12.05, -4, 1.7)]
-    top = [(-12.05, 4, -1.3), (12.05, 4, -1.3), (12.05, 4, 1.3), (-12.05, 4, 1.3)]
-    p.append(hexa(bottom, top, "stone", bevel=0.08))
-    p.append(obox((0, -3.2, 0), (24.2, 0.8, 3.7), "stoneDark", bevel=0.05))
-    p.append(obox((0, 1.2, 0), (24.15, 0.35, 3.0), "stoneDark", bevel=0.03))
-    p.append(obox((0, 4.1, 0), (24.1, 0.25, 2.8), "stoneDark"))
-    for k in range(11):
-        x = -11 + k * 2.2
-        p.append(obox((x, 4.8, 1.0), (1.2, 1.3, 0.7), "stone", bevel=0.06))
-    for x in (-8.0, -3.0, 3.0, 8.0):
-        if gate and abs(x) < 4:
+    p.append(hexa([(-12.2, -3, -2.6), (12.2, -3, -2.6), (12.2, -3, 3.4), (-12.2, -3, 3.4)],
+                  [(-12.2, 5.4, -2.2), (12.2, 5.4, -2.2), (12.2, 5.4, 1.9), (-12.2, 5.4, 1.9)], "stone", bevel=0.06))
+    p.append(hexa([(-12.2, -3, 3.2), (12.2, -3, 3.2), (12.2, -3, 4.1), (-12.2, -3, 4.1)],
+                  [(-12.2, 1.1, 2.6), (12.2, 1.1, 2.6), (12.2, 1.1, 3.1), (-12.2, 1.1, 3.1)], "stoneDark", bevel=0.05))
+    p.append(obox((0, 5.5, -0.1), (24.4, 0.3, 4.5), "stoneDark", bevel=0.04))
+    # A thick sloping parapet with splayed gaps, not merlons.
+    for x0, x1 in ((-12.2, -8.4), (-6.8, -0.8), (0.8, 6.8), (8.4, 12.2)):
+        p.append(hexa([(x0, 5.6, 0.4), (x1, 5.6, 0.4), (x1, 5.6, 2.0), (x0, 5.6, 2.0)],
+                      [(x0 + 0.15, 6.7, 0.5), (x1 - 0.15, 6.7, 0.5), (x1 - 0.15, 6.35, 1.6), (x0 + 0.15, 6.35, 1.6)], "stone", bevel=0.05))
+    for x in (-7.6, 0.0, 7.6):
+        if gate and x == 0.0:
             continue
-        p.append(obox((x, 2.4, 1.36), (0.35, 1.3, 0.1), "dark"))
+        # Casemate: a dark opening with a stone frame and a gun run out of it.
+        z = 2.45
+        p.append(obox((x, 2.9, z), (2.2, 1.7, 0.7), "dark"))
+        p.append(obox((x, 3.95, z + 0.12), (2.9, 0.42, 0.8), "stoneDark", bevel=0.04))
+        p.append(obox((x, 1.92, z + 0.3), (2.9, 0.36, 0.9), "stoneDark", bevel=0.04))
+        for s in (-1, 1):
+            p.append(obox((x + s * 1.28, 2.95, z + 0.16), (0.4, 1.8, 0.8), "stoneDark", bevel=0.04))
+        gun_barrel(p, x, 2.75, z + 0.7, 1.15)
+    for x in (-3.8, 3.8):  # buttresses
+        p.append(hexa([(x - 0.8, -3, 2.8), (x + 0.8, -3, 2.8), (x + 0.8, -3, 4.5), (x - 0.8, -3, 4.5)],
+                      [(x - 0.6, 5.2, 1.6), (x + 0.6, 5.2, 1.6), (x + 0.6, 5.2, 2.3), (x - 0.6, 5.2, 2.3)], "stoneDark", bevel=0.05))
     if gate:
-        p.append(obox((0, -1.6, 1.55), (4.0, 4.4, 0.3), "stoneDark", bevel=0.05))
-        p.append(obox((0, -1.8, 1.72), (3.0, 4.0, 0.1), "dark"))
-        for s in (-0.75, 0.75):
-            p.append(obox((s, -1.9, 1.78), (1.4, 3.6, 0.12), "wood", bevel=0.03))
-        for y in (-3.0, -1.0):
-            p.append(obox((0, y, 1.85), (2.9, 0.18, 0.06), "iron"))
+        p.append(obox((0, 1.7, 3.0), (5.2, 5.2, 1.5), "stoneDark", bevel=0.08))
+        p.append(obox((0, 1.3, 3.75), (3.6, 4.0, 0.12), "dark"))
+        for s in (-1, 1):
+            p.append(obox((s * 0.88, 1.2, 3.85), (1.68, 3.8, 0.16), "wood", bevel=0.03))
+            for y in (0.0, 1.3, 2.6):
+                p.append(obox((s * 0.88, y, 3.95), (1.68, 0.18, 0.08), "iron"))
+        p.append(obox((0, 4.75, 3.4), (4.0, 0.7, 0.8), "stone", bevel=0.05))
+        for s in (-1, 1):  # an anchor plate and lanterns either side
+            p.append(obox((s * 2.2, 3.2, 3.95), (0.34, 0.5, 0.34), "glow"))
+            p.append(obox((s * 2.2, 3.52, 3.95), (0.44, 0.1, 0.44), "iron"))
+        p.append(ring((0, 4.95, 3.86), (0, 0, 1), 0.2, 0.05, "iron", 12, 5))
+        p.append(rod((0, 4.2, 3.86), (0, 4.8, 3.86), 0.06, 0.06, "iron", 6))
     return piece(name, p, 25.0)
 
 
-def fort_bastion():
-    """Round gun tower: y -5..5 like the old cylinder; gun deck floor at y 5.2."""
+def battery_bastion():
+    """An arrowhead gun platform, base y = 0, deck at 6.6; its point faces +z. The gun stands over a low parapet."""
     p = []
-    p.append(rod((0, -5, 0), (0, 4.3, 0), 3.95, 3.55, "stone", 16))
-    p.append(rod((0, -5, 0), (0, -4.0, 0), 4.15, 4.05, "stoneDark", 16))
-    p.append(rod((0, 4.3, 0), (0, 5.2, 0), 3.6, 3.95, "stoneDark", 16))
-    p.append(rod((0, 5.2, 0), (0, 5.4, 0), 3.95, 3.95, "stoneDark", 16))
-    merlons(p, 3.7, 5.4, 1.1, 8, 1.3, 0.5, "stone")
+    out = [(0, 6.6), (5.2, 1.6), (4.0, -3.8), (-4.0, -3.8), (-5.2, 1.6)]
+
+    def ringpts(k, y):
+        return [(x * k, y, z * k) for x, z in out]
+
+    def slab(k0, y0, k1, y1, m):
+        me = bpy.data.meshes.new("slab")
+        bm = bmesh.new()
+        lo = [bm.verts.new(B(q)) for q in ringpts(k0, y0)]
+        hi = [bm.verts.new(B(q)) for q in ringpts(k1, y1)]
+        bm.faces.new(lo)
+        bm.faces.new(hi)
+        for i in range(5):
+            j = (i + 1) % 5
+            bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new("slab", me)
+        bpy.context.collection.objects.link(o)
+        return _finish_prim(o, m)
+    p.append(slab(1.28, -3, 1.0, 6.2, "stone"))
+    p.append(slab(1.36, -3, 1.22, 0.9, "stoneDark"))
+    p.append(slab(1.05, 6.1, 1.05, 6.6, "stoneDark"))
+    # Low parapet along the four outer sides; the gun fires over it.
+    for i, j in ((0, 1), (1, 2), (3, 4), (4, 0)):
+        a, b = Vector(out[i]), Vector(out[j])
+        m = (a + b) * 0.5 * 0.94
+        d = (b - a).normalized()
+        n = Vector((d[1], -d[0]))
+        if n.dot(m) < 0:
+            n = -n
+        p.append(obox((m[0], 6.95, m[1]), ((b - a).length * 0.93, 0.75, 0.9), "stone", fwd=(n[0], 0, n[1]), bevel=0.06))
+    # A gun poking from each flank, below the deck.
+    for s in (-1, 1):
+        a, b = Vector((0, 6.6)), Vector((s * 5.2, 1.6))
+        m = (a + b) * 0.5 * 1.08
+        d = (b - a).normalized()
+        n = Vector((d[1] * -s, d[0] * s))
+        if n.dot(m) < 0:
+            n = -n
+        p.append(obox((m[0], 3.2, m[1]), (1.8, 1.4, 0.5), "dark", fwd=(n[0], 0, n[1])))
+        p.append(obox((m[0], 4.05, m[1]), (2.4, 0.35, 0.8), "stoneDark", fwd=(n[0], 0, n[1]), bevel=0.04))
+        q = m + n * 0.2
+        p.append(rod((q[0], 3.1, q[1]), (q[0] + n[0] * 1.3, 3.1, q[1] + n[1] * 1.3), 0.34, 0.3, "iron", 12))
+        p.append(rod((q[0] + n[0] * 1.29, 3.1, q[1] + n[1] * 1.29), (q[0] + n[0] * 1.31, 3.1, q[1] + n[1] * 1.31), 0.19, 0.19, "dark", 10))
+    shot_pile(p, -2.4, 6.6, -2.4)
+    p.append(rod((2.5, 6.6, -2.5), (2.5, 7.6, -2.5), 0.4, 0.4, "wood", 12))
+    p.append(rod((2.5, 6.8, -2.5), (2.5, 6.9, -2.5), 0.43, 0.43, "iron", 12))
+    p.append(rod((2.5, 7.3, -2.5), (2.5, 7.4, -2.5), 0.43, 0.43, "iron", 12))
+    return piece("BatteryBastion", p, 25.0)
+
+
+def battery_keep():
+    """The blockhouse: a squat gun house (deck at 9.5) with a signal mast like a ship's (top at 27)."""
+    p = []
+
+    def tier(h0, h1, w0, w1, m, bv=0.08):
+        p.append(hexa([(-w0, h0, -w0), (w0, h0, -w0), (w0, h0, w0), (-w0, h0, w0)],
+                      [(-w1, h1, -w1), (w1, h1, -w1), (w1, h1, w1), (-w1, h1, w1)], m, bevel=bv))
+    tier(-2, 9.0, 6.9, 5.7, "stone")
+    tier(-2, 1.6, 7.3, 6.9, "stoneDark")
+    tier(9.0, 9.5, 6.2, 6.2, "stoneDark", 0.04)
+    for s in (-1, 1):
+        for ax in (0, 1):
+            for t in (-1, 1):  # corner parapet blocks with wide gun gaps between
+                c = (s * 5.7, 10.0, t * 4.1) if ax else (t * 4.1, 10.0, s * 5.7)
+                p.append(obox(c, (1.0, 1.1, 3.6) if ax else (3.6, 1.1, 1.0), "stone", bevel=0.06))
     for k in range(4):
-        a = k / 4 * math.tau + math.pi / 4
-        p.append(obox((math.cos(a) * 3.62, 1.0, math.sin(a) * 3.62), (0.35, 1.2, 0.1), "dark", fwd=(math.cos(a), 0, math.sin(a))))
-    return piece("FortBastion", p, 30.0)
+        a = k * math.pi / 2
+        f = (math.sin(a), 0, math.cos(a))
+        r = (math.cos(a), 0, -math.sin(a))
+        for x in (-2.6, 2.6):  # two gun ports a side
+            c = (f[0] * 6.12 + r[0] * x, 5.6, f[2] * 6.12 + r[2] * x)
+            p.append(obox(c, (1.7, 1.3, 0.5), "dark", fwd=f))
+            p.append(obox((c[0], 6.45, c[2]), (2.3, 0.32, 0.8), "stoneDark", fwd=f, bevel=0.03))
+            p.append(rod((c[0], 5.5, c[2]), (c[0] + f[0] * 1.35, 5.5, c[2] + f[2] * 1.35), 0.32, 0.27, "iron", 12))
+            p.append(rod((c[0] + f[0] * 1.34, 5.5, c[2] + f[2] * 1.34), (c[0] + f[0] * 1.36, 5.5, c[2] + f[2] * 1.36), 0.17, 0.17, "dark", 10))
+        # A gun on the roof in each gap.
+        o = (f[0] * 4.7, 10.25, f[2] * 4.7)
+        p.append(rod((o[0] - f[0] * 0.9, o[1], o[2] - f[2] * 0.9), (o[0] + f[0] * 1.9, o[1], o[2] + f[2] * 1.9), 0.34, 0.26, "iron", 12))
+        p.append(obox((o[0] - f[0] * 0.1, 9.8, o[2] - f[2] * 0.1), (0.8, 0.6, 1.6), "wood", fwd=f, bevel=0.03))
+    p.append(obox((0, 1.4, 6.85), (2.2, 3.2, 0.5), "stoneDark", bevel=0.05))
+    p.append(obox((0, 1.2, 7.1), (1.6, 2.7, 0.2), "wood", bevel=0.03))
+    # Signal mast with a yard, stays and a crow's nest.
+    p.append(rod((0, 9.5, 0), (0, 27, 0), 0.38, 0.16, "bark", 10))
+    p.append(rod((-4.2, 20.5, 0.3), (4.2, 20.5, 0.3), 0.15, 0.15, "bark", 8))
+    p.append(rod((0, 16.6, 0), (0, 17.1, 0), 1.1, 1.35, "wood", 12))
+    p.append(tube((0, 17.1, 0), 1.35, 0.9, 0.1, "wood", 12))
+    for s in (-1, 1):
+        for t in (-1, 1):
+            p.append(rod((0.1 * s, 19.5, 0.1 * t), (5.2 * s, 9.6, 5.2 * t), 0.05, 0.05, "dark", 5))
+    for s in (-1, 1):  # strings of signal flags from the yard ends
+        for i in range(4):
+            y = 19.7 - i * 1.55
+            p.append(obox((s * (4.0 - i * 0.12), y, 0.3), (1.15, 1.0, 0.06), ("red", "white", "blue", "yellow")[(i + (s > 0)) % 4]))
+        p.append(rod((s * 4.1, 20.5, 0.3), (s * 3.5, 9.8, 0.3), 0.035, 0.035, "dark", 4))
+    return piece("BatteryKeep", p, 25.0)
 
 
-def fort_keep():
-    """Central keep, origin at its base: walls to 18, parapet to 20, turret roof to 27."""
+def gable(p, w, d, y0, h, rise, wall, roof, over=0.6, ridge_x=True, post="barkDark"):
+    """A timber-framed house body: ridge along x (or z), front toward +z."""
+    p.append(obox((0, y0 + h * 0.5, 0), (w, h, d), wall, bevel=0.03))
+    a, b = (w, d) if ridge_x else (d, w)
+    fw = (0, 0, 1) if ridge_x else (1, 0, 0)
+
+    def pt(u, y, v):  # u along the ridge, v across it
+        return (u, y, v) if ridge_x else (v, y, u)
+    top = y0 + h
+    p.append(hexa([pt(-a / 2, top, -b / 2), pt(a / 2, top, -b / 2), pt(a / 2, top, b / 2), pt(-a / 2, top, b / 2)],
+                  [pt(-a / 2, top + rise, -0.04), pt(a / 2, top + rise, -0.04), pt(a / 2, top + rise, 0.04), pt(-a / 2, top + rise, 0.04)], wall))
+    sl = math.hypot(b / 2, rise)
+    for s in (-1, 1):
+        along = Vector((0, -rise, s * b / 2)).normalized()
+        n = Vector((0, b / 2, s * rise)).normalized()
+        L = sl + over
+        c = Vector((0, top + rise, 0)) + along * (L * 0.5) + n * 0.14
+        if ridge_x:
+            p.append(obox((0, c[1], c[2]), (a + over * 2, 0.26, L), roof, up=tuple(n), fwd=tuple(along), bevel=0.03))
+        else:
+            p.append(obox((c[2], c[1], 0), (a + over * 2, 0.26, L), roof, up=(n[2], n[1], 0), fwd=(along[2], along[1], 0), bevel=0.03))
+    p.append(obox(pt(0, top + rise + 0.22, 0), (a + over * 2 + 0.1, 0.24, 0.5) if ridge_x else (0.5, 0.24, a + over * 2 + 0.1), post, bevel=0.03))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.append(obox((sx * w / 2, y0 + h / 2, sz * d / 2), (0.3, h, 0.3), post))
+    for sz in (-1, 1):
+        p.append(obox((0, top - 0.1, sz * d / 2), (w, 0.26, 0.2), post))
+        p.append(obox((0, y0 + 0.13, sz * d / 2), (w, 0.26, 0.2), post))
+
+
+def window(p, x, y, z, w=1.0, h=1.1, side=None):
+    if side:
+        f, sz = (side, 0, 0), 0
+        p.append(obox((x, y, z), (w, h, 0.14), "glow", fwd=f))
+        for t in (-1, 1):
+            p.append(obox((x + side * 0.04, y, z + t * (w / 2 + 0.05)), (0.14, h + 0.2, 0.2), "barkDark", fwd=f))
+        return
+    p.append(obox((x, y, z), (w, h, 0.14), "glow"))
+    p.append(obox((x, y, z + 0.06), (0.09, h, 0.1), "barkDark"))
+    p.append(obox((x, y, z + 0.06), (w, 0.09, 0.1), "barkDark"))
+    for t in (-1, 1):
+        p.append(obox((x + t * (w / 2 + 0.24), y, z + 0.05), (0.42, h + 0.1, 0.1), "wood", bevel=0.02))
+    p.append(obox((x, y - h / 2 - 0.1, z + 0.12), (w + 0.3, 0.14, 0.3), "barkDark"))
+
+
+def door(p, x, y, z, w=1.5, h=2.5):
+    p.append(obox((x, y + h / 2, z), (w + 0.4, h + 0.25, 0.16), "barkDark"))
+    p.append(obox((x, y + h / 2, z + 0.07), (w, h, 0.14), "wood", bevel=0.02))
+    for t in (0.25, 0.75):
+        p.append(obox((x, y + h * t, z + 0.16), (w, 0.12, 0.06), "iron"))
+
+
+def lantern(p, x, y, z):
+    p.append(obox((x, y, z), (0.3, 0.42, 0.3), "glow"))
+    p.append(obox((x, y + 0.27, z), (0.42, 0.1, 0.42), "iron"))
+    p.append(obox((x, y - 0.25, z), (0.36, 0.08, 0.36), "iron"))
+
+
+def barrel(p, x, y, z, r=0.42, h=1.1):
+    p.append(rod((x, y, z), (x, y + h * 0.5, z), r * 0.84, r, "wood", 12))
+    p.append(rod((x, y + h * 0.5, z), (x, y + h, z), r, r * 0.84, "wood", 12))
+    for t in (0.18, 0.8):
+        p.append(rod((x, y + h * t, z), (x, y + h * t + 0.08, z), r * 0.97, r * 0.97, "iron", 12))
+
+
+def crate(p, x, y, z, s=1.0, yaw=0.0):
+    f = (math.sin(yaw), 0, math.cos(yaw))
+    p.append(obox((x, y + s / 2, z), (s, s, s), "bark", fwd=f, bevel=0.02))
+    for t in (0.08, 0.92):
+        p.append(obox((x, y + s * t, z), (s * 1.06, s * 0.14, s * 1.06), "barkDark", fwd=f))
+
+
+def skull(p, c, s, m="white"):
+    x, y, z = c
+    p.append(ellip((x, y + 0.1 * s, z), (0.5 * s, 0.48 * s, 0.16 * s), m, 14, 8))
+    p.append(obox((x, y - 0.38 * s, z), (0.5 * s, 0.36 * s, 0.2 * s), m, bevel=0.04 * s))
+    for t in (-1, 1):
+        p.append(ellip((x + t * 0.19 * s, y + 0.06 * s, z + 0.13 * s), (0.13 * s, 0.15 * s, 0.08 * s), "dark", 10, 6))
+        p.append(rod((x - 0.75 * s * t, y - 0.7 * s, z - 0.05 * s), (x + 0.75 * s * t, y + 0.0 * s - 0.1 * s, z - 0.05 * s), 0.08 * s, 0.08 * s, m, 8))
+
+
+def bay_tavern():
+    """The tavern: two storeys, the upper one jutting over a porch; base y = 0, front +z, 13 x 9 m."""
     p = []
-    p.append(rod((0, 0, 0), (0, 17.0, 0), 6.3, 5.8, "stone", 20))
-    p.append(rod((0, 0, 0), (0, 1.2, 0), 6.6, 6.5, "stoneDark", 20))
-    for y in (6.0, 11.5):
-        p.append(rod((0, y, 0), (0, y + 0.4, 0), 6.25 - 0.5 * y / 17, 6.2 - 0.5 * y / 17, "stoneDark", 20))
-    p.append(rod((0, 17.0, 0), (0, 18.2, 0), 5.85, 6.6, "stoneDark", 20))
-    merlons(p, 6.3, 18.2, 1.4, 12, 1.6, 0.6, "stone")
-    for k in range(5):
-        a = k / 5 * math.tau + 0.3
-        for y in (8.5, 14.0):
-            rr = 6.3 - 0.5 * y / 17
-            p.append(obox((math.cos(a) * rr, y, math.sin(a) * rr), (0.6, 1.4, 0.25), "glow", fwd=(math.cos(a), 0, math.sin(a))))
-    p.append(obox((0, 1.6, 6.3), (2.2, 3.2, 0.4), "wood", bevel=0.05))
-    p.append(rod((0, 18.2, 0), (0, 22.5, 0), 2.2, 2.0, "stone", 12))
-    p.append(rod((0, 22.5, 0), (0, 27.0, 0), 2.8, 0.15, "roof", 12))
-    return piece("FortKeep", p, 30.0)
+    p.append(obox((0, -0.6, 0), (12.6, 1.6, 8.6), "stoneDark", bevel=0.05))
+    parts = []
+    gable(parts, 12, 8, 0.2, 3.4, 0.02, "stone", "barkDark", over=0.0)
+    p += parts
+    up = []
+    gable(up, 13, 9.4, 3.7, 3.2, 3.8, "plaster", "roof", over=0.7)
+    p += up
+    for x in (-4.2, -1.5, 1.5, 4.2):  # half-timber framing
+        p.append(obox((x, 5.3, 4.74), (0.24, 3.2, 0.14), "barkDark"))
+    for x in (-5.4, 5.4):
+        p.append(obox((x, 5.3, 4.74), (0.22, 3.6, 0.13), "barkDark", up=(0.42 * (1 if x < 0 else -1), 0.9, 0)))
+    for x in (-3.0, 0.0, 3.0):
+        window(p, x, 5.4, 4.76, 1.1, 1.3)
+    for x in (-4.0, 4.0):
+        window(p, x, 2.0, 4.06, 1.5, 1.3)
+    door(p, 0, 0.2, 4.06, 2.0, 2.8)
+    # Porch: posts under the jut and steps.
+    for x in (-6.0, -2.2, 2.2, 6.0):
+        p.append(obox((x, 1.9, 5.7), (0.3, 3.6, 0.3), "barkDark"))
+    p.append(obox((0, 3.75, 5.1), (13.2, 0.25, 1.9), "wood", bevel=0.03))
+    p.append(obox((0, 0.05, 5.2), (13.0, 0.3, 2.4), "wood", bevel=0.03))
+    p.append(obox((0, 4.75, 6.0), (13.2, 0.14, 0.14), "bark"))
+    for i in range(14):
+        p.append(obox((-6.5 + i, 4.3, 6.0), (0.12, 0.9, 0.12), "bark"))
+    for x in (-2.2, 2.2):
+        lantern(p, x, 3.1, 5.95)
+    # Dormer, chimney and the skull over the balcony.
+    p.append(obox((-4.4, 9.4, -1.6), (1.3, 4.6, 1.3), "stoneDark", bevel=0.05))
+    p.append(obox((-4.4, 11.8, -1.6), (1.6, 0.35, 1.6), "stone", bevel=0.04))
+    p.append(obox((0, 8.6, 2.9), (2.2, 2.2, 2.0), "plaster"))
+    for s in (-1, 1):
+        p.append(obox((s * 0.75, 10.05, 3.0), (1.9, 0.2, 2.5), "roof", up=(s * 0.6, 0.8, 0)))
+    window(p, 0, 8.6, 3.93, 1.0, 1.0)
+    skull(p, (0, 7.35, 4.95), 0.95)
+    # Hanging sign: a foaming mug.
+    p.append(obox((6.9, 5.2, 4.9), (2.2, 0.16, 0.16), "iron"))
+    p.append(obox((7.2, 4.1, 4.9), (1.5, 1.6, 0.16), "wood", bevel=0.03))
+    for z in (4.99, 4.81):
+        p.append(obox((7.15, 3.95, z), (0.62, 0.85, 0.06), "yellow"))
+        p.append(obox((7.15, 4.45, z), (0.76, 0.26, 0.07), "white", bevel=0.02))
+        p.append(ring((7.55, 3.95, z), (0, 0, 1), 0.22, 0.05, "yellow", 12, 5))
+    for x in (6.8, 7.6):
+        p.append(rod((x, 4.9, 4.9), (x, 5.2, 4.9), 0.03, 0.03, "iron", 5))
+    barrel(p, -5.0, 0.2, 5.4)
+    barrel(p, -4.1, 0.2, 5.5)
+    barrel(p, 5.1, 0.2, 5.4)
+    for s in (-1, 1):
+        window(p, s * 6.52, 5.4, 0.5, 1.2, 1.3, side=s)
+    return piece("BayTavern", p, 25.0)
 
+
+def bay_shop(name, roof, a1, sign):
+    """A market shop with a striped awning over an open counter; front +z, 7 x 6 m."""
+    p = []
+    p.append(obox((0, -0.6, 0), (7.4, 1.5, 6.4), "stoneDark", bevel=0.04))
+    body = []
+    gable(body, 7, 6, 0.1, 3.6, 2.8, "plaster" if sign != "anchor" else "bark", roof, over=0.6, ridge_x=False)
+    p += body
+    door(p, 2.2, 0.1, 3.05, 1.3, 2.4)
+    p.append(obox((-1.1, 1.85, 3.02), (3.6, 1.7, 0.16), "dark"))
+    p.append(obox((-1.1, 0.95, 3.5), (3.9, 0.18, 1.1), "wood", bevel=0.02))
+    p.append(obox((-1.1, 0.5, 3.4), (3.6, 0.9, 0.7), "barkDark"))
+    # Goods on the counter.
+    for i, m in enumerate(("red", "yellow", "leaf", "yellow", "red")):
+        p.append(ellip((-2.5 + i * 0.7, 1.22, 3.55), (0.26, 0.2, 0.26), m, 8, 5))
+    # Awning in stripes on two poles.
+    n = 7
+    for i in range(n):
+        x = -3.0 + (i + 0.5) * 3.9 / n
+        p.append(obox((x, 2.95, 4.05), (3.9 / n + 0.01, 0.1, 2.2), a1 if i % 2 == 0 else "white", up=(0, 0.94, 0.34), fwd=(0, -0.34, 0.94)))
+        p.append(obox((x, 2.42, 5.08), (3.9 / n + 0.01, 0.42, 0.07), a1 if i % 2 == 0 else "white"))
+    for x in (-3.0, 0.9):
+        p.append(rod((x, 0.0, 5.0), (x, 2.6, 5.0), 0.08, 0.08, "bark", 6))
+    window(p, 0, 4.9, 3.06, 1.0, 1.0)
+    # Sign over the gable.
+    if sign == "anchor":
+        z = 3.5
+        p.append(rod((2.2, 3.0, z), (2.2, 4.5, z), 0.09, 0.09, "iron", 8))
+        p.append(ring((2.2, 4.68, z), (0, 0, 1), 0.18, 0.05, "iron", 12, 5))
+        p.append(rod((1.75, 4.2, z), (2.65, 4.2, z), 0.07, 0.07, "iron", 8))
+        for s in (-1, 1):
+            p.append(rod((2.2, 3.0, z), (2.2 + s * 0.62, 3.35, z), 0.09, 0.05, "iron", 8))
+    else:
+        p.append(obox((2.2, 3.4, 3.35), (1.7, 0.9, 0.14), "wood", bevel=0.03))
+        for i in range(3):
+            p.append(rod((1.75 + i * 0.45, 3.4, 3.42), (1.75 + i * 0.45, 3.4, 3.47), 0.17, 0.17, "yellow", 12))
+    crate(p, 3.0, 0.0, 4.4, 0.9, 0.3)
+    barrel(p, -3.6, 0.0, 3.7)
+    return piece(name, p, 25.0)
+
+
+def bay_house():
+    """A crooked little hillside house on stilts, front +z, 5.5 x 5 m; the stilts go down 4 m."""
+    p = []
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.append(rod((sx * 2.4, -4, sz * 2.2), (sx * 2.4, 0.2, sz * 2.2), 0.2, 0.18, "barkDark", 8))
+    p.append(obox((0, 0.1, 0.5), (6.2, 0.25, 6.6), "wood", bevel=0.03))
+    b = []
+    gable(b, 5.2, 4.6, 0.2, 2.9, 2.5, "bark", "thatch", over=0.8)
+    p += b
+    door(p, -1.2, 0.2, 2.36, 1.2, 2.2)
+    window(p, 1.2, 1.75, 2.38, 1.0, 1.0)
+    window(p, 2.62, 1.75, 0, 1.0, 1.0, side=1)
+    window(p, -2.62, 1.75, 0, 1.0, 1.0, side=-1)
+    for i in range(7):
+        p.append(obox((-3.0 + i, 0.7, 3.7), (0.1, 1.0, 0.1), "bark"))
+    p.append(obox((0, 1.2, 3.7), (6.2, 0.12, 0.14), "bark"))
+    return piece("BayHouse", p, 25.0)
+
+
+def bay_quay():
+    """A 24 m stretch of planked quay, 14 m deep (z -7..7), deck top at y = 0, on piles going 7 m down."""
+    p = []
+    for i in range(12):
+        x = -11 + i * 2
+        p.append(obox((x, -0.15 + 0.03 * n3(i, 0, 0, 3), 0), (1.94, 0.3, 14.0), "wood" if i % 3 else "bark", bevel=0.02))
+    for z in (-5, 0, 6.4):
+        p.append(obox((0, -0.5, z), (24, 0.45, 0.5), "barkDark"))
+    for i in range(5):
+        for z in (0.5, 6.4):
+            p.append(rod((-11 + i * 5.5, -7, z), (-11 + i * 5.5, 0.0 if z < 6 else 0.95, z), 0.34, 0.3, "barkDark", 9))
+    p.append(obox((0, 0.12, 6.75), (24, 0.24, 0.3), "barkDark"))
+    return piece("BayQuay", p, 25.0)
+
+
+def bay_pier():
+    """A 10 m length of pier along z (-5..5), 5 m wide, deck top at y = 0."""
+    p = []
+    for i in range(10):
+        p.append(obox((0.05 * n3(i, 1, 0, 5), -0.13, -4.5 + i), (5.0, 0.26, 0.95), "wood" if i % 4 else "bark", bevel=0.02))
+    for x in (-2.1, 2.1):
+        p.append(obox((x, -0.45, 0), (0.35, 0.4, 10), "barkDark"))
+        for z in (-3.6, 3.6):
+            p.append(rod((x * 1.12, -7, z), (x * 1.12, 0.9, z), 0.3, 0.27, "barkDark", 9))
+            p.append(ring((x * 1.12, 0.45, z), (0, 1, 0), 0.32, 0.07, "thatch", 12, 5))
+    return piece("BayPier", p, 25.0)
+
+
+def bay_crane():
+    """A wooden harbour crane lifting a netted crate; the arm reaches toward +z."""
+    p = []
+    p.append(obox((0, 0.25, 0), (2.6, 0.5, 2.6), "barkDark", bevel=0.04))
+    p.append(rod((0, 0.4, 0), (0, 7.4, 0), 0.34, 0.26, "bark", 10))
+    p.append(rod((0, 5.0, -0.9), (0, 8.6, 6.4), 0.24, 0.17, "bark", 9))
+    p.append(rod((0, 3.0, 0), (0, 7.0, 3.1), 0.14, 0.14, "bark", 8))
+    p.append(rod((0, 7.3, 0), (0, 8.5, 6.2), 0.05, 0.05, "dark", 5))
+    p.append(rod((0, 8.5, 6.3), (0, 4.5, 6.3), 0.05, 0.05, "dark", 5))
+    p.append(rod((-0.9, 1.6, 0), (0.9, 1.6, 0), 0.4, 0.4, "wood", 12))
+    p.append(ring((1.05, 1.6, 0), (1, 0, 0), 0.75, 0.06, "iron", 16, 5))
+    for k in range(3):
+        a = k * math.pi / 3
+        p.append(rod((1.05, 1.6 - 0.75 * math.cos(a), -0.75 * math.sin(a)), (1.05, 1.6 + 0.75 * math.cos(a), 0.75 * math.sin(a)), 0.04, 0.04, "iron", 5))
+    crate(p, 0, 3.0, 6.3, 1.3, 0.4)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            p.append(rod((s * 0.7, 4.3, 6.3 + t * 0.7), (0, 5.0, 6.3), 0.03, 0.03, "dark", 4))
+    return piece("BayCrane", p, 25.0)
+
+
+def bay_cargo():
+    """A heap of landed plunder: crates, barrels, sacks and an open chest."""
+    p = []
+    crate(p, 0, 0, 0, 1.2, 0.1)
+    crate(p, 1.35, 0, 0.1, 1.1, -0.15)
+    crate(p, 0.6, 1.2, 0, 1.0, 0.5)
+    barrel(p, -1.2, 0, 0.3)
+    barrel(p, -1.3, 0, -0.65)
+    barrel(p, 2.4, 0, -0.3)
+    for i, (x, z) in enumerate(((-0.5, 1.2), (0.3, 1.35), (-0.1, 1.9))):
+        p.append(ellip((x, 0.28, z), (0.48, 0.32, 0.38), "cloth", 10, 6))
+    p.append(obox((1.7, 0.3, 1.4), (1.2, 0.6, 0.8), "barkDark", bevel=0.03))
+    p.append(ellip((1.7, 0.62, 1.4), (0.5, 0.2, 0.3), "yellow", 10, 6))
+    p.append(obox((1.7, 0.95, 0.95), (1.2, 0.7, 0.14), "barkDark", up=(0, 0.95, -0.3), fwd=(0, 0.3, 0.95), bevel=0.03))
+    return piece("BayCargo", p, 25.0)
+
+
+def bay_lamp():
+    p = []
+    p.append(rod((0, 0, 0), (0, 3.6, 0), 0.13, 0.1, "barkDark", 8))
+    p.append(rod((0, 3.5, 0), (0, 3.5, 0.8), 0.06, 0.06, "iron", 6))
+    lantern(p, 0, 3.05, 0.75)
+    return piece("BayLamp", p, 25.0)
+
+
+def bay_boat():
+    """A rowing boat, 5 m, keel at y = -0.4, bow +z."""
+    me = bpy.data.meshes.new("boat")
+    bm = bmesh.new()
+    st = [(-2.5, 0.62, 0.62), (-1.6, 0.92, 0.5), (0, 1.05, 0.46), (1.5, 0.8, 0.54), (2.5, 0.07, 0.8)]
+    rows = []
+    for z, w, top in st:
+        rows.append([bm.verts.new(B(q)) for q in ((-w, top, z), (-w * 0.75, 0.0, z * 0.97), (0, -0.4, z * 0.9), (w * 0.75, 0.0, z * 0.97), (w, top, z),
+                                                   (w * 0.84, top, z * 0.96), (w * 0.6, 0.05, z * 0.9), (-w * 0.6, 0.05, z * 0.9), (-w * 0.84, top, z * 0.96))])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(9):
+            j = (i + 1) % 9
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("boat", me)
+    bpy.context.collection.objects.link(o)
+    _finish_prim(o, "wood")
+    p = [o]
+    for z in (-1.3, 0.2):
+        p.append(obox((0, 0.36, z), (1.7, 0.1, 0.4), "bark"))
+    for s in (-1, 1):
+        p.append(rod((s * 0.4, 0.5, -1.6), (s * 0.55, 0.62, 2.0), 0.05, 0.05, "bark", 6))
+    return piece("BayBoat", p, 25.0)
 
 
 # ---------------------------------------------------------------- horizon island
@@ -528,7 +929,9 @@ for build in (
     lambda: rock("RockA", 1), lambda: rock("RockB", 2), lambda: rock("RockC", 3),
     lambda: island("IslandA", 4, 1.0), lambda: island("IslandB", 5, 1.3), lambda: island("IslandC", 6, 0.7),
     lambda: palm("PalmA", 1.4, 9.0, 7), lambda: palm("PalmB", 2.6, 8.0, 8), lambda: bush("Bush", 9),
-    lighthouse, lambda: fort_wall("FortWall"), lambda: fort_wall("FortGate", True), fort_bastion, fort_keep,
+    lighthouse, lambda: battery_wall("BatteryWall"), lambda: battery_wall("BatteryGate", True), battery_bastion, battery_keep,
+    bay_tavern, lambda: bay_shop("BayShopA", "thatch", "red", "coins"), lambda: bay_shop("BayShopB", "slate", "blue", "anchor"),
+    bay_house, bay_quay, bay_pier, bay_crane, bay_cargo, bay_lamp, bay_boat,
     lambda: far_island("IslandFarA", 21), lambda: far_island("IslandFarB", 22), lambda: far_island("IslandFarC", 23),
     shipwreck, whale, dolphin,
 ):

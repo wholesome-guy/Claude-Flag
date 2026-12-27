@@ -370,10 +370,13 @@ namespace Naval
 
             if (swivelGuns)
             {
-                AddSwivel(new Vector3(-w * 0.48f, topY, zA + 0.5f), Quaternion.Euler(0f, -120f, 0f));
-                AddSwivel(new Vector3(w * 0.48f, topY, zA + 0.5f), Quaternion.Euler(0f, 120f, 0f));
-                AddSwivel(new Vector3(-fw * 0.48f, fTop, fA + 0.6f), Quaternion.Euler(0f, -60f, 0f));
-                AddSwivel(new Vector3(fw * 0.48f, fTop, fA + 0.6f), Quaternion.Euler(0f, 60f, 0f));
+                // Just inside the rails, firing over them; clear of the stern lanterns and the fore rail.
+                float sx = rw * 0.5f - 0.25f, sz = zA + Mathf.Min(1.3f, len * 0.35f);
+                float fx = fw * 0.46f - 0.25f, fz = fA + 0.95f;
+                AddSwivel(new Vector3(-sx, topY + 0.06f, sz), Quaternion.Euler(0f, -120f, 0f));
+                AddSwivel(new Vector3(sx, topY + 0.06f, sz), Quaternion.Euler(0f, 120f, 0f));
+                AddSwivel(new Vector3(-fx, fTop + 0.06f, fz), Quaternion.Euler(0f, -60f, 0f));
+                AddSwivel(new Vector3(fx, fTop + 0.06f, fz), Quaternion.Euler(0f, 60f, 0f));
             }
         }
 
@@ -414,13 +417,6 @@ namespace Naval
             // The low-poly pirate, its outfit picked from the ship's colours so every machine shows
             // the same captain on the same ship.
             if (BuildPirate(c, AssetLibrary.I ? AssetLibrary.I.toonCaptains : null)) return;
-            var model = Kit("Captain", Vector3.zero, Quaternion.identity, Vector3.one, "Captain Model", c);
-            if (model)
-            {
-                c.gameObject.AddComponent<CaptainRig>().Setup(model.transform, null, null, null);
-                return;
-            }
-
             var coat = coatMat;
             var dark = ShipMaterials.Lit(new Color(0.06f, 0.05f, 0.05f), 0.3f);
             var skin = skinMat;
@@ -476,13 +472,17 @@ namespace Naval
             return false;
         }
 
-        void AddSwivel(Vector3 railPos, Quaternion facing)
+        void AddSwivel(Vector3 deckPos, Quaternion facing)
         {
-            Part(PrimitiveType.Cylinder, railPos + Vector3.up * 0.4f, Vector3.zero, new Vector3(0.1f, 0.4f, 0.1f), ironMat, "Swivel Post");
-            var gunPos = railPos + Vector3.up * 0.85f;
-            var g = Part(PrimitiveType.Cylinder, gunPos, Vector3.zero, new Vector3(0.2f, 0.5f, 0.2f), ironMat, "Swivel Gun");
-            g.transform.localRotation = facing * Quaternion.Euler(90f, 0f, 0f);
-            Swivels.Add(Mount("Swivel Muzzle", gunPos + facing * Vector3.forward * 0.55f, facing));
+            // The modelled gun's origin is its pivot, 1.2 above its foot; the muzzle is 0.86 ahead.
+            var gunPos = deckPos + Vector3.up * 1.2f;
+            if (!Kit("SwivelGun", gunPos, facing, Vector3.one, "Swivel Gun"))
+            {
+                Part(PrimitiveType.Cylinder, deckPos + Vector3.up * 0.6f, Vector3.zero, new Vector3(0.1f, 0.6f, 0.1f), ironMat, "Swivel Post");
+                var g = Part(PrimitiveType.Cylinder, gunPos, Vector3.zero, new Vector3(0.2f, 0.5f, 0.2f), ironMat, "Swivel Gun");
+                g.transform.localRotation = facing * Quaternion.Euler(90f, 0f, 0f);
+            }
+            Swivels.Add(Mount("Swivel Muzzle", gunPos + facing * Vector3.forward * 0.9f, facing));
         }
 
         void BuildGuns()
@@ -518,25 +518,31 @@ namespace Naval
 
             if (mortar)
             {
-                float zn = -0.25f;
+                // Mid-deck on the centreline, halfway between two masts (or between the single mast and the stern
+                // castle) so it never clips one. Sized to the ship, and to the walkway between the broadside guns.
+                float zn = mastCount switch { 1 => -0.27f, 2 => 0.025f, 3 => -0.23f, _ => 0f };
+                float s = Mathf.Clamp(Mathf.Min(beam / 8f, (ProfileX(zn, DeckY(zn)) - 1.9f) / 0.83f), 0.7f, 1.3f);
                 var basePos = new Vector3(0f, DeckY(zn), ZOf(zn));
-                Part(PrimitiveType.Cube, basePos + Vector3.up * 0.3f, Vector3.zero, new Vector3(1.8f, 0.6f, 1.8f), woodMat, "Mortar Bed");
-                Part(PrimitiveType.Cylinder, basePos + new Vector3(0f, 1.05f, -0.2f), new Vector3(-20f, 0f, 0f), new Vector3(1.1f, 0.55f, 1.1f), ironMat, "Mortar");
-                Mortar = Mount("Mortar Muzzle", basePos + new Vector3(0f, 1.7f, 0f), Quaternion.Euler(-70f, 0f, 0f));
+                if (!Kit("Mortar", basePos, Quaternion.identity, Vector3.one * s, "Mortar"))
+                {
+                    Part(PrimitiveType.Cube, basePos + Vector3.up * 0.2f * s, Vector3.zero, new Vector3(1.5f, 0.4f, 1.6f) * s, woodMat, "Mortar Bed");
+                    Part(PrimitiveType.Cylinder, basePos + new Vector3(0f, 1f, 0.1f) * s, new Vector3(24f, 0f, 0f), new Vector3(0.9f, 0.6f, 0.9f) * s, ironMat, "Mortar");
+                }
+                Mortar = Mount("Mortar Muzzle", basePos + new Vector3(0f, 1.7f, 0.38f) * s, Quaternion.Euler(-66f, 0f, 0f));
             }
 
             if (barrels)
             {
-                // A little stack of kegs lashed on the quarterdeck, over the transom.
-                float zn = -0.9f;
-                float y = DeckY(zn) + 2.4f;
-                float z = ZOf(zn);
+                // A row of kegs standing on the quarterdeck (its height differs by nation), by the transom.
+                float y = SternRailY + 0.07f;
+                float z = SternRailZA + 0.75f;
+                float gap = Mathf.Min(0.8f, Mathf.Max(0.72f, SternRailHalfW * 0.45f));
                 var kinds = new[] { Projectile.Kind.BarrelFire, Projectile.Kind.BarrelFrag, Projectile.Kind.BarrelOil };
                 for (int i = 0; i < 3; i++)
                 {
-                    var keg = BarrelModel.Create(kinds[i], 1f, "Keg").transform;
+                    var keg = BarrelModel.Create(kinds[i], 1f, "Keg", plain: true).transform;
                     keg.SetParent(root, false);
-                    keg.localPosition = new Vector3((i - 1) * 0.8f, y + 0.5f, z);
+                    keg.localPosition = new Vector3((i - 1) * gap, y + 0.5f, z);
                     keg.localRotation = Quaternion.Euler(0f, i * 40f, 0f);
                 }
                 BarrelDrop = Mount("Barrel Drop", new Vector3(0f, DeckY(-1f) + 1f, ZOf(-1f) - 1.2f), Quaternion.Euler(0f, 180f, 0f));

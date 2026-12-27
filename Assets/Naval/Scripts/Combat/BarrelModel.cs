@@ -22,17 +22,18 @@ namespace Naval
             _ => new Color(0.62f, 0.64f, 0.66f),
         };
 
-        /// <summary>A barrel of <paramref name="kind"/>, <paramref name="height"/> metres tall.</summary>
-        public static GameObject Create(Projectile.Kind kind, float height, string name = "Barrel")
+        /// <summary>A barrel of <paramref name="kind"/>, <paramref name="height"/> metres tall. <paramref name="plain"/>: all wood, no painted band (the kegs on deck).</summary>
+        public static GameObject Create(Projectile.Kind kind, float height, string name = "Barrel", bool plain = false)
         {
             var go = new GameObject(name);
             go.AddComponent<MeshFilter>().sharedMesh = Mesh;
             var mr = go.AddComponent<MeshRenderer>();
+            var wood = ShipMaterials.Lit(new Color(0.5f, 0.31f, 0.14f), 0.2f);
             mr.sharedMaterials = new[]
             {
-                ShipMaterials.Lit(new Color(0.5f, 0.31f, 0.14f), 0.2f),
+                wood,
                 ShipMaterials.Lit(new Color(0.09f, 0.09f, 0.1f), 0.55f),
-                ShipMaterials.Lit(BandColor(kind), 0.3f),
+                plain ? wood : ShipMaterials.Lit(BandColor(kind), 0.3f),
             };
             go.transform.localScale = Vector3.one * height;
             return go;

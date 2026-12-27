@@ -115,15 +115,15 @@ namespace Naval.ModelReview
             });
             list.Add(new ModelEntry
             {
-                id = "world.haven", name = "Haven island (dock and lighthouse)", category = "World",
-                source = "Assets/Naval/Scripts/Run/WorldProps.cs Haven() + WorldKit.fbx (IslandA-C, Lighthouse, PalmA/B, Bush)",
+                id = "world.haven", name = "Haven island (pirate bay and lighthouse)", category = "World",
+                source = "Assets/Naval/Scripts/Run/WorldProps.cs Haven() + PirateBay.cs + WorldKit.fbx (Bay pieces, IslandA-C, Lighthouse, PalmA/B)",
                 spawn = (v, stage) => Seeded(7, () => { WorldProps.Haven(Vector3.zero, new Vector3(0f, 0f, 150f), 60f, stage); return stage.Find("Haven Island")?.gameObject; }),
                 focus = go => go.transform,   // the island, not the ring of buoys round the safe water
             });
             list.Add(new ModelEntry
             {
                 id = "world.fort", name = "Fort island", category = "World",
-                source = "Assets/Naval/Scripts/Run/WorldProps.cs FortIsland() + Fort.cs + WorldKit.fbx (FortWall, FortGate, FortBastion, FortKeep)",
+                source = "Assets/Naval/Scripts/Run/WorldProps.cs FortIsland() + Fort.cs + WorldKit.fbx (BatteryWall, BatteryGate, BatteryBastion, BatteryKeep) + ShipKit.fbx (Cannon, Mortar)",
                 spawn = (v, stage) => Seeded(8, () => WorldProps.FortIsland(Vector3.zero, stage).gameObject),
             });
             list.Add(new ModelEntry

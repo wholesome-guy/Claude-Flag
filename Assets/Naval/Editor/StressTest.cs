@@ -18,6 +18,8 @@ namespace Naval.EditorTools
         const float HardLimit = 120f;
         const float SampleSeconds = 10f;
         public static int FleetSize = 24;
+        /// <summary>Spawn the fleet nearly sunk (damage stages 3 and 4: smoke, fires, wreckage), the dearest look a ship has.</summary>
+        static bool battered;
 
         enum Step { Idle, WaitPlay, Sail, WarmCalm, SampleCalm, Spawn, WarmBattle, SampleBattle, Ablate, Done }
         static Step step;
@@ -40,7 +42,11 @@ namespace Naval.EditorTools
         public static string LastReport;
 
         [MenuItem("Naval/Stress Test")]
-        public static void Run() => Run(new string[0]);
+        public static void Run() { battered = false; Run(new string[0]); }
+
+        /// <summary>The same battle with every enemy at damage stage 3 or 4.</summary>
+        [MenuItem("Naval/Stress Test (battered fleet)")]
+        public static void RunBattered() { battered = true; Run(new string[0]); }
 
         /// <summary>The stress test, then the A/B timing of the usual per-ship and HUD scripts.</summary>
         [MenuItem("Naval/Stress Test (with A-B timing)")]
@@ -55,7 +61,7 @@ namespace Naval.EditorTools
             Ablations = ablations;
             if (step != Step.Idle) return;
             report.Clear();
-            report.AppendLine($"Stress test {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}  fleet={FleetSize}  gpu={SystemInfo.graphicsDeviceName}");
+            report.AppendLine($"Stress test {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}  fleet={FleetSize}{(battered ? " battered" : "")}  gpu={SystemInfo.graphicsDeviceName}");
             Go(Step.WaitPlay);
             runStart = EditorApplication.timeSinceStartup;
             EditorApplication.update += Tick;
@@ -170,6 +176,7 @@ namespace Naval.EditorTools
                 var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), Quaternion.LookRotation(c - pos), navy, size);
                 var ai = go.GetComponent<EnemyShipAI>();
                 if (ai) { ai.guardPoint = c; ai.guardRadius = 400f; ai.hasGuardPoint = true; ai.engageRange = 600f; }
+                if (battered && go.TryGetComponent(out Health h)) h.NetSet(h.maxHealth * (i % 2 == 0 ? 0.2f : 0.08f), h.maxHealth, null, false);
             }
             Random.state = state;
         }
