@@ -14,7 +14,7 @@ namespace Naval
         public const float Width = 290f;
         const float RowH = 24f, HeadH = 26f, Pad = 18f;
         /// <summary>Height of NavalHUD's ship card in the bottom-left corner.</summary>
-        const float ShipCardH = 262f;
+        const float ShipCardH = NavalHUD.ShipCardH;
 
         static bool draw;
         static float y, x0, w;
@@ -34,7 +34,7 @@ namespace Naval
             float h = y + Pad * 2f;
             // Between the sail card (top left) and the ship card (bottom left) when it fits there; otherwise it
             // takes the whole height and covers the dimmed ship card.
-            float lo = top + NavalHUD.SailCardH + UIKit.Gap, hi = bottom - ShipCardH - UIKit.Gap;
+            float lo = top + NavalHUD.TopRowH + UIKit.Gap, hi = bottom - ShipCardH - UIKit.Gap;
             if (h > hi - lo) { lo = top; hi = bottom; }
             h = Mathf.Min(h, hi - lo);
             var r = new Rect(UIKit.Pad, (lo + hi) * 0.5f - h * 0.5f, Width, h);

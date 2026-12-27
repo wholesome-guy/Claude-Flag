@@ -276,7 +276,7 @@ namespace Naval
             if (me != null)
             {
                 DrawCaptain(W, H);
-                DrawCrewList(UIKit.Pad + NavalHUD.SailCardH + 24f);
+                DrawCrewList(UIKit.Pad + NavalHUD.TopRowH + 24f);
                 DrawCargo(run, W);
                 if (!me.IsSunk) DrawTrim(W, H);
             }
@@ -375,10 +375,10 @@ namespace Naval
             bool eager = up != null && up.Running && !UpgradeDirector.Solo && up.TimeToNext < 5f;
             gauge.DrawBank(new Vector2(inner.xMax + 2f, inner.yMax + 2f), me.PendingLevels, eager);
 
-            // Kill counter beside it: ships you sank yourself; it pops when it goes up.
+            // Kill counter: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
             if (repaint) killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
-            var k = new Rect(UIKit.Pad + NavalHUD.SailCardW + 8, UIKit.Pad, 84, NavalHUD.SailCardH);
+            var k = new Rect(UIKit.Pad, UIKit.Pad, 84, NavalHUD.TopRowH);   // top left
             UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
             var skull = TrinketIcons.Load("HudIcons", "skull");
             int killSize = Mathf.RoundToInt(20f + 8f * killPop);
