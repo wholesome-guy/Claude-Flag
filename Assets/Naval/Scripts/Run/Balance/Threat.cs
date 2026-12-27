@@ -86,6 +86,8 @@ namespace Naval
         /// Fill a target's template from its budget: a lead (the largest unlocked size costing at most half the
         /// budget, never above <paramref name="leadCap"/>), then escorts, each a size smaller than the lead or
         /// smaller still, until the budget runs out. With <paramref name="withLead"/> false every ship is an escort.
+        /// Solo, once flagships are unlocked, a flagship-capped lead may now and then take a bigger share
+        /// (<see cref="BalanceConfig.soloLeadShare"/>): at the peak half of 12 never fits a flagship.
         /// </summary>
         public static List<ShipSize> Fill(Navy navy, float budget, bool withLead, ShipSize leadCap = ShipSize.Flagship, int maxShips = -1)
         {
@@ -96,7 +98,12 @@ namespace Naval
             ShipSize top;
             if (withLead)
             {
-                var lead = Largest(navy, budget * 0.5f, leadCap);
+                float share = 0.5f;
+                var cv = CrewValue.Instance;
+                if (leadCap == ShipSize.Flagship && cv != null && cv.N == 1 && cv.FlagshipUnlocked && !Tutorial.Active
+                    && Random.value < b.soloFlagshipChance)
+                    share = b.soloLeadShare;
+                var lead = Largest(navy, budget * share, leadCap);
                 list.Add(lead);
                 left -= Cost(navy, lead);
                 top = lead > ShipSize.Small ? lead - 1 : ShipSize.Small;

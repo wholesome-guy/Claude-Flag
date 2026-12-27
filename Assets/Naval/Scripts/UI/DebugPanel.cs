@@ -246,7 +246,7 @@ namespace Naval
                 if (UIKit.Button(Cell(row, i, 3), $"+{adds[i]} LEVEL{(adds[i] > 1 ? "S" : "")}", false, 14, Host))
                 {
                     for (int k = 0; k < adds[i]; k++) me.AddXP(Mathf.Max(1f, me.XPToNext - me.XP + 0.5f), "debug");
-                    Say($"Now level {me.Level}; card picks come at the next upgrade moment");
+                    Say(UpgradeDirector.Solo ? $"Now level {me.Level}" : $"Now level {me.Level}; card picks come at the next upgrade moment");
                 }
             row = Row();
             if (UIKit.Button(Cell(row, 0, 2), "UPGRADE MOMENT NOW", false, 14, Host && UpgradeDirector.Instance))

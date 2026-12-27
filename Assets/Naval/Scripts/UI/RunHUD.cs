@@ -277,7 +277,8 @@ namespace Naval
         {
             float y = 16f;
             var up = UpgradeDirector.Instance;
-            if (up != null && up.Running)
+            // Solo has no timer (cards come at each level-up), so no countdown.
+            if (up != null && up.Running && !UpgradeDirector.Solo)
             {
                 bool warn = up.Warning && !up.Choosing;
                 // The warning: the last seconds count down big and gold while the sea slows.

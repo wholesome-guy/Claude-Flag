@@ -11,6 +11,8 @@ namespace Naval
     /// The last few seconds before a moment the sea eases into slow motion as a warning, so nobody is
     /// mid-broadside (clicking) when the cards appear; cards also ignore input for a moment after they
     /// show. Players who've picked see who the crew is still waiting for (<see cref="WaitingFor"/>).
+    /// Solo has no timer: a level-up brings its cards at once (after a short ease into slow motion),
+    /// since there's no crew to keep in step.
     /// </summary>
     public class UpgradeDirector : MonoBehaviour
     {
@@ -28,6 +30,11 @@ namespace Naval
         public float warnTime = 3f;
         [Tooltip("Cards ignore clicks and keys for this long after they appear (stray clicks from firing).")]
         public float pickGuard = 0.7f;
+        [Tooltip("Solo: real seconds from a level-up to its cards, while the sea eases into slow motion (the LEVEL burst reads, and nobody is mid-click).")]
+        public float soloDelay = 0.6f;
+
+        /// <summary>Playing alone: no upgrade timer, a level-up's cards come at once.</summary>
+        public static bool Solo => !Net.Online;
 
         public bool Running { get; set; }
         public bool Choosing { get; private set; }
@@ -51,6 +58,7 @@ namespace Naval
         public float LastPickedAt { get; private set; } = -99f;
 
         float timer;
+        float soloWait;
         float choiceStart;
         const float BaseFixedDelta = 0.02f;
         bool slowed;
@@ -101,6 +109,7 @@ namespace Naval
             UpdateWaitingFor();
             // Something else has the game frozen (the Esc menu, a tutorial card): leave time alone.
             if (Time.timeScale <= 0f) return;
+            if (Solo) { UpdateSolo(); return; }
             bool choosingNow = Choosing || remoteChoosers.Count > 0;
             // The warning: in the last seconds, if anyone has a level to spend, ease into slow motion.
             Warning = Running && !choosingNow && TimeToNext <= warnTime && AnyoneReady();
@@ -114,6 +123,19 @@ namespace Naval
             if (timer < interval) return;
             timer = 0f;
             Warning = false;
+            StartMoment();
+        }
+
+        /// <summary>Solo: as soon as a level is ready (and the run is on), ease into slow motion and show its cards.</summary>
+        void UpdateSolo()
+        {
+            Warning = false;
+            if (Choosing) { soloWait = 0f; SetScale(slowTimeScale); return; }
+            if (!Running || !AnyoneReady()) { soloWait = 0f; SetScale(1f); return; }
+            soloWait += Time.unscaledDeltaTime;
+            SetScale(Mathf.Lerp(1f, slowTimeScale, Mathf.SmoothStep(0f, 1f, soloWait / Mathf.Max(0.01f, soloDelay))));
+            if (soloWait < soloDelay) return;
+            soloWait = 0f;
             StartMoment();
         }
 

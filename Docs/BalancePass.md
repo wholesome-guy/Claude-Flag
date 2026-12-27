@@ -28,7 +28,7 @@ The spec below is the designer's. These are the calls made when it was built, an
 - The Playground panel's old MISSION button now cycles forced G.
 
 ## Known gaps
-- Solo at the peak has a target budget of 12, so a fleet lead tops out at Large (a flagship needs 16). Flagships show up for solo only as ghost leads; crews of two or more get flagship fleets. This follows the spec's 50% rule.
+- ~~Solo at the peak has a target budget of 12, so a fleet lead tops out at Large.~~ Fixed 27 Dec: solo, once flagships are unlocked, a fleet lead has a `soloFlagshipChance` (0.5) of taking `soloLeadShare` (0.75) of the budget instead of half, so about half of solo peak fleets are a flagship plus one or two small escorts (`Threat.Fill`).
 - On the host, a remote captain's loadout DPS uses the host's copy of their loadout. Measured DPS covers any gap.
 - Co-op is untested.
 

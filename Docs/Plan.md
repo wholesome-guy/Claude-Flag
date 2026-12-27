@@ -39,8 +39,8 @@ Features first, then one balance pass over everything, then performance. Co-op p
   - [x] Giraffe: spots on the neck
   - [x] Whale: the bow reads as an oval, not a whale
   - [x] Leviathan: the body is good; the face is too blocky
-- [ ] **Solo and co-op split** (your idea, 27 Dec): solo has no upgrade timer, so a level-up's card choice comes at once; co-op keeps the timer
-- [ ] **Flagships for solo**: at the peak a solo target budget is 12 and a lead may cost at most half (6), so solo fleets top out at a Large lead (a flagship costs 8). Options: let solo leads take up to 70% of the budget, or a solo-only flagship chance once G passes the peak, or raise the solo budget. Decide with the solo split
+- [x] **Solo and co-op split** (your idea, 27 Dec): solo has no upgrade timer, so a level-up's card choice comes at once; co-op keeps the timer. Solo: the sea eases into slow motion for 0.6 s after the level-up, then the cards show; the NEXT UPGRADE countdown is hidden. Compiled, not played
+- [x] **Flagships for solo**: at the peak a solo target budget is 12 and a lead may cost at most half (6), so solo fleets topped out at a Large lead (a flagship costs 8). Chosen: a mix of the first two options. Solo, once flagships are unlocked, each fleet has a 50% chance that its lead may take 75% of the budget (9, so ram flagships fit too); the escorts get what's left. Tunable as `soloFlagshipChance` and `soloLeadShare` in BalanceConfig. Pursuers are unaffected (the solo ambient budget of 8 is too small). Compiled, not played
 - [ ] Card and trinket retune (caps, stacking, Kite Rig, Diving Bell): balance-pass follow-ups, waiting on you
 - [ ] Music (optional): what we have is good. Search for or generate music and let you hear it first
 

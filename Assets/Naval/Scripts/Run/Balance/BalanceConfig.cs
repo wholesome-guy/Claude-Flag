@@ -71,6 +71,9 @@ namespace Naval
         public int maxEnemiesAlive = 30;
         [Tooltip("Most ships one target builds, whatever its budget.")]
         public int maxTargetShips = 9;
+        [Tooltip("Solo, once flagships are unlocked: chance a fleet's lead may take soloLeadShare of the budget instead of half, so a flagship (8, or 9 for a ram) fits a solo budget of 12.")]
+        [Range(0f, 1f)] public float soloFlagshipChance = 0.5f;
+        [Range(0.5f, 1f)] public float soloLeadShare = 0.75f;
         public float patrolSpawnRange = 600f, patrolDespawnPassed = 800f;
         public float strayDespawnRange = 1200f, strayDespawnTime = 20f;
 
