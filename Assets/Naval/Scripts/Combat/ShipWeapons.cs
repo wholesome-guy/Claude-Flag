@@ -99,6 +99,8 @@ namespace Naval
         public AimZone Zone { get; private set; }
         public bool Aiming { get; private set; }
         public bool MortarAiming { get; private set; }
+        /// <summary>When the player last lobbed a mortar shell by hand (Q + click); the tutorial waits for one.</summary>
+        public float LastHandMortar { get; private set; } = -99f;
         public bool SwivelAiming { get; private set; }
         public Vector3 MortarPoint { get; private set; }
         public Health SwivelTarget { get; private set; }
@@ -227,7 +229,7 @@ namespace Naval
 
             if (fire && MortarAiming)
             {
-                if (Time.time >= nextMortar) StartCoroutine(FireMortar(MortarPoint));
+                if (Time.time >= nextMortar) { LastHandMortar = Time.time; StartCoroutine(FireMortar(MortarPoint)); }
             }
             else if (fire && SwivelAiming)
             {

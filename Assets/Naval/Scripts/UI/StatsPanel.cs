@@ -18,6 +18,8 @@ namespace Naval
 
         static bool draw;
         static float y, x0, w;
+        /// <summary>Rows that would end below this are not drawn (the panel is full).</summary>
+        static float limit;
 
         /// <summary>Draw it for <paramref name="c"/>; <paramref name="preview"/> is the hovered card (or null).
         /// <paramref name="top"/> and <paramref name="bottom"/> are the screen's usable edges.</summary>
@@ -45,9 +47,11 @@ namespace Naval
                 GUI.matrix = m * Matrix4x4.Translate(new Vector3(r.x, r.y, 0f)) * Matrix4x4.Scale(new Vector3(s, s, 1f)) * Matrix4x4.Translate(new Vector3(-r.x, -r.y, 0f));
             UIKit.Panel(r, preview != null ? UIKit.WithAlpha(UIKit.Gold, 0.8f) : null, 12f, UIKit.InkDeep);
             draw = true; y = r.y + Pad; x0 = r.x + Pad;
-            GUI.BeginClip(new Rect(0f, 0f, 99999f, r.yMax - Pad * 0.5f));
+            // Overflow is cut row by row, not with GUI.BeginClip: UIKit draws text at screen resolution with the
+            // matrix scale undone, so a clip rect in layout units hid every label below ~1/Scale of the panel
+            // (playtest 12: weapon and special names missing at 1080p while their icons still drew).
+            limit = r.yMax - Pad * 0.5f;
             Body(c, L, P);
-            GUI.EndClip();
             GUI.matrix = m;
         }
 
@@ -123,7 +127,7 @@ namespace Naval
         static void Head(string text)
         {
             y += 6f;
-            if (draw)
+            if (draw && y + HeadH - 6f <= limit)
             {
                 UIKit.Text(new Rect(x0, y, w, 16), text, 10, UIKit.Muted, true);
                 UIKit.Line(new Rect(x0, y + 18, w, 1f), UIKit.WithAlpha(UIKit.Gold, 0.3f));
@@ -141,7 +145,7 @@ namespace Naval
             // Losing the gun, or less damage per shot (all balls counted), is worse; a longer reload is worse too.
             bool worse = has && (!hasThen || totalThen < total - 0.01f);
             Row("GunIcons", icon, label, dmg, dmgThen, !has, crew ? "CREW" : "HAND", crewThen ? "CREW" : "HAND", rl != rlThen && has, worse);
-            if (draw)
+            if (draw && y + 11f <= limit)
             {
                 float lx = x0 + 26f, ly = y - 3f;
                 if (rl == rlThen || !has) UIKit.Text(new Rect(lx, ly, 140f, 13f), $"reload {rlThen}", 10, UIKit.Muted);
@@ -180,7 +184,7 @@ namespace Naval
             if (wraps) h = Mathf.Max(h, UIKit.TextHeight(label, 12, room) + 4f);
             float mid = y + h * 0.5f;
 
-            if (draw)
+            if (draw && y + h + (alsoChanged || folder == "GunIcons" ? 11f : 0f) <= limit)
             {
                 bool changed = now != then || isNew || alsoChanged || (tagThen != null && tag != tagThen);
                 var hue = worse ? UIKit.Red : UIKit.Green;

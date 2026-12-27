@@ -94,10 +94,14 @@ namespace Naval
         // Practice hulks for the swivel and mortar lessons, and whether each gun has hit one.
         readonly System.Collections.Generic.List<Health> dummies = new();
         bool swivelHit, mortarHit;
-        float lastSwivelAim = -99f, lastMortarAim = -99f;
+        float lastSwivelAim = -99f;
 
         bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
         bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
+        /// <summary>A mortar shell fired by hand since this step began.</summary>
+        bool MortarFired => guns != null && guns.LastHandMortar > stepStart;
+        /// <summary>In any aim view (spyglass included): the next card waits until the player lets go.</summary>
+        bool AnyAiming => guns != null && (guns.Aiming || guns.MortarAiming || guns.SwivelAiming);
 
         void OnEnable() { FX.Fired += OnFired; Health.AnyDamaged += OnDamaged; }
 
@@ -112,7 +116,8 @@ namespace Naval
         {
             if (me == null || source != me.Health || !dummies.Contains(victim)) return;
             if (Time.time - lastSwivelAim < 1.5f) swivelHit = true;
-            if (Time.time - lastMortarAim < 7f) mortarHit = true;
+            // Only a shell the player lobbed counts: a crew gun hitting the hulk while Q is held used to finish it.
+            if (MortarFired && Time.time - guns.LastHandMortar < 7f) mortarHit = true;
         }
 
         /// <summary>Make sure there are practice hulks ahead of the ship: one off each bow.</summary>
@@ -149,7 +154,7 @@ namespace Naval
                 new Step { title = "SWIVEL GUN", hint = "hit the practice target: hold F to lock on, click to fire", icon = Icon.Keys, lit = new[] { "F" },
                     go = new[] { Key.F }, onShow = () => { swivelHit = false; EnsureDummies(); }, doing = () => swivelHit || StepTimedOut, skip = () => !HasSwivel },
                 new Step { title = "MORTAR", hint = "hold Q, put the ring on a target, click to lob", icon = Icon.Keys, lit = new[] { "Q" },
-                    go = new[] { Key.Q }, onShow = () => { mortarHit = false; EnsureDummies(); }, doing = () => mortarHit || StepTimedOut, skip = () => !HasMortar },
+                    go = new[] { Key.Q }, onShow = () => { mortarHit = false; EnsureDummies(); }, doing = () => mortarHit || (MortarFired && Time.time - guns.LastHandMortar > 4f) || StepTimedOut, skip = () => !HasMortar },
                 new Step { title = "TRIM", hint = "tap Space when the sails fill", icon = Icon.Space,
                     go = new[] { Key.Space }, doing = () => skill != null && skill.LastTrimTime > stepStart },
                 new Step { title = "SINK THE CONVOY", hint = "two ships - follow the gold marker", icon = Icon.Target,
@@ -205,7 +210,6 @@ namespace Naval
             if (guns != null)
             {
                 if (guns.SwivelAiming) lastSwivelAim = Time.time;
-                if (guns.MortarAiming) lastMortarAim = Time.time;
             }
             if (paused)
             {
@@ -221,7 +225,7 @@ namespace Naval
             if (!started)
             {
                 bool ready = steps[index].ready == null || steps[index].ready();
-                if (ready && !choosing && !me.IsSunk) Pause();
+                if (ready && !choosing && !me.IsSunk && !AnyAiming) Pause();
                 return;
             }
 
