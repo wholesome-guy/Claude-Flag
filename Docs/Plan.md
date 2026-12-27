@@ -125,6 +125,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 14: company WholesomeGuy&Co (save migration extended so PlayerPrefs carry over), Unity logo off, the JACKDAW logo on the splash, new app icon (jackdaw head-on over a top-down galleon, `Art/AppIcon`)
 - [x] Patch 14: Playground hidden; Ctrl+Shift+D on the title screen toggles developer mode (remembered), which shows the PLAYGROUND button
 - [x] Patch 14: trinket and card rebalance; monster summons about 25-35% weaker, monster trinkets no longer stack, the young serpent strikes every 16 s (was 10) and the Pearl makes it 1.5x (was 2x)
+- [x] Patch 14 playtest zip built (`Builds/Jackdaw_Playtest_Patch14.zip`, 124 MB, from commit ee70b45): release build, launches cleanly (15 s, no errors in the log)
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: cinematic, audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
