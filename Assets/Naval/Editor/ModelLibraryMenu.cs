@@ -66,6 +66,41 @@ namespace Naval.EditorTools
             Debug.Log("[ModelLibrary] Built " + LibraryScene + " from " + GameScene + ".");
         }
 
+        public const string BuildDir = "Builds/ModelLibrary";
+
+        /// <summary>
+        /// Builds the library as its own Windows app (Builds/ModelLibrary/ModelLibrary.exe), so the review
+        /// doesn't need the editor. The game scene goes in as a second, never-loaded scene so every asset it
+        /// references is in the build too. review_root.txt next to the exe points the app at this project's
+        /// ModelReview folder, so editor and app share the same notes.
+        /// </summary>
+        [MenuItem("Naval/Model Library/Build Standalone", priority = 43)]
+        public static void BuildStandalone()
+        {
+            if (EditorApplication.isPlaying) { Debug.LogWarning("[ModelLibrary] Stop Play mode first."); return; }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(LibraryScene) == null) BuildScene();
+
+            string dir = System.IO.Path.GetFullPath(BuildDir);
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { LibraryScene, GameScene },
+                locationPathName = System.IO.Path.Combine(dir, "ModelLibrary.exe"),
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None,
+            };
+            var report = BuildPipeline.BuildPlayer(options);
+            var s = report.summary;
+            if (s.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            {
+                Debug.LogError($"[ModelLibrary] Build {s.result}: {s.totalErrors} error(s). See the console above.");
+                return;
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "review_root.txt"), ModelReviewStore.Root);
+            Debug.Log("[ModelLibrary] Built " + options.locationPathName + " (notes: " + ModelReviewStore.Root + ").");
+            EditorUtility.RevealInFinder(options.locationPathName);
+        }
+
         [MenuItem("Naval/Model Library/Show Notes Folder", priority = 42)]
         public static void ShowNotes()
         {

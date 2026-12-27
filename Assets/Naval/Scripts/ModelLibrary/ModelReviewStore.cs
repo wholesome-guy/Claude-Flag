@@ -52,7 +52,21 @@ namespace Naval.ModelReview
 #if UNITY_EDITOR
                 return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "ModelReview"));
 #else
-                return Path.Combine(Application.persistentDataPath, "ModelReview");
+                // The standalone build (Naval > Model Library > Build Standalone) writes review_root.txt next to
+                // its exe, naming the project's own ModelReview folder, so the editor and the build share one set
+                // of notes. Without it (the build copied elsewhere), notes go in ModelReview next to the exe.
+                string exeDir = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+                try
+                {
+                    string pointer = Path.Combine(exeDir, "review_root.txt");
+                    if (File.Exists(pointer))
+                    {
+                        string dir = File.ReadAllText(pointer).Trim();
+                        if (dir.Length > 0 && Directory.Exists(Path.GetDirectoryName(dir) ?? "")) return dir;
+                    }
+                }
+                catch { }
+                return Path.Combine(exeDir, "ModelReview");
 #endif
             }
         }

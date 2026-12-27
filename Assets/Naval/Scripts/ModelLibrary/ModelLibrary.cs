@@ -390,7 +390,12 @@ namespace Naval.ModelReview
             PlayerPrefs.SetString("ModelLibrary.LastImageDir", Path.GetDirectoryName(path));
             AddImages(path);
 #else
-            Say("Paste the image path in the box and press ADD.", UIKit.Gold);
+            string dir = PlayerPrefs.GetString("ModelLibrary.LastImageDir", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+            string paths = NativeFileDialog.Available ? NativeFileDialog.PickImages("Add reference photos (JPG or PNG)", dir) : null;
+            if (!NativeFileDialog.Available) { Say("Paste the image path in the box and press ADD.", UIKit.Gold); return; }
+            if (string.IsNullOrEmpty(paths)) return;
+            PlayerPrefs.SetString("ModelLibrary.LastImageDir", Path.GetDirectoryName(paths.Split('\n')[0]));
+            AddImages(paths);
 #endif
         }
 
@@ -718,12 +723,12 @@ namespace Naval.ModelReview
             }
             y += 2f * (th + 6f) + 2f;
 
-#if UNITY_EDITOR
-            if (UIKit.Button(new Rect(x, y, 140f, 28f), "ADD PHOTO...", false, 12)) pickImage = true;
-            float px = x + 148f;
-#else
             float px = x;
-#endif
+            if (Application.isEditor || NativeFileDialog.Available)
+            {
+                if (UIKit.Button(new Rect(x, y, 140f, 28f), "ADD PHOTO...", false, 12)) pickImage = true;
+                px = x + 148f;
+            }
             pastePath = Field(new Rect(px, y, x + cw - 62f - px, 28f), pastePath, "ModelLibrary.Paste", "or paste a path");
             if (UIKit.Button(new Rect(x + cw - 56f, y, 56f, 28f), "ADD", false, 12) && !string.IsNullOrWhiteSpace(pastePath)) { AddImages(pastePath); pastePath = ""; }
             y += 36f;
@@ -745,9 +750,14 @@ namespace Naval.ModelReview
             if (lastExportDir != null)
             {
                 if (UIKit.Button(new Rect(x, by, cw * 0.62f - 4f, 36f), "EXPORT BRIEF", true, 15)) exportWanted = true;
+                if (UIKit.Button(new Rect(x + cw * 0.62f + 4f, by, cw * 0.38f - 4f, 36f), "OPEN FOLDER", false, 12))
+                {
 #if UNITY_EDITOR
-                if (UIKit.Button(new Rect(x + cw * 0.62f + 4f, by, cw * 0.38f - 4f, 36f), "OPEN FOLDER", false, 12)) UnityEditor.EditorUtility.RevealInFinder(lastExportDir);
+                    UnityEditor.EditorUtility.RevealInFinder(lastExportDir);
+#else
+                    NativeFileDialog.OpenFolder(lastExportDir);
 #endif
+                }
             }
             else if (UIKit.Button(new Rect(x, by, cw, 36f), "EXPORT BRIEF", true, 15)) exportWanted = true;
 
