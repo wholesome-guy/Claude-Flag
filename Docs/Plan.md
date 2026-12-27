@@ -175,6 +175,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 14b: splash logo smaller; timer box a little bigger so its text fits; HOLD FIRE warning removed; the stopwatch (crown and all) fits inside its copper frame
 - [x] Patch 14b: between missions the line reads "Target beaten! Grab the Loot" after a win and nothing after a failure (no "next target coming up")
 - [x] Patch 14c: stopwatch a little bigger (96 -> 106 px); the failed-mission damage penalty is gone again; no whirlpool/waterspout warning banner; Tortuga holds 120 s and its hull is 1600 -> 500
+- [x] Patch 15 playtest zip built (`Builds/Jackdaw_Playtest_Patch15.zip`, 123 MB, from commit 81f41f2: model rework, Steampunk XP gauge): release build, launches cleanly (15 s, no errors in the log)
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
