@@ -35,9 +35,13 @@ namespace Naval
 
         // ---------- the model ----------
 
-        static Mesh crateMesh;
+        internal const float CrateW = 1.6f, CrateH = 1.1f, CrateD = 1.2f;
+        /// <summary>The lid's hinge (the top back edge): the lid mesh is built around it, so it swings open from there.</summary>
+        internal static readonly Vector3 Hinge = new Vector3(0f, CrateH * 0.5f, CrateD * 0.5f);
+
+        static readonly Mesh[] crateMeshes = new Mesh[3];
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => crateMesh = null;
+        static void ResetStatics() { for (int i = 0; i < crateMeshes.Length; i++) crateMeshes[i] = null; }
 
         /// <summary>A worn plank crate, 1.6 x 1.1 x 1.2 m: one shared mesh, one renderer.</summary>
         internal static GameObject BuildVisual(Transform parent)
@@ -45,7 +49,14 @@ namespace Naval
             var box = new GameObject("Crate");
             box.transform.SetParent(parent, false);
             box.AddComponent<MeshFilter>().sharedMesh = CrateMesh;
-            box.AddComponent<MeshRenderer>().sharedMaterials = new[]
+            box.AddComponent<MeshRenderer>().sharedMaterials = Materials();
+            return box;
+        }
+
+        /// <summary>The crate's six materials, in submesh order.</summary>
+        internal static Material[] Materials()
+        {
+            return new[]
             {
                 ShipMaterials.Lit(new Color(0.46f, 0.34f, 0.21f), 0.12f),   // planks
                 ShipMaterials.Lit(new Color(0.37f, 0.27f, 0.17f), 0.12f),   // darker planks
@@ -54,15 +65,16 @@ namespace Naval
                 ShipMaterials.Lit(new Color(0.07f, 0.06f, 0.06f), 0.45f),   // nails, and the dark between the boards
                 ShipMaterials.Emissive(new Color(1f, 0.8f, 0.25f), 3f),     // gold label on the lid, so it reads from far away
             };
-            return box;
         }
 
-        static Mesh CrateMesh
+        static Mesh CrateMesh => PartMesh(0);
+
+        /// <summary>The crate: 0 whole, 1 without its lid, 2 the lid alone (around <see cref="Hinge"/>), for the results screen's crate that opens.</summary>
+        internal static Mesh PartMesh(int part)
         {
-            get
             {
-                if (crateMesh != null) return crateMesh;
-                const float W = 1.6f, H = 1.1f, D = 1.2f, e = 0.13f, proud = 0.03f, gap = 0.028f, thick = 0.05f;
+                if (crateMeshes[part] != null) return crateMeshes[part];
+                const float W = CrateW, H = CrateH, D = CrateD, e = 0.13f, proud = 0.03f, gap = 0.028f, thick = 0.05f;
                 var v = new System.Collections.Generic.List<Vector3>();
                 var n = new System.Collections.Generic.List<Vector3>();
                 var subs = new System.Collections.Generic.List<int>[6];
@@ -70,8 +82,10 @@ namespace Naval
                 var rnd = new System.Random(11);
                 float R(float s) => ((float)rnd.NextDouble() - 0.5f) * 2f * s;
 
-                void Box(int sub, Vector3 c, Vector3 s, Quaternion r)
+                void Box(int sub, Vector3 c, Vector3 s, Quaternion r, bool lid = false)
                 {
+                    if ((part == 1 && lid) || (part == 2 && !lid)) return;
+                    if (part == 2) c -= Hinge;
                     Vector3 h = s * 0.5f;
                     Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
                     for (int ax = 0; ax < 3; ax++)
@@ -117,7 +131,7 @@ namespace Naval
                             Vector3 tiltAxis = Vector3.zero; tiltAxis[ax] = 1f;
                             var r = Quaternion.AngleAxis(R(1.6f), tiltAxis);
                             double pick = rnd.NextDouble();
-                            Box(pick < 0.45 ? 0 : pick < 0.8 ? 1 : 2, c, s, r);
+                            Box(pick < 0.45 ? 0 : pick < 0.8 ? 1 : 2, c, s, r, ax == 1 && sg > 0f);
                         }
                     }
 
@@ -132,7 +146,7 @@ namespace Naval
                             c[a2] = s2 * (size[a2] * 0.5f - e * 0.5f + proud);
                             s[ax] = size[ax] + proud * 2f - (ax == 1 ? e * 0.4f : 0f);
                             s[a1] = e; s[a2] = e;
-                            Box(3, c, s, Quaternion.identity);
+                            Box(3, c, s, Quaternion.identity, (ax == 0 && s1 > 0f) || (ax == 2 && s2 > 0f));
                         }
 
                 // Nail heads at each face's corners, on the battens.
@@ -146,19 +160,20 @@ namespace Naval
                                 c[ax] = sg * (size[ax] * 0.5f + proud + 0.008f);
                                 c[a1] = s1 * (size[a1] * 0.5f - e * 0.5f + proud);
                                 c[a2] = s2 * (size[a2] * 0.5f - e * 1.6f);
-                                Box(4, c, Vector3.one * 0.04f, Quaternion.identity);
+                                Box(4, c, Vector3.one * 0.04f, Quaternion.identity, (ax == 1 && sg > 0f) || (ax == 0 && s1 > 0f));
                             }
 
                 // A gold shipping label tacked to the lid.
-                Box(5, new Vector3(0.06f, H * 0.5f + 0.015f, -0.04f), new Vector3(0.6f, 0.04f, 0.42f), Quaternion.Euler(0f, 6f, 0f));
+                Box(5, new Vector3(0.06f, H * 0.5f + 0.015f, -0.04f), new Vector3(0.6f, 0.04f, 0.42f), Quaternion.Euler(0f, 6f, 0f), true);
 
-                crateMesh = new Mesh { name = "Loot Crate" };
-                crateMesh.SetVertices(v);
-                crateMesh.SetNormals(n);
-                crateMesh.subMeshCount = subs.Length;
-                for (int i = 0; i < subs.Length; i++) crateMesh.SetTriangles(subs[i], i);
-                crateMesh.RecalculateBounds();
-                return crateMesh;
+                var mesh = new Mesh { name = part == 0 ? "Loot Crate" : part == 1 ? "Loot Crate Body" : "Loot Crate Lid" };
+                mesh.SetVertices(v);
+                mesh.SetNormals(n);
+                mesh.subMeshCount = subs.Length;
+                for (int i = 0; i < subs.Length; i++) mesh.SetTriangles(subs[i], i);
+                mesh.RecalculateBounds();
+                crateMeshes[part] = mesh;
+                return mesh;
             }
         }
 
