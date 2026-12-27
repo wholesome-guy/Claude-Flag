@@ -19,6 +19,8 @@ namespace Naval.EditorTools
         const string UIFolder = "Assets/Naval/Resources/UI";
         const string GunFolder = "Assets/Naval/Resources/GunIcons";
         const string CardFolder = "Assets/Naval/Resources/CardIcons";
+        /// <summary>HUD and goods icons (hud_&lt;id&gt;): the kill skull, the cargo crate, the six goods.</summary>
+        const string HudFolder = "Assets/Naval/Resources/HudIcons";
         const int IconSize = 256;
 
         [MenuItem("Naval/Import Generated Art")]
@@ -29,6 +31,7 @@ namespace Naval.EditorTools
             Directory.CreateDirectory(UIFolder);
             Directory.CreateDirectory(GunFolder);
             Directory.CreateDirectory(CardFolder);
+            Directory.CreateDirectory(HudFolder);
             int icons = 0, titles = 0;
             foreach (var path in Directory.GetFiles(RawFolder))
             {
@@ -47,6 +50,7 @@ namespace Naval.EditorTools
                     string folder = null, id = name;
                     if (name.StartsWith("gun_")) { folder = GunFolder; id = name.Substring(4); }
                     else if (name.StartsWith("card_")) { folder = CardFolder; id = name.Substring(5); }
+                    else if (name.StartsWith("hud_")) { folder = HudFolder; id = name.Substring(4); }
                     else if (Trinkets.Get(name) != null) folder = IconFolder;
                     if (folder == null) Debug.LogWarning($"{name}: not a trinket, gun_, card_ or TitleArt, skipped.");
                     else
@@ -178,7 +182,7 @@ namespace Naval.EditorTools
         {
             var ti = (TextureImporter)assetImporter;
             if (assetPath.StartsWith("Assets/Naval/Resources/TrinketIcons/") || assetPath.StartsWith("Assets/Naval/Resources/GunIcons/")
-                || assetPath.StartsWith("Assets/Naval/Resources/CardIcons/"))
+                || assetPath.StartsWith("Assets/Naval/Resources/CardIcons/") || assetPath.StartsWith("Assets/Naval/Resources/HudIcons/"))
             {
                 ti.textureType = TextureImporterType.Default;
                 ti.alphaIsTransparency = true;

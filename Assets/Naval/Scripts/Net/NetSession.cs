@@ -39,6 +39,10 @@ namespace Naval
             Ignite,
             /// <summary>Host to clients: a boss did something everyone must see (a spout, a tentacle strike).</summary>
             BossEvent,
+            /// <summary>Client to host: our captain used a one-time summon (the host plays it for everyone).</summary>
+            Summon,
+            /// <summary>Host to clients: a cinematic hit (a crew record or a final blow) for everyone to watch.</summary>
+            HitCam,
         }
 
         public static NetSession Instance { get; private set; }
@@ -627,6 +631,22 @@ namespace Naval
             Instance.SendToClients(Pack(Msg.BossEvent, w => { w.Write(id); w.Write(kind); w.Write(NetId.IdOf(target)); NetIO.Write(w, pos); }));
         }
 
+        /// <summary>Host: a cinematic hit everyone plays (see <see cref="Naval.HitCam"/>); who is the captain's name.</summary>
+        public static void HostHitCam(Health target, byte kind, float amount, string who)
+        {
+            if (Instance == null || !Net.IsHost) return;
+            int id = NetId.IdOf(target);
+            if (id == 0) return;
+            Instance.SendToClients(Pack(Msg.HitCam, w => { w.Write(id); w.Write(kind); w.Write(amount); w.Write(who ?? ""); }));
+        }
+
+        /// <summary>Client: we used a summon; the host runs it (and tells everyone).</summary>
+        public static void ClientSummon(Captain c, Summon kind)
+        {
+            if (Instance == null || c == null) return;
+            Instance.SendToHost(Pack(Msg.Summon, w => { w.Write(NetId.IdOf(c)); w.Write((byte)kind); }));
+        }
+
         static void ReadIgnite(System.IO.BinaryReader r)
         {
             var target = NetId.HealthOf(r.ReadInt32());
@@ -863,6 +883,16 @@ namespace Naval
                 case Msg.ChoosingDone:
                     if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetChoosingDone(sender);
                     break;
+                case Msg.Summon:
+                {
+                    var n = NetId.Get(r.ReadInt32());
+                    var kind = (Summon)r.ReadByte();
+                    var c = n ? n.GetComponent<Captain>() : null;
+                    if (c == null || c.OwnerClientId != sender || c.IsSunk || (int)kind >= Summons.Count) return;
+                    var s = c.GetComponent<Summons>();
+                    if (s) s.HostBegin(kind);
+                    break;
+                }
             }
         }
 
@@ -1009,6 +1039,15 @@ namespace Naval
                     // The escort's prize is an ordinary merchant until the host says otherwise.
                     if (events == null && kind >= TowedPrize.EvPrize) events = boss.gameObject.AddComponent<TowedPrize>();
                     events?.OnBossEvent(kind, target, pos);
+                    break;
+                }
+                case Msg.HitCam:
+                {
+                    var target = NetId.HealthOf(r.ReadInt32());
+                    byte kind = r.ReadByte();
+                    float amount = r.ReadSingle();
+                    string who = r.ReadString();
+                    HitCam.OnNet(kind, target, amount, who);
                     break;
                 }
                 case Msg.Moment:

@@ -770,7 +770,10 @@ namespace Naval
             }
             Vector3 fwd = Ballistics.Flat(transform.forward);
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            Vector3 basePos = new Vector3(transform.position.x, OceanWaves.SeaLevel + builder.freeboard, transform.position.z);
+            // Pinned to sea level so the view doesn't bob with the hull, but it rises with a Kite Rig leap:
+            // pinned while 20 m up, the camera swung down under the ship to the water.
+            float lifted = Mathf.Max(0f, transform.position.y - OceanWaves.HeightAt(transform.position) - 2f);
+            Vector3 basePos = new Vector3(transform.position.x, OceanWaves.SeaLevel + builder.freeboard + lifted, transform.position.z);
             if (Zone == AimZone.Front)
             {
                 // Off to starboard and up, clear of the bowsprit and jib.

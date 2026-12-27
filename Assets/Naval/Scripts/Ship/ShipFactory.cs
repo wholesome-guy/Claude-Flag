@@ -92,6 +92,37 @@ namespace Naval
         /// gunnery and tactics (EnemyShipAI). Every ship also rolls a random set of extra weapons (swivels,
         /// a mortar, chase guns, a barrel rack), weighted by its navy's taste. This runs under the spawn's
         /// random seed, so every machine builds the same ship.</summary>
+        /// <summary>
+        /// Just the look of a nation's ship: hull, rig and carvings, with no physics, health, AI or guns (the
+        /// summoned ghost ship). Built at once, colliders off, so nothing can hit it or run into it.
+        /// </summary>
+        public static GameObject CreateHullVisual(Vector3 pos, Quaternion rot, Navy navy, ShipSize size)
+        {
+            var style = Navies.Style(navy);
+            var design = ShipDesigns.For(navy);
+            bool flagship = size == ShipSize.Flagship;
+            var spec = HullSpec.Of(flagship ? HullTier.Frigate : (HullTier)(int)size);
+            float scale = flagship ? 1.65f : 1.15f;
+            var go = new GameObject($"{style.name} {spec.name} (visual)");
+            go.transform.SetPositionAndRotation(pos, rot);
+            var b = go.AddComponent<ShipBuilder>();
+            b.length = spec.length * scale * style.lengthMul; b.beam = spec.beam * scale * style.beamMul;
+            b.freeboard = spec.freeboard * 1.1f; b.draft = spec.draft * 1.1f;
+            b.mastCount = flagship ? 4 : design.masts > 0 ? Mathf.Min(design.masts, spec.masts + 1) : spec.masts;
+            b.mastHeight = spec.mastHeight * (flagship ? 1.35f : 1.1f) * style.mastMul;
+            b.cannonsPerSide = flagship ? spec.cannonsPerSide + 3 : spec.cannonsPerSide - 1;
+            b.bowPow = design.bowPow; b.sternTaper = design.sternTaper; b.sheerMul = design.sheer; b.bowKick = design.bowKick;
+            b.castleMul = design.castle * (flagship ? 1.3f : 1f); b.forecastleMul = design.forecastle;
+            b.sailCut = design.sails; b.mastRake = design.rake; b.sailWidthMul = design.sailWidth; b.sailHeightMul = design.sailHeight;
+            b.ornament = design.ornament;
+            b.hullColor = style.hull; b.trimColor = style.trim; b.deckColor = style.deck;
+            b.sailColor = style.sail; b.flagColor = style.flag;
+            b.figurehead = ""; b.emblem = style.emblem; b.emblemColor = style.emblemColor;
+            b.EnsureBuilt();
+            foreach (var col in go.GetComponentsInChildren<Collider>(true)) col.enabled = false;
+            return go;
+        }
+
         public static GameObject CreateEnemy(Vector3 pos, Quaternion rot, Navy navy, ShipSize size, float weaponMul = 1f)
         {
             var style = Navies.Style(navy);

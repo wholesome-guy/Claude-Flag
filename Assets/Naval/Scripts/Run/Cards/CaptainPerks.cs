@@ -253,6 +253,10 @@ namespace Naval
                 case EvWard: FX.Sparkle(pos, 1.5f); break;
                 case EvSecondWind: FX.LevelUp(transform, 6f, false); break;
                 case EvCrit: FX.Sparkle(pos, 2f); break;
+                default:
+                    // The host's summon moves arrive here (the first boss-event receiver on a captain's ship).
+                    if (kind >= Summons.EvFirst && kind <= Summons.EvLast) GetComponent<Summons>()?.OnBossEvent(kind, target, pos);
+                    break;
             }
         }
 

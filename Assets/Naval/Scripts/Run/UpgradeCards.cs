@@ -429,7 +429,7 @@ namespace Naval
             // Abilities: press E to use; one use per card (it can be picked again).
             new UpgradeCard
             {
-                id = "fly", title = "Kite Rig", description = "One use: press E and your ship leaps 20 m into the air for 4 s, then lands with a crash that shoves and batters nearby ships.",
+                id = "fly", title = "Kite Rig", description = "One use: press E and your ship leaps 20 m into the air for 6 s (your guns still fire), then lands with a crash that shoves and batters nearby ships.",
                 minLevel = 2, weight = 1.1f,
                 canOffer = L => !L.fly, apply = L => L.fly = true,
             },
@@ -439,16 +439,72 @@ namespace Naval
                 minLevel = 2, weight = 1.1f,
                 canOffer = L => !L.dive, apply = L => L.dive = true,
             },
+            // More cards (27 Dec, evening): mixes of existing effects.
             new UpgradeCard
             {
-                id = "leviathan", title = "Helper Leviathan", description = "A sea serpent joins you. Every 10 s it bursts up under the nearest enemy: 500 damage and a hard knock.",
-                minLevel = 5, weight = 0.9f,
-                canOffer = L => L.leviathan < 1f, apply = L => L.leviathan += 1f,
+                id = "seadoggrit", title = "Sea Dog's Grit", description = "+15% hull, and below half hull repair 10 hull per second.", minLevel = 2,
+                canOffer = L => L.lowHullRegen < 2f, apply = L => { L.healthMul *= 1.15f; L.lowHullRegen += 1f; },
             },
             new UpgradeCard
             {
-                id = "leviathanhunger", title = "Leviathan's Hunger", description = "Your sea serpent strikes 50% more often and 50% harder.", minLevel = 6,
-                canOffer = L => L.leviathan > 0f && L.leviathanHunger < 2, apply = L => { L.leviathanHunger++; L.leviathanRate *= 1.5f; L.leviathan *= 1.5f; },
+                id = "privateer", title = "Privateer's Charter", description = "+20% XP from sinking ships, and each one adds 4 cargo to your hold.", minLevel = 2,
+                canOffer = L => L.cargoOnKill < 16, apply = L => { L.killXpMul *= 1.2f; L.cargoOnKill += 4; },
+            },
+            new UpgradeCard
+            {
+                id = "thunderguns", title = "Thunder Guns", description = "+15% chance a gun fires twice, and your shot flies 15% faster.", minLevel = 4,
+                canOffer = L => L.doubleShot < 0.6f, apply = L => { L.doubleShot += 0.15f; L.shotSpeedMul *= 1.15f; },
+            },
+            new UpgradeCard
+            {
+                id = "ironhide", title = "Iron Hide", description = "Take 12% less damage, but sail 8% slower.", minLevel = 3,
+                canOffer = L => L.damageTakenMul > 0.6f, apply = L => { L.damageTakenMul *= 0.88f; L.speedMul *= 0.92f; },
+            },
+            new UpgradeCard
+            {
+                id = "galeforce", title = "Gale Force", description = "+10% top speed; while chased, reload 10% faster.", minLevel = 2,
+                canOffer = L => L.speedMul < 1.6f, apply = L => { L.speedMul *= 1.1f; L.chasedReloadMul *= 0.9f; },
+            },
+            new UpgradeCard
+            {
+                id = "bloodtide", title = "Blood Tide", description = "Repair hull equal to 3% of the damage you deal, and +5% damage.", minLevel = 5,
+                canOffer = L => L.lifesteal < 0.12f, apply = L => { L.lifesteal += 0.03f; L.damageMul *= 1.05f; },
+            },
+            // One-time summons (Summons.cs): each card is one charge, used with E when you're in a deep mess.
+            new UpgradeCard
+            {
+                id = "leviathan", title = "Leviathan's Call", description = "One use: press E to blow the horn. A sea serpent rises and strikes the nearest enemies 6 times, knocking them about.",
+                minLevel = 4, weight = 0.9f,
+                canOffer = L => L.sumLeviathan < 2, apply = L => L.sumLeviathan++,
+            },
+            new UpgradeCard
+            {
+                id = "leviathanhunger", title = "Leviathan's Hunger", description = "One use: press E and an enraged, bigger serpent strikes 10 times, faster and harder.", minLevel = 6, weight = 0.7f,
+                canOffer = L => L.sumFury < 1, apply = L => L.sumFury++,
+            },
+            new UpgradeCard
+            {
+                id = "mobydick", title = "Moby Dick", description = "One use: press E. The white whale breaches 3 times and crashes down on your enemies, battering everything nearby.",
+                minLevel = 5, weight = 0.8f,
+                canOffer = L => L.sumWhale < 2, apply = L => L.sumWhale++,
+            },
+            new UpgradeCard
+            {
+                id = "krakenpact", title = "Kraken's Pact", description = "One use: press E. Kraken arms rise from the deep and slam down on the nearest enemies 7 times.",
+                minLevel = 4, weight = 0.8f,
+                canOffer = L => L.sumKraken < 2, apply = L => L.sumKraken++,
+            },
+            new UpgradeCard
+            {
+                id = "ghostship", title = "Ghost Ship", description = "One use: press E. A spectral galleon rises beside you for 20 s and fires broadsides at your enemies.",
+                minLevel = 3, weight = 0.8f,
+                canOffer = L => L.sumGhost < 2, apply = L => L.sumGhost++,
+            },
+            new UpgradeCard
+            {
+                id = "zeus", title = "Zeus's Prayer", description = "One use: press E. Lightning strikes the nearest enemies 8 times in quick succession.",
+                minLevel = 3, weight = 0.8f,
+                canOffer = L => L.sumZeus < 2, apply = L => L.sumZeus++,
             },
         };
 

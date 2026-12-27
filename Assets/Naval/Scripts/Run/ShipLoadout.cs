@@ -160,6 +160,8 @@ namespace Naval
         public float surgeon;
         /// <summary>Once-a-voyage abilities on F: leap into the air, or dive under the sea.</summary>
         public bool fly, dive;
+        /// <summary>One-time summons on E (see <see cref="Summons"/>): charges of each.</summary>
+        public int sumLeviathan, sumFury, sumWhale, sumKraken, sumGhost, sumZeus;
 
         public HullSpec Spec => HullSpec.Of(hull);
         public int CannonsPerSide => Spec.cannonsPerSide + Mathf.Min(extraCannons, Spec.maxExtraCannons);

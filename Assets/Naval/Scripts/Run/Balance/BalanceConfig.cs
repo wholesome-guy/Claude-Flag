@@ -74,6 +74,10 @@ namespace Naval
         [Tooltip("Solo, once flagships are unlocked: chance a fleet's lead may take soloLeadShare of the budget instead of half, so a flagship (8, or 9 for a ram) fits a solo budget of 12.")]
         [Range(0f, 1f)] public float soloFlagshipChance = 0.5f;
         [Range(0.5f, 1f)] public float soloLeadShare = 0.75f;
+
+        [Header("Record hits (HitCam, solo)")]
+        [Tooltip("The first damage number that gets the slow-mo camera shot; each later record needs this much more.")]
+        public float recordHitFirst = 1000f, recordHitStep = 1000f;
         public float patrolSpawnRange = 600f, patrolDespawnPassed = 800f;
         public float strayDespawnRange = 1200f, strayDespawnTime = 20f;
 

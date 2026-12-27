@@ -19,7 +19,11 @@ Features first, then one balance pass over everything, then performance. Co-op p
 ## PRIORITY (you)
 
 1. [x] **Balance pass** (system built 27 Dec, see `Docs/BalancePass.md`: crew value, curve, threat budget, attack director, hit caps, XP, trinket breaking; card and trinket numbers are follow-ups; co-op untested) over the whole game: enemy counts and fire rates (too many ships attack at once, from Playtest 11), boss health and damage, card and trinket numbers, XP curve, the too-easy late game, and the new nation tactics in real fights
-2. [ ] **"Number go up" feeling, polish and game juice**: rewards that visibly count up (XP, level, loot, goods), satisfying hit and sink feedback, screen shake, hit-stop, sound stings and UI pops, so every gain feels big
+2. [ ] **"Number go up" feeling, polish and game juice**: rewards that visibly count up (XP, level, loot, goods), satisfying hit and sink feedback, screen shake, hit-stop, sound stings and UI pops, so every gain feels big. Your list (27 Dec, evening):
+   - [x] **Crate opening animation**, with Cloudflare icons for each material (metal, wood, spices, gold, gems, cloth). On the results screen: crates pop in, rattle and burst on their goods with sparks and a "+n"; the goods row counts up and punches. Shop and goods rows use the new icons too
+   - [x] **Trinket breaking animation**: after the crates, each lost trinket shows whole, shakes, cracks spread across it, it snaps with a red flash and the halves fall apart (slowed to ~1.7 s each). **You've seen it and want it better: waiting on your reference images.** End state checked in Play mode; the frames in between weren't caught on screen
+   - [x] **Record-hit slow-mo** (`HitCam`): first at 1,000 shown, then every +1,000 (`recordHitFirst`/`recordHitStep` in BalanceConfig); time slows to 0.2, the camera orbits the ship you hit with a NEW RECORD HIT banner, then snaps back. Setting: Cinematic hits ON/OFF (Controls). **Co-op:** the record is the crew's; the host spots it, slows everyone's game and every player sees the shot with the hitter's name under the number. The host's setting decides the slow-down, and each player's own setting decides their camera swing. Solo checked in Play mode; co-op compiled, not played
+   - [x] **Last-hit freeze frame**: the killing blow on a target's last ship freezes for 0.14 s, then a slow orbit of the wreck (not escort or Tortuga). In co-op everyone sees it with a FINAL BLOW banner and the name of the player who landed it. Same setting. Compiled, not seen in play
 
 ## Features to build now
 
@@ -43,6 +47,17 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] **Flagships for solo**: at the peak a solo target budget is 12 and a lead may cost at most half (6), so solo fleets topped out at a Large lead (a flagship costs 8). Chosen: a mix of the first two options. Solo, once flagships are unlocked, each fleet has a 50% chance that its lead may take 75% of the budget (9, so ram flagships fit too); the escorts get what's left. Tunable as `soloFlagshipChance` and `soloLeadShare` in BalanceConfig. Pursuers are unaffected (the solo ambient budget of 8 is too small). Compiled, not played
 - [ ] Card and trinket retune (caps, stacking, Kite Rig, Diving Bell): balance-pass follow-ups, waiting on you
 - [ ] Music (optional): what we have is good. Search for or generate music and let you hear it first
+
+### Your list (27 Dec, evening)
+
+- [x] **Kite Rig: shoot from the sky.** The aim view was pinned to sea level; it now rises with the ship. Guns already fired in the air. The leap lasts 6 s (was 4) to give time for a broadside. Compiled, not played
+- [x] **Leviathan cards become one-time abilities.** Leviathan's Call (6 strikes) and Leviathan's Hunger (bigger, 10 strikes), with a horn. The Serpent Egg and Leviathan Pearl trinkets keep the passive helper. New `Summons` system: cards and trinkets give charges, E uses the picked one, Tab switches; a bar along the bottom shows them
+- [x] **Helper sea monster cards: Moby Dick, kraken and ghost ship**, as cards and as trinkets (Moby's Harpoon, Kraken Idol, Drowned Lantern; one charge a voyage). The sounds are synthesised placeholders (`Tools/Audio/make_summon_sfx.py`): **listen and swap if they're weak**. All seen working in Play mode alone; co-op untested
+- [x] **Zeus's Prayer**: 8 bolts on the nearest enemies (card, and the Thunderstone trinket). Seen in Play mode
+- [x] **More cards and trinkets, with icons**: 6 cards (Sea Dog's Grit, Privateer's Charter, Thunder Guns, Iron Hide, Gale Force, Blood Tide) and 4 plain trinkets (Tin Whistle, Tarred Rope, Powder Pouch, Albatross Feather), plus the summon ones. Numbers are first guesses
+- [x] **Trinket list sorted by rarity**: Common at the top, Legendary at the bottom
+- [x] **HUD icons**: skull and crossbones for kills, a crate for cargo (Cloudflare). Seen in Play mode
+- [x] **Remove the Attack warnings setting**: now that the attack director stops enemies all attacking at once, the warnings are always on
 
 ## Release
 
@@ -77,6 +92,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 ### Other
 - Lobby browser to see open rooms (today you share a room code)
 - More crew outfits from the pirate pack (deckhand, shirtless) for crew on deck
+- Funny idea (you, 27 Dec): ragdoll crew, thrown around the deck by hits and blasts
 
 ## Playtest 11 feedback (27 Dec)
 

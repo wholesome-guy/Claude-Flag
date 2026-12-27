@@ -289,6 +289,7 @@ namespace Naval
             runStart = Time.time;
             nextWaveAt = runStart + waveInterval;
             if (UpgradeDirector.Instance) UpgradeDirector.Instance.Running = true;
+            HitCam.ResetRun();
         }
 
         /// <summary>Client: the host set sail. Trinkets are already on the ships.</summary>
@@ -1117,6 +1118,15 @@ namespace Naval
             foreach (var h in encounterShips) if (h != null && !h.IsDead) { FX.Splash(h.transform.position, 2f); Destroy(h.gameObject); }
             encounterShips.Clear();
             CheckCleared();
+        }
+
+        /// <summary>Is this one of the current target's ships, and the last one still afloat?</summary>
+        public bool IsLastTargetShip(Health h)
+        {
+            if (h == null || encounterCleared || !encounterShips.Contains(h)) return false;
+            if (EncounterType is Encounter.Escort or Encounter.Tortuga) return false;
+            foreach (var o in encounterShips) if (o != null && o != h && !o.IsDead) return false;
+            return true;
         }
 
         void CheckCleared()

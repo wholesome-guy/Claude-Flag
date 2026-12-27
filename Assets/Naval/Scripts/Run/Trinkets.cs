@@ -62,6 +62,8 @@ namespace Naval
             new Trinket { id = "dittybag", title = "Ditty Bag", slots = 2, description = "Adds 2 trinket slots, but 10% less hull strength.", apply = L => L.healthMul *= 0.9f },
             new Trinket { id = "stormglass", title = "Storm Glass", description = "In rain or storm: +10% top speed.", apply = L => L.stormSpeed += 0.1f },
             new Trinket { id = "lantern", title = "Ghost Lantern", description = "At night, take 15% less damage.", apply = L => L.nightTakenMul *= 0.85f },
+            new Trinket { id = "tinwhistle", title = "Tin Whistle", description = "+5% top speed.", apply = L => L.speedMul *= 1.05f },
+            new Trinket { id = "tarredrope", title = "Tarred Rope", description = "+8% hull.", apply = L => L.healthMul *= 1.08f },
             new Trinket { id = "patch", title = "Sailcloth Patch", description = "Below half hull: +15 hull repaired per second.", apply = L => L.lowHullRegen += 1.5f },
             new Trinket { id = "flint", title = "Flint and Steel", description = "+15% damage to burning ships.", apply = L => L.burningDamageMul *= 1.15f },
             new Trinket { id = "chum", title = "Chum Bucket", description = "After a kill: +15% top speed for 6 s.", apply = L => { L.frenzyTime = Mathf.Max(L.frenzyTime, 6f); L.frenzySpeed += 0.15f; } },
@@ -74,6 +76,8 @@ namespace Naval
             new Trinket { id = "sharktooth", title = "Shark Tooth Necklace", tier = TrinketTier.Rare, description = "+40% damage to ships below 30% hull.", apply = L => L.executeMul *= 1.4f },
             new Trinket { id = "eyepatch", title = "Lucky Eyepatch", tier = TrinketTier.Rare, description = "8% chance for a hit to deal triple damage.", apply = L => L.critChance += 0.08f },
             new Trinket { id = "urchin", title = "Urchin Spines", tier = TrinketTier.Rare, description = "Enemies that hit you take 15% of that damage back.", apply = L => L.thorns += 0.15f },
+            new Trinket { id = "powderpouch", title = "Powder Pouch", tier = TrinketTier.Rare, description = "Reload 8% faster.", apply = L => L.reloadMul *= 0.92f },
+            new Trinket { id = "albatross", title = "Albatross Feather", tier = TrinketTier.Rare, description = "+15 luck: better cards and finds.", apply = L => L.luck += 15f },
             new Trinket { id = "leechjar", title = "Leech Jar", tier = TrinketTier.Rare, description = "Repair hull equal to 4% of the damage you deal.", apply = L => L.lifesteal += 0.04f },
             new Trinket { id = "pipe", title = "Captain's Pipe", tier = TrinketTier.Rare, description = "While chased, take 20% less damage.", apply = L => L.chasedTakenMul *= 0.8f },
             new Trinket { id = "barometer", title = "Barometer", tier = TrinketTier.Rare, description = "In rain or storm: +15% damage and +10 hull repaired per second.", apply = L => { L.stormDamageMul *= 1.15f; L.stormRegen += 1f; } },
@@ -86,10 +90,15 @@ namespace Naval
             new Trinket { id = "phoenix", title = "Phoenix Feather", tier = TrinketTier.Epic, description = "Once a voyage, a killing blow leaves you at 40% hull instead.", apply = L => L.secondWind = Mathf.Max(L.secondWind, 0.4f) },
             new Trinket { id = "witchknot", title = "Witch's Knot", tier = TrinketTier.Epic, description = "Cursed: +20% top speed and turn 15% faster, but 25% less hull.", apply = L => { L.speedMul *= 1.2f; L.turnMul *= 1.15f; L.healthMul *= 0.75f; } },
             new Trinket { id = "moonpearl", title = "Moon Pearl", tier = TrinketTier.Epic, description = "At night: +25% damage and +20 hull repaired per second.", apply = L => { L.nightDamageMul *= 1.25f; L.nightRegen += 2f; } },
+            new Trinket { id = "mobyharpoon", title = "Moby's Harpoon", tier = TrinketTier.Epic, description = "Once a voyage (E): Moby Dick breaches on your enemies.", apply = L => L.sumWhale++ },
+            new Trinket { id = "krakenidol", title = "Kraken Idol", tier = TrinketTier.Epic, description = "Once a voyage (E): kraken arms slam your enemies.", apply = L => L.sumKraken++ },
+            new Trinket { id = "ghostlantern", title = "Drowned Lantern", tier = TrinketTier.Epic, description = "Once a voyage (E): a ghost ship fights beside you.", apply = L => L.sumGhost++ },
+            new Trinket { id = "thunderstone", title = "Thunderstone", tier = TrinketTier.Epic, description = "Once a voyage (E): lightning strikes your enemies.", apply = L => L.sumZeus++ },
             new Trinket { id = "serpentegg", title = "Serpent Egg", tier = TrinketTier.Epic, description = "A young sea serpent hunts beside you, striking an enemy every 10 s.", apply = L => L.leviathan += 0.5f },
             // Legendary
             new Trinket { id = "magpie", title = "Magpie's Hoard", tier = TrinketTier.Legendary, slots = 2, description = "Adds 2 trinket slots, and +4% damage for every trinket worn.", apply = L => L.damagePerTrinket += 0.04f },
             new Trinket { id = "leviathanpearl", title = "Leviathan Pearl", tier = TrinketTier.Legendary, description = "Your sea serpent strikes twice as often. If you have none, a young one joins you.", apply = L => { L.leviathanRate *= 2f; L.leviathan = Mathf.Max(L.leviathan, 0.5f); } },
+            new Trinket { id = "leviathanhorn", title = "Leviathan's Horn", tier = TrinketTier.Legendary, description = "Once a voyage (E): an enraged serpent strikes 10 times.", apply = L => L.sumFury++ },
             new Trinket { id = "blackbeard", title = "Blackbeard's Fuse", tier = TrinketTier.Legendary, description = "Barrels deal 40% more damage, fly twice as far and reload 30% faster.", apply = L => { L.barrelMul *= 1.4f; L.barrelThrow *= 2f; L.barrelReloadMul *= 0.7f; } },
             new Trinket { id = "chronometer", title = "Golden Chronometer", tier = TrinketTier.Legendary, description = "Reload 15% faster. After a kill, reload 30% faster for 8 s.", apply = L => { L.reloadMul *= 0.85f; L.frenzyTime = Mathf.Max(L.frenzyTime, 8f); L.frenzyReloadMul *= 0.7f; } },
         };
@@ -123,6 +132,22 @@ namespace Naval
         };
 
         public static Trinket Get(string id) => Catalog.Find(t => t.id == id);
+
+        static readonly List<Trinket> byTier = new();
+        /// <summary>The catalog for display: Common first, Legendary last, catalog order within a tier.</summary>
+        public static List<Trinket> ByTier
+        {
+            get
+            {
+                if (byTier.Count != Catalog.Count)
+                {
+                    byTier.Clear();
+                    for (int tier = 0; tier <= (int)TrinketTier.Legendary; tier++)
+                        foreach (var t in Catalog) if ((int)t.tier == tier) byTier.Add(t);
+                }
+                return byTier;
+            }
+        }
 
         [Serializable]
         class SaveData

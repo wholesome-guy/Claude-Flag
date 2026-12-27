@@ -164,6 +164,8 @@ namespace Naval
         void LateUpdate()
         {
             if (!target) return;
+            // A cinematic hit (solo) has the camera for a moment; the normal view picks up where it left off.
+            if (HitCam.Pose(out var shotPos, out var shotRot)) { transform.SetPositionAndRotation(shotPos, shotRot); cam.fieldOfView = normalFov; return; }
             // A hull upgrade rebuilds the ship, captain included: pick the new captain up.
             if (followCaptain && follow == null && builder && builder.Captain) follow = builder.Captain;
             if (spectating != null && spectating.IsSunk) spectating = null;

@@ -113,7 +113,9 @@ namespace Naval
             bool choosingNow = Choosing || remoteChoosers.Count > 0;
             // The warning: in the last seconds, if anyone has a level to spend, ease into slow motion.
             Warning = Running && !choosingNow && TimeToNext <= warnTime && AnyoneReady();
-            if (choosingNow) SetScale(slowTimeScale);
+            // A cinematic hit holds time for its moment; afterwards the scale is set afresh.
+            if (HitCam.Active) appliedScale = -1f;
+            else if (choosingNow) SetScale(slowTimeScale);
             else if (Warning) SetScale(Mathf.Lerp(1f, slowTimeScale, Mathf.SmoothStep(0f, 1f, 1f - TimeToNext / Mathf.Max(0.01f, warnTime))));
             else SetScale(1f);
 
@@ -131,6 +133,8 @@ namespace Naval
         {
             Warning = false;
             if (Choosing) { soloWait = 0f; SetScale(slowTimeScale); return; }
+            // A cinematic hit has time for a moment: the cards wait until it's over.
+            if (HitCam.Active) { soloWait = 0f; appliedScale = -1f; return; }
             if (!Running || !AnyoneReady()) { soloWait = 0f; SetScale(1f); return; }
             soloWait += Time.unscaledDeltaTime;
             SetScale(Mathf.Lerp(1f, slowTimeScale, Mathf.SmoothStep(0f, 1f, soloWait / Mathf.Max(0.01f, soloDelay))));
@@ -138,6 +142,9 @@ namespace Naval
             soloWait = 0f;
             StartMoment();
         }
+
+        /// <summary>Host: someone in the crew has cards open.</summary>
+        public bool CrewChoosing => Choosing || remoteChoosers.Count > 0;
 
         static bool AnyoneReady()
         {

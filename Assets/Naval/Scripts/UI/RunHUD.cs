@@ -241,7 +241,13 @@ namespace Naval
             }
             // Out of the haven there are no text boxes: drop any keyboard focus they left behind.
             if (GUIUtility.keyboardControl != 0) GUIUtility.keyboardControl = 0;
-            if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { DrawResults(run, size); return; }
+            if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)
+            {
+                if (resultsAt < 0f) { resultsAt = Time.unscaledTime; cratesSounded = breaksSounded = 0; System.Array.Clear(goodsPopAt, 0, goodsPopAt.Length); }
+                DrawResults(run, size);
+                return;
+            }
+            resultsAt = -1f;
 
             DrawMarkers(run, W, H);
             DrawCrewTags();
@@ -338,9 +344,21 @@ namespace Naval
             if (repaint) killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
             var k = new Rect(r.xMax + 8, r.y, 84, r.height);
             UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
-            float ky = k.y + k.height * 0.5f - 22f;
-            UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), Mathf.RoundToInt(18f + 8f * killPop), UIKit.Gold, true, TextAnchor.MiddleCenter);
+            var skull = TrinketIcons.Load("HudIcons", "skull");
+            int killSize = Mathf.RoundToInt(20f + 8f * killPop);
+            if (skull != null)
+            {
+                // Skull and crossbones, the count beside it.
+                float isz = 30f + 6f * killPop;
+                GUI.DrawTexture(new Rect(k.x + 9 - 3f * killPop, k.center.y - isz * 0.5f, isz, isz), skull, ScaleMode.ScaleToFit, true);
+                UIKit.Text(new Rect(k.x + 42, k.y, k.width - 48, k.height), me.Kills.ToString(), killSize, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            }
+            else
+            {
+                float ky = k.y + k.height * 0.5f - 22f;
+                UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            }
         }
 
         float badgeSpin;
@@ -350,12 +368,20 @@ namespace Naval
         /// <summary>Top right: cargo as a fraction.</summary>
         void DrawCargo(RunDirector run, float W)
         {
-            string text = $"CARGO  {me.Cargo} / {me.Capacity}";
+            var crate = TrinketIcons.Load("HudIcons", "crate");
+            string text = crate != null ? $"{me.Cargo} / {me.Capacity}" : $"CARGO  {me.Cargo} / {me.Capacity}";
             bool full = me.Cargo >= me.Capacity;
-            float w = UIKit.TextWidth(text, 14, true) + 36f;
+            const float icon = 28f;
+            float w = UIKit.TextWidth(text, crate != null ? 16 : 14, true) + 36f + (crate != null ? icon + 6f : 0f);
             var r = new Rect(W - 16 - w, 16, w, 40);
             UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
-            UIKit.Text(r, text, 14, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+            if (crate != null)
+            {
+                // A crate, the count beside it.
+                GUI.DrawTexture(new Rect(r.x + 14, r.center.y - icon * 0.5f, icon, icon), crate, ScaleMode.ScaleToFit, true);
+                UIKit.Text(new Rect(r.x + 14 + icon + 4, r.y, r.width - icon - 26, r.height), text, 16, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
+            }
+            else UIKit.Text(r, text, 14, full ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter);
 
             // How far off escape is.
             int left = run.TargetsToHaven;
@@ -793,8 +819,9 @@ namespace Naval
             UIKit.Text(new Rect(body.xMax - 160, midY - 12, 160, 24), $"WEARING {worn} / {Trinkets.Slots}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
         }
 
-        /// <summary>A row of goods chips: a coloured gem for each kind and how many (with a + for a haul).</summary>
-        static void DrawGoodsRow(Rect r, int[] counts, bool haul)
+        /// <summary>A row of goods chips: a coloured gem for each kind and how many (with a + for a haul).
+        /// <paramref name="popAt"/>: when each count last went up (unscaled time), so it punches.</summary>
+        static void DrawGoodsRow(Rect r, int[] counts, bool haul, float[] popAt = null)
         {
             var all = Hold.All;
             float cw = (r.width - (all.Length - 1) * 8f) / all.Length;
@@ -804,9 +831,12 @@ namespace Naval
                 int n = counts != null && i < counts.Length ? counts[i] : 0;
                 var cr = new Rect(r.x + i * (cw + 8f), r.y, cw, r.height);
                 UIKit.Box(cr, new Color(1f, 0.86f, 0.76f, n > 0 ? 0.07f : 0.03f), 8f);
-                DrawGoodsIcon(new Rect(cr.x + 8, cr.y + (cr.height - 22f) * 0.5f, 22, 22), g, n > 0 ? 1f : 0.35f);
-                UIKit.Text(new Rect(cr.x + 36, cr.y + 2, cw - 40, cr.height * 0.55f), haul ? (n > 0 ? "+" + n : "-") : n.ToString(), 16,
-                    n > 0 ? Hold.Colour(g) : UIKit.Muted, true);
+                float pop = popAt != null ? Mathf.Clamp01(1f - (Time.unscaledTime - popAt[i]) / 0.35f) : 0f;
+                float isz = 22f + 10f * pop;
+                DrawGoodsIcon(new Rect(cr.x + 19 - isz * 0.5f, cr.y + cr.height * 0.5f - isz * 0.5f, isz, isz), g, n > 0 ? 1f : 0.35f);
+                if (pop > 0f) UIKit.Box(cr, UIKit.WithAlpha(Hold.Colour(g), 0.25f * pop), 8f);
+                UIKit.Text(new Rect(cr.x + 36, cr.y + 2, cw - 40, cr.height * 0.55f), haul ? (n > 0 ? "+" + n : "-") : n.ToString(), Mathf.RoundToInt(16f + 8f * pop),
+                    n > 0 ? Color.Lerp(Hold.Colour(g), Color.white, pop * 0.6f) : UIKit.Muted, true);
                 UIKit.Text(new Rect(cr.x + 36, cr.y + cr.height * 0.5f, cw - 40, cr.height * 0.45f), Hold.Name(g).ToUpperInvariant(), 9, UIKit.Muted, true);
             }
         }
@@ -814,6 +844,15 @@ namespace Naval
         /// <summary>A small coloured gem for a kind of goods: a rounded tile with a shine.</summary>
         static void DrawGoodsIcon(Rect r, Goods g, float alpha)
         {
+            var tex = TrinketIcons.Load("HudIcons", g.ToString().ToLowerInvariant());
+            if (tex != null)
+            {
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit, true);
+                GUI.color = old;
+                return;
+            }
             Color c = Hold.Colour(g);
             float rad = g == Goods.Gold || g == Goods.Gems ? r.width * 0.5f : 4f;
             UIKit.Box(r, UIKit.WithAlpha(Color.Lerp(c, Color.black, 0.45f), alpha), rad);
@@ -949,9 +988,10 @@ namespace Naval
             }
             havenRow = Mathf.Clamp(havenRow, 0, maxFirst);
             bool full = equipped.Count >= slots;
-            for (int i = havenRow * cols; i < Trinkets.Catalog.Count && i < (havenRow + vis) * cols; i++)
+            var sorted = Trinkets.ByTier;   // Common at the top, Legendary at the bottom
+            for (int i = havenRow * cols; i < sorted.Count && i < (havenRow + vis) * cols; i++)
             {
-                var t = Trinkets.Catalog[i];
+                var t = sorted[i];
                 int row = i / cols - havenRow;
                 var cr = new Rect(list.x + 8 + (i % cols) * (cw + gap), list.y + 8 + row * (cardH + gap), cw, cardH);
                 int copies = 0;
@@ -1013,12 +1053,189 @@ namespace Naval
             UIKit.Text(new Rect(c.x + 30, y, 400, 20), $"change your pirate voice  ·  now: {voice}", 13, UIKit.Cream);
         }
 
+        float resultsAt = -1f;
+        int cratesSounded, breaksSounded;
+        readonly float[] goodsPopAt = new float[6];
+        readonly int[] crateCounts = new int[6];
+
+        /// <summary>
+        /// The hold opening, crate by crate: each crate pops in, rattles, bursts open on its goods with a "+n",
+        /// and the goods row below counts up as it does. Returns the goods counted so far; <paramref name="done"/>
+        /// is when the last crate has opened (seconds after the results appeared).
+        /// </summary>
+        int[] DrawCrates(Rect r, int[] haul, float t, out float done)
+        {
+            var crates = Hold.LastCrates;
+            System.Array.Clear(crateCounts, 0, crateCounts.Length);
+            const float start = 0.5f, rattle = 0.25f;
+            int shown = Mathf.Min(crates.Count, 12);
+            float step = shown > 0 ? Mathf.Min(0.38f, 3.6f / shown) : 0f;
+            done = shown > 0 ? start + (shown - 1) * step + rattle : 0f;
+            // No crates recorded (a crewmate's results, or an old save): just show the totals.
+            if (crates.Count == 0) { System.Array.Copy(haul, crateCounts, Mathf.Min(haul.Length, crateCounts.Length)); return crateCounts; }
+            const float size = 44f, gap = 10f;
+            float x0 = r.center.x - (shown * size + (shown - 1) * gap) * 0.5f;
+            bool repaint = Event.current.type == EventType.Repaint;
+            var crateTex = TrinketIcons.Load("HudIcons", "crate");
+            int opened = 0;
+            for (int i = 0; i < crates.Count; i++)
+            {
+                int vis = Mathf.Min(i, shown - 1);   // crates past the twelfth open with the last one
+                float openAt = start + vis * step + rattle;
+                if (t < openAt) continue;
+                crateCounts[(int)crates[i].goods] += crates[i].amount;
+                opened++;
+            }
+            if (repaint && opened > cratesSounded)
+            {
+                // A pop and a coin for every crate that just opened.
+                var cam = Camera.main;
+                Vector3 at = cam ? cam.transform.position : Vector3.zero;
+                Sfx.Play(Sfx.Kind.Wood, at, 0.35f);
+                Sfx.Play(Sfx.Kind.Loot, at, 0.6f);
+                for (int i = cratesSounded; i < opened && i < crates.Count; i++) goodsPopAt[(int)crates[i].goods] = Time.unscaledTime;
+                cratesSounded = opened;
+            }
+            for (int i = 0; i < shown; i++)
+            {
+                float appear = start + i * step - 0.2f, openAt = start + i * step + rattle;
+                if (t < appear) continue;
+                var cell = new Rect(x0 + i * (size + gap), r.y + 6, size, size);
+                float pin = Mathf.Clamp01((t - appear) / 0.2f);
+                float scale = pin < 1f ? Mathf.Lerp(0.3f, 1.15f, pin) : 1f;
+                if (t < openAt)
+                {
+                    // Rattling, about to burst.
+                    float shake = t > openAt - rattle ? Mathf.Sin(t * 70f) * 3f : 0f;
+                    var cr = Scaled(cell, scale);
+                    cr.x += shake;
+                    if (crateTex) GUI.DrawTexture(cr, crateTex, ScaleMode.ScaleToFit, true);
+                    else { UIKit.Box(cr, new Color(0.45f, 0.3f, 0.17f), 4f); UIKit.Box(new Rect(cr.x, cr.center.y - 2, cr.width, 4), new Color(0.25f, 0.18f, 0.12f), 1f); }
+                    continue;
+                }
+                // Open: the goods punch out, with a flash and sparks, and the amount floats up.
+                var (goods, amount) = crates[i];
+                float since = t - openAt;
+                float punch = Mathf.Clamp01(1f - since / 0.3f);
+                if (punch > 0f)
+                {
+                    UIKit.Box(Scaled(cell, 1.2f + punch), UIKit.WithAlpha(Hold.Colour(goods), 0.35f * punch), size);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = k / 8f * Mathf.PI * 2f + i;
+                        float d = (1f - punch) * 34f + 6f;
+                        var spark = new Rect(cell.center.x + Mathf.Cos(a) * d - 2f, cell.center.y + Mathf.Sin(a) * d - 2f, 4f, 4f);
+                        UIKit.Box(spark, UIKit.WithAlpha(UIKit.Gold, punch), 2f);
+                    }
+                }
+                DrawGoodsIcon(Scaled(cell, 0.85f + 0.45f * punch), goods, 1f);
+                if (since < 1.2f)
+                {
+                    float rise = since / 1.2f;
+                    UIKit.Text(new Rect(cell.x - 10, cell.y - 4 - 16f * rise, cell.width + 20, 16), "+" + amount, 14,
+                        UIKit.WithAlpha(Color.Lerp(Color.white, Hold.Colour(goods), rise), 1f - rise * rise), true, TextAnchor.MiddleCenter);
+                }
+            }
+            if (crates.Count > shown)
+                UIKit.Text(new Rect(r.x, r.yMax - 12, r.width, 12), $"{crates.Count} crates", 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
+            return crateCounts;
+        }
+
+        static Rect Scaled(Rect r, float k)
+        {
+            float w = r.width * k, h = r.height * k;
+            return new Rect(r.center.x - w * 0.5f, r.center.y - h * 0.5f, w, h);
+        }
+
+        /// <summary>
+        /// A trinket breaking in the results list: whole at first, then it shakes, cracks spread across it, it
+        /// snaps with a red flash and the two halves fall apart. <paramref name="p"/> is seconds since its break.
+        /// </summary>
+        void DrawBreaking(Rect row, Trinket t, float p, bool won, int index)
+        {
+            var icon = new Rect(row.x + 2, row.y, 26, 26);
+            Color red = UIKit.WithAlpha(UIKit.Red, 0.85f);
+            const float crackTime = 0.9f;
+            if (p < 0f)
+            {
+                // Not yet: it looks like any find, so the loss lands when it breaks.
+                TrinketIcons.Draw(icon, t);
+                UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, UIKit.Gold, true);
+                UIKit.Text(new Rect(row.x + 196, row.y + 3, row.width - 196, 20), t.description, 12, UIKit.Cream);
+                return;
+            }
+            if (Event.current.type == EventType.Repaint && p >= crackTime && index >= breaksSounded)
+            {
+                // The snap: once per trinket.
+                breaksSounded = index + 1;
+                var cam = Camera.main;
+                Vector3 at = cam ? cam.transform.position : Vector3.zero;
+                Sfx.Play(Sfx.Kind.Wood, at, 0.7f);
+                Sfx.Play(Sfx.Kind.Swivel, at, 0.25f);
+            }
+            var tex = TrinketIcons.Get(t.id);
+            if (p < crackTime)
+            {
+                float k = p / crackTime;
+                var shaken = icon; shaken.x += Mathf.Sin(p * 80f) * 2.5f * k;
+                TrinketIcons.Draw(shaken, t);
+                DrawCracks(shaken, k, t.id.GetHashCode());
+            }
+            else
+            {
+                float q = Mathf.Clamp01((p - crackTime) / 0.8f);
+                if (q < 1f && tex != null)
+                {
+                    // The halves fall apart, tipping and fading.
+                    var old = GUI.color; var m = GUI.matrix;
+                    GUI.color = new Color(1f, 1f, 1f, 1f - q);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var half = new Rect(icon.x + (side > 0 ? icon.width * 0.5f : 0f) + side * 10f * q, icon.y + 14f * q * q, icon.width * 0.5f, icon.height);
+                        GUIUtility.RotateAroundPivot(side * 35f * q, half.center);
+                        GUI.DrawTextureWithTexCoords(half, tex, new Rect(side > 0 ? 0.5f : 0f, 0f, 0.5f, 1f));
+                        GUI.matrix = m;
+                    }
+                    GUI.color = old;
+                }
+                // What's left: a dark, cracked silhouette.
+                var oldc = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, q);
+                TrinketIcons.Draw(icon, t, true);
+                GUI.color = oldc;
+                DrawCracks(icon, 1f, t.id.GetHashCode());
+                float flash = Mathf.Clamp01(1f - (p - crackTime) / 0.35f);
+                if (flash > 0f) UIKit.Box(new Rect(row.x - 4, row.y - 2, row.width + 8, row.height + 4), UIKit.WithAlpha(UIKit.Red, 0.35f * flash), 6f);
+            }
+            bool broken = p >= crackTime;
+            UIKit.Text(new Rect(row.x + 36, row.y + 3, 180, 20), t.title, 14, broken ? red : UIKit.Gold, true);
+            UIKit.Text(new Rect(row.x + 196, row.y + 3, row.width - 196, 20), broken ? (won ? "BROKEN in the escape" : "LOST with the ship") : t.description, 12, broken ? red : UIKit.Cream, broken);
+        }
+
+        /// <summary>Dark cracks spreading from a point on the icon; <paramref name="k"/> 0-1 is how far they've run.</summary>
+        static void DrawCracks(Rect r, float k, int seed)
+        {
+            var m = GUI.matrix;
+            var rng = new System.Random(seed);
+            Vector2 c = new Vector2(r.x + r.width * (0.35f + 0.3f * (float)rng.NextDouble()), r.y + r.height * (0.3f + 0.3f * (float)rng.NextDouble()));
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 72f + (float)rng.NextDouble() * 40f;
+                float len = r.width * (0.35f + 0.35f * (float)rng.NextDouble()) * k;
+                GUIUtility.RotateAroundPivot(a, c);
+                UIKit.Box(new Rect(c.x, c.y - 0.75f, len, 1.5f), new Color(0.05f, 0.02f, 0.02f, 0.95f), 0f);
+                UIKit.Box(new Rect(c.x, c.y + 0.75f, len * 0.9f, 0.8f), new Color(1f, 0.9f, 0.8f, 0.5f), 0f);
+                GUI.matrix = m;
+            }
+        }
+
         void DrawResults(RunDirector run, Vector2 size)
         {
             float W = size.x, H = size.y;
             bool won = run.Phase == RunPhase.Won;
             UIKit.Dim(size, 0.55f);
-            float ph = Mathf.Min(600f, H - UIKit.Section * 2f);
+            // Taller with a hold to open (the crates row), so the trinket list still fits.
+            float ph = Mathf.Min(run.Haul != null ? 720f : 620f, H - UIKit.Section * 2f);
             var r = new Rect(W * 0.5f - 340, H * 0.5f - ph * 0.5f, 680, ph);
             string title = Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? "ESCAPED" : "ALL HANDS LOST";
             string line = won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.";
@@ -1048,12 +1265,17 @@ namespace Naval
                              : $"Targets beaten: {run.MissionsCompleted}";
             UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
             y += 18 + UIKit.Pad;
+            float since = Time.unscaledTime - resultsAt;
+            float breakStart = 0.6f;
             if (won && run.Haul != null)
             {
                 UIKit.Heading(new Rect(x, y, w, 14), "THE HOLD IS OPENED  ·  GOODS FOR THE SHOP");
                 y += 22;
-                DrawGoodsRow(new Rect(x, y, w, 40), run.Haul, true);
+                var counts = DrawCrates(new Rect(x, y, w, 56), run.Haul, since, out float cratesDone);
+                y += 62;
+                DrawGoodsRow(new Rect(x, y, w, 40), counts, true, goodsPopAt);
                 y += 52;
+                breakStart = cratesDone + 0.5f;
             }
             UIKit.Heading(new Rect(x, y, w, 14), "TRINKETS FOUND");
             y += 22;
@@ -1061,21 +1283,24 @@ namespace Naval
             foreach (var id in run.TrinketsFound) rows.Add((id, true));
             foreach (var id in run.TrinketsBroken) rows.Add((id, false));
             float bottom = r.yMax - (won ? 90 : 120);
+            int broke = 0;
             for (int i = 0; i < rows.Count; i++)
             {
-                if (y + 24 > bottom - 20 && i < rows.Count - 1)
+                if (y + 30 > bottom - 20 && i < rows.Count - 1)
                 {
                     UIKit.Text(new Rect(x + 8, y, w, 20), $"+{rows.Count - i} more", 12, UIKit.Muted);
                     break;
                 }
                 var t = Trinkets.Get(rows[i].id);
                 if (t == null) continue;
-                Color c = rows[i].ok ? UIKit.Gold : UIKit.WithAlpha(UIKit.Red, 0.8f);
-                TrinketIcons.Draw(new Rect(x + 4, y, 20, 20), t, !rows[i].ok);
-                UIKit.Text(new Rect(x + 30, y, 180, 20), t.title, 14, c, true);
-                UIKit.Text(new Rect(x + 190, y, w - 190, 20), rows[i].ok ? t.description : (won ? "broken in the escape" : "lost with the ship"), 12,
-                    rows[i].ok ? UIKit.Cream : c);
-                y += 24;
+                if (rows[i].ok)
+                {
+                    TrinketIcons.Draw(new Rect(x + 2, y, 26, 26), t);
+                    UIKit.Text(new Rect(x + 36, y + 3, 180, 20), t.title, 14, UIKit.Gold, true);
+                    UIKit.Text(new Rect(x + 196, y + 3, w - 196, 20), t.description, 12, UIKit.Cream);
+                }
+                else { DrawBreaking(new Rect(x, y, w, 26), t, since - (breakStart + broke * 1.3f), won, broke); broke++; }
+                y += 30;
             }
             if (run.TrinketsFound.Count + run.TrinketsBroken.Count == 0)
                 UIKit.Text(new Rect(x + 8, y, w, 20), "None this time - each target beaten finds one.", 12, UIKit.Muted);

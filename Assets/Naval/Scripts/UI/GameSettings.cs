@@ -13,7 +13,7 @@ namespace Naval
 
         static bool loaded;
         static float master = 0.9f, music = 0.8f, mouse = 1f;
-        static bool warnings = true;
+        static bool cinematic = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => loaded = false;
@@ -28,15 +28,20 @@ namespace Naval
             master = PlayerPrefs.GetFloat(Prefix + "Master", 0.9f);
             music = PlayerPrefs.GetFloat(Prefix + "Music", 0.8f);
             mouse = PlayerPrefs.GetFloat(Prefix + "Mouse", 1f);
-            warnings = PlayerPrefs.GetInt(Prefix + "Warnings", 1) != 0;
+            cinematic = PlayerPrefs.GetInt(Prefix + "Cinematic", 1) != 0;
         }
 
-        /// <summary>Red attack warnings on the water (broadside lanes, ram paths, blast and strike circles).</summary>
-        public static bool AttackWarnings
+        /// <summary>Solo: slow motion and a camera shot for record hits and the last hit on a target (<see cref="HitCam"/>).</summary>
+        public static bool CinematicHits
         {
-            get { Load(); return warnings; }
-            set { Load(); if (warnings == value) return; warnings = value; PlayerPrefs.SetInt(Prefix + "Warnings", value ? 1 : 0); PlayerPrefs.Save(); }
+            get { Load(); return cinematic; }
+            set { Load(); if (cinematic == value) return; cinematic = value; PlayerPrefs.SetInt(Prefix + "Cinematic", value ? 1 : 0); PlayerPrefs.Save(); }
         }
+
+        /// <summary>Red attack warnings on the water (broadside lanes, ram paths, blast and strike circles).
+        /// Always on since the attack director (27 Dec): with fewer ships firing at once they no longer clutter,
+        /// so the setting was removed (an old saved OFF is ignored).</summary>
+        public static bool AttackWarnings => true;
 
         /// <summary>Everything that comes out of the speakers.</summary>
         public static float MasterVolume { get { Load(); return master; } set { Load(); float v = Mathf.Clamp01(value); if (v == master) return; master = v; Save("Master", master); Apply(); } }
@@ -100,9 +105,9 @@ namespace Naval
             m01 = Slider(2, new Rect(ctlX, y + 2, ctlW, 18), m01, $"{MouseScale:0.00}×");
             MouseScale = Mathf.Lerp(0.25f, 2.5f, m01);
             y += 40;
-            Row("Attack warnings", "red marks on the sea");
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", AttackWarnings, 12)) AttackWarnings = true;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !AttackWarnings, 12)) AttackWarnings = false;
+            Row("Cinematic hits", "slow-mo shots of big hits (solo)");
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", CinematicHits, 12)) CinematicHits = true;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !CinematicHits, 12)) CinematicHits = false;
             y += 52;
 
             UIKit.Heading(new Rect(x, y, w, 14), "GRAPHICS");

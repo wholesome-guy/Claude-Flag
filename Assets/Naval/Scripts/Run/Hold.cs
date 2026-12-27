@@ -78,9 +78,13 @@ namespace Naval
 
         /// <summary>Open the hold: one crate per <see cref="CargoPerCrate"/> cargo (rounded up). Returns what
         /// was found (indexed by <see cref="Goods"/>), adds it to the store and restocks the shop.</summary>
+        /// <summary>The crates the last <see cref="Open"/> found, in order, for the results screen's crate-opening animation.</summary>
+        public static readonly List<(Goods goods, int amount)> LastCrates = new();
+
         public static int[] Open(int cargo)
         {
             var haul = new int[All.Length];
+            LastCrates.Clear();
             int crates = cargo <= 0 ? 0 : Mathf.CeilToInt(cargo / (float)CargoPerCrate);
             float total = 0f;
             foreach (var g in All) total += Weight(g);
@@ -90,7 +94,9 @@ namespace Naval
                 var pick = Goods.Wood;
                 foreach (var g in All) { r -= Weight(g); if (r <= 0f) { pick = g; break; } }
                 var a = Amount(pick);
-                haul[(int)pick] += UnityEngine.Random.Range(a.x, a.y + 1);
+                int n = UnityEngine.Random.Range(a.x, a.y + 1);
+                haul[(int)pick] += n;
+                LastCrates.Add((pick, n));
             }
             for (int i = 0; i < haul.Length; i++) Data.counts[i] += haul[i];
             Restock();

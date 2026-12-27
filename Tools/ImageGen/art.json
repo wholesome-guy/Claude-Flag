@@ -54,7 +54,16 @@
     "magpie": "a black and white magpie bird clutching a shiny gold ring, small gems around it",
     "leviathanpearl": "a large glowing deep blue pearl with a small green sea serpent curled around it",
     "blackbeard": "a lit black fuse cord braided like a beard with bright sparks and smoke",
-    "chronometer": "an ornate gold marine chronometer pocket watch with open lid and glowing hands"
+    "chronometer": "an ornate gold marine chronometer pocket watch with open lid and glowing hands",
+    "mobyharpoon": "a long whaling harpoon lying diagonally, wooden pole with a big barbed iron arrowhead tip, coiled rope tied near the head",
+    "krakenidol": "a small carved black stone idol of a kraken with coiling tentacles and glowing blue eyes",
+    "ghostlantern": "an old ship's lantern with a ghostly green flame inside, wisps of green mist curling out",
+    "thunderstone": "a dark grey stone carved with a lightning bolt rune, crackling with bright blue electricity",
+    "leviathanhorn": "a long spiral sea-serpent horn made into a war horn, teal and ivory, with gold bands and a leather strap",
+    "tinwhistle": "a shiny silver sailor's whistle shaped like a referee whistle, with a ring and a short chain",
+    "tarredrope": "a neat coil of thick black tarred ship's rope",
+    "powderpouch": "a small brown leather drawstring bag with a brass buckle, a few black gunpowder grains beside it",
+    "albatross": "a single long white albatross feather with a grey tip"
   },
   "title": "wide cinematic painting of a pirate galleon with billowing cream sails cresting a turquoise wave at golden hour, low sun glowing behind the sails, cannon smoke drifting, gulls, distant volcanic island, stylised hand-painted look, warm and teal palette, ship in the right half of the frame, calm darker sea and sky in the left half, no text, no logo",
   "guns": {
@@ -143,9 +152,29 @@
     "powderwind": "a billowing sail with orange gunpowder sparks and smoke blowing in the wind",
     "wardrums": "a pirate war drum with crossed drumsticks and a skull painted on the skin",
     "surgeon": "a ship surgeon's leather bag with bandages, a saw and a red cross",
-    "leviathan": "a friendly teal sea serpent with red fins bursting up out of the sea",
-    "leviathanhunger": "the open jaws of a teal sea serpent with sharp teeth, glowing yellow eyes",
+    "leviathan": "a pirate blowing a great horn on the deck as a huge teal sea serpent rises from the sea behind the ship",
+    "leviathanhunger": "an enraged huge red-finned sea serpent rearing out of a stormy sea, jaws wide, eyes glowing",
     "fly": "a small wooden sailing ship lifted into the sky by a huge red and gold kite on ropes, clouds around it",
-    "dive": "an old brass diving bell with round glass portholes hanging on a chain under blue water, bubbles rising"
+    "dive": "an old brass diving bell with round glass portholes hanging on a chain under blue water, bubbles rising",
+    "mobydick": "a giant white sperm whale breaching out of the sea above a small enemy warship, spray everywhere",
+    "krakenpact": "giant dark kraken tentacles rising out of the sea and wrapping around an enemy warship",
+    "ghostship": "a glowing green spectral ghost galleon with tattered sails rising from the sea beside a pirate ship",
+    "zeus": "bolts of lightning striking enemy warships from a dark stormy sky, a glowing open hand in the clouds",
+    "seadoggrit": "a scarred grizzled old sea dog sailor gripping a ship's rail in a storm, determined",
+    "privateer": "a rolled parchment letter of marque with a red wax seal and a gold coin",
+    "thunderguns": "a row of ship cannons firing at once with huge flashes and smoke",
+    "ironhide": "the side of a wooden pirate ship armoured with big grey riveted iron plates, cannonballs bouncing off with sparks",
+    "galeforce": "a pirate ship racing with full billowing sails through strong wind and spray",
+    "bloodtide": "a dark red tide washing over the sea under a red moon, a cutlass stuck in a wooden deck"
+  },
+  "hud": {
+    "skull": "a white pirate skull and crossbones emblem, bold flat shapes",
+    "crate": "a small wooden cargo crate with iron corner bands",
+    "metal": "a stack of three iron ingots",
+    "wood": "a bundle of cut timber planks tied with rope",
+    "spices": "a small open burlap sack of red and orange spices with cinnamon sticks",
+    "gold": "a small pile of shining gold coins and a gold bar",
+    "gems": "a cluster of cut gemstones, ruby, emerald and sapphire",
+    "cloth": "a folded bolt of rich purple silk cloth with gold trim"
   }
 }

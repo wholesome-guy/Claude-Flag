@@ -4,14 +4,17 @@ using UnityEngine.InputSystem;
 namespace Naval
 {
     /// <summary>
-    /// The ability cards (Kite Rig, Diving Bell): once a voyage, press E. (F stays the swivel gun.)
+    /// The one-use abilities: Kite Rig and Diving Bell (here), and the summons (<see cref="Summons"/>). Press E to
+    /// use the one picked; Tab picks the next when you hold more than one. (F stays the swivel gun.)
+    /// The ability cards (Kite Rig, Diving Bell): once a voyage, press E.
     /// a quick tap uses the ability. Each machine runs its own ship's ability with real physics, and
     /// the height travels with the ship's position, so the host can tell a ship is under water (and
     /// can't be hit) without any new message.
     /// </summary>
     public class ShipAbility : MonoBehaviour
     {
-        const float FlyHeight = 20f, FlyTime = 4f, DiveDepth = 26f, DiveTime = 5f;
+        const float FlyHeight = 20f, FlyTime = 6f,   // 6 s aloft: time to aim and fire a broadside from the sky
+             DiveDepth = 26f, DiveTime = 5f;
 
         enum State { Ready, Flying, Falling, Diving, Rising }
 
@@ -31,13 +34,40 @@ namespace Naval
             return y < -5f || (y > 12f && h.GetComponent<ShipAbility>() != null);
         }
 
-        bool Has => captain && (captain.loadout.fly || captain.loadout.dive);
+        bool Has => captain && (captain.loadout.fly || captain.loadout.dive || AnySummon);
+        bool AnySummon
+        {
+            get
+            {
+                for (int i = 0; i < Summons.Count; i++) if (Summons.Charges(captain.loadout, (Summon)i) > 0) return true;
+                return false;
+            }
+        }
+
+        // What E does: 0 Kite Rig, 1 Diving Bell, 2+ a summon (2 + its number).
+        int picked;
+        Summons summons;
+        static readonly System.Collections.Generic.List<int> held = new();
+
+        /// <summary>The abilities this captain holds right now, in a fixed order.</summary>
+        System.Collections.Generic.List<int> Held()
+        {
+            held.Clear();
+            if (captain == null) return held;
+            if (captain.loadout.fly) held.Add(0);
+            if (captain.loadout.dive) held.Add(1);
+            for (int i = 0; i < Summons.Count; i++) if (Summons.Charges(captain.loadout, (Summon)i) > 0) held.Add(2 + i);
+            return held;
+        }
+
+        string Label(int a) => a == 0 ? "KITE RIG" : a == 1 ? "DIVING BELL" : Summons.Of((Summon)(a - 2)).name.ToUpper();
         bool Busy => state != State.Ready;
         public string Name => captain == null ? "" : captain.loadout.fly ? "LEAP" : "DIVE";
 
         void Awake()
         {
             captain = GetComponent<Captain>();
+            summons = GetComponent<Summons>();
             rb = GetComponent<Rigidbody>();
             buoy = GetComponent<ShipBuoyancy>();
         }
@@ -50,17 +80,31 @@ namespace Naval
 
             var kb = Keyboard.current;
             if (kb == null || GameUI.Blocking) return;
-            if (kb.eKey.wasPressedThisFrame) Use();
+            var list = Held();
+            if (list.Count == 0) return;
+            if (!list.Contains(picked)) picked = list[0];
+            if (kb.tabKey.wasPressedThisFrame) picked = list[(list.IndexOf(picked) + 1) % list.Count];
+            if (kb.eKey.wasPressedThisFrame) Use(picked);
         }
 
-        void Use()
+        void Use(int which)
         {
-            if (Busy) return;
             if (rd == null || rd.Phase == RunPhase.Haven) return;
+            if (which >= 2)
+            {
+                // A summon: can be called any time, even mid-leap.
+                if (summons == null) summons = GetComponent<Summons>();
+                var kind = (Summon)(which - 2);
+                if (summons && summons.Use(kind))
+                    RunLog.PostLocal($"{Summons.Of(kind).name} used" + (Summons.Charges(captain.loadout, kind) > 0 ? $" ({Summons.Charges(captain.loadout, kind)} left)" : ": pick the card again to use it again"), new Color(0.8f, 0.8f, 0.7f));
+                return;
+            }
+            if (Busy) return;
+            if (which == 0 && !captain.loadout.fly || which == 1 && !captain.loadout.dive) return;
             started = Time.time;
             if (buoy) buoy.enabled = false;
             // One use, then the card is spent: it can turn up again as an upgrade card.
-            bool fly = captain.loadout.fly;
+            bool fly = which == 0;
             if (fly) captain.loadout.fly = false; else captain.loadout.dive = false;
             RunLog.PostLocal((fly ? "Kite Rig" : "Diving Bell") + " used up: pick the card again to use it again", new Color(0.8f, 0.8f, 0.7f));
             if (fly)
@@ -164,9 +208,37 @@ namespace Naval
             if (captain == null || !captain.IsLocal || !Has) return;
             var rdd = rd;
             if (rdd == null || rdd.Phase == RunPhase.Haven) return;
-            float s = UIKit.Scale;
-            if (state != State.Ready) return;
-            UIKit.Pill(Screen.width * 0.5f - 46f * s, Screen.height - 34f * s, "E  ABILITY", UIKit.WithAlpha(UIKit.Crimson, 0.9f), UIKit.Cream, 12);
+            var size = UIKit.Begin();
+            var list = Held();
+            if (list.Count == 0) return;
+            if (!list.Contains(picked)) picked = list[0];
+            // The bar along the bottom: the picked ability in crimson ("E"), the others dark; Tab to switch.
+            string hint = list.Count > 1 ? "TAB" : "";
+            float total = 0f;
+            const float gap = 8f;
+            var widths = new float[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                int a = list[i];
+                int n = a >= 2 ? Summons.Charges(captain.loadout, (Summon)(a - 2)) : 1;
+                string text = (a == picked ? "E  " : "") + Label(a) + (n > 1 ? $" ×{n}" : "");
+                widths[i] = UIKit.TextWidth(text, 12, true) + 30f;
+                total += widths[i] + gap;
+            }
+            if (hint.Length > 0) total += UIKit.TextWidth(hint, 11, true) + 30f;
+            float x = size.x * 0.5f - total * 0.5f;
+            float y = size.y - 38f;
+            for (int i = 0; i < list.Count; i++)
+            {
+                int a = list[i];
+                int n = a >= 2 ? Summons.Charges(captain.loadout, (Summon)(a - 2)) : 1;
+                bool on = a == picked;
+                bool busy = a < 2 && state != State.Ready;
+                string text = (on ? "E  " : "") + Label(a) + (n > 1 ? $" ×{n}" : "");
+                UIKit.Pill(x, y, text, on ? UIKit.WithAlpha(UIKit.Crimson, busy ? 0.45f : 0.92f) : UIKit.WithAlpha(UIKit.InkSoft, 0.85f), on ? UIKit.Cream : UIKit.Muted, 12);
+                x += widths[i] + gap;
+            }
+            if (hint.Length > 0) UIKit.Pill(x, y + 1f, hint, new Color(0f, 0f, 0f, 0.5f), UIKit.Muted, 11);
         }
     }
 }

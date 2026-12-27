@@ -110,9 +110,10 @@ def main():
         "trinkets": [(k, v) for k, v in spec["icons"].items()],
         "guns": [("gun_" + k, v) for k, v in spec.get("guns", {}).items()],
         "cards": [("card_" + k, v) for k, v in spec.get("cards", {}).items()],
+        "hud": [("hud_" + k, v) for k, v in spec.get("hud", {}).items()],
     }
     # The title painting is opt-in ("title"): the title screen shows the live harbour by default.
-    jobs = groups["trinkets"] + groups["guns"] + groups["cards"]
+    jobs = groups["trinkets"] + groups["guns"] + groups["cards"] + groups["hud"]
     if any(a.lower() == "title" for a in args):
         jobs = [("TitleArt", None)] + jobs
     if args:

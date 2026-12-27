@@ -92,6 +92,7 @@ namespace Naval
             Builder = GetComponent<ShipBuilder>();
             Weapons = GetComponent<ShipWeapons>();
             if (!GetComponent<ShipAbility>()) gameObject.AddComponent<ShipAbility>();
+            if (!GetComponent<Summons>()) gameObject.AddComponent<Summons>();
             if (Weapons)
             {
                 baseBroadsideReload = Weapons.broadsideReload; baseChaseReload = Weapons.chaseReload;
