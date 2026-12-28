@@ -205,6 +205,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Helper serpent body stretched across the sea: the body tube ran through segments still under water, which stayed where the last strike left them. Every segment now follows the path (under water too). Max gap between segments over 815 strike frames: 2.7 m
 - [x] Naval forts fire their five yard mortars, two at most per volley; the next volley waits for those shells to land (red warning rings as usual). Measured: never more than 2 shells in the air, 7 in 40 s
 - [x] Patch 19 playtest zip built (`Builds/Jackdaw_Playtest_Patch19.zip`, 143 MB, from commit fbc3cd0: trough firing fix, aim guide setting, aim sheet and serpent fixes, fort mortars): release build, launches cleanly (15 s, no errors in the log)
+- [x] Patch 20 playtest build (`Builds/Jackdaw_Patch20/`, folder only, no zip as asked; 314 MB, from commit 567537c: kills and kills-per-minute leaderboard tabs, row and name fixes): release build, launches cleanly (15 s, no errors in the log)
 - [ ] Trim x2 untested in a real run: speed may break the balance or make rocks too hard to dodge. Title camera untested on other screen sizes and on Low detail
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
