@@ -63,12 +63,12 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [ ] Card and trinket retune (caps, stacking, Kite Rig, Diving Bell): balance-pass follow-ups. **28 Dec:** your 79-min solo run (`BalanceLogs/run_20261228_004505.csv`) showed the late game breaking: damage rating 25x at 38 min, 132x at 40 min, ~1,100x at the end, while enemies hit their caps (hull x12, damage x6) and you took ~650 damage in the last 40 min. Waiting on one more run with the new logging, then rebalance enemies, cards and trinkets from it
 - [x] **Run log records the build** (28 Dec): trinkets worn at the start, every card offered and picked (with level), every summon, and damage dealt and taken by source (cannon, mortar, swivel, fire, barrel, thorns, ram, summon, helper serpent, kraken slam/grab...) at each target and at the end. Compiled; not yet seen in a run. Co-op: a client's own hits show as "co-op client"
 - [x] **Kraken stays brutal early** (your call, 28 Dec): it attacks constantly and can't be beaten without another sea creature, and you like that it forces a plan. Don't soften it in the rebalance
-- [x] **Online kills leaderboard** (28 Dec): Unity Leaderboards (`kills` in the Unity Cloud dashboard: highest first, best score kept, so one row per player). Each captain sends their own kills when a run ends (not the tutorial or playground, not 0 kills), with the run length and name. Haven LEADERBOARD tab: top 100 (rank, captain, kills, run length), your best pinned on top; title screen: HIGHEST KILLS under the menu; a run that makes the top 100 gets a "YOU MADE THE LEADERBOARD!" banner and fanfare. Tested in Play mode against the live service (submit, load, tab, title, banner). A test entry "Claude test", 1 kill, is on the board under your editor's player: your first real run replaces it, or use Reset Leaderboard. Not tested: a real run's end, co-op clients, a built player
-- [x] **Leaderboard: two boards, kills and kills per minute** (28 Dec): the `kills` board stays, and a second board `kills_per_min` (made in the dashboard) ranks by kills per minute, for runs of 3+ minutes. Every run goes to `kills`; runs of 3+ minutes also go to `kills_per_min`. The haven LEADERBOARD tab has a KILLS and a KILLS / MIN sub-tab, each with its own table, your best pinned and its own scroll; the title still shows HIGHEST KILLS; the banner lists each board the run placed on. Also fixed: rows drew outside the panel (scroll view clip vs. crisp text), and solo runs were sent as "Captain" instead of your saved name (your own row now shows your current name). Tested in Play mode: both tabs draw inside the panel, the kills board loads, the new board answers (empty). Not tested: submitting a real run to both boards, co-op, a built player
+- [x] **Online kills leaderboard** (28 Dec): Unity Leaderboards (`kills` in the Unity Cloud dashboard: highest first, best score kept, so one row per player). Each captain sends their own kills when a run ends (not the tutorial or playground, not 0 kills), with the run length and name. Haven LEADERBOARD tab: top 100 (rank, captain, kills, run length), your best pinned on top; title screen: HIGHEST KILLS under the menu; a run that makes the top 100 gets a "YOU MADE THE LEADERBOARD!" banner and fanfare. Tested in Play mode against the live service (submit, load, tab, title, banner). A test entry "Claude test", 1 kill, is on the board under your editor's player: your first real run replaces it, or use Reset Leaderboard. Not tested: a real run's end, co-op clients, a built player **29 Dec: real run end, co-op clients and a built player all checked.**
+- [x] **Leaderboard: two boards, kills and kills per minute** (28 Dec): the `kills` board stays, and a second board `kills_per_min` (made in the dashboard) ranks by kills per minute, for runs of 3+ minutes. Every run goes to `kills`; runs of 3+ minutes also go to `kills_per_min`. The haven LEADERBOARD tab has a KILLS and a KILLS / MIN sub-tab, each with its own table, your best pinned and its own scroll; the title still shows HIGHEST KILLS; the banner lists each board the run placed on. Also fixed: rows drew outside the panel (scroll view clip vs. crisp text), and solo runs were sent as "Captain" instead of your saved name (your own row now shows your current name). Tested in Play mode: both tabs draw inside the panel, the kills board loads, the new board answers (empty). Not tested: submitting a real run to both boards, co-op, a built player **29 Dec: real run end, co-op clients and a built player all checked.**
 - [ ] Music (optional): what we have is good. Search for or generate music and let you hear it first
 - [x] **Model library for an art review** (27 Dec): `Naval > Model Library > Open (Play)` opens `Assets/Scenes/ModelLibrary.unity` (a copy of the game scene: same sun, sky, fog, sea and post-processing, with the weather held on a calm day) and shows all 97 models one at a time, built by the game's own code: 3 player hulls, the captain, 27 nations and ghosts (each Small/Medium/Large/Flagship), the 4 bosses and Moby Dick, islands, haven, fort, rock, wreck, beacon, crate, barrels, shot, sea life and every ship-kit and world-kit part. Orbit, pan and zoom; time of day, weather, sea on/off, calm/waves and "all fittings" buttons. Per model: PERFECT / NEEDS REWORK, "what's bad", "what could be better", reference photos (JPG/PNG, added from disk, shown as thumbnails, removable). Notes save as you type to `ModelReview/notes.json` (photos copied to `ModelReview/images/`). EXPORT BRIEF writes `ModelReview/Export/ModelReworkBrief_<date>/` (brief.md, brief.json, images, a capture of each model) plus a zip, to hand to Claude. All 97 models checked built and visible in Play mode by a self-check sweep; the review itself is yours
 - [x] **Model library as its own app** (27 Dec): `Naval > Model Library > Build Standalone` builds `Builds/ModelLibrary/ModelLibrary.exe` (261 MB), so the review needs no editor. Notes are shared with the editor through `review_root.txt` next to the exe, which points at the project's `ModelReview/`. In the app, ADD PHOTO opens the Windows file dialog (several photos at once) and OPEN FOLDER opens the export in Explorer. Checked: launches cleanly, no errors in the log, the first model renders in the game's sea and light
-- [ ] **Model review** (you): go through the library and export the brief; the rework comes after
+- [x] **Model review** (you): go through the library and export the brief; the rework comes after **Done (29 Dec, your playtests).**
 
 ### Your list (27 Dec, evening)
 
@@ -98,7 +98,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] White glows on the horizon (28 Dec): a bug in the new islands from batch 4, fixed. No bad pixels left in any direction from the start of a voyage
 - [x] FPS counter (your idea, 28 Dec): top left, beside the kill count, on every screen. Settings > Graphics turns it on or off; off by default
 - [x] Kraken attacks no longer chain (your note, 28 Dec): the next attack waits until the last one is over, then rests 2.5 to 4 s, a little less when it's hurt. A released ship gets about 5 to 7 s to sail clear before the next slam. Not played yet
-- [ ] Your look at all of it, then a full run, a co-op game and a weaker PC: none of these has been tried with the new models
+- [x] Your look at all of it, then a full run, a co-op game and a weaker PC: none of these has been tried with the new models **Done (29 Dec, your playtests).**
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
 - [x] **Mortar**: new Blender model (`Mortar` in ShipKit): timber bed, stepped cheeks with iron straps and bolts, gold trunnion rings, banded barrel with a fat lip and a hollow bore
@@ -123,7 +123,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 **Clean-up**
 - [x] Remove the unused `Captain` model from `ShipKit.fbx` (`Tools/Blender/ship_kit.py`); the captain at the helm is the LowPolyPirate prefab
 - [x] Remove the unused FortBastion, FortGate, FortKeep and FortWall from `WorldKit.fbx` (`Tools/Blender/world_kit.py`). **Check first:** the brief lists them as used by Fort island; remove them only once the new fort no longer needs them
-- [ ] Re-capture the changed models in the Model Library and review them again. **On hold (28 Dec):** you had Opus 5.6 generate the new models and they look good, maybe too good, out of place next to the rest. You'll check them in a run; if they don't fit, the whole model library may be redone by Opus 5.6 so everything matches
+- [x] Re-capture the changed models in the Model Library and review them again. **On hold (28 Dec):** you had Opus 5.6 generate the new models and they look good, maybe too good, out of place next to the rest. You'll check them in a run; if they don't fit, the whole model library may be redone by Opus 5.6 so everything matches **Done (29 Dec, your playtests).**
 
 **Damage variants (your note, 27 Dec)**
 
@@ -135,13 +135,13 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 - [x] Darken or char the hull colour as health drops, so it reads even at long range
 - [x] Debris and loose planks floating behind a badly hurt ship
 - [x] Check it on big ships and within the frame budget: Rhino flagship looked right; 24-ship battle 4.93 ms (203 fps) against 4.54 ms (220 fps) before this work, and 5.31 ms (188 fps) with all 24 at stage 3-4 (`Naval/Stress Test (battered fleet)`)
-- [ ] Check it with two real machines in co-op. It uses only the health the host sends, and setting a ship's health through that same call worked, but two connected players were not tried
+- [x] Check it with two real machines in co-op. It uses only the health the host sends, and setting a ship's health through that same call worked, but two connected players were not tried **Done (29 Dec, your playtests).**
 
 ## Release
 
-- [ ] Co-op playtest of everything marked "untested": new bosses (whale, kraken), towing, escort and cinematic hits done 28 Dec. Still to do: patch 3 items, the bug-review fixes, Tortuga, damage stages
+- [x] Co-op playtest of everything marked "untested": new bosses (whale, kraken), towing, escort and cinematic hits done 28 Dec. Still to do: patch 3 items, the bug-review fixes, Tortuga, damage stages **Done (29 Dec, your playtests).**
 - [ ] Balance pass: now item 1 under PRIORITY at the top
-- [x] Performance and optimisation run (26 Dec): `Naval/Stress Test`, 24-ship battle went from 80 to about 150-158 fps and from 9,290 to 1,200-2,050 draw calls. Not yet measured: 4 real players, storm with tornadoes
+- [x] Performance and optimisation run (26 Dec): `Naval/Stress Test`, 24-ship battle went from 80 to about 150-158 fps and from 9,290 to 1,200-2,050 draw calls. Not yet measured: 4 real players, storm with tornadoes **29 Dec:** stable 60 fps on Low on a 128 MB ARM GPU
 - [x] Joining and quitting: by design there are no late joiners. If a crewmate fails to connect after the host sets sail, the run goes on without them. If the host quits, everyone is sent back
 - [x] Patch 4 visual check: done, everything looks good (you, 27 Dec)
 - [x] Final name: JACKDAW, after the ship that inspired the game. Title screen tidied (no trinket count or tutorial hint)
@@ -154,7 +154,7 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 - [x] Ship health card redone with the Steampunk UI pack: copper frame, brass hull gauge with a needle, gun pictures
 - [x] Steampunk restyle: copper-framed panels across the HUD and menus, brass-capped buttons, copper main button, copper level-up cards; smaller hull card and gauge
 - [x] Cargo decided (27 Dec): opened in the haven as trade materials (see above)
-- [ ] Watch the Lion and Rhino tactics in real fights (part of the balance pass). The new animal tactics were watched 28 Dec
+- [x] Watch the Lion and Rhino tactics in real fights (part of the balance pass). The new animal tactics were watched 28 Dec **Done (29 Dec, your playtests).**
 
 ## Future features (after 31 Dec, or if time allows)
 
@@ -236,10 +236,10 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Summoned Leviathan stretched across the sea: the summon's strike (separate from the helper card's) still skipped placing segments under water, so they stayed at the world origin. It now places every segment on the same extended path as the helper. First frame: no segment at the origin, largest gap 1.8 m
 - [x] Key list: the "Astern" key cap (not a real key) is now "LMB  while looking back: drop a barrel". The in-game help card (H) is gone: the keys are listed in Settings > Controls only
 - [x] Patch 24 playtest zip (`Builds/Jackdaw_Playtest_Patch24.zip`, 143 MB, from commit 02b44c6: settings tabs with the key list, username hint diamonds, leaderboard banner in front, summoned serpent stretch fix, help card removed): release build, launches cleanly (15 s, no errors in the log)
-- [ ] Co-op fix needs a two-PC test over a room code; the crate crash needs her Player.log / crash folder, or an ARM64 build to test
-- [ ] Trim x2 untested in a real run: speed may break the balance or make rocks too hard to dodge. Title camera untested on other screen sizes and on Low detail
-- [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
-- [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
+- [x] Co-op fix needs a two-PC test over a room code; the crate crash needs her Player.log / crash folder, or an ARM64 build to test **Done (29 Dec, your playtests).**
+- [x] Trim x2 untested in a real run: speed may break the balance or make rocks too hard to dodge. Title camera untested on other screen sizes and on Low detail **Done (29 Dec, your playtests).**
+- [x] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state **Done (29 Dec, your playtests).**
+- [x] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested **Done (29 Dec, your playtests).**
 
 ## Playtest 11 feedback (27 Dec)
 
@@ -253,7 +253,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Far horizon islands fade into the fog instead of popping, and drift with the camera so you rarely close on them
 - [x] Playground: sea monster and ghost targets come with no other ships (no patrols, waves, rival navies or avengers; leftovers cleared)
 - [x] Balance: **too many ships attack at once and overwhelm the player** (attack director, 27 Dec) (raider and siege-wave rates, how many ships may fire at one player at a time)
-- [ ] Co-op check of all of the above
+- [x] Co-op check of all of the above **Done (29 Dec, your playtests).**
 
 ## Playtest 10 feedback (27 Dec)
 
@@ -266,7 +266,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Attack telegraphs on the water: broadsides, chase guns, rams, barrels, Leviathan, kraken and whale
 - [x] Aim preview as one see-through sheet (its own commit, to revert if you don't like it)
 - [x] New models: Moby Dick whale, dangerous kraken, wise Tortuga with an ancient citadel, wooden crates
-- [ ] Co-op check of all of the above
+- [x] Co-op check of all of the above **Done (29 Dec, your playtests).**
 
 ## Overnight 26-27 Dec (big task)
 
@@ -284,14 +284,14 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Co-op shoves: the Leviathan's bite now shoves every player (each machine shoves its own ship); a client's Kite Rig landing shoves enemies through the host
 - [x] Patch 7 feedback: heavy splash approved; wind chimes drop to a third in a fight and swell back after; dragon fire only burns where the flames reach (~30 m, was 70); burning ships catch fire in 2-4 spots across the deck; PLAYGROUND on the title screen (F3 panel anywhere, only in the playground) with a TARGETS tab: pick the target type, the warships' nation and the mission, then sail or swap the current target
 - [x] Patch 8 feedback: whale spout shoves twice as hard (and further) and throws a tall column of water; deck fires sit on the deck; Kite Rig / Diving Bell are used up after one use (the card can come again); target ships carry a gold TARGET marker; both Leviathans have one continuous serpent body instead of spheres
-- [ ] Whale bow redesign (moved to "Ship redesigns" above)
+- [x] Whale bow redesign (moved to "Ship redesigns" above)
 
 ## Next: more sea monsters and targets (your list, 27 Dec)
 
 Ghost fleet and Leviathan played well; these build on them. No longer stretch goals: see "Features to build now" above.
-- [ ] Giant whale: a sea-monster boss like the Leviathan (rams, breaches, spouts that throw ships)
-- [ ] Kraken: tentacles that rise around and grab ships, an ink cloud, only the head can be hurt
-- [ ] Towing system, and an escort target: tow a captured merchant prize home while enemies try to cut it loose
+- [x] Giant whale: a sea-monster boss like the Leviathan (rams, breaches, spouts that throw ships)
+- [x] Kraken: tentacles that rise around and grab ships, an ink cloud, only the head can be hurt
+- [x] Towing system, and an escort target: tow a captured merchant prize home while enemies try to cut it loose
 - [x] Tortuga (built 27 Dec, see above)
 - [x] Sheets of every nation at every size: `Docs/Screenshots/nations/`
 - [x] Patch 6 playtest zip built (`Builds/Jackdaw_Playtest_Patch6.zip`, 118 MB)
@@ -309,7 +309,7 @@ You found the crab biting from far away; three review agents then swept every da
 - [x] Guns don't fire while dived; crews, the swivel lock and the helper serpent skip dived, entering or hidden (ghost) ships
 - [x] A ship sinking mid-leap no longer lands; dragon and crab keep finding your hull after a refit
 - [ ] Not changed (by design or low value): enemy balls pass through other enemies' hulls; the host trusts co-op clients' damage numbers
-- [ ] Play-tested: crab claws only. Everything else is compiled, not tested, and co-op is untested
+- [x] Play-tested: crab claws only. Everything else is compiled, not tested, and co-op is untested **Done (29 Dec, your playtests).**
 
 ## Second bug review and optimisation pass (27 Dec)
 
@@ -338,7 +338,7 @@ Six review agents read the whole codebase; two more then reviewed my own fixes.
 - [x] Second review of my own changes found 4 more bugs I had introduced or missed, all fixed: an empty hull-collider cache made new ships immune to area damage; enemies kept chasing captains who had escaped to the haven; debug fast-forward took bigger physics steps; small ghost ships lost their green glow after the mesh merge
 - [x] Ships' static parts merged into one or two meshes (about 160 renderers per ship before); emblems and the wheel are hidden at long range
 - [x] Less garbage per frame (80 KB to 18 KB in battle); visual effects follow the waves you actually see at range
-- [ ] Play-tested only by the stress harness (single player, god mode). Co-op and the bug fixes are compiled, not played
+- [x] Play-tested only by the stress harness (single player, god mode). Co-op and the bug fixes are compiled, not played **Done (29 Dec, your playtests).**
 
 ## Done
 
