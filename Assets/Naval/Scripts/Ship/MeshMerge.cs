@@ -34,6 +34,17 @@ namespace Naval
     /// </summary>
     public static class MeshMerge
     {
+        /// <summary>Gives points without a direction (faces that cancel out, or none at all) a usable one. An empty
+        /// normal lights as an infinitely bright pixel, which bloom spreads into a white ball.</summary>
+        public static void FillNormals(Mesh mesh, Vector3 fallback)
+        {
+            var n = mesh.normals;
+            bool changed = false;
+            for (int i = 0; i < n.Length; i++)
+                if (!(n[i].sqrMagnitude > 0.01f)) { n[i] = fallback; changed = true; }   // also catches NaN
+            if (changed) mesh.normals = n;
+        }
+
         struct Key
         {
             public Material mat; public bool shadows;

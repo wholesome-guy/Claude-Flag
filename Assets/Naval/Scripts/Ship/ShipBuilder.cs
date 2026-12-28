@@ -850,6 +850,7 @@ namespace Naval
                     float facing = 0f;
                     foreach (var q in en) facing += q.z;
                     if (facing * side < 0f) { for (int i = 0; i < en.Length; i++) en[i] = -en[i]; mesh.normals = en; }
+                    MeshMerge.FillNormals(mesh, Vector3.forward * side);
                     mesh.RecalculateBounds();
                     var go = new GameObject("Emblem");
                     go.transform.SetParent(sail, false);

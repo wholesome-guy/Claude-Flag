@@ -415,7 +415,9 @@ namespace Naval
                 // From the grass, a to b runs with the turf on its left: the skirt looks out to sea.
                 Vector3 up = Vector3.up * Lip;
                 Face(a, b, b + up, slot); Face(a, b + up, a + up, slot);
-                Face(a, b + up, b, slot); Face(a, a + up, b + up, slot);
+                // The back has its own points: shared with the front, the two normals cancel out to nothing, which
+                // lights as an infinitely bright pixel and blooms into a white ball.
+                Face(a, b + up, b, slot, true); Face(a, a + up, b + up, slot, true);
             }
 
             void Meadow(Vector3 a, Vector3 b, Vector3 c)
@@ -437,6 +439,7 @@ namespace Naval
                 mesh.SetUVs(0, uv);
                 mesh.SetTriangles(tris, 0);
                 mesh.RecalculateNormals();
+                MeshMerge.FillNormals(mesh, Vector3.up);
                 mesh.RecalculateBounds();
                 return mesh;
             }
