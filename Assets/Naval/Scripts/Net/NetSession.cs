@@ -845,7 +845,7 @@ namespace Naval
                     float amount = Mathf.Min(r.ReadSingle(), 2000f);
                     Vector3 point = NetIO.ReadV3(r);
                     var source = NetId.HealthOf(r.ReadInt32());
-                    if (target) target.TakeDamage(amount, point, source);
+                    if (target) target.TakeDamage(amount, point, source, "co-op client");
                     break;
                 }
                 case Msg.Shove:

@@ -187,7 +187,7 @@ namespace Naval
                 if (t == null || t == h || t.IsDead || t.team == h.team || hit.Contains(t)) continue;
                 hit.Add(t);
                 float d = Mathf.Min(Ballistics.HullDistance(t, p), radius);   // nearest part of the hull
-                t.TakeDamage(dmg * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(1f - d / radius)), p, h);
+                t.TakeDamage(dmg * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(1f - d / radius)), p, h, "death blast");
             }
         }
 
@@ -227,7 +227,7 @@ namespace Naval
             if (vp.captain.Chased) amount *= L.chasedTakenMul;
 
             if (attack && L.thorns > 0f && !source.IsDead)
-                source.TakeDamage(amount * L.thorns, source.transform.position + Vector3.up * 3f, victim);
+                source.TakeDamage(amount * L.thorns, source.transform.position + Vector3.up * 3f, victim, "thorns");
 
             // Second Wind: once a voyage, a blow that would sink us leaves some hull instead.
             if (L.secondWind > 0f && !vp.secondWindUsed && victim.CapHit(amount * victim.damageTakenMul, source) >= victim.Current)

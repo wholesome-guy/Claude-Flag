@@ -16,7 +16,11 @@ namespace Naval
     public class BalanceOverlay : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
-        void Awake() => useGUILayout = false;
+        void Awake()
+        {
+            useGUILayout = false;
+            Health.AnyDamaged += OnAnyDamaged;
+        }
 
         static BalanceOverlay instance;
         bool show;
@@ -28,6 +32,17 @@ namespace Naval
         int lastCleared = -1;
         RunDirector logRun;
         public static string LogPath { get; private set; }
+        // Damage per (captain, what dealt it) and per (captain, who/what hurt them), this run.
+        readonly Dictionary<(string cap, string tag), float> dealt = new();
+        readonly Dictionary<(string cap, string from), float> taken = new();
+        readonly Dictionary<Health, string> captainOf = new(), labelOf = new();
+
+        /// <summary>An event row for the run log (card picks, summons...): the host only, while a run is logged.</summary>
+        public static void Note(string evt, string note)
+        {
+            if (instance == null || instance.log == null || !Net.IsAuthority) return;
+            instance.Write(evt, note);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -161,13 +176,14 @@ namespace Naval
             if (log != null && (run != logRun || ended))
             {
                 Write(ended ? (run.Phase == RunPhase.Won ? "escaped" : "lost") : "end");
+                Write("damage", DamageNote());
                 CloseLog();
             }
             if (!running) return;
             if (log == null && logRun != run) OpenLog(run);
             if (run.MissionsCompleted != lastCleared)
             {
-                if (lastCleared >= 0) Write("target");
+                if (lastCleared >= 0) { Write("target"); Write("damage", DamageNote()); }
                 lastCleared = run.MissionsCompleted;
             }
             if (Time.time >= nextLog) { nextLog = Time.time + 30f; Write("tick"); }
@@ -182,17 +198,20 @@ namespace Naval
                 LogPath = Path.Combine(dir, $"run_{System.DateTime.Now:yyyyMMdd_HHmmss}.csv");
                 // Shared, so the file can be opened mid-run.
                 log = new StreamWriter(new FileStream(LogPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), Encoding.UTF8);
-                log.WriteLine("time,event,N,CV,G,Shape,phase,crewDn,crewHn,hullScale,dmgScale,targetsCleared,targetThreat,targetBudget,ambientThreat,ambientBudget,aliveShips,activeAttackers,captains(name:Pn:Dn:Hn:tokens:used:damageTaken:deaths)");
+                log.WriteLine("time,event,N,CV,G,Shape,phase,crewDn,crewHn,hullScale,dmgScale,targetsCleared,targetThreat,targetBudget,ambientThreat,ambientBudget,aliveShips,activeAttackers,captains(name:Pn:Dn:Hn:tokens:used:damageTaken:deaths),note");
                 logRun = run;
                 lastCleared = run.MissionsCompleted;
+                dealt.Clear(); taken.Clear(); captainOf.Clear(); labelOf.Clear();
                 nextLog = Time.time + 30f;
                 Debug.Log("[Balance] run log: " + LogPath);
                 Write("start");
+                foreach (var c in Captain.All)
+                    if (c != null) Write("trinkets", $"{c.displayName}:{string.Join("|", NetSession.EquippedOf(c))}");
             }
             catch (System.Exception e) { Debug.LogWarning("[Balance] can't write the run log: " + e.Message); log = null; logRun = run; }
         }
 
-        void Write(string evt)
+        void Write(string evt, string note = null)
         {
             if (log == null) return;
             var run = logRun;
@@ -211,10 +230,10 @@ namespace Naval
                     $"{name}:{s.pn:0.00}:{s.dn:0.00}:{s.hn:0.00}:{(bud != null ? bud.tokens : 0)}:{(bud != null ? bud.used : 0f):0.#}:{s.damageTaken:0}:{s.deaths}");
             }
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            log.WriteLine(string.Format(inv, "{0:0},{1},{2},{3:0.000},{4:0.000},{5:0.000},{6},{7:0.000},{8:0.000},{9:0.000},{10:0.000},{11},{12:0.#},{13:0.#},{14:0.#},{15:0.#},{16},{17},{18}",
+            log.WriteLine(string.Format(inv, "{0:0},{1},{2},{3:0.000},{4:0.000},{5:0.000},{6},{7:0.000},{8:0.000},{9:0.000},{10:0.000},{11},{12:0.#},{13:0.#},{14:0.#},{15:0.#},{16},{17},{18},{19}",
                 run.Elapsed, evt, cv.N, cv.CV, cv.G, cv.Shape, cv.PhaseName, cv.CrewDn, cv.CrewHn, cv.HullScale, cv.DmgScale,
                 run.MissionsCompleted, run.TargetThreat, run.TargetBudget, run.AmbientThreat, run.AmbientBudget,
-                RunDirector.AliveEnemies(), ad ? ad.ActiveCount : 0, caps));
+                RunDirector.AliveEnemies(), ad ? ad.ActiveCount : 0, caps, note == null ? "" : note.Replace(',', ';').Replace('\n', ' ')));
             log.Flush();
         }
 
@@ -224,7 +243,65 @@ namespace Naval
             log = null;
         }
 
-        void OnDestroy() => CloseLog();
-        void OnApplicationQuit() { Write("quit"); CloseLog(); }
+        void OnDestroy() { Health.AnyDamaged -= OnAnyDamaged; CloseLog(); }
+        void OnApplicationQuit() { Write("quit"); Write("damage", DamageNote()); CloseLog(); }
+
+        // ---------- damage by source ----------
+
+        void OnAnyDamaged(Health victim, float amount, Vector3 point, Health source)
+        {
+            if (log == null || victim == null || amount <= 0f || !Net.IsAuthority) return;
+            string tag = Health.Tag;
+            string from = source ? CaptainOf(source) : null;
+            if (from != null && victim.team != 0) Add(dealt, (from, tag ?? "other"), amount);
+            string vic = CaptainOf(victim);
+            if (vic == null) return;
+            string by = source == null ? (tag ?? "hazard")
+                : (CaptainOf(source) ?? LabelOf(source)) + (tag != null ? "/" + tag : "");
+            Add(taken, (vic, by), amount);
+        }
+
+        static void Add<K>(Dictionary<K, float> d, K key, float v) { d.TryGetValue(key, out float cur); d[key] = cur + v; }
+
+        string CaptainOf(Health h)
+        {
+            if (captainOf.TryGetValue(h, out var n)) return n;
+            var c = h.GetComponent<Captain>();
+            n = c ? c.displayName.Replace(':', ' ').Replace('|', ' ') : null;
+            captainOf[h] = n;
+            return n;
+        }
+
+        string LabelOf(Health h)
+        {
+            if (labelOf.TryGetValue(h, out var n)) return n;
+            n = h.gameObject.name;
+            int cut = n.IndexOf('(');
+            if (cut > 0) n = n.Substring(0, cut);
+            n = n.Trim().Replace(':', ' ').Replace('|', ' ').Replace('=', ' ');
+            labelOf[h] = n;
+            return n;
+        }
+
+        /// <summary>"dealt cap:tag=amount|... / taken cap:from=amount|...", running totals, biggest first.</summary>
+        string DamageNote()
+        {
+            var sb = new StringBuilder("dealt ");
+            AppendSorted(sb, dealt);
+            sb.Append(" / taken ");
+            AppendSorted(sb, taken);
+            return sb.ToString();
+        }
+
+        static void AppendSorted(StringBuilder sb, Dictionary<(string, string), float> d)
+        {
+            var rows = new List<KeyValuePair<(string, string), float>>(d);
+            rows.Sort((a, b) => b.Value.CompareTo(a.Value));
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (i > 0) sb.Append('|');
+                sb.Append(rows[i].Key.Item1).Append(':').Append(rows[i].Key.Item2).Append('=').Append(rows[i].Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
     }
 }

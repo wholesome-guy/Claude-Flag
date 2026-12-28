@@ -465,8 +465,8 @@ namespace Naval
                 ShipCamera.Shake(deck, s.grab ? 0.25f : 0.5f, 120f);
                 if (s.target && Net.IsAuthority && !s.target.IsDead)
                 {
-                    if (!s.grab) s.target.TakeDamage(SlamDamage, deck, health);
-                    else if (s.primary) { Health.TelegraphedHit = true; try { s.target.TakeDamage(GrabDamage, deck, health); } finally { Health.TelegraphedHit = false; } grabs.Add(new Grab { h = s.target, until = Time.time + s.hold, startY = FloatHeight(s.target.transform), born = Time.time }); }
+                    if (!s.grab) s.target.TakeDamage(SlamDamage, deck, health, "slam");
+                    else if (s.primary) { Health.TelegraphedHit = true; try { s.target.TakeDamage(GrabDamage, deck, health, "grab"); } finally { Health.TelegraphedHit = false; } grabs.Add(new Grab { h = s.target, until = Time.time + s.hold, startY = FloatHeight(s.target.transform), born = Time.time }); }
                 }
                 var me = Captain.Local;
                 if (me && s.target == me.Health)
@@ -636,7 +636,7 @@ namespace Naval
                 if (Time.time >= g.nextTick)
                 {
                     g.nextTick = Time.time + 0.5f;
-                    g.h.TakeDamage(GrabDps * 0.5f, g.h.transform.position + Vector3.up * 2f, health);
+                    g.h.TakeDamage(GrabDps * 0.5f, g.h.transform.position + Vector3.up * 2f, health, "hold");
                     grabs[i] = g;
                 }
                 if (g.h.team == 1 && g.h.TryGetComponent(out Rigidbody grb))

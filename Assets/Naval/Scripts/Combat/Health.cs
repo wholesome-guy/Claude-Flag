@@ -109,6 +109,17 @@ namespace Naval
         int isCaptain = -1;
         bool IsCaptain { get { if (isCaptain < 0) isCaptain = GetComponent<Captain>() ? 1 : 0; return isCaptain == 1; } }
 
+        /// <summary>What dealt the damage being applied right now ("cannon", "fire", "thorns"...), for the balance run log.</summary>
+        public static string Tag;
+
+        /// <summary>TakeDamage with a tag naming what dealt it (read by the balance run log; restored afterwards, so nested hits keep theirs).</summary>
+        public void TakeDamage(float amount, Vector3 point, Health source, string tag)
+        {
+            var prev = Tag;
+            Tag = tag;
+            try { TakeDamage(amount, point, source); } finally { Tag = prev; }
+        }
+
         public void TakeDamage(float amount, Vector3 point, Health source = null)
         {
             if (IsDead || amount <= 0f) return;

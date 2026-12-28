@@ -101,6 +101,7 @@ namespace Naval
             if (!Net.IsAuthority || captain == null) return;
             var spec = Of(s);
             BossEvents.Send(this, captain.Health, (byte)(EvBegin + (byte)s), null, transform.position);
+            BalanceOverlay.Note("summon", $"{captain.displayName}:{s}");
             active.Add(new Active { kind = s, next = Time.time + spec.first, left = spec.strikes });
         }
 
@@ -206,7 +207,7 @@ namespace Naval
         public void Hurt(Health target, float damage, Vector3 at)
         {
             if (!Net.IsAuthority || target == null || target.IsDead || captain == null) return;
-            target.TakeDamage(damage, at, captain.Health);
+            target.TakeDamage(damage, at, captain.Health, "summon");
         }
 
         /// <summary>Host: knock an enemy ship (the host simulates every enemy).</summary>

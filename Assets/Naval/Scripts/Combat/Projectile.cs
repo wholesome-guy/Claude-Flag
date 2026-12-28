@@ -9,6 +9,8 @@ namespace Naval
         public enum Kind { Cannonball, Swivel, Mortar, Fragment, BarrelFire, BarrelFrag, BarrelOil }
 
         public static bool IsBarrel(Kind k) => k == Kind.BarrelFire || k == Kind.BarrelFrag || k == Kind.BarrelOil;
+        /// <summary>Damage tag for the balance run log.</summary>
+        public static string TagOf(Kind k) => k switch { Kind.Cannonball => "cannon", Kind.Swivel => "swivel", Kind.Mortar => "mortar", Kind.Fragment => "fragment", _ => "barrel" };
 
         Vector3 velocity;
         float damage;
@@ -201,7 +203,7 @@ namespace Naval
             // A barrel's blast (Detonate, below) already hurts the ship it lands on: no second hit.
             if (!VisualOnly && target != null && !target.IsDead && !IsBarrel(kind))
             {
-                target.TakeDamage(damage, point, Owner);
+                target.TakeDamage(damage, point, Owner, TagOf(kind));
                 if (Incendiary) Burning.Ignite(target, Owner);
             }
 
@@ -266,7 +268,7 @@ namespace Naval
                 float d = kv.Value;
                 float falloff = Mathf.Clamp01(1f - d / splashRadius);
                 Health.SplashHit = true;
-                try { h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner); } finally { Health.SplashHit = false; }
+                try { h.TakeDamage(damage * Mathf.Lerp(0.35f, 1f, falloff), point, Owner, TagOf(kind)); } finally { Health.SplashHit = false; }
                 if (Incendiary) Burning.Ignite(h, Owner);
             }
         }

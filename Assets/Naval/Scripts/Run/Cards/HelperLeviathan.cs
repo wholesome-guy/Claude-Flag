@@ -160,7 +160,7 @@ namespace Naval
             Sfx.Play(Sfx.Kind.Wood, at, 0.8f);
             if (!Net.IsAuthority || target == null || target.IsDead || captain == null) return;
             float dmg = BaseDamage * captain.loadout.leviathan * captain.LevelDamageMul;
-            target.TakeDamage(dmg, target.transform.position + Vector3.up * 2f, captain.Health);
+            target.TakeDamage(dmg, target.transform.position + Vector3.up * 2f, captain.Health, "helper serpent");
             var rb = target.GetComponent<Rigidbody>();
             if (rb)
             {

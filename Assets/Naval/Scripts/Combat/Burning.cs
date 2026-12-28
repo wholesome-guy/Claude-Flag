@@ -95,7 +95,7 @@ namespace Naval
             nextTick = Time.time + 0.5f;
             float amount = pending; pending = 0f;
             Ticking = true;
-            try { health.TakeDamage(amount, transform.position, source); } finally { Ticking = false; }
+            try { health.TakeDamage(amount, transform.position, source, "fire"); } finally { Ticking = false; }
         }
 
         void OnDestroy()

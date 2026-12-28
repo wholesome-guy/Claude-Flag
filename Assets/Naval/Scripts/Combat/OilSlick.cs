@@ -91,7 +91,7 @@ namespace Naval
                 if (burnTick && !visualOnly && h.CanBeHurtBy(team, owner))
                 {
                     Burning.Ticking = true;
-                    try { h.TakeDamage(3f, c, owner); } finally { Burning.Ticking = false; }
+                    try { h.TakeDamage(3f, c, owner, "oil fire"); } finally { Burning.Ticking = false; }
                     Burning.Ignite(h, owner);
                 }
             }

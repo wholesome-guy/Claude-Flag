@@ -602,8 +602,18 @@ namespace Naval
             if (!L.autoBroadside) yield return ("autobroadside", "Too many guns to aim alone");
         }
 
-        public static void Apply(Captain c, UpgradeCard card)
+        public static void Apply(Captain c, UpgradeCard card, List<UpgradeCard> offered = null)
         {
+            if (Net.IsAuthority)
+            {
+                var note = new System.Text.StringBuilder($"{c.displayName}:{card.id}:L{c.Level}");
+                if (offered != null)
+                {
+                    note.Append(" from ");
+                    for (int i = 0; i < offered.Count; i++) { if (i > 0) note.Append('|'); note.Append(offered[i].id); }
+                }
+                BalanceOverlay.Note("card", note.ToString());
+            }
             card.apply(c.loadout);
             c.ApplyLoadout(card.rebuild, card.id == "planks" || card.id == "hull");
             if (c.IsLocal) RunLog.PostLocal($"Upgrade: {card.title}", new Color(0.5f, 1f, 0.6f));

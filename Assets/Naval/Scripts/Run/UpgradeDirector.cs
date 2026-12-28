@@ -238,7 +238,7 @@ namespace Naval
             var at = Chooser ? Chooser.transform.position : Vector3.zero;
             Sfx.Play(Sfx.Kind.CardPick, at, 0.9f);
             Sfx.Play(Sfx.Kind.CardFly, at, 0.7f);
-            UpgradeCards.Apply(Chooser, card);
+            UpgradeCards.Apply(Chooser, card, Offer);
             if (Net.Online) NetSession.Instance.CardPicked(Chooser, card.id);
             Chooser.PendingLevels--;
             if (Chooser.PendingLevels > 0 && !Chooser.IsSunk) BeginChoosing(Chooser);

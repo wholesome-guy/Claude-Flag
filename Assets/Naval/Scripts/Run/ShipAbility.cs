@@ -196,7 +196,7 @@ namespace Naval
                 float dist = Ballistics.HullDistance(h, at);
                 if (dist > LandReach) continue;
                 float k = 1f - dist / LandReach;
-                h.TakeDamage(300f * k, h.transform.position, captain.Health);
+                h.TakeDamage(300f * k, h.transform.position, captain.Health, "kite rig landing");
                 var orb = h.GetComponent<Rigidbody>();
                 Vector3 dv = (d.sqrMagnitude > 0.01f ? d.normalized : transform.right) * (10f + 14f * k) + Vector3.up * 2f;
                 if (orb && !orb.isKinematic && Net.IsAuthority) orb.AddForce(dv, ForceMode.VelocityChange);

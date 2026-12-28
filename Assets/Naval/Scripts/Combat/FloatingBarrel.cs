@@ -118,7 +118,7 @@ namespace Naval
                 scratch.Add(h);
                 float d = Mathf.Min(Ballistics.HullDistance(h, at), radius);   // nearest part of the hull, not the first collider found
                 Health.SplashHit = true;
-                try { h.TakeDamage(damage * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(1f - d / radius)), at, owner); } finally { Health.SplashHit = false; }
+                try { h.TakeDamage(damage * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(1f - d / radius)), at, owner, "barrel"); } finally { Health.SplashHit = false; }
                 if (fire) Burning.Ignite(h, owner);
             }
         }
