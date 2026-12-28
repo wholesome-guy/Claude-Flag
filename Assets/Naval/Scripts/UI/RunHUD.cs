@@ -883,7 +883,6 @@ namespace Naval
 
         enum HavenTab { Equipment, Shop, Crew, Leaderboard }   // settings live on the title screen
         static HavenTab havenTab;
-        Vector2 leaderboardScroll;
         bool havenSettings;
         int havenRow;
         bool titleSettings;
@@ -1004,7 +1003,7 @@ namespace Naval
             {
                 case HavenTab.Equipment: DrawEquipment(content); break;
                 case HavenTab.Shop: DrawShop(content); break;
-                case HavenTab.Leaderboard: Leaderboard.DrawTable(content, ref leaderboardScroll); break;
+                case HavenTab.Leaderboard: Leaderboard.DrawTable(content); break;
                 default: DrawCrewTab(content); break;
             }
 

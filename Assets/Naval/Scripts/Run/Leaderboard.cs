@@ -8,31 +8,58 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// The online kills leaderboard (Unity Leaderboards, the same Unity project and anonymous sign-in as co-op).
-    /// Ranked by kills alone; each entry also stores the run's length and the captain's name as metadata.
-    /// Every captain submits their own kills when a run ends (not the tutorial or the playground). The service
-    /// keeps each player's best run, so the board is one row per player. A run that lands in the top 100 gets a
-    /// notice on the results screen. The board itself is drawn by the haven's LEADERBOARD tab, and the record by
-    /// the title screen.
+    /// The online leaderboards (Unity Leaderboards, the same Unity project and anonymous sign-in as co-op): two
+    /// boards, each set up in the Unity Cloud dashboard as highest first, best score kept (one row per player).
+    /// <list type="bullet">
+    /// <item><b>kills</b>: the most kills in one run.</item>
+    /// <item><b>kills_per_min</b>: kills per minute of the run, for runs of at least <see cref="MinSeconds"/>, so
+    /// one lucky early kill can't top it.</item>
+    /// </list>
+    /// Each entry also stores the captain's name, the run's length and its kills as metadata. Every captain submits
+    /// their own run when it ends (not the tutorial or the playground). A run that lands in a top 100 gets a notice
+    /// on the results screen. The boards are drawn by the haven's LEADERBOARD tab (a sub-tab each), and the kills
+    /// record by the title screen.
     /// </summary>
     public class Leaderboard : MonoBehaviour
     {
-        /// <summary>The leaderboard's id in the Unity Cloud dashboard.</summary>
-        public const string Id = "kills";
         public const int Size = 100;
+        /// <summary>Shortest run that counts for kills per minute (seconds).</summary>
+        public const float MinSeconds = 180f;
 
-        public struct Row { public int rank; public string name; public int kills; public float seconds; public bool mine; }
+        public struct Row { public int rank; public string name; public float score; public int kills; public float seconds; public bool mine; }
 
-        public static readonly List<Row> Top = new();
-        /// <summary>This player's own entry (rank 0 = none yet), even outside the top 100.</summary>
-        public static Row Mine;
-        public static bool HasMine, Loading, Loaded;
-        /// <summary>Why the board is empty, if it failed ("" when fine).</summary>
-        public static string Problem = "";
-        static float fetchedAt = -999f;
+        /// <summary>One board on the service and what we last fetched from it.</summary>
+        public class Board
+        {
+            /// <summary>The leaderboard's id in the Unity Cloud dashboard.</summary>
+            public readonly string Id;
+            public readonly string Tab, Column;
+            public readonly bool PerMinute;
+            public readonly List<Row> Top = new();
+            /// <summary>This player's own entry, even outside the top 100 (valid when HasMine).</summary>
+            public Row Mine;
+            public bool HasMine, Loading, Loaded;
+            /// <summary>Why the board is empty, if it failed ("" when fine).</summary>
+            public string Problem = "";
+            public float fetchedAt = -999f;
+            public Vector2 scroll;
 
-        // The "made the leaderboard" notice.
-        static int noticeRank, noticeKills;
+            public Board(string id, string tab, string column, bool perMinute) { Id = id; Tab = tab; Column = column; PerMinute = perMinute; }
+
+            /// <summary>The score as shown: "423" or "7.61".</summary>
+            public string Show(float score) => PerMinute ? score.ToString("0.00") : Mathf.RoundToInt(score).ToString();
+
+            public void Reset() { Top.Clear(); HasMine = Loading = Loaded = false; Problem = ""; fetchedAt = -999f; scroll = Vector2.zero; }
+        }
+
+        public static readonly Board Kills = new("kills", "KILLS", "KILLS", false);
+        public static readonly Board Rate = new("kills_per_min", "KILLS / MIN", "KILLS / MIN", true);
+        static readonly Board[] Boards = { Kills, Rate };
+        /// <summary>The sub-tab open in the haven's LEADERBOARD tab.</summary>
+        static int shown;
+
+        // The "made the leaderboard" notice: one line per board the run placed on.
+        static readonly List<string> noticeLines = new();
         static float noticeAt = -999f;
         const float NoticeTime = 7f;
 
@@ -40,7 +67,7 @@ namespace Naval
         RunPhase lastPhase;
         bool seen;
 
-        [Serializable] class Meta { public string name; public string time; }
+        [Serializable] class Meta { public string name; public string time; public string kills; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -54,7 +81,8 @@ namespace Naval
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            Top.Clear(); HasMine = Loading = Loaded = false; Problem = ""; fetchedAt = -999f; noticeAt = -999f;
+            foreach (var b in Boards) b.Reset();
+            shown = 0; noticeLines.Clear(); noticeAt = -999f;
         }
 
         void Awake() => useGUILayout = false;
@@ -66,11 +94,11 @@ namespace Naval
             return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
         }
 
-        /// <summary>Fetch the board if it is older than <paramref name="maxAge"/> seconds (call it while it's on screen).</summary>
-        public static void Refresh(float maxAge = 60f)
+        /// <summary>Fetch a board if it is older than <paramref name="maxAge"/> seconds (call it while it's on screen).</summary>
+        public static void Refresh(Board b, float maxAge = 60f)
         {
-            if (Loading || Time.unscaledTime - fetchedAt < maxAge) return;
-            _ = Fetch();
+            if (b.Loading || Time.unscaledTime - b.fetchedAt < maxAge) return;
+            _ = Fetch(b);
         }
 
         void Update()
@@ -88,76 +116,100 @@ namespace Naval
         {
             var me = Captain.Local;
             if (me == null || Tutorial.Active || DebugPanel.Playground || me.Kills <= 0) return;
-            string name = string.IsNullOrWhiteSpace(me.displayName) ? "Captain" : me.displayName.Trim();
-            _ = Submit(me.Kills, run.Elapsed, name);
+            _ = SubmitAll(me.Kills, run.Elapsed, MyName());
         }
 
-        static async Task Submit(int kills, float seconds, string name)
+        /// <summary>
+        /// The name this player goes by. In co-op the roster sets the ship's displayName; in solo it stays the
+        /// default "Captain", so fall back to the name saved in the haven.
+        /// </summary>
+        static string MyName()
+        {
+            var me = Captain.Local;
+            string n = me != null ? me.displayName : null;
+            if (string.IsNullOrWhiteSpace(n) || n.Trim() == "Captain")
+                n = NetSession.Instance ? NetSession.Instance.playerName : PlayerPrefs.GetString("PirateRun.Name", "");
+            return string.IsNullOrWhiteSpace(n) ? "Captain" : n.Trim();
+        }
+
+        /// <summary>Kills per minute, to two decimals (the score sent and shown).</summary>
+        public static float PerMinute(int kills, float seconds) => Mathf.Round(kills / Mathf.Max(1f, seconds / 60f) * 100f) / 100f;
+
+        static async Task SubmitAll(int kills, float seconds, string name)
+        {
+            noticeLines.Clear();
+            await Submit(Kills, kills, kills, seconds, name);
+            if (seconds >= MinSeconds) await Submit(Rate, PerMinute(kills, seconds), kills, seconds, name);
+            if (noticeLines.Count > 0)
+            {
+                noticeAt = Time.unscaledTime;
+                Sfx.Play(Sfx.Kind.Fanfare, Camera.main ? Camera.main.transform.position : Vector3.zero, 0.8f);
+            }
+        }
+
+        static async Task Submit(Board b, float score, int kills, float seconds, string name)
         {
             try
             {
                 await NetSession.SignIn();
-                var meta = new Dictionary<string, string> { { "name", name }, { "time", Mathf.RoundToInt(seconds).ToString() } };
-                var entry = await LeaderboardsService.Instance.AddPlayerScoreAsync(Id, kills, new AddPlayerScoreOptions { Metadata = meta });
-                // The service keeps the player's best: the entry is this run only if its score is this run's kills.
-                if (entry != null && Mathf.RoundToInt((float)entry.Score) == kills && entry.Rank < Size)
-                {
-                    noticeRank = entry.Rank + 1;
-                    noticeKills = kills;
-                    noticeAt = Time.unscaledTime;
-                    Sfx.Play(Sfx.Kind.Fanfare, Camera.main ? Camera.main.transform.position : Vector3.zero, 0.8f);
-                }
-                fetchedAt = -999f;
-                await Fetch();
+                var meta = new Dictionary<string, string> { { "name", name }, { "time", Mathf.RoundToInt(seconds).ToString() }, { "kills", kills.ToString() } };
+                var entry = await LeaderboardsService.Instance.AddPlayerScoreAsync(b.Id, score, new AddPlayerScoreOptions { Metadata = meta });
+                // The service keeps the player's best: the entry is this run only if its score is this run's.
+                if (entry != null && Mathf.Abs((float)entry.Score - score) < 0.005f && entry.Rank < Size)
+                    noticeLines.Add($"#{entry.Rank + 1} for {b.Tab.ToLowerInvariant()}   ·   {b.Show(score)}");
+                b.fetchedAt = -999f;
+                await Fetch(b);
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[Leaderboard] couldn't submit the run: " + e.Message);
+                Debug.LogWarning($"[Leaderboard] couldn't submit the run to {b.Id}: " + e.Message);
             }
         }
 
-        static async Task Fetch()
+        static async Task Fetch(Board b)
         {
-            Loading = true;
-            fetchedAt = Time.unscaledTime;
+            b.Loading = true;
+            b.fetchedAt = Time.unscaledTime;
             try
             {
                 await NetSession.SignIn();
                 string me = AuthenticationService.Instance.PlayerId;
-                var page = await LeaderboardsService.Instance.GetScoresAsync(Id, new GetScoresOptions { Limit = Size, IncludeMetadata = true });
-                Top.Clear();
-                HasMine = false;
+                var page = await LeaderboardsService.Instance.GetScoresAsync(b.Id, new GetScoresOptions { Limit = Size, IncludeMetadata = true });
+                b.Top.Clear();
+                b.HasMine = false;
                 foreach (var e in page.Results)
                 {
-                    var row = ToRow(e, me);
-                    Top.Add(row);
-                    if (row.mine) { Mine = row; HasMine = true; }
+                    var row = ToRow(b, e, me);
+                    b.Top.Add(row);
+                    if (row.mine) { b.Mine = row; b.HasMine = true; }
                 }
-                if (!HasMine)
+                if (!b.HasMine)
                 {
                     // Outside the top 100, or no run yet (the service answers "not found").
                     try
                     {
-                        var e = await LeaderboardsService.Instance.GetPlayerScoreAsync(Id, new GetPlayerScoreOptions { IncludeMetadata = true });
-                        if (e != null) { Mine = ToRow(e, me); HasMine = true; }
+                        var e = await LeaderboardsService.Instance.GetPlayerScoreAsync(b.Id, new GetPlayerScoreOptions { IncludeMetadata = true });
+                        if (e != null) { b.Mine = ToRow(b, e, me); b.HasMine = true; }
                     }
                     catch (Exception) { }
                 }
-                Problem = "";
-                Loaded = true;
+                b.Problem = "";
+                b.Loaded = true;
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[Leaderboard] couldn't load the board: " + e.Message);
-                Problem = Application.internetReachability == NetworkReachability.NotReachable
+                Debug.LogWarning($"[Leaderboard] couldn't load {b.Id}: " + e.Message);
+                b.Problem = Application.internetReachability == NetworkReachability.NotReachable
                     ? "No internet connection" : "The leaderboard can't be reached right now";
             }
-            finally { Loading = false; }
+            finally { b.Loading = false; }
         }
 
-        static Row ToRow(Unity.Services.Leaderboards.Models.LeaderboardEntry e, string me)
+        static Row ToRow(Board b, Unity.Services.Leaderboards.Models.LeaderboardEntry e, string me)
         {
-            var row = new Row { rank = e.Rank + 1, kills = Mathf.RoundToInt((float)e.Score), mine = e.PlayerId == me, name = "Captain" };
+            float score = (float)e.Score;
+            // Kills-board entries from before the kills metadata: the score is the kills.
+            var row = new Row { rank = e.Rank + 1, score = score, kills = b.PerMinute ? 0 : Mathf.RoundToInt(score), mine = e.PlayerId == me, name = "Captain" };
             if (!string.IsNullOrEmpty(e.Metadata))
             {
                 try
@@ -167,75 +219,115 @@ namespace Naval
                     {
                         if (!string.IsNullOrWhiteSpace(m.name)) row.name = m.name;
                         if (float.TryParse(m.time, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float t)) row.seconds = t;
+                        if (int.TryParse(m.kills, out int k)) row.kills = k;
                     }
                 }
                 catch (Exception) { }
             }
+            // Your own row always shows your current name: the service keeps the best run's metadata, which may
+            // carry an old name (solo runs before this fix were all sent as "Captain").
+            if (row.mine) row.name = MyName();
             return row;
         }
 
         // ---------- drawing ----------
 
-        /// <summary>The board as a scrolling table (the haven's LEADERBOARD tab).</summary>
-        public static void DrawTable(Rect r, ref Vector2 scroll)
+        /// <summary>The haven's LEADERBOARD tab: a sub-tab per board over its scrolling table.</summary>
+        public static void DrawTable(Rect r)
         {
-            Refresh();
+            // Sub-tabs, centred: the open one is crimson, like the haven's own tabs.
+            const float tw = 150f, th = 30f;
+            float tx = r.center.x - (Boards.Length * tw + (Boards.Length - 1) * UIKit.Gap) * 0.5f;
+            for (int i = 0; i < Boards.Length; i++)
+                if (UIKit.Button(new Rect(tx + i * (tw + UIKit.Gap), r.y, tw, th), Boards[i].Tab, shown == i, 12)) shown = i;
+            DrawBoard(Boards[shown], new Rect(r.x, r.y + th + UIKit.Gap, r.width, r.height - th - UIKit.Gap));
+        }
+
+        static void DrawBoard(Board b, Rect r)
+        {
+            Refresh(b);
             const float rowH = 30f;
-            float colRank = 64f, colKills = 110f, colTime = 120f;
+            // Kills per minute also shows the run's kills; the kills board's score already is them.
+            float colRank = 64f, colScore = 110f, colKills = b.PerMinute ? 80f : 0f, colTime = 120f;
 
             // Your own best, pinned above the table.
             var mine = new Rect(r.x, r.y, r.width, 40f);
             UIKit.Plate(mine, UIKit.WithAlpha(UIKit.FaceWine, 0.7f), 8f);
-            string mineText = HasMine
-                ? $"YOUR BEST   #{Mine.rank}   ·   {Mine.kills} KILL{(Mine.kills == 1 ? "" : "S")}   ·   {Clock(Mine.seconds)}"
-                : Loading && !Loaded ? "Loading..." : "No run on the board yet: sink ships, then end a run";
-            UIKit.Text(mine, mineText, 14, HasMine ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
+            string mineText;
+            if (b.HasMine)
+                mineText = b.PerMinute
+                    ? $"YOUR BEST   #{b.Mine.rank}   ·   {b.Show(b.Mine.score)} KILLS/MIN   ·   {b.Mine.kills} in {Clock(b.Mine.seconds)}"
+                    : $"YOUR BEST   #{b.Mine.rank}   ·   {b.Mine.kills} KILL{(b.Mine.kills == 1 ? "" : "S")}   ·   {Clock(b.Mine.seconds)}";
+            else if (b.Loading && !b.Loaded) mineText = "Loading...";
+            else mineText = b.PerMinute ? $"No run on the board yet: runs of {MinSeconds / 60f:0}+ minutes count" : "No run on the board yet: sink ships, then end a run";
+            UIKit.Text(mine, mineText, 14, b.HasMine ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
 
             var head = new Rect(r.x, mine.yMax + UIKit.Gap, r.width, 22f);
-            float nameW = head.width - colRank - colKills - colTime - 24f;
+            float nameW = head.width - colRank - colScore - colKills - colTime - 24f;
             UIKit.Text(new Rect(head.x + 12f, head.y, colRank, head.height), "RANK", 11, UIKit.Muted, true);
             UIKit.Text(new Rect(head.x + 12f + colRank, head.y, nameW, head.height), "CAPTAIN", 11, UIKit.Muted, true);
-            UIKit.Text(new Rect(head.xMax - 12f - colTime - colKills, head.y, colKills, head.height), "KILLS", 11, UIKit.Muted, true, TextAnchor.MiddleRight);
+            UIKit.Text(new Rect(head.xMax - 12f - colTime - colKills - colScore, head.y, colScore, head.height), b.Column, 11, UIKit.Muted, true, TextAnchor.MiddleRight);
+            if (b.PerMinute) UIKit.Text(new Rect(head.xMax - 12f - colTime - colKills, head.y, colKills, head.height), "KILLS", 11, UIKit.Muted, true, TextAnchor.MiddleRight);
             UIKit.Text(new Rect(head.xMax - 12f - colTime, head.y, colTime, head.height), "RUN LENGTH", 11, UIKit.Muted, true, TextAnchor.MiddleRight);
 
             var view = new Rect(r.x, head.yMax + 4f, r.width, r.yMax - head.yMax - 4f);
-            if (Top.Count == 0)
+            var top = b.Top;
+            if (top.Count == 0)
             {
-                string msg = Problem.Length > 0 ? Problem : Loading ? "Loading the leaderboard..." : "No runs yet. Be the first!";
+                string msg = b.Problem.Length > 0 ? b.Problem : b.Loading ? "Loading the leaderboard..." : "No runs yet. Be the first!";
                 UIKit.Text(view, msg, 14, UIKit.Muted, false, TextAnchor.MiddleCenter);
                 return;
             }
 
-            float innerH = Top.Count * rowH;
-            var inner = new Rect(0, 0, view.width - 16f, innerH);
-            scroll = GUI.BeginScrollView(view, scroll, inner, false, innerH > view.height);
-            for (int i = 0; i < Top.Count; i++)
+            // Scrolled by whole rows and drawn in place, not in a GUI.BeginScrollView: UIKit draws text at screen
+            // resolution with the matrix scale undone, so inside a scroll view's clip every label landed off the
+            // panel (same cause as StatsPanel's playtest 12 bug).
+            int visible = Mathf.Max(1, Mathf.FloorToInt(view.height / rowH));
+            int maxFirst = Mathf.Max(0, top.Count - visible);
+            var ev = Event.current;
+            if (ev.type == EventType.ScrollWheel && view.Contains(ev.mousePosition))
             {
-                var row = Top[i];
-                var rr = new Rect(0, i * rowH, inner.width, rowH - 2f);
-                if (rr.yMax < scroll.y || rr.y > scroll.y + view.height) continue;   // off screen
+                b.scroll.y += Mathf.Sign(ev.delta.y) * 3f;
+                ev.Use();
+            }
+            b.scroll.y = Mathf.Clamp(Mathf.Round(b.scroll.y), 0f, maxFirst);
+            int first = (int)b.scroll.y;
+            bool bar = maxFirst > 0;
+            float rowW = view.width - (bar ? 14f : 0f);
+            if (bar)
+            {
+                var track = new Rect(view.xMax - 6f, view.y, 6f, visible * rowH - 2f);
+                UIKit.Box(track, UIKit.WithAlpha(Color.black, 0.3f));
+                float thumbH = Mathf.Max(24f, track.height * visible / top.Count);
+                float thumbY = track.y + (track.height - thumbH) * first / maxFirst;
+                UIKit.Box(new Rect(track.x, thumbY, track.width, thumbH), UIKit.WithAlpha(UIKit.Gold, 0.6f));
+            }
+            for (int i = first; i < Mathf.Min(top.Count, first + visible); i++)
+            {
+                var row = top[i];
+                var rr = new Rect(view.x, view.y + (i - first) * rowH, rowW, rowH - 2f);
                 if (row.mine) UIKit.Plate(rr, UIKit.WithAlpha(UIKit.FaceCrimson, 0.55f), 6f);
                 else if (i % 2 == 0) UIKit.Box(rr, UIKit.WithAlpha(Color.black, 0.18f));
                 // The podium in gold, the rest in cream; your own row stands out by its crimson plate.
                 var col = row.rank <= 3 ? UIKit.Gold : UIKit.Cream;
                 int size = row.rank <= 3 ? 15 : 13;
-                float nw = rr.width - colRank - colKills - colTime - 24f;
+                float nw = rr.width - colRank - colScore - colKills - colTime - 24f;
                 UIKit.Text(new Rect(rr.x + 12f, rr.y, colRank, rr.height), $"#{row.rank}", size, col, true);
                 UIKit.Text(new Rect(rr.x + 12f + colRank, rr.y, nw, rr.height), UIKit.Fit(row.name, size, nw, row.mine), size, col, row.mine);
-                UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills, rr.y, colKills, rr.height), row.kills.ToString(), size, col, true, TextAnchor.MiddleRight);
+                UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills - colScore, rr.y, colScore, rr.height), b.Show(row.score), size, col, true, TextAnchor.MiddleRight);
+                if (b.PerMinute) UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills, rr.y, colKills, rr.height), row.kills.ToString(), size, UIKit.Muted, false, TextAnchor.MiddleRight);
                 UIKit.Text(new Rect(rr.xMax - 12f - colTime, rr.y, colTime, rr.height), Clock(row.seconds), size, UIKit.Muted, false, TextAnchor.MiddleRight);
             }
-            GUI.EndScrollView();
         }
 
-        /// <summary>The record line under the title menu: the top run's kills, captain and length.</summary>
+        /// <summary>The record line under the title menu: the most kills in one run, who and how long.</summary>
         public static void DrawRecord(Rect r)
         {
-            Refresh(120f);
-            if (Top.Count == 0) return;
-            var best = Top[0];
+            Refresh(Kills, 120f);
+            if (Kills.Top.Count == 0) return;
+            var best = Kills.Top[0];
             UIKit.Text(new Rect(r.x, r.y, r.width, 16f), "HIGHEST KILLS", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 18f, r.width, 30f), $"{best.kills}", 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x, r.y + 18f, r.width, 30f), Kills.Show(best.score), 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(r.x, r.y + 50f, r.width, 18f), UIKit.Fit($"{best.name}  ·  {Clock(best.seconds)}", 13, r.width), 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
         }
 
@@ -248,13 +340,15 @@ namespace Naval
             var size = UIKit.Begin();
             float a = Mathf.Clamp01(age / 0.25f) * Mathf.Clamp01((NoticeTime - age) / 0.6f);
             float pop = 1f + 0.12f * Mathf.Exp(-age * 6f);
-            float w = 460f * pop, h = 96f * pop;
+            int lines = Mathf.Max(1, noticeLines.Count);
+            float w = 460f * pop, h = (66f + 30f * lines) * pop;
             var r = new Rect(size.x * 0.5f - w * 0.5f, 40f, w, h);
             var prev = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, a);
             UIKit.Panel(r, UIKit.Edge, 12f, UIKit.InkDeep);
             UIKit.Text(new Rect(r.x, r.y + 12f, r.width, 30f), "YOU MADE THE LEADERBOARD!", 22, UIKit.Green, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 50f, r.width, 30f), $"#{noticeRank} of the top {Size}   ·   {noticeKills} kill{(noticeKills == 1 ? "" : "s")}", 17, UIKit.Gold, true, TextAnchor.MiddleCenter);
+            for (int i = 0; i < noticeLines.Count; i++)
+                UIKit.Text(new Rect(r.x, r.y + 50f + i * 30f, r.width, 30f), noticeLines[i], 17, UIKit.Gold, true, TextAnchor.MiddleCenter);
             GUI.color = prev;
         }
     }
