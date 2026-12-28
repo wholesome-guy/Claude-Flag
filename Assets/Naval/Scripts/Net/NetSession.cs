@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -178,8 +178,17 @@ namespace Naval
         const string RelayProtocol = "dtls";
 #endif
 
-        /// <summary>Sign in to Unity's services (anonymously, once per run of the game).</summary>
-        async Task SignIn()
+        /// <summary>Sign in to Unity's services (anonymously, once per run of the game). Also used by the leaderboard.</summary>
+        public static Task SignIn()
+        {
+            // One sign-in at a time: the leaderboard and a co-op room can both ask at once.
+            if (signing == null || signing.IsFaulted || signing.IsCanceled
+                || (signing.IsCompleted && !AuthenticationService.Instance.IsSignedIn)) signing = DoSignIn();
+            return signing;
+        }
+        static Task signing;
+
+        static async Task DoSignIn()
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
             {

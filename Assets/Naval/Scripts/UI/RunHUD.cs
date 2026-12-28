@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -881,8 +881,9 @@ namespace Naval
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; reopenPlayground = false; typingUntil = -1f; }
 
-        enum HavenTab { Equipment, Shop, Crew }   // settings live on the title screen
+        enum HavenTab { Equipment, Shop, Crew, Leaderboard }   // settings live on the title screen
         static HavenTab havenTab;
+        Vector2 leaderboardScroll;
         bool havenSettings;
         int havenRow;
         bool titleSettings;
@@ -950,6 +951,9 @@ namespace Naval
             if (UIKit.Button(Next(), "QUIT", false, font)) Application.Quit();
 #endif
 
+            // The online record under the menu: the most kills in one run, who and how long.
+            if (y + UIKit.Section + 70f < H) Leaderboard.DrawRecord(new Rect(cx - colW * 0.5f, y + UIKit.Section, colW, 70f));
+
             float devAge = Time.unscaledTime - DebugPanel.DevModeChangedAt;
             if (devAge < 2.5f)
             {
@@ -982,8 +986,8 @@ namespace Naval
             if (UIKit.Button(new Rect(r.xMax - UIKit.Section - cbw, r.y + UIKit.Section, cbw, cbh), "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
 
             // Tabs: the open one is crimson.
-            string[] tabs = { "EQUIPMENT", "SHOP", "CREW" };
-            const float tw = 172f, th = 36f;
+            string[] tabs = { "EQUIPMENT", "SHOP", "CREW", "LEADERBOARD" };
+            const float tw = 160f, th = 36f;
             float tx = r.center.x - (tabs.Length * tw + (tabs.Length - 1) * UIKit.Gap) * 0.5f, ty = body.y;
             for (int i = 0; i < tabs.Length; i++)
             {
@@ -1000,6 +1004,7 @@ namespace Naval
             {
                 case HavenTab.Equipment: DrawEquipment(content); break;
                 case HavenTab.Shop: DrawShop(content); break;
+                case HavenTab.Leaderboard: Leaderboard.DrawTable(content, ref leaderboardScroll); break;
                 default: DrawCrewTab(content); break;
             }
 
