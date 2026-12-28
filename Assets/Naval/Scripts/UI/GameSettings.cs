@@ -13,7 +13,7 @@ namespace Naval
 
         static bool loaded;
         static float master = 0.9f, music = 0.8f, mouse = 1f;
-        static bool cinematic = true;
+        static bool cinematic = true, fps;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => loaded = false;
@@ -29,6 +29,7 @@ namespace Naval
             music = PlayerPrefs.GetFloat(Prefix + "Music", 0.8f);
             mouse = PlayerPrefs.GetFloat(Prefix + "Mouse", 1f);
             cinematic = PlayerPrefs.GetInt(Prefix + "Cinematic", 1) != 0;
+            fps = PlayerPrefs.GetInt(Prefix + "Fps", 0) != 0;
         }
 
         /// <summary>Solo: slow motion and a camera shot for record hits and the last hit on a target (<see cref="HitCam"/>).</summary>
@@ -36,6 +37,13 @@ namespace Naval
         {
             get { Load(); return cinematic; }
             set { Load(); if (cinematic == value) return; cinematic = value; PlayerPrefs.SetInt(Prefix + "Cinematic", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>Frames per second in the top left corner (<see cref="FpsCounter"/>). Off until asked for.</summary>
+        public static bool ShowFps
+        {
+            get { Load(); return fps; }
+            set { Load(); if (fps == value) return; fps = value; PlayerPrefs.SetInt(Prefix + "Fps", value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
         /// <summary>Red attack warnings on the water (broadside lanes, ram paths, blast and strike circles).
@@ -121,6 +129,10 @@ namespace Naval
                 if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 30), level.ToString().ToUpperInvariant(), ModelQuality.Saved == level, 12))
                     ModelQuality.Saved = level;
             }
+            y += 48;
+            Row("FPS counter", "top left corner");
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", ShowFps, 12)) ShowFps = true;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !ShowFps, 12)) ShowFps = false;
             y += 48;
 
 #if !UNITY_WEBGL

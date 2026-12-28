@@ -82,6 +82,8 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] Model Library shows every model at all three levels (buttons, or keys 1, 2, 3), in the editor and in the rebuilt `Builds/ModelLibrary/ModelLibrary.exe`. Lit windows checked in that build
 - [x] Bug review of the new models, with fixes: stale references after a ship rebuilds, ghost materials that were never freed, a glow that builds would have lost
 - [x] Optimisation: ships build about 40% faster at every level (High 62.8 to 36.5 ms) and Low and Medium draw fewer shadows. **No measurable frame-rate gain on the RTX 5090 laptop**: a 24-ship battle stays around 5 ms at every level
+- [x] White glows on the horizon (28 Dec): a bug in the new islands from batch 4, fixed. No bad pixels left in any direction from the start of a voyage
+- [x] FPS counter (your idea, 28 Dec): top left, beside the kill count, on every screen. Settings > Graphics turns it on or off; off by default
 - [ ] Your look at all of it, then a full run, a co-op game and a weaker PC: none of these has been tried with the new models
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
