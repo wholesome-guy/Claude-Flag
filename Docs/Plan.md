@@ -84,6 +84,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] Optimisation: ships build about 40% faster at every level (High 62.8 to 36.5 ms) and Low and Medium draw fewer shadows. **No measurable frame-rate gain on the RTX 5090 laptop**: a 24-ship battle stays around 5 ms at every level
 - [x] White glows on the horizon (28 Dec): a bug in the new islands from batch 4, fixed. No bad pixels left in any direction from the start of a voyage
 - [x] FPS counter (your idea, 28 Dec): top left, beside the kill count, on every screen. Settings > Graphics turns it on or off; off by default
+- [x] Kraken attacks no longer chain (your note, 28 Dec): the next attack waits until the last one is over, then rests 2.5 to 4 s, a little less when it's hurt. A released ship gets about 5 to 7 s to sail clear before the next slam. Not played yet
 - [ ] Your look at all of it, then a full run, a co-op game and a weaker PC: none of these has been tried with the new models
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
@@ -193,6 +194,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 14b: between missions the line reads "Target beaten! Grab the Loot" after a win and nothing after a failure (no "next target coming up")
 - [x] Patch 14c: stopwatch a little bigger (96 -> 106 px); the failed-mission damage penalty is gone again; no whirlpool/waterspout warning banner; Tortuga holds 120 s and its hull is 1600 -> 500
 - [x] Patch 15 playtest zip built (`Builds/Jackdaw_Playtest_Patch15.zip`, 123 MB, from commit 81f41f2: model rework, Steampunk XP gauge): release build, launches cleanly (15 s, no errors in the log)
+- [x] Patch 17 playtest zip built (`Builds/Jackdaw_Playtest_Patch17.zip`, 143 MB, from commit 6646fb7: kraken cooldown, FPS counter, horizon glow fix): release build, launches cleanly (15 s, no errors in the log)
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
 
