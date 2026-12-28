@@ -19,7 +19,6 @@ namespace Naval
         ShipWeapons weapons;
         Health health;
         Camera cam;
-        bool showHelp = true;
         float shownHull = 1f, hurtFlash;
 
         void Start()
@@ -41,14 +40,10 @@ namespace Naval
                 if (dn == null) dn = gameObject.AddComponent<DamageNumbers>();
                 dn.player = health;
             }
-            // In a run the tutorial teaches the controls, so keep the help panel tucked away (H shows it).
-            if (FindAnyObjectByType<RunDirector>()) showHelp = false;
         }
 
         void Update()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.hKey.wasPressedThisFrame) showHelp = !showHelp;
             if (health)
             {
                 // The hull bar drains smoothly, leaving a red trail behind it when hit.
@@ -83,7 +78,6 @@ namespace Naval
             if (run == null)
                 UIKit.Pill(W - 16, 16, $"Ships sunk: {EnemyShipAI.Sunk}", UIKit.Ink, UIKit.Cream, 14, true);
 
-            if (showHelp) DrawHelp(H);
 
             // The whirlpool and waterspout warnings were removed: the hazards read well enough on their own.
             if (!health.IsDead)
@@ -523,39 +517,5 @@ namespace Naval
         }
 
         enum Gun { None, Port, Starboard, Chase, Swivel, Mortar, Barrel }
-
-        void DrawHelp(float H)
-        {
-            string[,] rows =
-            {
-                { "W", "half sail, again for full (hold = full)" },
-                { "S", "lower sails (hold = furl)" },
-                { "A D", "steer" },
-                { "Mouse", "look: sides = broadsides, ahead = chasers" },
-                { "RMB", "aim (mouse up = further)" },
-                { "LMB", "fire" },
-                { "F", "hold to aim the swivel gun" },
-                { "E", "one-time ability (Kite Rig / Diving Bell)" },
-                { "Q", "hold to aim the mortar (spyglass)" },
-                { "LMB", "while looking back: drop a barrel" },
-                { "R", "switch barrel type" },
-                { "Space", "trim as a gust fills the sails (boost)" },
-                { "1 2 3", "pick an upgrade card" },
-                { "Scroll", "zoom" },
-                { "Esc", "menu; in menus, back" },
-                { "H", "hide this" },
-            };
-            int n = rows.GetLength(0);
-            var r = new Rect(16, Mathf.Max(16f, H - 300 - n * 21 - 44), 340, n * 21 + 40);
-            UIKit.Panel(r);
-            UIKit.Heading(new Rect(r.x + 16, r.y + 12, r.width - 32, 14), "CONTROLS");
-            for (int i = 0; i < n; i++)
-            {
-                float y = r.y + 32 + i * 21;
-                float kw = Mathf.Max(20f, UIKit.TextWidth(rows[i, 0], 10, true) + 10f);
-                UIKit.Key(new Rect(r.x + 16, y, kw, 18), rows[i, 0]);
-                UIKit.Text(new Rect(r.x + 74, y, r.width - 90, 18), rows[i, 1], 12, UIKit.Cream);
-            }
-        }
     }
 }

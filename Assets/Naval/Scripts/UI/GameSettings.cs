@@ -252,7 +252,6 @@ namespace Naval
             { "1 2 3", "pick an upgrade card" },
             { "V", "hold to talk (voice chat)" },
             { "B", "change your pirate voice" },
-            { "H", "show / hide the help card" },
             { "Esc", "menu; in menus, back" },
         };
 
