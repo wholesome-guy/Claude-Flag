@@ -222,6 +222,16 @@ namespace Naval.ModelReview
                     spawn = (v, stage) => ShipKit.Spawn(p, stage, Vector3.zero, Quaternion.identity, Vector3.one, ShipSlot(stage), p),
                 });
             }
+            foreach (var piece in KitPieces("ShipKit/CarvingKit"))
+            {
+                var p = piece;
+                list.Add(new ModelEntry
+                {
+                    id = "carving." + p, name = p, category = "Carvings and emblems", lift = true,
+                    source = $"Assets/Naval/Resources/ShipKit/CarvingKit.fbx > {p} (made by Tools/Blender/carving_kit.py; placed by ShipOrnaments.Carved.cs)",
+                    spawn = (v, stage) => ShipKit.Spawn(p, stage, Vector3.zero, Quaternion.identity, Vector3.one, ShipSlot(stage), p),
+                });
+            }
             foreach (var piece in KitPieces("WorldKit/WorldKit"))
             {
                 var p = piece;
@@ -310,10 +320,13 @@ namespace Naval.ModelReview
 
         // The player's paint for loose ship-kit parts: a hidden ship built once, whose own Slot picks the material.
         static ShipBuilder palette;
+        static ModelQuality.Level paletteLevel;
         static Func<string, Material> ShipSlot(Transform stage)
         {
+            if (palette != null && paletteLevel != ModelQuality.Current) { UnityEngine.Object.Destroy(palette.gameObject); palette = null; }
             if (palette == null)
             {
+                paletteLevel = ModelQuality.Current;
                 var go = new GameObject("Kit Palette (hidden)");
                 go.transform.SetParent(stage.parent, false);
                 palette = go.AddComponent<ShipBuilder>();

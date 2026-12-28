@@ -17,20 +17,23 @@ namespace Naval
             public Piece(Mesh mesh, string[] slots) { Mesh = mesh; Slots = slots; }
         }
 
-        static Dictionary<string, Piece> pieces;
+        // One set of parts per model quality, loaded when first asked for.
+        static readonly Dictionary<string, Piece>[] sets = new Dictionary<string, Piece>[3];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => pieces = null;
+        static void ResetStatics() => System.Array.Clear(sets, 0, sets.Length);
 
-        // Ship parts (Tools/Blender/ship_kit.py) and world parts (Tools/Blender/world_kit.py).
-        static readonly string[] Files = { "ShipKit/ShipKit", "WorldKit/WorldKit" };
+        // Ship parts (Tools/Blender/ship_kit.py), animal carvings (carving_kit.py) and world parts (Tools/Blender/world_kit.py). "Mid" and "Low" files
+        // are the same parts with less detail (the scripts run with --mid or --low).
+        static readonly string[] Files = { "ShipKit/ShipKit", "ShipKit/CarvingKit", "WorldKit/WorldKit" };
+        static readonly string[] Suffix = { "Low", "Mid", "" };
 
-        static void Load()
+        static Dictionary<string, Piece> Load(ModelQuality.Level level)
         {
-            pieces = new Dictionary<string, Piece>();
+            var pieces = new Dictionary<string, Piece>();
             foreach (var file in Files)
             {
-                var root = Resources.Load<GameObject>(file);
+                var root = Resources.Load<GameObject>(file + Suffix[(int)level]);
                 if (root == null) continue;
                 foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
                 {
@@ -38,14 +41,17 @@ namespace Naval
                     var mats = mr ? mr.sharedMaterials : new Material[0];
                     var slots = new string[mats.Length];
                     for (int i = 0; i < mats.Length; i++) slots[i] = mats[i] ? mats[i].name : "";
-                    pieces[mf.name] = new Piece(mf.sharedMesh, slots);
+                    var mesh = KitPalette.Fold(mf.sharedMesh, ref slots);
+                    pieces[mf.name] = new Piece(mesh, slots);
                 }
             }
+            return pieces;
         }
 
         public static bool TryGet(string name, out Piece piece)
         {
-            if (pieces == null) Load();
+            var level = ModelQuality.Current;
+            var pieces = sets[(int)level] ??= Load(level);
             return pieces.TryGetValue(name, out piece);
         }
 
@@ -64,7 +70,7 @@ namespace Naval
             go.transform.localScale = scale;
             go.AddComponent<MeshFilter>().sharedMesh = p.Mesh;
             var mats = new Material[p.Slots.Length];
-            for (int i = 0; i < mats.Length; i++) mats[i] = slot(p.Slots[i]);
+            for (int i = 0; i < mats.Length; i++) mats[i] = KitPalette.For(p.Slots[i]) ?? slot(p.Slots[i]);
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             return go;
         }

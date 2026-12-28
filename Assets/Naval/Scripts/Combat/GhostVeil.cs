@@ -30,6 +30,7 @@ namespace Naval
         void Start()
         {
             builder = GetComponent<ShipBuilder>();
+            if (builder) builder.Rebuilt += () => { tinted = false; nextScan = 0f; };   // new model, new materials
             health = GetComponent<Health>();
             nextMoan = Time.time + Random.Range(4f, 9f);
             var g = new GameObject("Ghost Light");

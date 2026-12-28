@@ -194,14 +194,14 @@ namespace Naval
                 name = "Eagle Navy",
                 hull = new Color(0.12f, 0.14f, 0.18f), trim = new Color(0.55f, 0.6f, 0.68f),
                 deck = new Color(0.38f, 0.33f, 0.28f), sail = new Color(0.62f, 0.64f, 0.66f), flag = new Color(0.2f, 0.45f, 0.85f),
-                figurehead = "Eagle", emblem = "Eagle", emblemColor = new Color(0.15f, 0.3f, 0.65f),
+                figurehead = "", emblem = "Eagle", emblemColor = new Color(0.15f, 0.3f, 0.65f),
             },
             Navy.Lion => new NavyStyle
             {
                 name = "Lion Navy",
                 hull = new Color(0.25f, 0.08f, 0.06f), trim = new Color(0.85f, 0.65f, 0.2f),
                 deck = new Color(0.45f, 0.35f, 0.24f), sail = new Color(0.92f, 0.86f, 0.7f), flag = new Color(0.95f, 0.75f, 0.1f),
-                figurehead = "Lion", emblem = "Lion", emblemColor = new Color(0.62f, 0.12f, 0.08f),
+                figurehead = "", emblem = "Lion", emblemColor = new Color(0.62f, 0.12f, 0.08f),
             },
             Navy.Rhino => new NavyStyle
             {

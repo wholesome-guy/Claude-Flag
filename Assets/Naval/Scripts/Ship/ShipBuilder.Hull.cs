@@ -13,6 +13,7 @@ namespace Naval
         /// <summary>How far the bulwark stands above the sheer line, so the gunports sit under an unbroken rail.</summary>
         const float BulwarkRise = 0.42f;
         const float CourseBillow = 2.1f;
+        bool Simple => level == ModelQuality.Level.Low;
 
         // ---------- colours ----------
 
@@ -105,12 +106,21 @@ namespace Naval
         /// <summary>Strake edges as a fraction of the way from the sheer to the keel (negative is the bulwark).</summary>
         static readonly float[] StrakeAt = { 0f, 0.105f, 0.21f, 0.315f, 0.42f, 0.53f, 0.66f, 0.82f, 1f };
 
+        static readonly float[] StrakesLow = { 0f, 0.42f, 0.66f, 0.85f, 1f };
+
         float YAt(float zn, float f) => Mathf.Lerp(Sheer(zn), Keel(zn), f);
 
         void BuildHull()
         {
-            const int sections = 36;
-            float Zn(int s) => Mathf.Lerp(-1f, 1f, s / (float)sections);
+            int sections = By(14, 24, 36);
+            // Low: the seams between strakes are painted on by the plank texture, so a few broad bands will do.
+            var strakes = Simple ? StrakesLow : StrakeAt;
+            float Zn(int s)
+            {
+                float f = s / (float)sections;
+                if (Simple) f = Mathf.Lerp(f, 1f - (1f - f) * (1f - f), 0.55f);   // closer together at the round bow
+                return Mathf.Lerp(-1f, 1f, f);
+            }
             var hull = new Shell(); var low = new Shell(); var paint = new Shell(); var trim = new Shell(); var cap = new Shell();
 
             for (int side = -1; side <= 1; side += 2)
@@ -138,11 +148,11 @@ namespace Naval
                 }
 
                 Strake(paint, zn => Sheer(zn) + BulwarkRise, Sheer, 1, 0.045f, 15);
-                for (int i = 0; i < StrakeAt.Length - 1; i++)
+                for (int i = 0; i < strakes.Length - 1; i++)
                 {
-                    float f0 = StrakeAt[i], f1 = StrakeAt[i + 1];
+                    float f0 = strakes[i], f1 = strakes[i + 1];
                     // Tarred below the waterline.
-                    Strake(f0 >= 0.4f ? low : hull, zn => YAt(zn, f0), zn => YAt(zn, f1), f0 >= 0.5f ? 3 : 1, f0 >= 0.6f ? -0.03f : 0.045f, i);
+                    Strake(f0 >= 0.4f ? low : hull, zn => YAt(zn, f0), zn => YAt(zn, f1), f0 >= 0.5f && !Simple ? By(1, 2, 3) : Simple && i == 0 ? 2 : 1, f0 >= 0.6f ? -0.03f : 0.045f, i);
                 }
 
                 // Planked lining inside the bulwark.
@@ -190,7 +200,7 @@ namespace Naval
                 Wale(trim, 0.98f, 0.24f, -0.995f, 0.985f, 0.14f);
                 Wale(trim, 2.05f, 0.2f, -0.99f, 0.95f, 0.11f);
                 // Gilded bolts along the main wale.
-                int bolts = Mathf.RoundToInt(length / 1.7f);
+                int bolts = Simple ? 0 : Mathf.RoundToInt(length / By(9f, 3.4f, 1.7f));
                 for (int i = 0; i < bolts; i++)
                 {
                     float zn = Mathf.Lerp(-0.93f, 0.86f, i / (bolts - 1f)), y = Sheer(zn) - 0.98f;
@@ -223,7 +233,7 @@ namespace Naval
                 }
                 int guns = Mathf.Max(2, cannonsPerSide);
                 float gap = 0.92f / (guns - 1);
-                for (int i = 0; i <= guns; i++)
+                for (int i = 0; i <= guns && !Simple; i++)
                 {
                     float zn = -0.5f + (i - 0.5f) * gap;
                     if (zn < -0.58f || zn > 0.49f) continue;
@@ -238,8 +248,9 @@ namespace Naval
                 float y = Mathf.Lerp(Keel(1f) - 0.2f, Sheer(1f) + BulwarkRise + 0.12f, t);
                 return new Vector3(0f, y, ZOf(1f) - 0.12f + 0.42f * t * t);
             }
-            for (int i = 0; i < 8; i++)
-                low.Beam(Stem(i / 8f), Stem((i + 1.15f) / 8f), 0.34f, 0.5f, Vector3.forward);
+            int stems = By(3, 5, 8);
+            for (int i = 0; i < stems; i++)
+                low.Beam(Stem(i / (float)stems), Stem((i + 1.15f) / stems), 0.34f, 0.5f, Vector3.forward);
 
             Transom(hull, low, paint);
 
@@ -279,7 +290,7 @@ namespace Naval
 
         Mesh DeckMesh()
         {
-            const int sections = 32;
+            int sections = By(12, 20, 32);
             var sh = new Shell();
             for (int s = 0; s <= sections; s++)
             {
@@ -388,7 +399,7 @@ namespace Naval
                     Rope(feet[k], top, 0.075f);
                 }
                 float len = (top - feet[1]).magnitude;
-                for (float d = 0.7f; d < len * 0.86f; d += 0.62f)
+                for (float d = 0.7f; d < len * 0.86f; d += By(1.9f, 0.95f, 0.62f))
                 {
                     float f = d / len;
                     Rope(Vector3.Lerp(feet[0], top, f), Vector3.Lerp(feet[2], top, f), 0.045f);
@@ -399,7 +410,7 @@ namespace Naval
         /// <summary>A swallow-tailed ensign with a ripple in it; the hoist is at +z.</summary>
         GameObject FlagObject(Vector3 at, Quaternion rot)
         {
-            const int n = 10;
+            int n = By(5, 7, 10);
             const float w = 3f, h = 1.5f;
             var sh = new Shell();
             for (int i = 0; i <= n; i++)

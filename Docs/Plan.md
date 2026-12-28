@@ -74,7 +74,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 
 **Full redo with Opus 5.6 (started 28 Dec)**: every model in one style, detailed and freshly designed; old models only set size, gun positions and hitboxes. Reviewed by you after each batch.
 - [x] Batch 1, shared ship parts (all 30 ships): lapped plank hull with painted bulwark, wales and gilded bolts; carved stern gallery with lit windows; new forecastle, masts, yards, crow's nest, sewn sails, cannons, gunports, wheel, lanterns, stairs, hatch, anchors and rope ladders. Gun, drop point and collider positions identical on 124 ship variants. 24-ship battle 4.68 to 4.76 ms (RTX 5090 laptop). Awaiting your look
-- [ ] Batch 2: player figurehead and details, then Eagle (emblem is crude), Lion, Rhino, Merchant
+- [x] Batch 2: player's sea serpent figurehead, Eagle, Lion, Rhino and Merchant carvings, new sail emblems for every nation, and three detail levels (Low, Medium, High) in one style. Gun, drop point and collider positions identical at all three
 - [ ] Batch 3: the other 21 nations' carvings and the Ghost Fleet, weakest first
 - [ ] Batch 4: crates, barrels, shipwreck, rocks, palms, islands
 - [ ] Batch 5: Kraken, Leviathan, Tortuga, dolphin, small whale, captain (touch-ups; first to drop if time runs out)

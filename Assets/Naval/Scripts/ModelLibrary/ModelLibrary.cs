@@ -33,7 +33,7 @@ namespace Naval.ModelReview
         int spawnFrame = -1;
         float spawnTime;
         int reframes;
-        bool userMoved;
+        bool userMoved, keepView;
         int startFrame;
         string spawnError;
 
@@ -45,6 +45,7 @@ namespace Naval.ModelReview
         // settings
         bool showSea = true, calm = true, allFittings = true, turntable, showList, showHelp = true;
         int timeOfDay = 1, weatherIdx;
+        ModelQuality.Level quality;   // which model set is on show (the player's own setting is left alone)
         static readonly string[] TimeNames = { "MORNING", "DAY", "DUSK", "NIGHT" };
         static readonly string[] WeatherNames = { "CLEAR", "RAIN", "STORM" };
 
@@ -90,6 +91,7 @@ namespace Naval.ModelReview
             index = Mathf.Max(0, models.FindIndex(m => m.id == PlayerPrefs.GetString(PrefIndex, "")));
             yaw = PlayerPrefs.GetFloat(PrefYaw, yaw);
             pitch = PlayerPrefs.GetFloat(PrefPitch, pitch);
+            quality = ModelQuality.Saved;
             startFrame = Time.frameCount;
             ApplyTime();
         }
@@ -99,6 +101,7 @@ namespace Naval.ModelReview
 
         void OnDestroy()
         {
+            ModelQuality.Force(null);
             foreach (var t in thumbs.Values) if (t) Destroy(t);
             thumbs.Clear();
         }
@@ -123,7 +126,7 @@ namespace Naval.ModelReview
                 int age = Time.frameCount - spawnFrame;
                 // Bosses build their bodies in Start, a frame or two later, outside the ship.
                 if (age <= 30) TrackNewRoots();
-                if (age == 2) Frame(true);
+                if (age == 2 && !keepView) Frame(true);
                 // Bosses rise and unfold over a second or so: frame again, unless you've moved the camera.
                 float since = Time.unscaledTime - spawnTime;
                 if (!userMoved && reframes < 2 && since > (reframes == 0 ? 0.6f : 1.6f)) { reframes++; Frame(false); }
@@ -171,12 +174,15 @@ namespace Naval.ModelReview
             spawnError = null;
             baseline = new HashSet<GameObject>(SceneManager.GetActiveScene().GetRootGameObjects());
             ModelCatalogue.AllFittings = allFittings;
+            ModelQuality.Force(quality);
             var e = Current;
             int v = e.variants != null ? Mathf.Clamp(variant, 0, e.variants.Length - 1) : 0;
             try
             {
                 spawnedRoot = e.spawn(v, stage);
-                if (spawnedRoot == null) spawnError = "This model didn't build (its kit part or prefab is missing).";
+                if (spawnedRoot == null) spawnError = quality != ModelQuality.Level.High
+                    ? "This part doesn't exist in the " + quality.ToString().ToUpperInvariant() + " set."
+                    : "This model didn't build (its kit part or prefab is missing).";
             }
             catch (Exception ex)
             {
@@ -188,7 +194,7 @@ namespace Naval.ModelReview
             spawnFrame = Time.frameCount;
             spawnTime = Time.unscaledTime;
             reframes = 0;
-            userMoved = false;
+            userMoved = keepView = false;
             TrackNewRoots();
             Frame(true);
         }
@@ -281,6 +287,19 @@ namespace Naval.ModelReview
             return Mathf.Clamp(need * 1.2f, 0.3f, 2000f);
         }
 
+        /// <summary>The same model from another set, with the camera left where it is so the two are easy to compare.</summary>
+        void SetQuality(ModelQuality.Level q)
+        {
+            if (quality == q) return;
+            quality = q;
+            float y = yaw, p = pitch, d = dist;
+            var at = pivot;
+            Spawn();
+            userMoved = true;   // no reframing
+            keepView = true;
+            yaw = y; pitch = p; dist = d; pivot = at;
+        }
+
         void Go(int newIndex)
         {
             SaveNow();
@@ -359,6 +378,9 @@ namespace Naval.ModelReview
             if (k.fKey.wasPressedThisFrame) Frame(false);
             if (k.tKey.wasPressedThisFrame) turntable = !turntable;
             if (k.lKey.wasPressedThisFrame) showList = !showList;
+            if (k.digit1Key.wasPressedThisFrame) SetQuality(ModelQuality.Level.Low);
+            if (k.digit2Key.wasPressedThisFrame) SetQuality(ModelQuality.Level.Medium);
+            if (k.digit3Key.wasPressedThisFrame) SetQuality(ModelQuality.Level.High);
         }
 
         // ---------- notes ----------
@@ -568,7 +590,7 @@ namespace Naval.ModelReview
         {
             float x = 14f, y = 12f, h = 28f;
             float right = size.x - 470f;
-            toolbarRect = new Rect(8f, 6f, right - 8f, h * 2f + 18f);
+            toolbarRect = new Rect(8f, 6f, right - 8f, h * 3f + 24f);
 
             if (UIKit.Button(new Rect(x, y, 86f, h), showList ? "HIDE LIST" : "ALL MODELS", showList, 12)) showList = !showList;
             x += 96f;
@@ -582,6 +604,17 @@ namespace Naval.ModelReview
             {
                 if (UIKit.Choice(new Rect(x, y, 64f, h), WeatherNames[i], weatherIdx == i, 11)) { weatherIdx = i; ApplyWeather(); }
                 x += 68f;
+            }
+
+            // The three model sets of the game's Graphics setting (keys 1, 2, 3).
+            x = 14f; y += h + 6f;
+            UIKit.Text(new Rect(x, y, 86f, h), "MODELS", 12, UIKit.Muted, true);
+            x += 96f;
+            for (int i = 0; i < 3; i++)
+            {
+                var q = (ModelQuality.Level)i;
+                if (UIKit.Choice(new Rect(x, y, 100f, h), $"{i + 1}  {q.ToString().ToUpperInvariant()}", quality == q, 11)) SetQuality(q);
+                x += 104f;
             }
 
             x = 14f; y += h + 6f;

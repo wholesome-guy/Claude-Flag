@@ -10,6 +10,35 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+# --low builds the same pieces for the Low model quality: plain boxes, about half the sides, no bolts or bevels.
+LOW = "--low" in sys.argv
+# --mid builds them for Medium: about 70% of the sides, bevels only on chunky boxes, no small bolts.
+MID = "--mid" in sys.argv
+
+
+def few(n, least=5):
+    return max(least, (n + 1) // 2) if LOW else max(least, (n * 7 + 5) // 10) if MID else n
+
+
+def thin(profile, tol=0.035):
+    """On Low, drops the steps of a turned profile that hardly change its outline."""
+    if not (LOW or MID) or len(profile) < 4:
+        return profile
+    big = max(max(abs(r) for _, r in profile), 0.001) * tol * (3 if LOW else 1)
+
+    def rdp(q):
+        if len(q) < 3:
+            return q
+        (x0, y0), (x1, y1) = q[0], q[-1]
+        l = math.hypot(x1 - x0, y1 - y0)
+        d = [math.hypot(a - x0, b - y0) if l < 1e-6 else abs((x1 - x0) * (y0 - b) - (x0 - a) * (y1 - y0)) / l for a, b in q[1:-1]]
+        k = max(range(len(d)), key=lambda i: d[i])
+        if d[k] < big:
+            return [q[0], q[-1]]
+        return rdp(q[:k + 2])[:-1] + rdp(q[k + 1:])
+    return rdp(list(profile))
+
+
 # ---------------------------------------------------------------- helpers
 
 PREVIEW = {
@@ -51,6 +80,7 @@ def _activate(obj):
 def rod(p0, p1, r0, r1=None, material="wood", verts=12, cap=True):
     """Tapered cylinder from p0 to p1 (Unity coords)."""
     r1 = r0 if r1 is None else r1
+    verts = few(verts, 4)
     a, b = B(p0), B(p1)
     d = b - a
     bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r0, radius2=r1, depth=d.length,
@@ -63,6 +93,7 @@ def rod(p0, p1, r0, r1=None, material="wood", verts=12, cap=True):
 
 
 def ellip(c, radii, material, seg=14, rings=8):
+    seg, rings = few(seg, 6), few(rings, 4)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, radius=1.0)
     o = bpy.context.object
     o.scale = (radii[0], radii[2], radii[1])
@@ -71,6 +102,9 @@ def ellip(c, radii, material, seg=14, rings=8):
 
 
 def ring(c, axis, major, minor, material, seg=20, mseg=6):
+    if LOW and minor < 0.024:
+        return None
+    seg, mseg = few(seg, 7), 4 if LOW else mseg
     bpy.ops.mesh.primitive_torus_add(major_segments=seg, minor_segments=mseg,
                                      major_radius=major, minor_radius=minor)
     o = bpy.context.object
@@ -90,12 +124,12 @@ def obox(c, size, material, up=(0, 1, 0), fwd=(0, 0, 1), bevel=0.0):
     rot = Matrix((B(right), B(fwd), B(up))).transposed()
     o.matrix_world = Matrix.Translation(B(c)) @ rot.to_4x4() @ Matrix.Diagonal((size[0], size[2], size[1], 1.0))
     _finish_prim(o, material)
-    if bevel > 0:
+    if bevel > (0.02 if MID else 0) and not LOW:
         _activate(o)
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         m = o.modifiers.new("bevel", "BEVEL")
         m.width = bevel
-        m.segments = 2
+        m.segments = 1 if MID else 2
         bpy.ops.object.modifier_apply(modifier=m.name)
     return o
 
@@ -114,11 +148,11 @@ def hexa(bottom, top, material, bevel=0.0):
     o = bpy.data.objects.new("hexa", me)
     bpy.context.collection.objects.link(o)
     _finish_prim(o, material)
-    if bevel > 0:
+    if bevel > (0.02 if MID else 0) and not LOW:
         _activate(o)
         m = o.modifiers.new("bevel", "BEVEL")
         m.width = bevel
-        m.segments = 2
+        m.segments = 1 if MID else 2
         m.limit_method = "ANGLE"
         bpy.ops.object.modifier_apply(modifier=m.name)
     return o
@@ -145,6 +179,7 @@ def prism(points_xz, y0, y1, material, scale_top=1.0):
 
 
 def tube(c, radius, height, thickness, material, verts=16):
+    verts = few(verts, 7)
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=height, end_fill_type="NOTHING")
     o = bpy.context.object
     o.location = B((c[0], c[1] + height * 0.5, c[2]))
@@ -158,6 +193,7 @@ def tube(c, radius, height, thickness, material, verts=16):
 
 def lathe(origin, axis, profile, material, verts=20, cap=True):
     """Surface of revolution: profile is a list of (distance along axis, radius), Unity coords."""
+    verts, profile = few(verts), thin(profile)
     a = B(axis).normalized()
     u = a.orthogonal().normalized()
     v = a.cross(u)
@@ -206,6 +242,9 @@ def bx(c, size, material, up=(0, 1, 0), fwd=(0, 0, 1), ch=0.02, taper=1.0):
         for sy in (-1, 1):
             t = taper if sy > 0 else 1.0
             for sz in (-1, 1):
+                if LOW or MID and min(size) < 0.12:
+                    pts.append(bm.verts.new(B(o0 + right * (sx * h[0] * t) + up * (sy * h[1]) + fwd * (sz * h[2] * t))))
+                    continue
                 for a in range(3):
                     q = [sx * h[0] * t, sy * h[1], sz * h[2] * t]
                     for b in range(3):
@@ -224,11 +263,20 @@ def bx(c, size, material, up=(0, 1, 0), fwd=(0, 0, 1), ch=0.02, taper=1.0):
 
 def stud(c, axis, r, material="trim", verts=7):
     """A bolt head: a low dome facing along axis."""
+    if LOW and r < 0.1 or MID and r < 0.045:
+        return None
     return lathe(c, axis, [(0, r), (r * 0.45, r * 0.8), (r * 0.7, r * 0.3)], material, verts)
 
 
 def sweep(pts, radii, material, verts=8, cap=True):
     """A smooth tube through pts (Unity coords) with a radius at each point: scrolls, horns, ropes."""
+    if LOW:
+        verts = min(verts, 5) if max(radii) > 0.15 else 4
+        if len(pts) > 5:
+            keep = sorted(set(list(range(0, len(pts), 2)) + [len(pts) - 1]))
+            pts, radii = [pts[i] for i in keep], [radii[i] for i in keep]
+    elif MID:
+        verts = max(5, few(verts))
     P = [B(q) for q in pts]
     me = bpy.data.meshes.new("sweep")
     bm = bmesh.new()
@@ -258,6 +306,7 @@ def sweep(pts, radii, material, verts=8, cap=True):
 def spiral(c, r, turns, thick, material, u=(1, 0, 0), v=(0, 1, 0), start=0.0, steps=18, verts=6, flip=1):
     """A carved volute in the plane u, v: outer end at angle start, winding in to the eye."""
     c, u, v = Vector(c), Vector(u), Vector(v)
+    steps = 12 if LOW else steps
     pts, rad = [], []
     for i in range(steps + 1):
         t = i / steps
@@ -281,6 +330,7 @@ PIECES = []
 
 
 def piece(name, parts, smooth_angle=40.0):
+    parts = [p for p in parts if p is not None]
     bpy.ops.object.select_all(action="DESELECT")
     for p in parts:
         p.select_set(True)
@@ -309,7 +359,7 @@ def flat(points, material, z=0.0):
     vs = [bm.verts.new(B((x, y, z))) for x, y in points]
     bm.faces.new(vs)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1 if LOW else 2, use_grid_fill=True)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()

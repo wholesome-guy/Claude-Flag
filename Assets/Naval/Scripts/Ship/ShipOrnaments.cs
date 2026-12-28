@@ -12,6 +12,15 @@ namespace Naval
         public Transform mouth, spout, tailTip, fan, inflate;
         public readonly List<Transform> claws = new();
         public readonly List<Transform> spikes = new();
+
+        /// <summary>Forget the old model's parts (the spout hangs off the ship, so it goes here).</summary>
+        public void Clear()
+        {
+            if (spout) Destroy(spout.gameObject);
+            mouth = spout = tailTip = fan = inflate = null;
+            claws.Clear();
+            spikes.Clear();
+        }
     }
 
     /// <summary>Simple looping motion for carved parts: tails sway, claws snap, legs paddle.</summary>
@@ -47,7 +56,7 @@ namespace Naval
     /// separate and are animated by <see cref="OrnamentAnimator"/>. Nothing here is random, so every
     /// machine builds the same ship.
     /// </summary>
-    public static class ShipOrnaments
+    public static partial class ShipOrnaments
     {
         class Ctx
         {
@@ -82,6 +91,7 @@ namespace Naval
             c.anim = orn.gameObject.AddComponent<OrnamentAnimator>();
             c.feat = b.GetComponent<ShipFeatures>();
             if (c.feat == null) c.feat = b.gameObject.AddComponent<ShipFeatures>();
+            c.feat.Clear();   // a rebuilt ship: the old carvings are gone
             c.k = Mathf.Clamp(b.length / 34f, 0.6f, 2.2f);
             c.hull = b.Mat("hull"); c.trim = b.Mat("trim"); c.dark = b.Mat("dark"); c.iron = b.Mat("iron");
             c.sail = b.Mat("sail"); c.wood = b.Mat("wood"); c.glow = b.Mat("glow");
@@ -156,6 +166,7 @@ namespace Naval
             go.transform.localRotation = rot;
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = m;
+            LowPrimitives.Swap(go, type);
             return go;
         }
 
@@ -205,6 +216,7 @@ namespace Naval
         /// <summary>As <see cref="BlobMesh(float, float, float)"/> with a chosen resolution (lon x lat), for cheap small details.</summary>
         internal static Mesh BlobMesh(float power, float taperX, float taperY, int lon, int lat)
         {
+            lon = ModelQuality.Sides(lon, 7); lat = ModelQuality.Sides(lat, 5);
             var key = (new Vector3(power, taperX, taperY), lon * 1000 + lat);
             if (blobCache.TryGetValue(key, out var cached) && cached != null) return cached;
             var v = new List<Vector3>();
@@ -276,8 +288,20 @@ namespace Naval
         static GameObject Horn(Ctx c, Vector3 a, Vector3 bend, Vector3 tip, float r, Material m, string name = "Horn", Transform parent = null)
             => Tube(c, Bez(a, Vector3.Lerp(a, bend, 0.7f), Vector3.Lerp(bend, tip, 0.3f), tip, 8), r, 0.001f, m, name, parent, 7);
 
+        /// <summary>Every other point of a long curve (Low), ends kept.</summary>
+        static IList<Vector3> Thinned(IList<Vector3> pts)
+        {
+            if (pts.Count < 6) return pts;
+            var o = new List<Vector3>();
+            for (int i = 0; i < pts.Count - 1; i += 2) o.Add(pts[i]);
+            o.Add(pts[pts.Count - 1]);
+            return o;
+        }
+
         internal static Mesh TubeMesh(IList<Vector3> pts, System.Func<float, float> radius, int sides)
         {
+            sides = ModelQuality.Sides(sides, 4);
+            if (ModelQuality.Low) pts = Thinned(pts);
             int n = pts.Count;
             var v = new List<Vector3>();
             var t = new List<int>();
@@ -446,205 +470,6 @@ namespace Naval
         // =====================================================================================
         // The nations
         // =====================================================================================
-
-        static void Eagle(Ctx c)
-        {
-            // A fierce white eagle's head with a hooked beak at the bow, folded wings along both sides,
-            // and a fan of tail feathers over the stern.
-            float k = c.k;
-            // The carved head replaces the kit's little bird figurehead.
-            var kitHead = c.root.parent != null ? c.root.parent.Find("Figurehead") : null;
-            if (kitHead != null) Object.DestroyImmediate(kitHead.gameObject);
-
-            var beakMat = c.Lit(new Color(0.98f, 0.72f, 0.12f), 0.35f);
-            var h = new Vector3(0f, c.Rail(1f) + 0.3f * k, c.BowZ + 0.4f * k);
-            Blob(c, h + new Vector3(0f, -1.1f, -1.6f) * k, new Vector3(2.6f, 3.4f, 3.4f) * k, c.white, 2.2f, 0.9f, 1f, "Neck");
-            Blob(c, h, new Vector3(2.7f, 2.4f, 3.4f) * k, c.white, 2.3f, 0.7f, 0.8f, "Head");
-            // Neck ruff: white feathers swept back round the throat.
-            var ruff = h + new Vector3(0f, -0.4f, -1.2f) * k;
-            for (int i = 0; i < 9; i++)
-            {
-                float a = Mathf.Lerp(-40f, 220f, i / 8f) * Mathf.Deg2Rad;
-                var outDir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-                var dir = (outDir * 0.3f + Vector3.back).normalized;
-                Plate(c, ruff + outDir * 1.2f * k, dir, Vector3.Cross(outDir, Vector3.forward), Leaf(2.3f * k, 1.0f * k), 0.12f, c.white, "Ruff");
-            }
-            // Hooked beak: a fat yellow upper bill curling down over a short lower one.
-            Ball(c, h + new Vector3(0f, 0.15f, 1.35f) * k, new Vector3(1.7f, 1.2f, 1.1f) * k, beakMat, "Cere");
-            var beak = Tube(c, Bez(Vector3.zero, new Vector3(0f, 0.45f, 1.0f) * k, new Vector3(0f, 0.3f, 2.1f) * k, new Vector3(0f, -1.2f, 2.0f) * k, 10),
-                f => Mathf.Lerp(0.78f, 0.05f, Mathf.Pow(f, 1.6f)) * k, beakMat, "Upper Beak");
-            beak.transform.localPosition = h + new Vector3(0f, 0.15f, 1.2f) * k;
-            beak.transform.localScale = new Vector3(1.25f, 1f, 1f);
-            Ball(c, h + new Vector3(0f, -0.45f, 1.9f) * k, new Vector3(0.9f, 0.35f, 1.1f) * k, c.Lit(new Color(0.4f, 0.06f, 0.06f)), "Mouth");
-            Tube(c, Bez(h + new Vector3(0f, -0.5f, 1.2f) * k, h + new Vector3(0f, -0.7f, 1.7f) * k, h + new Vector3(0f, -0.72f, 2.1f) * k, h + new Vector3(0f, -0.55f, 2.4f) * k, 6),
-                0.4f * k, 0.08f * k, beakMat, "Lower Beak");
-            foreach (float s in new[] { -1f, 1f })
-            {
-                Ball(c, h + new Vector3(s * 1.0f, 0.25f, 0.8f) * k, new Vector3(0.45f, 0.42f, 0.6f) * k, c.Glow(new Color(1f, 0.75f, 0.1f), 1.6f), "Eye");
-                Ball(c, h + new Vector3(s * 1.2f, 0.25f, 0.88f) * k, new Vector3(0.12f, 0.3f, 0.3f) * k, c.black, "Pupil");
-                // A heavy brow pulled down over the eye: the scowl.
-                Blob(c, h + new Vector3(s * 0.88f, 0.58f, 0.95f) * k, new Vector3(0.95f, 0.5f, 2.2f) * k, c.white, 2.4f, 0.7f, 0.8f, "Brow",
-                    rot: Quaternion.Euler(18f, -s * 12f, s * 22f));
-            }
-
-            // Folded wings: a gilded arm from the shoulder at the bow, coverts, secondaries and long primaries sweeping aft.
-            foreach (float s in new[] { -1f, 1f })
-            {
-                Vector3 shoulder = OnSide(c, s, 0.62f, c.Rail(0.62f) - 1.5f, 0.35f);
-                Vector3 wrist = OnSide(c, s, 0.08f, c.Rail(0.08f) - 2.1f, 0.35f);
-                var arm = Bez(shoulder, shoulder + new Vector3(0f, 0.3f, -2f) * k, wrist + new Vector3(0f, 0.4f, 2.5f) * k, wrist, 10);
-                for (int i = 0; i < arm.Length; i++)
-                {
-                    float zn = arm[i].z / c.BowZ;
-                    arm[i].x = s * (c.Side(zn, arm[i].y) + 0.4f);
-                }
-                // Primaries first (innermost), then secondaries, then a scalloped row of coverts on top.
-                for (int i = 0; i < 5; i++)
-                    WingFeather(c, s, Vector3.Lerp(arm[5], arm[10], i / 4f) + Vector3.down * 0.3f * k, 8f * k + i * 0.9f * k, Mathf.Lerp(14f, 6f, i / 4f), 1.6f * k, 0.12f, c.trim);
-                for (int i = 0; i < 7; i++)
-                    WingFeather(c, s, arm[Mathf.Min(10, 1 + i)] + Vector3.down * 0.2f * k, 3.6f * k, Mathf.Lerp(34f, 22f, i / 6f), 1.5f * k, 0.25f, c.white);
-                for (int i = 0; i < 9; i++)
-                    WingFeather(c, s, Vector3.Lerp(arm[0], arm[10], i / 8f), 2.0f * k, Mathf.Lerp(40f, 26f, i / 8f), 1.4f * k, 0.38f, c.sail);
-            }
-            var tail = Pivot(c, "Tail Feathers", new Vector3(0f, c.SternTop - 0.6f, c.SternZ + 0.4f), Quaternion.identity);
-            for (int i = 0; i < 7; i++)
-            {
-                float a = Mathf.Lerp(-55f, 55f, i / 6f);
-                var dir = Quaternion.Euler(20f, 0f, a) * Vector3.back;
-                Plate(c, Vector3.zero, dir, Vector3.Cross(dir, Vector3.right).normalized, Leaf(5.5f * c.k, 1.3f * c.k), 0.1f, i % 2 == 0 ? c.trim : c.sail, "Tail Feather", tail);
-            }
-            c.anim.Add(tail, Vector3.forward, 6f, 1.3f, 0f);
-        }
-
-        /// <summary>One wing feather laid along the hull side from <paramref name="root"/>, pointing aft and down
-        /// by <paramref name="down"/> degrees, kept just off the planking.</summary>
-        static void WingFeather(Ctx c, float s, Vector3 root, float len, float down, float wid, float @out, Material m)
-        {
-            float a = down * Mathf.Deg2Rad;
-            var tip = root + new Vector3(0f, -Mathf.Sin(a), -Mathf.Cos(a)) * len;
-            float rzn = Mathf.Clamp(root.z / c.BowZ, -1f, 1f), tzn = Mathf.Clamp(tip.z / c.BowZ, -1f, 1f);
-            root.x = s * (c.Side(rzn, root.y) + 0.1f + @out);
-            tip.x = s * (c.Side(tzn, Mathf.Max(tip.y, 0f)) + 0.1f + @out);
-            var dir = tip - root;
-            Plate(c, root, dir, Vector3.Cross(dir, new Vector3(s, 0f, 0f)), Leaf(dir.magnitude, wid), 0.12f, m, "Wing Feather");
-        }
-
-        static void Lion(Ctx c)
-        {
-            // A mane of golden blades round the stem, and a tufted tail.
-            var cen = new Vector3(0f, c.Rail(1f) - 1f * c.k, c.BowZ - 1.6f * c.k);
-            for (int i = 0; i < 12; i++)
-            {
-                float a = i / 12f * Mathf.PI * 2f;
-                var outDir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), -0.35f).normalized;
-                Plate(c, cen, Vector3.Cross(outDir, Vector3.forward), outDir, Tri(1.4f * c.k, 3.2f * c.k), 0.2f, i % 2 == 0 ? c.trim : c.wood, "Mane");
-            }
-            var tp = Pivot(c, "Tail", new Vector3(0f, c.SternTop - 0.5f, c.SternZ + 0.3f), Quaternion.identity);
-            var pts = Bez(Vector3.zero, new Vector3(0f, -1.5f, -3f) * c.k, new Vector3(0f, 2.5f, -5f) * c.k, new Vector3(0f, 3.5f, -3.5f) * c.k);
-            Tube(c, pts, 0.32f * c.k, 0.18f * c.k, c.hull, "Tail", tp);
-            Ball(c, pts[pts.Length - 1], new Vector3(1.2f, 1.6f, 1.2f) * c.k, c.trim, "Tuft", tp);
-            c.anim.Add(tp, Vector3.up, 18f, 1.1f, 0f);
-        }
-
-        static void Rhino(Ctx c)
-        {
-            // A great horn over the ram, a second one behind, and riveted armour plates.
-            var stem = new Vector3(0f, c.Rail(1f) - 1.2f * c.k, c.BowZ + 0.3f);
-            Horn(c, stem, stem + new Vector3(0f, 1.5f, 4.5f) * c.k, stem + new Vector3(0f, 6f, 5.5f) * c.k, 1.1f * c.k, c.bone, "Horn");
-            var s2 = stem + new Vector3(0f, 1.3f, -2.2f) * c.k;
-            Horn(c, s2, s2 + new Vector3(0f, 1.5f, 1.2f) * c.k, s2 + new Vector3(0f, 3f, 1.6f) * c.k, 0.7f * c.k, c.bone, "Horn");
-            foreach (float s in new[] { -1f, 1f })
-                for (int i = 0; i < 4; i++)
-                {
-                    float zn = Mathf.Lerp(0.65f, -0.75f, i / 3f);
-                    float y = c.Rail(zn) - 1.6f;
-                    var o = OnSide(c, s, zn, y, 0.25f);
-                    Ball(c, o, new Vector3(0.6f, 2.6f, 6.5f) * c.k, c.iron, "Armour Plate", rot: Quaternion.Euler(0f, s * 4f, 0f));
-                    for (int r = -1; r <= 1; r++)
-                        Ball(c, o + new Vector3(s * 0.32f * c.k, 0.6f * c.k, r * 2f * c.k), Vector3.one * 0.3f * c.k, c.trim, "Rivet");
-                }
-        }
-
-        static void Merchant(Ctx c)
-        {
-            // A deck crowded with goods either side of a clear centre walkway (the masts and guns stay free):
-            // crate stacks under cargo nets, barrels standing and racked, and piles of sacks.
-            float u = Mathf.Lerp(1f, c.k, 0.5f);     // props grow a little with the ship, not as fast as the hull
-            float hb = c.b.beam * 0.5f;
-            var pale = c.Lit(new Color(0.66f, 0.5f, 0.3f));
-            var stave = c.Lit(new Color(0.52f, 0.34f, 0.18f));
-            var cloth = c.Lit(new Color(0.7f, 0.58f, 0.4f));
-            var rope = c.Lit(new Color(0.42f, 0.33f, 0.2f));
-            var iron = c.iron;
-
-            Vector3 At(float zn, float side, float dz = 0f, float up = 0f) => new Vector3(side * hb, c.Deck(zn) + up, c.Z(zn) + dz);
-
-            void Crate(Vector3 p, float sz, float yaw, Material m)
-            {
-                var rot = Quaternion.Euler(0f, yaw, 0f);
-                Prim(c, PrimitiveType.Cube, p + Vector3.up * sz * 0.5f, rot, Vector3.one * sz, m, "Crate");
-                Prim(c, PrimitiveType.Cube, p + Vector3.up * sz * 0.5f, rot, new Vector3(sz * 1.04f, sz * 0.14f, sz * 1.04f), stave, "Crate Band");
-            }
-            void Barrel(Vector3 p, float lying, float yaw)
-            {
-                float r = 0.42f * u, h = 1.1f * u;
-                var rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(lying, 0f, 0f);
-                Vector3 axis = rot * Vector3.up;
-                var cen = p + Vector3.up * (lying > 1f ? r : h * 0.5f);
-                Prim(c, PrimitiveType.Cylinder, cen, rot, new Vector3(r * 2f, h * 0.5f, r * 2f), stave, "Barrel");
-                Prim(c, PrimitiveType.Cylinder, cen, rot, new Vector3(r * 2.18f, h * 0.3f, r * 2.18f), stave, "Barrel Belly");
-                foreach (float f in new[] { -0.36f, 0.36f })
-                    Prim(c, PrimitiveType.Cylinder, cen + axis * h * f, rot, new Vector3(r * 2.08f, 0.05f * u, r * 2.08f), iron, "Hoop");
-            }
-            void Sack(Vector3 p, float yaw)
-            {
-                Blob(c, p + Vector3.up * 0.32f * u, new Vector3(1.05f, 0.7f, 0.8f) * u, cloth, 2f, 0.8f, 0.9f, "Sack", rot: Quaternion.Euler(0f, yaw, 0f));
-            }
-            void Net(Vector3 p, float w, float d, float h)
-            {
-                // Ropes thrown over a stack: a few over the top each way.
-                for (int i = 0; i < 3; i++)
-                {
-                    float f = (i - 1) * 0.32f;
-                    Tube(c, new[] { p + new Vector3(-w * 0.55f, 0.05f, f * d), p + new Vector3(-w * 0.5f, h, f * d), p + new Vector3(w * 0.5f, h, f * d), p + new Vector3(w * 0.55f, 0.05f, f * d) }, 0.05f * u, 0.05f * u, rope, "Net", sides: 5);
-                    Tube(c, new[] { p + new Vector3(f * w, 0.05f, -d * 0.55f), p + new Vector3(f * w, h + 0.02f, -d * 0.5f), p + new Vector3(f * w, h + 0.02f, d * 0.5f), p + new Vector3(f * w, 0.05f, d * 0.55f) }, 0.05f * u, 0.05f * u, rope, "Net", sides: 5);
-                }
-            }
-
-            float cs = 1.05f * u;
-            foreach (float s in new[] { -1f, 1f })
-            {
-                // Forward: a netted crate stack (or barrels on the other side).
-                var fwd = At(0.27f, s * 0.42f);
-                if (s < 0f)
-                {
-                    Crate(fwd + new Vector3(-cs * 0.52f, 0f, -cs * 0.52f), cs, 3f, c.wood);
-                    Crate(fwd + new Vector3(cs * 0.52f, 0f, -cs * 0.52f), cs, -4f, pale);
-                    Crate(fwd + new Vector3(-cs * 0.52f, 0f, cs * 0.52f), cs, 2f, pale);
-                    Crate(fwd + new Vector3(cs * 0.52f, 0f, cs * 0.52f), cs, -2f, c.wood);
-                    Crate(fwd + new Vector3(0f, cs, 0f), cs * 0.95f, 12f, c.wood);
-                    Net(fwd, cs * 2.1f, cs * 2.1f, cs * 1.95f);
-                }
-                else
-                {
-                    for (int i = 0; i < 4; i++) Barrel(fwd + new Vector3((i % 2 - 0.5f) * 0.95f * u, 0f, (i / 2 - 0.5f) * 0.95f * u), 0f, i * 25f);
-                    Barrel(fwd + new Vector3(0f, 1.1f * u, 0f), 0f, 10f);
-                    Sack(fwd + new Vector3(-0.2f * u, 0f, 1.3f * u), 20f);
-                }
-                // Midships: sacks heaped against crates.
-                var mid = At(-0.02f, s * 0.4f);
-                Crate(mid + new Vector3(0f, 0f, -0.6f * u), cs, s * 8f, s < 0f ? pale : c.wood);
-                Crate(mid + new Vector3(0f, cs, -0.6f * u), cs * 0.8f, s * -14f, s < 0f ? c.wood : pale);
-                for (int i = 0; i < 4; i++)
-                    Sack(mid + new Vector3((i % 2 - 0.5f) * 0.9f * u, (i / 3) * 0.5f * u, 0.75f * u + (i / 2) * 0.7f * u), i * 37f + s * 15f);
-                // Aft: barrels racked on their sides, a pyramid lashed down.
-                var aft = At(-0.42f, s * 0.42f);
-                for (int i = 0; i < 3; i++) Barrel(aft + new Vector3(0f, 0f, (i - 1) * 0.9f * u), 90f, 90f);
-                for (int i = 0; i < 2; i++) Barrel(aft + new Vector3(0f, 0.73f * u, (i - 0.5f) * 0.9f * u), 90f, 90f);
-                Net(aft + new Vector3(0f, 0f, 0f), 1.2f * u, 2.6f * u, 1.65f * u);
-                Crate(aft + new Vector3(0f, 0f, 1.95f * u), cs * 0.8f, 30f, pale);
-            }
-        }
 
         static void Crocodile(Ctx c)
         {

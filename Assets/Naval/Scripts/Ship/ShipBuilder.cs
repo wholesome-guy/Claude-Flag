@@ -124,6 +124,9 @@ namespace Naval
         Material hullMat, trimMat, deckMat, ironMat, sailMat, ropeMat, darkMat, woodMat, glowMat;
         Material coatMat, skinMat, shirtMat;
         Material hullDarkMat, accentMat, woodLightMat, coilMat;             // more shades for the kit parts
+        ModelQuality.Level level = ModelQuality.Level.High;   // what this ship was last built at
+        /// <summary>One of three values by model quality.</summary>
+        T By<T>(T low, T medium, T high) => level == ModelQuality.Level.Low ? low : level == ModelQuality.Level.Medium ? medium : high;
         Material plankMat, plankDarkMat, plankAccentMat, deckPlankMat, canvasMat;   // patterned, for meshes built here
 
         void Start() => EnsureBuilt();
@@ -203,6 +206,7 @@ namespace Naval
 
         void BuildModel()
         {
+            level = ModelQuality.Current;
             PickMaterials();
             darkMat = ShipMaterials.Lit(new Color(0.03f, 0.025f, 0.02f), 0.1f);
             glowMat = ShipMaterials.Emissive(new Color(1f, 0.56f, 0.16f), 1.15f);   // candlelight, not a white-out
@@ -221,7 +225,7 @@ namespace Naval
             else if (!string.IsNullOrEmpty(figurehead))
             {
                 float fs = 1.7f * Mathf.Clamp(length / 34f, 0.75f, 1.4f);
-                Kit("Figurehead" + figurehead,new Vector3(0f, Sheer(1f) - 1.55f * fs, ZOf(1f) - 0.45f * fs), Quaternion.identity, Vector3.one * fs, "Figurehead");
+                Kit("Figurehead" + figurehead, new Vector3(0f, Sheer(1f) - 1.55f * fs, ZOf(1f) - 0.45f * fs), Quaternion.identity, Vector3.one * fs * 1.18f, "Figurehead");
             }
 
             // One box collider for the whole hull: used by cannonballs, rams and ship-to-ship contact.
@@ -275,7 +279,7 @@ namespace Naval
             bool kitCastle = Kit("SternCastle", new Vector3(0f, baseY + h * 0.5f, cz), Quaternion.identity, new Vector3(w, h, len), "Stern Castle") != null;
             if (!kitCastle)
                 Part(PrimitiveType.Cube, new Vector3(0f, baseY + h * 0.5f, cz), Vector3.zero, new Vector3(w, h, len), hullMat, "Stern Castle");
-            DeckPlate("Quarterdeck", w * 0.92f, len * 0.99f, topY + 0.07f, cz);
+            else DeckPlate("Quarterdeck", w * 0.92f, len * 0.99f, topY + 0.07f, cz);
             float rw = kitCastle ? w * 0.92f : w; // the modelled castle leans in toward the top
             Rail(new Vector3(-rw * 0.5f, topY, zA), new Vector3(-rw * 0.5f, topY, zB));
             Rail(new Vector3(rw * 0.5f, topY, zA), new Vector3(rw * 0.5f, topY, zB));
@@ -325,7 +329,7 @@ namespace Naval
             var fCenter = new Vector3(0f, fBase + fh * 0.5f, (fA + fB) * 0.5f);
             if (!Kit("Forecastle", fCenter, Quaternion.identity, new Vector3(fw, fh, fB - fA), "Forecastle"))
                 Part(PrimitiveType.Cube, fCenter, Vector3.zero, new Vector3(fw, fh, fB - fA), hullMat, "Forecastle");
-            DeckPlate("Foredeck", fw * 0.94f, (fB - fA) * 0.99f, fTop + 0.07f, (fA + fB) * 0.5f);
+            else DeckPlate("Foredeck", fw * 0.94f, (fB - fA) * 0.99f, fTop + 0.07f, (fA + fB) * 0.5f);
             Rail(new Vector3(-fw * 0.47f, fTop, fA), new Vector3(fw * 0.47f, fTop, fA));
             BuildAnchors();
             ForeRailZ = fA; ForeRailY = fTop; ForeRailHalfW = fw * 0.47f;
@@ -557,8 +561,9 @@ namespace Naval
                 var baseP = new Vector3(0f, deck, z);
                 Vector3 L(Vector3 p) => baseP + lean * (p - baseP);
                 Quaternion LR(Quaternion q) => lean * q;
+                const float mastR = 0.82f;
 
-                if (!Kit("Mast", L(new Vector3(0f, deck + h * 0.5f, z)), lean, new Vector3(0.82f, h * 0.5f, 0.82f), "Mast"))
+                if (!Kit("Mast", L(new Vector3(0f, deck + h * 0.5f, z)), lean, new Vector3(mastR, h * 0.5f, mastR), "Mast"))
                     Part(PrimitiveType.Cylinder, L(new Vector3(0f, deck + h * 0.5f, z)), lean.eulerAngles, new Vector3(0.6f, h * 0.5f, 0.6f), woodMat, "Mast");
 
                 Kit("MastFoot", new Vector3(0f, deck, z), Quaternion.identity, Vector3.one * Mathf.Clamp(beam / 10f, 0.7f, 1.25f), "Mast Foot");
@@ -601,7 +606,7 @@ namespace Naval
                         if (!Kit("Yard", L(new Vector3(0f, topY, z + 0.35f)), lean, new Vector3(w * 0.5f, 0.3f, 0.3f), "Yard"))
                             Part(PrimitiveType.Cylinder, L(new Vector3(0f, topY, z + 0.35f)), LR(Quaternion.Euler(0f, 0f, 90f)).eulerAngles, new Vector3(0.28f, w * 0.5f, 0.28f), woodMat, "Yard");
                         sail = AddSail(L(new Vector3(0f, topY - 0.15f, z + 0.5f)), w * (sailCut == SailCut.Junk ? 0.7f : 0.95f), lowW, sh, 1.5f, lean, sailCut);
-                        AddEmblem(sail, w * 0.8f, lowW, sh, 1.5f, 0.5f, 1f);
+                        AddEmblem(sail, w * (sailCut == SailCut.Junk ? 0.7f : 0.95f), lowW, sh, 1.5f, 0.5f, 1f);
                     }
                 }
                 else
@@ -670,7 +675,7 @@ namespace Naval
             pivot.localRotation = rot;
             height = Mathf.Max(1f, height);
             var mf = pivot.gameObject.AddComponent<MeshFilter>();
-            mf.sharedMesh = SailMesh(wTop, wBot, height, billow, cut);
+            mf.sharedMesh = SailMesh(wTop, wBot, height, billow, cut, level);
             pivot.gameObject.AddComponent<MeshRenderer>().sharedMaterial = canvasMat;
             Sails.Add(pivot);
             SailDetails(pivot, wTop, wBot, height, billow, cut);
@@ -719,12 +724,52 @@ namespace Naval
             _ => Mathf.Lerp(wTop, wBot, fv),
         };
 
-        /// <summary>How far forward the unscaled sail surface bulges at a point (matches <see cref="SailMesh"/>).</summary>
-        static float SailBulge(float x, float y, float wTop, float wBot, float h, float billow)
+        /// <summary>A point on the unscaled sail: fu runs along the yard, fv from head to foot.</summary>
+        static Vector3 SailPoint(float fu, float fv, float wTop, float wBot, float h, float billow, SailCut cut)
         {
-            float fv = Mathf.Clamp01(-y / h);
-            float fu = Mathf.Clamp01(x / Mathf.Lerp(wTop, wBot, fv) + 0.5f);
-            return billow * Mathf.Sin(fu * Mathf.PI) * (0.35f + 0.65f * Mathf.Sin(fv * Mathf.PI));
+            float y = -fv * h;
+            switch (cut)
+            {
+                case SailCut.Wing:
+                    // Scalloped lower edge between the finger bones.
+                    y = -fv * h * (1f - 0.24f * Mathf.Abs(Mathf.Sin(fu * Mathf.PI * 4f)) * fv * fv * fv);
+                    break;
+                case SailCut.Feather:
+                    // Arched head and a rounded foot.
+                    y += 0.12f * h * Mathf.Sin(fu * Mathf.PI) * (1f - fv);
+                    y *= 1f - 0.16f * (1f - Mathf.Sin(fu * Mathf.PI)) * fv * fv;
+                    break;
+                case SailCut.Junk:
+                    y += 0.08f * h * Mathf.Sin(fu * Mathf.PI) * (1f - fv);
+                    break;
+                case SailCut.Tattered:
+                {
+                    // Torn foot: a fixed ragged pattern (no randomness, so every machine matches).
+                    float rag = 0.5f + 0.5f * Mathf.Sin(fu * 37.3f + 1.7f) * Mathf.Sin(fu * 13.1f);
+                    y *= 1f - 0.28f * rag * fv * fv * fv * fv;
+                    break;
+                }
+            }
+            return new Vector3((fu - 0.5f) * SailWidth(wTop, wBot, fv, cut) + SailLean(fv, wTop, wBot, cut), y,
+                billow * Mathf.Sin(fu * Mathf.PI) * (0.35f + 0.65f * Mathf.Sin(fv * Mathf.PI)));
+        }
+
+        /// <summary>Triangles lean: a lateen's point trails aft, a fin's tip sweeps back.</summary>
+        static float SailLean(float fv, float wTop, float wBot, SailCut cut) =>
+            cut == SailCut.Lateen ? Mathf.Lerp(0f, -wTop * 0.42f, fv) : cut == SailCut.Fin ? Mathf.Lerp(-wBot * 0.38f, 0f, fv) : 0f;
+
+        /// <summary>How far forward the unscaled sail surface bulges at a point of its plane.</summary>
+        static float SailBulge(float x, float y, float wTop, float wBot, float h, float billow, SailCut cut = SailCut.Square)
+        {
+            float fu = 0.5f, fv = Mathf.Clamp01(-y / h);
+            Vector3 p = default;
+            for (int i = 0; i < 5; i++)
+            {
+                fu = Mathf.Clamp01((x - SailLean(fv, wTop, wBot, cut)) / Mathf.Max(0.1f, SailWidth(wTop, wBot, fv, cut)) + 0.5f);
+                p = SailPoint(fu, fv, wTop, wBot, h, billow, cut);
+                fv = Mathf.Clamp01(fv + (p.y - y) / h);
+            }
+            return p.z;
         }
 
         /// <summary>
@@ -737,18 +782,19 @@ namespace Naval
         void AddEmblem(Transform sail, float wTop, float wBot, float h, float billow, float yFrac, float sizeMul)
         {
             if (string.IsNullOrEmpty(emblem)) return;
-            Mesh src;
-            string[] slots;
-            if (ShipKit.TryGet("Emblem" + emblem, out var p) && p.Mesh.isReadable) { src = p.Mesh; slots = p.Slots; }
-            else if (!ProcEmblems.TryGet(emblem, out src, out slots)) return;
+            if (!ShipKit.TryGet("Emblem" + emblem, out var p) || !p.Mesh.isReadable) return;
+            Mesh src = p.Mesh;
+            var slots = p.Slots;
             var sv = src.vertices;
             float size = Mathf.Min(wBot * 0.55f, h * 0.95f) * sizeMul;
+            float lean = SailLean(yFrac, wTop, wBot, sailCut);
             var emblemMat = ShipMaterials.Lit(emblemColor, 0.05f, true);
             for (int s = 0; s < src.subMeshCount && s < slots.Length; s++)
             {
                 string slot = slots[s];
                 // Each layer stands a little further off the cloth so they never fight for the same pixels.
-                float lift = slot == "sail" ? 0.13f : slot == "emblem2" ? 0.17f : 0.09f;
+                float lift = slot switch { "sail" => 0.13f, "emblem2" => 0.17f, "sail2" => 0.22f, _ => 0.11f };
+                lift += By(0.08f, 0.07f, 0f);   // the coarser cloth cuts its corners
                 var tris = src.GetTriangles(s);
                 foreach (float side in new[] { 1f, -1f })
                 {
@@ -762,9 +808,9 @@ namespace Naval
                             int t = tris[i + (side > 0f ? k : 2 - k)];
                             if (!map.TryGetValue(t, out int ni))
                             {
-                                float x = sv[t].x * size, y = -h * yFrac + sv[t].y * size;
+                                float x = sv[t].x * size + lean, y = -h * yFrac + sv[t].y * size;
                                 ni = verts.Count;
-                                verts.Add(new Vector3(x, y, SailBulge(x, y, wTop, wBot, h, billow)));
+                                verts.Add(new Vector3(x, y, SailBulge(x, y, wTop, wBot, h, billow, sailCut)));
                                 map[t] = ni;
                             }
                             list.Add(ni);
@@ -784,55 +830,27 @@ namespace Naval
                     go.transform.localPosition = new Vector3(0f, 0f, side * lift);
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var mr = go.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = slot == "sail" ? sailMat : emblemMat;
+                    mr.sharedMaterial = slot is "sail" or "sail2" ? sailMat : emblemMat;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     EmblemLayers.Add((go.transform, side * lift));
                 }
             }
         }
 
-        static Mesh SailMesh(float wTop, float wBot, float h, float billow) => SailMesh(wTop, wBot, h, billow, SailCut.Square);
-
-        static Mesh SailMesh(float wTop, float wBot, float h, float billow, SailCut cut)
+        static Mesh SailMesh(float wTop, float wBot, float h, float billow, SailCut cut, ModelQuality.Level level)
         {
-            const int nx = 18, ny = 14;
+            // Low keeps an even count so the middle of the belly has a column of its own.
+            int nx = level == ModelQuality.Level.High ? 18 : cut == SailCut.Wing || cut == SailCut.Tattered ? 16 : level == ModelQuality.Level.Medium ? 14 : 12;
+            int ny = level == ModelQuality.Level.High ? 14 : level == ModelQuality.Level.Medium ? 11 : 8;
             var v = new Vector3[(nx + 1) * (ny + 1)];
             var uv = new Vector2[v.Length];
             for (int j = 0; j <= ny; j++)
             {
                 float fv = j / (float)ny;
-                float w = SailWidth(wTop, wBot, fv, cut);
-                // Triangles lean: a lateen's point trails aft, a fin's tip sweeps back.
-                float xoff = cut == SailCut.Lateen ? Mathf.Lerp(0f, -wTop * 0.42f, fv)
-                    : cut == SailCut.Fin ? Mathf.Lerp(-wBot * 0.38f, 0f, fv) : 0f;
                 for (int i = 0; i <= nx; i++)
                 {
                     float fu = i / (float)nx;
-                    float y = -fv * h;
-                    switch (cut)
-                    {
-                        case SailCut.Wing:
-                            // Scalloped lower edge between the finger bones.
-                            y = -fv * h * (1f - 0.24f * Mathf.Abs(Mathf.Sin(fu * Mathf.PI * 4f)) * fv * fv * fv);
-                            break;
-                        case SailCut.Feather:
-                            // Arched head and a rounded foot.
-                            y += 0.12f * h * Mathf.Sin(fu * Mathf.PI) * (1f - fv);
-                            y *= 1f - 0.16f * (1f - Mathf.Sin(fu * Mathf.PI)) * fv * fv;
-                            break;
-                        case SailCut.Junk:
-                            y += 0.08f * h * Mathf.Sin(fu * Mathf.PI) * (1f - fv);
-                            break;
-                        case SailCut.Tattered:
-                        {
-                            // Torn foot: a fixed ragged pattern (no randomness, so every machine matches).
-                            float rag = 0.5f + 0.5f * Mathf.Sin(fu * 37.3f + 1.7f) * Mathf.Sin(fu * 13.1f);
-                            y *= 1f - 0.28f * rag * fv * fv * fv * fv;
-                            break;
-                        }
-                    }
-                    float z = billow * Mathf.Sin(fu * Mathf.PI) * (0.35f + 0.65f * Mathf.Sin(fv * Mathf.PI));
-                    v[j * (nx + 1) + i] = new Vector3((fu - 0.5f) * w + xoff, y, z);
+                    v[j * (nx + 1) + i] = SailPoint(fu, fv, wTop, wBot, h, billow, cut);
                     uv[j * (nx + 1) + i] = new Vector2(fu, 1f - fv);
                 }
             }
@@ -885,6 +903,7 @@ namespace Naval
             go.transform.localRotation = Quaternion.Euler(euler);
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            if (level == ModelQuality.Level.Low) LowPrimitives.Swap(go, type);
             return go;
         }
 
@@ -894,7 +913,7 @@ namespace Naval
             if (ShipKit.TryGet("Baluster", out _))
             {
                 // Turned posts under a cap rail.
-                int posts = Mathf.Max(2, Mathf.RoundToInt(d.magnitude / 0.75f) + 1);
+                int posts = Mathf.Max(2, Mathf.RoundToInt(d.magnitude / By(1.5f, 0.95f, 0.75f)) + 1);
                 for (int i = 0; i < posts; i++)
                     Kit("Baluster", Vector3.Lerp(a, b, i / (posts - 1f)), Quaternion.identity, Vector3.one, "Baluster");
                 Kit("RailCap", (a + b) * 0.5f, Quaternion.LookRotation(d.normalized), new Vector3(1f, 1f, d.magnitude + 0.24f), "Rail");
@@ -924,7 +943,12 @@ namespace Naval
             "skin" => skinMat,
             "shirt" => shirtMat,
             "rope" => coilMat,
-            "sail" => sailMat,
+            "sail" or "sail2" => sailMat,
+            "emblem" or "emblem2" => ShipMaterials.Lit(emblemColor, 0.05f, true),
+            // Shades of the ship's own colours, for carvings.
+            "hullLight" => ShipMaterials.Lit(Color.Lerp(hullColor, Color.white, 0.18f), 0.2f),
+            "belly" => ShipMaterials.Lit(Color.Lerp(hullColor, new Color(0.92f, 0.9f, 0.85f), 0.65f), 0.3f),
+            "trimDark" => ShipMaterials.Lit(Color.Lerp(trimColor, Color.black, 0.4f), 0.2f),
             _ => hullMat,
         };
 
