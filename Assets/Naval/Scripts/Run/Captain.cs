@@ -57,15 +57,20 @@ namespace Naval
         public int Cargo { get; private set; }
         public int Capacity => loadout.CargoCapacity;
         /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming. Past level 10 it grows
-        /// by a flat 60 a level instead of quadratically: playtesters found levels 10+ crawled.</summary>
+        /// by a flat 60 a level instead of quadratically: playtesters found levels 10+ crawled. Past level 30 a
+        /// quadratic term comes back: the 28 Dec run reached level 163 in 56 min (a level every 10 s at the end).</summary>
         public float XPToNext => XPFor(Level);
         /// <summary>XP needed to go from <paramref name="level"/> to the next.</summary>
-        public static float XPFor(int level) => level <= 10
-            ? 40f + 18f * (level - 1) + 5f * (level - 1) * (level - 1)
-            : 607f + 60f * (level - 10);
+        public static float XPFor(int level)
+        {
+            if (level <= 10) return 40f + 18f * (level - 1) + 5f * (level - 1) * (level - 1);
+            float late = Mathf.Max(0, level - 30);
+            return 607f + 60f * (level - 10) + 3f * late * late;
+        }
 
-        /// <summary>Each level makes the guns hit harder and the hull a little stronger, so the numbers keep climbing.</summary>
-        public float LevelDamageMul => 1f + 0.04f * (Level - 1);
+        /// <summary>Each level makes the guns hit harder and the hull a little stronger, so the numbers keep climbing.
+        /// +4% a level up to 30, then +2%: unbounded +4% gave x7.5 damage by level 163 and enemies could not keep up.</summary>
+        public float LevelDamageMul => 1f + 0.04f * Mathf.Min(Level - 1, 29) + 0.02f * Mathf.Max(0, Level - 30);
         public float LevelHealthMul => 1f + 0.02f * (Level - 1);
         public bool IsSunk => Health.IsDead;
         /// <summary>Speed multiplier from sail trimming, written by SailingSkill.</summary>

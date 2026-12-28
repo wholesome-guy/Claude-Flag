@@ -61,7 +61,7 @@ namespace Naval
 
         static BalanceConfig Cfg => BalanceConfig.I;
         bool running;
-        float nextUpdate, nextBucket;
+        float nextUpdate, nextBucket, lastRecompute;
 
         public string PhaseName
         {
@@ -106,6 +106,7 @@ namespace Naval
             }
             N0 = Mathf.Max(1, N0);
             G = 1f;
+            lastRecompute = Time.time;
             UnlockedReset();
             Recompute();
             nextUpdate = Time.time + Cfg.updateInterval;
@@ -207,13 +208,17 @@ namespace Naval
                 CrewDn = Blend(dn); CrewHn = Blend(hn); CrewPn = Blend(pn);
                 CrewTrinkets = trink / dn.Count;
                 CV = Mathf.Sqrt(CrewDn * CrewHn) * (1f + b.trinketNudge * Mathf.Min(CrewTrinkets, b.trinketNudgeCap));
-                // Ratchet: a sinking captain or a quiet spell never rewinds the curve.
-                G = Mathf.Max(G, CV);
+                // Ratchet: a sinking captain or a quiet spell never rewinds the curve. G climbs at most
+                // gRisePerMin, so one big upgrade (New Hull) can't jump straight over the peak: in the 28 Dec run
+                // G went 2.4 -> 3.6 in one step and Shape never got above 0.86.
+                float rise = b.gRisePerMin > 0f ? b.gRisePerMin * Mathf.Max(0f, Time.time - lastRecompute) / 60f : float.MaxValue;
+                G = Mathf.Max(G, Mathf.Min(CV, G + rise));
             }
             var run = RunDirector.Instance;
             if (b.progressPerTarget > 0f && run != null) G = Mathf.Max(G, 1f + b.progressPerTarget * run.MissionsCompleted);
             if (ForcedG >= 0f) G = ForcedG;
-            Shape = Tutorial.Active ? b.tutorialShape : b.Shape(G);
+            lastRecompute = Time.time;
+            Shape =Tutorial.Active ? b.tutorialShape : b.Shape(G);
             UpdateGates();
         }
 

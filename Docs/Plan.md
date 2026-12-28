@@ -28,6 +28,18 @@ Features first, then one balance pass over everything, then performance. Co-op p
    - [x] **Stats panel on card picks** (27 Dec, night): down the left while cards are up. Hull (max hull, repairs, damage taken, top speed, turning, cargo), every gun with its icon, damage, reload and a CREW or HAND tag, the ram, one-use specials (Kite Rig, Diving Bell, summons with uses left) and passive traits (crits, double shot, lifesteal, auras, luck...). Hovering a card previews it: changed values show old → new in green, new rows say NEW, a new hull shows Sloop → Brig. Sits between the sail card and ship card, or takes the full height if it's long; hidden if the screen is too narrow. Seen in Play mode solo with Bow Gunners, Extra Guns and New Hull; co-op untested
    - [x] **XP gauge in the Steampunk pack's own art** (kept, your call 28 Dec) (27 Dec, overnight, its own commit so it reverts cleanly): the pack's brass gauge (glass face, gears and pipe, `Steampunk_UI_Loading_Bars_3`) and its gold needle (`_10`) replace the drawn dial; the ticks, gear badge, sparks, steam and burst are unchanged. Kept
 
+## Rebalance from the 28 Dec solo run log (`run_20261228_154911.csv`)
+
+56 min solo, 30 targets, level 163, escaped, never sunk. Player damage (Dn) reached x760 a fresh sloop; enemy hull capped at x12 from 33 min; enemy damage only x2.6 at 40 min, and from 36 to 54 min the player took about 700 damage in total. Levels came every 10 s at the end. One New Hull pick jumped G 2.4 -> 3.6, so the peak (Shape 1.0) was never played.
+
+- [x] Level curve: past level 30 each level costs +3 x (level-30)^2 more XP (`Captain.XPFor`)
+- [x] Level damage: +4% a level to 30, then +2% (`Captain.LevelDamageMul`)
+- [x] Kill XP exponent 0.8 -> 0.5 (it fed hull scale back into levels)
+- [x] Enemy hull cap 12 -> 40; enemy damage exponent 0.6 -> 0.75, cap 6 -> 10
+- [x] G climbs at most 0.6 a minute (`gRisePerMin`), so the peak can't be skipped
+- [x] Plateau climbs again: Shape 0.93 at G 8, 1.00 at G 14 (more attackers, bigger budgets late)
+- [ ] Compiled only (dotnet, 0 errors). Needs a fresh run log to check: level at 30/45 min, damage taken late, time per target, first death
+
 ## Features to build now
 
 - [x] Damage and XP numbers: bigger, stylised, with game juice (pop, punch, colour by size, crits in gold). Bebas Neue with outline and bevel, arc and tilt, gold/orange/red by size, CRIT and SUNK! tags, LEVEL burst with rays

@@ -36,11 +36,15 @@ namespace Naval
         public float measuredWindow = 90f, measuredMin = 20f, measuredClamp = 3f;
         [Tooltip("Seconds between crew-value updates on the host.")]
         public float updateInterval = 5f;
+        [Tooltip("Most G can climb per minute, so one big upgrade can't skip the peak. 0 = no limit.")]
+        public float gRisePerMin = 0.6f;
 
         [Header("Curve (section 3): Shape over G")]
+        [Tooltip("Points 1-6 name the phases (learn, ramp, peak, relief, plateau). Later points make the plateau climb slowly again.")]
         public Vector2[] shapePoints =
         {
             new(1.0f, 0.30f), new(1.4f, 0.40f), new(2.2f, 0.75f), new(3.0f, 1.00f), new(3.6f, 0.82f), new(4.0f, 0.86f),
+            new(8.0f, 0.93f), new(14.0f, 1.00f),
         };
         [Tooltip("G of the peak: flagships unlock for good once G passes it.")]
         public float peakG = 3.0f;
@@ -51,8 +55,10 @@ namespace Naval
         public float gateEscortTortugaGhost = 0.45f, gateMonsters = 0.70f;
 
         [Header("Enemy stats (section 4)")]
-        public float hullExp = 0.7f, hullScaleMax = 12f;
-        public float dmgExp = 0.6f, dmgScaleMax = 6f;
+        // 28 Dec run: hull hit its cap of 12 at 33 min while crew damage went on to x760, and enemy damage
+        // (x2.6 at 40 min) let the player go 18 minutes taking almost nothing. Caps raised, damage exponent up.
+        public float hullExp = 0.7f, hullScaleMax = 40f;
+        public float dmgExp = 0.75f, dmgScaleMax = 10f;
         public float hitCap = 0.35f, telegraphedHitCap = 0.60f;
         public float[] bossCrew = { 1f, 1.6f, 2.1f, 2.6f };
         public float[] allyCrew = { 1f, 1.2f, 1.4f, 1.6f };
@@ -94,7 +100,8 @@ namespace Naval
         public int tutorialTokens = 1;
 
         [Header("XP (section 7)")]
-        public float xpExp = 0.8f;
+        [Tooltip("Kill XP grows with enemy hull scale to this power. Was 0.8: with hull scale feeding on crew damage it fed back into levels (level 163 in 56 min).")]
+        public float xpExp = 0.5f;
 
         [Header("Trinket breaking (section 8)")]
         public float effortPerTarget = 0.15f, effortFloor = 0.40f;

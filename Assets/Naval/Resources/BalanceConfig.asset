@@ -24,6 +24,7 @@ MonoBehaviour:
   measuredMin: 20
   measuredClamp: 3
   updateInterval: 5
+  gRisePerMin: 0.6
   shapePoints:
   - {x: 1, y: 0.3}
   - {x: 1.4, y: 0.4}
@@ -31,6 +32,8 @@ MonoBehaviour:
   - {x: 3, y: 1}
   - {x: 3.6, y: 0.82}
   - {x: 4, y: 0.86}
+  - {x: 8, y: 0.93}
+  - {x: 14, y: 1}
   peakG: 3
   gateMedium: 0.4
   gateLarge: 0.6
@@ -40,9 +43,9 @@ MonoBehaviour:
   gateEscortTortugaGhost: 0.45
   gateMonsters: 0.7
   hullExp: 0.7
-  hullScaleMax: 12
-  dmgExp: 0.6
-  dmgScaleMax: 6
+  hullScaleMax: 40
+  dmgExp: 0.75
+  dmgScaleMax: 10
   hitCap: 0.35
   telegraphedHitCap: 0.6
   bossCrew:
@@ -95,6 +98,6 @@ MonoBehaviour:
   overflowLateShape: 0.85
   tutorialShape: 0.2
   tutorialTokens: 1
-  xpExp: 0.8
+  xpExp: 0.5
   effortPerTarget: 0.15
   effortFloor: 0.4
