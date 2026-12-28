@@ -16,8 +16,13 @@ namespace Naval
         const byte EvStrike = 1, EvInk = 2, EvGrab = 3;
         /// <summary>The grab (playtest 10): four tentacles round the hull drag the ship down, then let it go.</summary>
         const float GrabHold = 4f, GrabDamage = 45f, GrabDps = 22f, GrabChance = 0.35f;
-        const float StrikeEvery = 4.2f, StrikeReach = 170f, SlamDamage = 95f, HoldTime = 3f;
+        const float StrikeReach = 170f, SlamDamage = 95f, HoldTime = 3f;
         const float TelegraphTime = 1.4f, RiseTime = 0.7f, SinkTime = 1.1f;
+        /// <summary>Rest after an attack has fully finished (tentacle gone) before the next warning starts,
+        /// so a released ship has room to sail away. Attacks used to be timed from their start and chained.</summary>
+        const float StrikeCooldown = 3.5f;
+        const float StrikeLasts = TelegraphTime + RiseTime + HoldTime + SinkTime;
+        const float GrabLasts = TelegraphTime + RiseTime + GrabHold + SinkTime + 0.36f;   // + the staggered rise of the 4 arms
         const int TentacleSegments = 12;
 
         Health health;
@@ -609,10 +614,12 @@ namespace Naval
             var captain = BossEvents.NearestPirate(rb.position, StrikeReach);
             Health prey = captain ? captain.Health : BossEvents.NearestNavy(rb.position, StrikeReach);
             if (prey == null) { nextStrike = Time.time + 1f; return; }
-            nextStrike = Time.time + StrikeEvery * (0.8f + Random.value * 0.4f) * Mathf.Lerp(0.75f, 1f, h);
+            // The next attack waits for this one to end, then rests (a little shorter when it's hurt).
+            float rest = StrikeCooldown * (0.8f + Random.value * 0.4f) * Mathf.Lerp(0.7f, 1f, h);
+            nextStrike = Time.time + StrikeLasts + rest;
             if (grabs.Count == 0 && Random.value < GrabChance)
             {
-                nextStrike += GrabHold;   // it's busy holding on
+                nextStrike = Time.time + GrabLasts + rest;   // it's busy holding on
                 BossEvents.Send(this, health, EvGrab, prey, prey.transform.position);
                 return;
             }
