@@ -55,6 +55,8 @@ def mat(name):
     if name not in MATS:
         m = bpy.data.materials.new(name)
         c = PREVIEW.get(name, (0.5, 0.5, 0.5))
+        if len(name) == 8 and name[1] == "_":      # a fixed colour: c_rrggbb painted, g_ glowing, d_ seen from both sides
+            c = [(int(name[i:i + 2], 16) / 255) ** 2.2 for i in (2, 4, 6)]
         m.diffuse_color = (c[0], c[1], c[2], 1.0)
         MATS[name] = m
     return MATS[name]

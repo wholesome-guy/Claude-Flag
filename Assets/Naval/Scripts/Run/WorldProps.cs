@@ -49,6 +49,14 @@ namespace Naval
         static readonly string[] RockKinds = { "RockA", "RockB", "RockC" };
         static readonly string[] IslandKinds = { "IslandA", "IslandB", "IslandC" };
         static readonly string[] PalmKinds = { "PalmA", "PalmB" };
+        static readonly string[] BushKinds = { "Bush", "BushB", "BushC" };
+
+        /// <summary>Gives a kit model its solid shape, which is the same at every model quality.</summary>
+        static void MakeSolid(GameObject go, string piece)
+        {
+            var shape = ShipKit.Solid(piece);
+            go.AddComponent<MeshCollider>().sharedMesh = shape ? shape : go.GetComponent<MeshFilter>().sharedMesh;
+        }
 
         /// <summary>Height of an island's ground at a local x/z point (its local y), or <paramref name="fallback"/>.</summary>
         internal static float GroundY(GameObject island, Vector3 local, float fallback = 5f)
@@ -85,11 +93,12 @@ namespace Naval
             var dark = Mat(new Color(0.22f, 0.21f, 0.2f), 0.15f);
             var light = Mat(new Color(0.34f, 0.32f, 0.3f), 0.1f);
 
-            var kitRock = Kit(RockKinds[Random.Range(0, RockKinds.Length)], go.transform, Vector3.zero, Quaternion.identity,
+            string kind = RockKinds[Random.Range(0, RockKinds.Length)];
+            var kitRock = Kit(kind, go.transform, Vector3.zero, Quaternion.identity,
                 new Vector3(size, size * Random.Range(0.75f, 1.2f), size * Random.Range(0.8f, 1f)), "Body");
             if (kitRock)
             {
-                kitRock.AddComponent<MeshCollider>().sharedMesh = kitRock.GetComponent<MeshFilter>().sharedMesh;
+                MakeSolid(kitRock, kind);
                 var kr = go.AddComponent<Rock>();
                 kr.radius = size * 0.5f;
                 return kr;
@@ -126,7 +135,7 @@ namespace Naval
             float s = Random.Range(1.05f, 1.35f);
             var hull = Kit("Shipwreck", go.transform, Vector3.zero, Quaternion.identity, Vector3.one * s, "Hull");
             if (hull)
-                hull.AddComponent<MeshCollider>().sharedMesh = hull.GetComponent<MeshFilter>().sharedMesh;
+                MakeSolid(hull, "Shipwreck");
             else
                 Part(PrimitiveType.Cube, go.transform, new Vector3(0f, 0.5f, 0f), new Vector3(-14f, 0f, 8f), new Vector3(7f, 4f, 26f) * s,
                     Mat(new Color(0.3f, 0.2f, 0.12f)), true, "Hull");
@@ -150,11 +159,12 @@ namespace Naval
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(pos.x, OceanWaves.SeaLevel, pos.z);
 
-            var ground = Kit(kind ?? IslandKinds[Random.Range(0, IslandKinds.Length)], go.transform, Vector3.zero,
+            kind ??= IslandKinds[Random.Range(0, IslandKinds.Length)];
+            var ground = Kit(kind, go.transform, Vector3.zero,
                 Quaternion.Euler(0f, Random.value * 360f, 0f), new Vector3(radius, 1f, radius), "Ground");
             if (ground)
             {
-                ground.AddComponent<MeshCollider>().sharedMesh = ground.GetComponent<MeshFilter>().sharedMesh;
+                MakeSolid(ground, kind);
                 if (plants)
                 {
                     int palms = Mathf.Max(2, Mathf.RoundToInt(radius / 7f));
@@ -172,7 +182,7 @@ namespace Naval
                         float a = Random.value * Mathf.PI * 2f, r = Random.Range(0.1f, 0.6f) * radius;
                         var at = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                         at.y = GroundY(go, at) - 0.2f;
-                        Kit("Bush", go.transform, at, Quaternion.Euler(0f, Random.value * 360f, 0f), Vector3.one * Random.Range(0.8f, 1.5f), "Bush");
+                        Kit(BushKinds[i % BushKinds.Length], go.transform, at, Quaternion.Euler(0f, Random.value * 360f, 0f), Vector3.one * Random.Range(0.8f, 1.5f), "Bush");
                     }
                 }
                 go.AddComponent<Obstacle>().radius = radius;

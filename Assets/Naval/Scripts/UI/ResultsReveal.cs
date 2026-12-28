@@ -498,19 +498,10 @@ namespace Naval
             // A plain scene object: leaving the scene (sailing again, quitting Play mode) takes it with it.
             s.root = new GameObject(RootName);
             s.root.transform.position = Origin;
-            var mats = LootCrate.Materials();
-
             s.crate = new GameObject("Crate").transform;
             s.crate.SetParent(s.root.transform, false);
-            var body = new GameObject("Body");
-            body.transform.SetParent(s.crate, false);
-            body.AddComponent<MeshFilter>().sharedMesh = LootCrate.PartMesh(1);
-            body.AddComponent<MeshRenderer>().sharedMaterials = mats;
-            s.lid = new GameObject("Lid").transform;
-            s.lid.SetParent(s.crate, false);
-            s.lid.localPosition = LootCrate.Hinge;
-            s.lid.gameObject.AddComponent<MeshFilter>().sharedMesh = LootCrate.PartMesh(2);
-            s.lid.gameObject.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            LootCrate.Part("LootCrateBody", s.crate, Vector3.zero, "Body");
+            s.lid = LootCrate.Part("LootCrateLid", s.crate, LootCrate.Hinge, "Lid").transform;
 
             // Inside: a heap of gold, glowing, with coins and a few gems on top.
             BuildHoard(s.crate);

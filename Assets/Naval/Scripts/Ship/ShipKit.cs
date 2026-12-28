@@ -21,7 +21,7 @@ namespace Naval
         static readonly Dictionary<string, Piece>[] sets = new Dictionary<string, Piece>[3];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => System.Array.Clear(sets, 0, sets.Length);
+        static void ResetStatics() { System.Array.Clear(sets, 0, sets.Length); solids = null; }
 
         // Ship parts (Tools/Blender/ship_kit.py), animal carvings (carving_kit.py) and world parts (Tools/Blender/world_kit.py). "Mid" and "Low" files
         // are the same parts with less detail (the scripts run with --mid or --low).
@@ -46,6 +46,21 @@ namespace Naval
                 }
             }
             return pieces;
+        }
+
+        static Dictionary<string, Mesh> solids;
+
+        /// <summary>The solid shape of a rock, round island or the wreck (Tools/Blender/world_colliders.py). The same at every
+        /// model quality, so players with different settings hit the same things.</summary>
+        public static Mesh Solid(string name)
+        {
+            if (solids == null)
+            {
+                solids = new Dictionary<string, Mesh>();
+                var root = Resources.Load<GameObject>("WorldKit/WorldColliders");
+                if (root) foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true)) solids[mf.name] = mf.sharedMesh;
+            }
+            return solids.TryGetValue(name, out var m) ? m : null;
         }
 
         public static bool TryGet(string name, out Piece piece)

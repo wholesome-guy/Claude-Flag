@@ -4,18 +4,19 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// Fixed colours of kit parts. A slot named "c_rrggbb" is painted, "g_rrggbb" glows. Every painted slot of a part
+    /// Fixed colours of kit parts. A slot named "c_rrggbb" is painted, "g_rrggbb" glows, "d_rrggbb" is painted and seen
+    /// from both sides (leaves, torn sails). Every painted slot of a part
     /// becomes one submesh that reads its colour from a shared palette texture, so a carving with a dozen colours
     /// costs one draw call instead of a dozen.
     /// </summary>
     public static class KitPalette
     {
-        public const string Paint = "paint", Glow = "glowPaint";
+        public const string Paint = "paint", Glow = "glowPaint", Leaf = "leafPaint";
         const int Size = 32;
 
         static Texture2D texture;
         static readonly Dictionary<Color32, int> cells = new();
-        static Material paint, glow;
+        static Material paint, glow, leaf;
         static bool dirty;
 
         static Texture2D Texture
@@ -33,13 +34,14 @@ namespace Naval
         public static Material For(string slot)
         {
             if (slot == Paint) { Flush(); return paint ? paint : paint = Make(false); }
+            if (slot == Leaf) { Flush(); return leaf ? leaf : leaf = Make(false, true); }
             if (slot == Glow) { Flush(); return glow ? glow : glow = Make(true); }
             return null;
         }
 
-        static Material Make(bool shine)
+        static Material Make(bool shine, bool bothSides = false)
         {
-            var m = new Material(shine ? ShipMaterials.Emissive(Color.white, 1.7f) : ShipMaterials.Lit(Color.white, 0.24f)) { name = shine ? "Kit Glow" : "Kit Paint" };
+            var m = new Material(shine ? ShipMaterials.Emissive(Color.white, 1.7f) : ShipMaterials.Lit(Color.white, bothSides ? 0.08f : 0.24f, bothSides)) { name = shine ? "Kit Glow" : bothSides ? "Kit Leaf" : "Kit Paint" };
             m.SetTexture("_BaseMap", Texture);
             m.SetTexture("_MainTex", Texture);
             if (shine) m.SetTexture("_EmissionMap", Texture);
@@ -52,6 +54,9 @@ namespace Naval
             dirty = false;
             Texture.Apply(false);
         }
+
+        /// <summary>Where a colour ("c_rrggbb") sits on the palette, for meshes built in code with the Paint material.</summary>
+        public static Vector2 At(string slot) => Cell(slot);
 
         static Vector2 Cell(string slot)
         {
@@ -67,7 +72,7 @@ namespace Naval
             return new Vector2((i % Size + 0.5f) / Size, (i / Size + 0.5f) / Size);
         }
 
-        static string Shared(string slot) => slot.Length < 8 || slot[1] != '_' ? slot : slot[0] == 'c' ? Paint : slot[0] == 'g' ? Glow : slot;
+        static string Shared(string slot) => slot.Length < 8 || slot[1] != '_' ? slot : slot[0] == 'c' ? Paint : slot[0] == 'g' ? Glow : slot[0] == 'd' ? Leaf : slot;
 
         /// <summary>Folds a part's painted slots together. Returns the part unchanged when it has none.</summary>
         public static Mesh Fold(Mesh mesh, ref string[] slots)

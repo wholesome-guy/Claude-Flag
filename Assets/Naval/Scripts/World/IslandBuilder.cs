@@ -8,7 +8,7 @@ namespace Naval
     /// Procedural forest islands. The outline is a set of overlapping circles (long, hooked, lobed,
     /// chains of islets, cliffs) blended together and roughened with noise; the ground rises from a
     /// beach to grass and hills, and a dense forest covers it. Ground and forest are each one mesh
-    /// with a submesh per material, so an island is about a dozen draw calls.
+    /// of kit pieces painted from one palette, so an island is about three draw calls.
     /// All randomness goes through UnityEngine.Random, so a seeded build matches on every machine.
     /// </summary>
     public static class IslandBuilder
@@ -310,7 +310,137 @@ namespace Naval
 
         // ---------------------------------------------------------------- ground
 
-        static readonly string[] GroundSlots = { "sand", "grass", "grassDark", "rockLight", "rock" };
+        const string WetSand = "c_cba666", Sand = "c_ecd08d", DrySand = "c_f5dfa6", Dirt = "c_7d5a35",
+            Grass = "c_62a53f", GrassDark = "c_4b8c37", GrassLight = "c_86bb48", Stone = "c_6e6a68", StoneDark = "c_57545a", StoneLight = "c_97918a";
+        // The turf stands this much above the sand it grows over, falling back to the ground a little way in.
+        const float Lip = 0.4f, LipFade = 1.1f;
+
+        /// <summary>The visible ground: one mesh and one material. Colours meet along smooth lines cut through the triangles, and
+        /// the grass ends in a raised lip of turf. More detail than the collider on High; never a different island.</summary>
+        class GroundMesh
+        {
+            readonly Plan p;
+            readonly bool lips;
+            readonly List<Vector3> v = new();
+            readonly List<Vector2> uv = new();
+            readonly List<int> tris = new();
+            readonly Dictionary<(int, int, int, int), int> shared = new();
+            readonly Dictionary<string, int> slots = new();
+            readonly List<Vector2> cells = new();
+
+            public GroundMesh(Plan p, bool lips) { this.p = p; this.lips = lips; }
+
+            int Slot(string s)
+            {
+                if (!slots.TryGetValue(s, out int i)) { slots[s] = i = cells.Count; cells.Add(KitPalette.At(s)); }
+                return i;
+            }
+
+            int Vertex(Vector3 q, int slot, bool own)
+            {
+                if (!own)
+                {
+                    var key = (Mathf.RoundToInt(q.x * 200f), Mathf.RoundToInt(q.y * 200f), Mathf.RoundToInt(q.z * 200f), slot);
+                    if (shared.TryGetValue(key, out int i)) return i;
+                    shared[key] = v.Count;
+                }
+                v.Add(q); uv.Add(cells[slot]);
+                return v.Count - 1;
+            }
+
+            void Face(Vector3 a, Vector3 b, Vector3 c, string slot, bool own = false)
+            {
+                if (Vector3.Cross(b - a, c - a).sqrMagnitude < 1e-6f) return;
+                int s = Slot(slot);
+                tris.Add(Vertex(a, s, own)); tris.Add(Vertex(b, s, own)); tris.Add(Vertex(c, s, own));
+            }
+
+            // How far above the grass line a point is (negative on the beach).
+            static float Turf(Vector3 q) => q.y - 1.5f - (Mathf.PerlinNoise(q.x * 0.2f, q.z * 0.2f) - 0.5f) * 0.6f;
+            static float Dry(Vector3 q) => q.y - 0.25f - (Mathf.PerlinNoise(q.x * 0.13f + 40f, q.z * 0.13f) - 0.5f) * 0.4f;
+            float Patch(Vector3 q) => Mathf.PerlinNoise(q.x * 0.06f + p.grassOff.y, q.z * 0.06f + p.grassOff.x) - 0.5f;
+
+            Vector3 Lifted(Vector3 q)
+            {
+                float t = Turf(q);
+                return lips && t >= -0.001f ? q + Vector3.up * (Lip * Mathf.Clamp01(1f - t / LipFade)) : q;
+            }
+
+            /// <summary>Splits a triangle where f changes sign: the parts above go to one action, below to the other. Reports the cut.</summary>
+            static void Split(Vector3 a, Vector3 b, Vector3 c, System.Func<Vector3, float> f, System.Action<Vector3, Vector3, Vector3> hi, System.Action<Vector3, Vector3, Vector3> lo, System.Action<Vector3, Vector3> cut = null)
+            {
+                float fa = f(a), fb = f(b), fc = f(c);
+                if (fa >= 0f && fb >= 0f && fc >= 0f) { hi(a, b, c); return; }
+                if (fa < 0f && fb < 0f && fc < 0f) { lo(a, b, c); return; }
+                // Turn it so that a is the corner alone on its side.
+                if (fb >= 0f == fc >= 0f) { }
+                else if (fa >= 0f == fc >= 0f) { (a, b, c) = (b, c, a); (fa, fb, fc) = (fb, fc, fa); }
+                else { (a, b, c) = (c, a, b); (fa, fb, fc) = (fc, fa, fb); }
+                Vector3 ab = Between(a, b, fa, fb), ac = Between(a, c, fa, fc);
+                bool up = fa >= 0f;
+                (up ? hi : lo)(a, ab, ac);
+                (up ? lo : hi)(ab, b, c);
+                (up ? lo : hi)(ab, c, ac);
+                cut?.Invoke(up ? ab : ac, up ? ac : ab);
+            }
+
+            // The same point whichever end it's asked from, so neighbouring triangles meet.
+            static Vector3 Between(Vector3 a, Vector3 b, float fa, float fb)
+            {
+                if (a.x > b.x || (a.x == b.x && a.z > b.z)) { (a, b) = (b, a); (fa, fb) = (fb, fa); }
+                return Vector3.Lerp(a, b, Mathf.Clamp(fa / (fa - fb), 0.03f, 0.97f));
+            }
+
+            public void Triangle(Vector3 a, Vector3 b, Vector3 c)
+            {
+                if (Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < Floor) return;
+                var n = Vector3.Cross(b - a, c - a);
+                if (n.y < 0f) { (b, c) = (c, b); n = -n; }
+                n.Normalize();
+                Vector3 mid = (a + b + c) / 3f;
+                if (n.y < 0.62f && mid.y > 0.8f)
+                {
+                    // Bare rock in bands, each facet on its own.
+                    float band = Mathf.PerlinNoise(mid.y * 0.45f + p.grassOff.x, (mid.x + mid.z) * 0.03f);
+                    string rock = n.y > 0.5f ? StoneLight : band > 0.55f || (p.cliff && n.y < 0.4f) ? StoneDark : Stone;
+                    Split(a, b, c, Turf, (x, y, z) => Face(Lifted(x), Lifted(y), Lifted(z), rock, true), (x, y, z) => Face(x, y, z, rock, true), (x, y) => Skirt(x, y, StoneDark));
+                    return;
+                }
+                Split(a, b, c, Turf, Meadow, Beach, (x, y) => Skirt(x, y, Dirt));
+            }
+
+            void Skirt(Vector3 a, Vector3 b, string slot)
+            {
+                if (!lips) return;
+                // From the grass, a to b runs with the turf on its left: the skirt looks out to sea.
+                Vector3 up = Vector3.up * Lip;
+                Face(a, b, b + up, slot); Face(a, b + up, a + up, slot);
+                Face(a, b + up, b, slot); Face(a, a + up, b + up, slot);
+            }
+
+            void Meadow(Vector3 a, Vector3 b, Vector3 c)
+                => Split(a, b, c, Patch, (x, y, z) => Face(Lifted(x), Lifted(y), Lifted(z), GrassDark), (x, y, z) =>
+                {
+                    bool edge = lips && Mathf.Min(Turf(x), Mathf.Min(Turf(y), Turf(z))) < 0.02f;
+                    Face(Lifted(x), Lifted(y), Lifted(z), edge ? GrassLight : Grass);
+                });
+
+            void Beach(Vector3 a, Vector3 b, Vector3 c)
+                => Split(a, b, c, Dry, (x, y, z) => Split(x, y, z, q => Mathf.PerlinNoise(q.x * 0.09f, q.z * 0.09f + 70f) - 0.62f,
+                    (i, j, k) => Face(i, j, k, DrySand), (i, j, k) => Face(i, j, k, Sand)), (x, y, z) => Face(x, y, z, WetSand));
+
+            public Mesh Build()
+            {
+                var mesh = new Mesh { name = "Island Ground" };
+                if (v.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+                mesh.SetVertices(v);
+                mesh.SetUVs(0, uv);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+        }
 
         static void BuildGround(Plan p, GameObject go, IslandMeshes owned)
         {
@@ -330,28 +460,29 @@ namespace Naval
                     pts[j * nx + i] = new Vector3(q.x, Height(p, q, out _), q.y);
                 }
 
-            var verts = new List<Vector3>();
-            var subs = new List<int>[GroundSlots.Length];
-            for (int s = 0; s < subs.Length; s++) subs[s] = new List<int>();
             var colTris = new List<int>();
+            bool fine = ModelQuality.Current == ModelQuality.Level.High;
+            var look = new GroundMesh(p, ModelQuality.Current != ModelQuality.Level.Low);
+            // On High every triangle becomes four, the new corners on the real curve of the ground.
+            var halves = new Dictionary<(int, int), Vector3>();
+            Vector3 Half(int a, int b)
+            {
+                var key = a < b ? (a, b) : (b, a);
+                if (halves.TryGetValue(key, out var m)) return m;
+                m = (pts[a] + pts[b]) * 0.5f;
+                m.y = Height(p, new Vector2(m.x, m.z), out _);
+                return halves[key] = m;
+            }
 
             void Tri(int ia, int ib, int ic)
             {
                 Vector3 a = pts[ia], b = pts[ib], c = pts[ic];
                 if (Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < Floor) return;
-                var n = Vector3.Cross(b - a, c - a);
-                if (n.y < 0f) { (ib, ic) = (ic, ib); (b, c) = (c, b); n = -n; }
-                n.Normalize();
-                float y = (a.y + b.y + c.y) / 3f;
-                Vector3 mid = (a + b + c) / 3f;
-                int slot;
-                if (n.y < 0.62f && y > 0.8f) slot = p.cliff && n.y < 0.45f ? 4 : 3;
-                else if (y < 1.5f + (Mathf.PerlinNoise(mid.x * 0.2f, mid.z * 0.2f) - 0.5f) * 0.6f) slot = 0;
-                else slot = Mathf.PerlinNoise(mid.x * 0.06f + p.grassOff.y, mid.z * 0.06f + p.grassOff.x) > 0.5f ? 2 : 1;
-                int v = verts.Count;
-                verts.Add(a); verts.Add(b); verts.Add(c);
-                subs[slot].Add(v); subs[slot].Add(v + 1); subs[slot].Add(v + 2);
+                if (Vector3.Cross(b - a, c - a).y < 0f) { (ib, ic) = (ic, ib); (b, c) = (c, b); }
                 colTris.Add(ia); colTris.Add(ib); colTris.Add(ic);
+                if (!fine) { look.Triangle(a, b, c); return; }
+                Vector3 ab = Half(ia, ib), bc = Half(ib, ic), ca = Half(ic, ia);
+                look.Triangle(a, ab, ca); look.Triangle(ab, b, bc); look.Triangle(ca, bc, c); look.Triangle(ab, bc, ca);
             }
 
             for (int j = 0; j < nz - 1; j++)
@@ -362,21 +493,10 @@ namespace Naval
                     else { Tri(a, c, b); Tri(b, c, d); }
                 }
 
-            // Visual mesh: flat shaded, one submesh per material.
-            var mesh = new Mesh { name = "Island Ground" };
-            if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
-            mesh.SetVertices(verts);
-            var mats = new List<Material>();
-            var used = new List<List<int>>();
-            for (int s = 0; s < subs.Length; s++)
-                if (subs[s].Count > 0) { used.Add(subs[s]); mats.Add(WorldProps.WorldSlot(GroundSlots[s])); }
-            mesh.subMeshCount = used.Count;
-            for (int s = 0; s < used.Count; s++) mesh.SetTriangles(used[s], s);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
+            var mesh = look.Build();
             owned.Add(mesh);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterials = mats.ToArray();
+            go.AddComponent<MeshRenderer>().sharedMaterial = KitPalette.For(KitPalette.Paint);
 
             // Collider: the same surface with shared corners, lighter to cook.
             var col = new Mesh { name = "Island Collider" };
@@ -420,7 +540,7 @@ namespace Naval
                     m.CombineMeshes(buckets[slot].ToArray(), true, true);
                     temp.Add(m);
                     parts.Add(new CombineInstance { mesh = m, transform = Matrix4x4.identity });
-                    mats.Add(WorldProps.WorldSlot(slot));
+                    mats.Add(KitPalette.For(slot) ?? WorldProps.WorldSlot(slot));
                 }
                 var mesh = new Mesh { name = "Island Forest", indexFormat = IndexFormat.UInt32 };
                 mesh.CombineMeshes(parts.ToArray(), false, false);
@@ -433,17 +553,17 @@ namespace Naval
         }
 
         static readonly string[] Rocks = { "RockA", "RockB", "RockC" };
-        static readonly string[] Broadleaf = { "leaf", "leafDark", "leafLight" };
+        static readonly string[] Trees = { "TreeA", "TreeB", "TreeC" }, Pines = { "PineA", "PineB" }, Palms = { "PalmA", "PalmB" }, Bushes = { "Bush", "Bush", "BushB", "BushC" };
 
         static void BuildForest(Plan p, GameObject go, IslandMeshes owned)
         {
-            Templates.Make();
             var batch = new Batch();
 
             // Dense jittered grid, a little sparser on very big islands to keep the mesh sane.
             float area = 0f;
             foreach (var l in p.lobes) area += l.y * l.y * Mathf.PI * 0.7f;
             float spacing = Mathf.Max(4.4f, Mathf.Sqrt(area / 420f));
+            Undergrowth(p, batch, Random.Range(0, int.MaxValue));
             Bounds(p, 0f, out var min, out var max);
             for (float z = min.y; z < max.y; z += spacing)
                 for (float x = min.x; x < max.x; x += spacing)
@@ -504,223 +624,41 @@ namespace Naval
             => Matrix4x4.TRS(at, Quaternion.Euler(tilt, yaw, tilt * 0.5f), Vector3.one * scale);
 
         static void Broad(Batch b, Vector3 at, float yaw, float scale)
-        {
-            string leaf = Broadleaf[Random.Range(0, Broadleaf.Length)];
-            var root = TRS(at, yaw, scale, Random.Range(-4f, 4f));
-            b.Add(Templates.Trunk, 0, "bark", root);
-            int crowns = Random.Range(1, 4);
-            for (int i = 0; i < crowns; i++)
-            {
-                var off = i == 0 ? new Vector3(0f, 4.6f, 0f) : new Vector3(Random.Range(-1.3f, 1.3f), Random.Range(3.6f, 5.4f), Random.Range(-1.3f, 1.3f));
-                float r = i == 0 ? Random.Range(2.4f, 3f) : Random.Range(1.5f, 2.1f);
-                var m = root * Matrix4x4.TRS(off, Quaternion.Euler(0f, Random.value * 360f, 0f), new Vector3(r, r * Random.Range(0.7f, 0.95f), r));
-                b.Add(Templates.Crowns[Random.Range(0, Templates.Crowns.Length)], 0, leaf, m);
-            }
-        }
+            => b.AddKit(Trees[Random.Range(0, Trees.Length)], TRS(at, yaw, scale * Random.Range(0.92f, 1.12f), Random.Range(-4f, 4f)));
 
         static void Palm(Batch b, Vector3 at, float yaw, float scale, float tilt)
-        {
-            int k = Random.Range(0, Templates.PalmTrunks.Length);
-            var root = TRS(at, yaw, scale, tilt);
-            b.Add(Templates.PalmTrunks[k], 0, "bark", root);
-            b.Add(Templates.PalmLeaves[k], 0, Random.value < 0.5f ? "leaf" : "leafDark", root);
-        }
+            => b.AddKit(Palms[Random.Range(0, Palms.Length)], TRS(at, yaw, scale, tilt));
 
         static void Pine(Batch b, Vector3 at, float yaw, float scale)
-        {
-            var root = TRS(at, yaw, scale * Random.Range(0.9f, 1.25f), Random.Range(-3f, 3f));
-            b.Add(Templates.PineTrunk, 0, "barkDark", root);
-            b.Add(Templates.PineTiers, 0, Random.value < 0.75f ? "pine" : "leafDark", root);
-        }
+            => b.AddKit(Pines[Random.Range(0, Pines.Length)], TRS(at, yaw, scale * Random.Range(0.9f, 1.25f), Random.Range(-3f, 3f)));
 
         static void Bush(Batch b, Vector3 at, float yaw, float scale)
+            => b.AddKit(Bushes[Random.Range(0, Bushes.Length)], TRS(at, yaw, scale));
+
+        /// <summary>Grass, flowers, pebbles and shells. Only for the eye, and fewer or none on the lower qualities, so it draws from
+        /// its own random numbers: the seeded sequence stays the same for everyone.</summary>
+        static void Undergrowth(Plan p, Batch b, int seed)
         {
-            string leaf = Random.value < 0.5f ? "leafDark" : "leafLight";
-            var m = TRS(at, yaw, scale) * Matrix4x4.Scale(new Vector3(1.4f, 1f, 1.4f));
-            b.Add(Templates.Crowns[Random.Range(0, Templates.Crowns.Length)], 0, leaf, m);
+            int want = ModelQuality.By(0, 90, 260);
+            if (want == 0) return;
+            var r = new System.Random(seed);
+            float R(float lo, float hi) => lo + (hi - lo) * (float)r.NextDouble();
+            Bounds(p, 0f, out var min, out var max);
+            for (int i = 0; i < want; i++)
+            {
+                var q = new Vector2(R(min.x, max.x), R(min.y, max.y));
+                float yaw = R(0f, 360f), s = R(0.8f, 1.4f), pick = R(0f, 1f);
+                float h = Height(p, q, out float d);
+                if (d < 1f || h < 0.4f || Slope(p, q) > 0.6f) continue;
+                string piece = h > 2.1f ? pick < 0.75f ? "GrassTuft" : "Flowers" : h < 1.2f && pick < 0.5f ? "Shells" : pick < 0.8f ? "Pebbles" : null;
+                if (piece != null) b.AddKit(piece, TRS(new Vector3(q.x, h, q.y), yaw, s));
+            }
         }
 
         static void Kill(Object o)
         {
             if (o == null) return;
             if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o);
-        }
-
-        // ---------------------------------------------------------------- tree meshes
-
-        /// <summary>Low-poly tree parts, made once. They use fixed hashes, not Random, so making them
-        /// never shifts the seeded sequence.</summary>
-        static class Templates
-        {
-            public static Mesh Trunk, PineTrunk, PineTiers;
-            public static Mesh[] Crowns, PalmTrunks, PalmLeaves;
-
-            [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-            static void ResetStatics() { Trunk = PineTrunk = PineTiers = null; Crowns = PalmTrunks = PalmLeaves = null; }
-
-            public static void Make()
-            {
-                if (Trunk != null && Crowns != null && Crowns[0] != null) return;
-                var v = new List<Vector3>(); var t = new List<int>();
-                Prism(v, t, 0f, 3.8f, 0.42f, 0.26f, 6);
-                Trunk = Flat("Tree Trunk", v, t);
-                v.Clear(); t.Clear();
-                Prism(v, t, 0f, 2.4f, 0.32f, 0.22f, 5);
-                PineTrunk = Flat("Pine Trunk", v, t);
-                v.Clear(); t.Clear();
-                Cone(v, t, 1.3f, 4.6f, 2.7f, 7, 0f);
-                Cone(v, t, 3.2f, 6.2f, 2.05f, 7, 0.4f);
-                Cone(v, t, 5.0f, 8.0f, 1.35f, 6, 0.8f);
-                PineTiers = Flat("Pine Tiers", v, t);
-                Crowns = new Mesh[3];
-                for (int k = 0; k < Crowns.Length; k++)
-                {
-                    v.Clear(); t.Clear();
-                    Ico(v, t, k);
-                    Crowns[k] = Flat("Tree Crown", v, t);
-                }
-                PalmTrunks = new Mesh[2];
-                PalmLeaves = new Mesh[2];
-                for (int k = 0; k < 2; k++)
-                {
-                    float bend = k == 0 ? 1.4f : 2.6f, height = k == 0 ? 9f : 8f;
-                    var pts = new Vector3[5];
-                    for (int i = 0; i < pts.Length; i++)
-                    {
-                        float f = i / (pts.Length - 1f);
-                        pts[i] = new Vector3(bend * f * f, height * f, 0f);
-                    }
-                    v.Clear(); t.Clear();
-                    for (int i = 0; i < pts.Length - 1; i++)
-                        Segment(v, t, pts[i], pts[i + 1], 0.4f - 0.06f * i, 0.36f - 0.06f * i, 5);
-                    PalmTrunks[k] = Flat("Palm Trunk", v, t);
-                    v.Clear(); t.Clear();
-                    for (int f = 0; f < 7; f++)
-                        Frond(v, t, pts[^1], (f + 0.3f * Hash(f, k)) / 7f * Mathf.PI * 2f, 3.8f + 0.8f * Hash(k, f), 2f + 0.8f * Hash(f + 9, k), 0.75f);
-                    PalmLeaves[k] = Flat("Palm Leaves", v, t);
-                }
-            }
-
-            // A tapered tube from a to b.
-            static void Segment(List<Vector3> v, List<int> t, Vector3 a, Vector3 b, float r0, float r1, int sides)
-            {
-                Vector3 up = (b - a).normalized;
-                Vector3 side = Vector3.Cross(up, Vector3.forward).normalized, fwd = Vector3.Cross(side, up);
-                Vector3 mid = (a + b) * 0.5f;
-                for (int i = 0; i < sides; i++)
-                {
-                    float u = i / (float)sides * Mathf.PI * 2f, w = (i + 1) / (float)sides * Mathf.PI * 2f;
-                    Vector3 du = side * Mathf.Cos(u) + fwd * Mathf.Sin(u), dw = side * Mathf.Cos(w) + fwd * Mathf.Sin(w);
-                    Tri(v, t, a + du * r0, a + dw * r0, b + dw * r1, mid);
-                    Tri(v, t, a + du * r0, b + dw * r1, b + du * r1, mid);
-                }
-            }
-
-            // A drooping, V-folded palm frond. Its material is double sided, so winding does not matter.
-            static void Frond(List<Vector3> v, List<int> t, Vector3 top, float angle, float length, float droop, float width)
-            {
-                const int steps = 4;
-                var dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                var across = new Vector3(-dir.z, 0f, dir.x);
-                Vector3 pl = top, pm = top, pr = top;
-                for (int s = 1; s <= steps; s++)
-                {
-                    float f = s / (float)steps;
-                    float y = length * 0.25f * f - droop * f * f;
-                    float w = width * (Mathf.Sin(Mathf.PI * Mathf.Min(1f, f * 1.1f)) * 0.9f + 0.1f) * (1f - f * 0.6f);
-                    Vector3 c = top + dir * (length * f) + Vector3.up * y;
-                    Vector3 l = c + across * w - Vector3.up * 0.15f * w, m = c + Vector3.up * 0.12f, r = c - across * w - Vector3.up * 0.15f * w;
-                    Tri(v, t, pl, l, m, top + Vector3.down);
-                    Tri(v, t, pl, m, pm, top + Vector3.down);
-                    Tri(v, t, pm, m, r, top + Vector3.down);
-                    Tri(v, t, pm, r, pr, top + Vector3.down);
-                    pl = l; pm = m; pr = r;
-                }
-            }
-
-            static float Hash(int a, int b)
-            {
-                float s = Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f;
-                return s - Mathf.Floor(s);
-            }
-
-            // Triangle facing away from ref.
-            static void Tri(List<Vector3> v, List<int> t, Vector3 a, Vector3 b, Vector3 c, Vector3 inside)
-            {
-                var n = Vector3.Cross(b - a, c - a);
-                if (n.sqrMagnitude < 1e-8f) return;
-                if (Vector3.Dot(n, (a + b + c) / 3f - inside) < 0f) (b, c) = (c, b);
-                int i = v.Count;
-                v.Add(a); v.Add(b); v.Add(c);
-                t.Add(i); t.Add(i + 1); t.Add(i + 2);
-            }
-
-            static void Prism(List<Vector3> v, List<int> t, float y0, float y1, float r0, float r1, int sides)
-            {
-                for (int i = 0; i < sides; i++)
-                {
-                    float a = i / (float)sides * Mathf.PI * 2f, b = (i + 1) / (float)sides * Mathf.PI * 2f;
-                    var p0 = new Vector3(Mathf.Cos(a) * r0, y0, Mathf.Sin(a) * r0);
-                    var p1 = new Vector3(Mathf.Cos(b) * r0, y0, Mathf.Sin(b) * r0);
-                    var q0 = new Vector3(Mathf.Cos(a) * r1, y1, Mathf.Sin(a) * r1);
-                    var q1 = new Vector3(Mathf.Cos(b) * r1, y1, Mathf.Sin(b) * r1);
-                    var mid = new Vector3(0f, (y0 + y1) * 0.5f, 0f);
-                    Tri(v, t, p0, p1, q1, mid);
-                    Tri(v, t, p0, q1, q0, mid);
-                }
-            }
-
-            static void Cone(List<Vector3> v, List<int> t, float y0, float y1, float r, int sides, float twist)
-            {
-                var apex = new Vector3(0f, y1, 0f);
-                var axis = new Vector3(0f, y0 + (y1 - y0) * 0.3f, 0f);
-                var under = new Vector3(0f, y0 + 1f, 0f);
-                for (int i = 0; i < sides; i++)
-                {
-                    float a = (i + twist) / sides * Mathf.PI * 2f, b = (i + 1 + twist) / sides * Mathf.PI * 2f;
-                    float ra = r * (0.88f + 0.24f * Hash(i, sides)), rb = r * (0.88f + 0.24f * Hash((i + 1) % sides, sides));
-                    var p0 = new Vector3(Mathf.Cos(a) * ra, y0 - 0.25f * Hash(i, 7), Mathf.Sin(a) * ra);
-                    var p1 = new Vector3(Mathf.Cos(b) * rb, y0 - 0.25f * Hash((i + 1) % sides, 7), Mathf.Sin(b) * rb);
-                    Tri(v, t, p0, p1, apex, axis);
-                    Tri(v, t, p0, p1, new Vector3(0f, y0, 0f), under);
-                }
-            }
-
-            static readonly int[] IcoFaces =
-            {
-                0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
-                3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
-            };
-
-            static void Ico(List<Vector3> v, List<int> t, int variant)
-            {
-                float g = (1f + Mathf.Sqrt(5f)) * 0.5f;
-                var p = new[]
-                {
-                    new Vector3(-1, g, 0), new Vector3(1, g, 0), new Vector3(-1, -g, 0), new Vector3(1, -g, 0),
-                    new Vector3(0, -1, g), new Vector3(0, 1, g), new Vector3(0, -1, -g), new Vector3(0, 1, -g),
-                    new Vector3(g, 0, -1), new Vector3(g, 0, 1), new Vector3(-g, 0, -1), new Vector3(-g, 0, 1),
-                };
-                for (int i = 0; i < p.Length; i++)
-                {
-                    var n = p[i].normalized;
-                    float lump = 0.85f + 0.3f * Hash(i, variant + 3);
-                    if (n.y < -0.5f) lump *= 0.75f; // flatter underside
-                    p[i] = n * lump;
-                }
-                for (int f = 0; f < IcoFaces.Length; f += 3)
-                    Tri(v, t, p[IcoFaces[f]], p[IcoFaces[f + 1]], p[IcoFaces[f + 2]], Vector3.zero);
-            }
-
-            static Mesh Flat(string name, List<Vector3> v, List<int> t)
-            {
-                var m = new Mesh { name = name };
-                m.SetVertices(v);
-                m.SetTriangles(t, 0);
-                m.RecalculateNormals();
-                m.RecalculateBounds();
-                return m;
-            }
         }
     }
 }

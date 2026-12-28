@@ -76,7 +76,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] Batch 1, shared ship parts (all 30 ships): lapped plank hull with painted bulwark, wales and gilded bolts; carved stern gallery with lit windows; new forecastle, masts, yards, crow's nest, sewn sails, cannons, gunports, wheel, lanterns, stairs, hatch, anchors and rope ladders. Gun, drop point and collider positions identical on 124 ship variants. 24-ship battle 4.68 to 4.76 ms (RTX 5090 laptop). Awaiting your look
 - [x] Batch 2: player's sea serpent figurehead, Eagle, Lion, Rhino and Merchant carvings, new sail emblems for every nation, and three detail levels (Low, Medium, High) in one style. Gun, drop point and collider positions identical at all three
 - [x] Batch 3: the other nations' carvings and the Ghost Fleet, 128 sculpted pieces at three detail levels. Gun, drop point and collider positions identical at all three; not yet seen in a real run
-- [ ] Batch 4: crates, barrels, shipwreck, rocks, palms, islands
+- [x] Batch 4: crates, barrels, shipwreck, rocks, palms, trees and islands at three detail levels (haven town and fort keep their design, now with Medium and Low versions). Solid shapes unchanged and the same at every level
 - [ ] Batch 5: Kraken, Leviathan, Tortuga, dolphin, small whale, captain (touch-ups; first to drop if time runs out)
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
