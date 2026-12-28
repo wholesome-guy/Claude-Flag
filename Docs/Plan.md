@@ -234,6 +234,8 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] First launch no longer opens Settings by itself. Until a username has been typed once, a blinking yellow diamond sits on the Settings buttons (title, haven, pause menu), the USER tab and the Username row ("Captain's name" renamed). Checked on the title screen
 - [x] "YOU MADE THE LEADERBOARD!" is drawn by the results screen itself, after the crate and trinkets, so it's always in front. Checked over a results window
 - [x] Summoned Leviathan stretched across the sea: the summon's strike (separate from the helper card's) still skipped placing segments under water, so they stayed at the world origin. It now places every segment on the same extended path as the helper. First frame: no segment at the origin, largest gap 1.8 m
+- [x] Key list: the "Astern" key cap (not a real key) is now "LMB  while looking back: drop a barrel". The in-game help card (H) is gone: the keys are listed in Settings > Controls only
+- [x] Patch 24 playtest zip (`Builds/Jackdaw_Playtest_Patch24.zip`, 143 MB, from commit 02b44c6: settings tabs with the key list, username hint diamonds, leaderboard banner in front, summoned serpent stretch fix, help card removed): release build, launches cleanly (15 s, no errors in the log)
 - [ ] Co-op fix needs a two-PC test over a room code; the crate crash needs her Player.log / crash folder, or an ARM64 build to test
 - [ ] Trim x2 untested in a real run: speed may break the balance or make rocks too hard to dodge. Title camera untested on other screen sizes and on Low detail
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
