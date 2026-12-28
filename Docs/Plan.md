@@ -197,6 +197,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Patch 17 playtest zip built (`Builds/Jackdaw_Playtest_Patch17.zip`, 143 MB, from commit 6646fb7: kraken cooldown, FPS counter, horizon glow fix): release build, launches cleanly (15 s, no errors in the log)
 - [x] Sail trim: perfect x2 (was x1.3), good x1.5 (was x1.12), luffed unchanged (x0.85). Gust Gunners now keys off x1.9 so only a perfect reloads the broadsides
 - [x] Title screen: a fully upgraded frigate (12 guns a side, chase, swivels, mortar, barrels, ram, your colours) sails a wide circle 6 km out on empty sea, filmed by a 55 s dolly loop (wake, taffrail, between the masts, top-down, port quarter); weather and day cycle unchanged. Checked in Play mode, handover on SET OUT clean
+- [x] Patch 18 playtest zip built (`Builds/Jackdaw_Playtest_Patch18.zip`, 143 MB, from commit e65827a: trim x2/x1.5, title showcase frigate): release build, launches cleanly (15 s, no errors in the log)
 - [ ] Trim x2 untested in a real run: speed may break the balance or make rocks too hard to dodge. Title camera untested on other screen sizes and on Low detail
 - [ ] Patch 14 untested in a real run: rebalance feel, MISSION FAILED for escort and Tortuga (only the treasure failure was seen), stopwatch warning state
 - [ ] Play-tested only: stats panel, cards and pause menu on screen, damage stages. Not yet seen: audio mix, voice, overlaps in a fight, Esc paths, difficulty. Co-op untested
