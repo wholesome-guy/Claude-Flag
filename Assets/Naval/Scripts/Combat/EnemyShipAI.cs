@@ -765,8 +765,11 @@ namespace Naval
         IEnumerator ChaseVolley()
         {
             yield return new WaitForSeconds(ShipTelegraph.ChaseWindup);
-            foreach (var m in builder.ChaseCannons)
+            // By index: a change of model detail rebuilds the ship and refills this list between two shots.
+            for (int i = 0; i < builder.ChaseCannons.Count; i++)
             {
+                var m = builder.ChaseCannons[i];
+                if (!m) continue;
                 if (health.IsDead || target == null || target.IsSunk || target.Escaped) yield break;
                 Vector3 aim = target.transform.position + Vector3.up * 1.5f;
                 var prb = target.Ship ? target.Ship.Body : null;
@@ -788,8 +791,10 @@ namespace Naval
             float spread = inaccuracyDeg * (wild ? 3f : 1f);
             float leadFactor = wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.78f, 1.1f);
             Vector3 volleyOffset = wild ? Random.insideUnitSphere * 12f : Vector3.zero;
-            foreach (var m in cannons)
+            for (int i = 0; i < cannons.Count; i++)   // by index, as in ChaseVolley
             {
+                var m = cannons[i];
+                if (!m) continue;
                 // Aim at the pirate, or at the ship under siege.
                 Transform aimAt = allyAim != null ? allyAim : target != null && !target.IsSunk && !target.Escaped ? target.transform : null;
                 if (health.IsDead || aimAt == null) yield break;

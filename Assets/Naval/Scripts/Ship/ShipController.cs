@@ -164,8 +164,22 @@ namespace Naval
                 // Keep each emblem the same distance off the cloth however much the sail is swelled.
                 float inv = 1f / Mathf.Max(0.05f, billow);
                 if (emblemsOn)
-                    foreach (var (t, lift) in builder.EmblemLayers)
-                        if (t) t.localPosition = new Vector3(0f, 0f, lift * inv);
+                {
+                    // Every emblem has a copy on the back of the cloth. Only the side facing the camera is drawn, or
+                    // both when it's nearly edge-on, where a full sail shows some of each.
+                    bool pick = emblemSource == builder.EmblemLayers.Count && emblemRenderers.Count == emblemSource;
+                    Vector3 view = OceanWaves.ViewPoint;
+                    for (int i = 0; i < builder.EmblemLayers.Count; i++)
+                    {
+                        var (t, lift) = builder.EmblemLayers[i];
+                        if (!t) continue;
+                        t.localPosition = new Vector3(0f, 0f, lift * inv);
+                        if (!pick || !emblemRenderers[i]) continue;
+                        Vector3 to = view - t.position;
+                        bool seen = Vector3.Dot(to, t.forward) * Mathf.Sign(lift) > -0.3f * to.magnitude;
+                        if (emblemRenderers[i].enabled != seen) emblemRenderers[i].enabled = seen;
+                    }
+                }
                 if (builder.Wheel && wheelOn)
                 {
                     // The helm spins for as long as the helmsman steers, at a rate set by the rudder,

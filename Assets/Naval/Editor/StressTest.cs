@@ -61,7 +61,7 @@ namespace Naval.EditorTools
             Ablations = ablations;
             if (step != Step.Idle) return;
             report.Clear();
-            report.AppendLine($"Stress test {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}  fleet={FleetSize}{(battered ? " battered" : "")}  gpu={SystemInfo.graphicsDeviceName}");
+            report.AppendLine($"Stress test {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}  fleet={FleetSize}{(battered ? " battered" : "")}  models={ModelQuality.Saved}  gpu={SystemInfo.graphicsDeviceName}");
             Go(Step.WaitPlay);
             runStart = EditorApplication.timeSinceStartup;
             EditorApplication.update += Tick;
@@ -97,7 +97,9 @@ namespace Naval.EditorTools
                     if (InStep > SampleSeconds) { End("CALM (player ship, sea, weather)"); Go(Step.Spawn); }
                     break;
                 case Step.Spawn:
+                    var spawn = System.Diagnostics.Stopwatch.StartNew();
                     SpawnFleet();
+                    report.AppendLine($"SPAWN: {spawn.Elapsed.TotalMilliseconds / FleetSize:F1} ms a ship to build and place");
                     Go(Step.WarmBattle);
                     break;
                 case Step.WarmBattle:
@@ -181,13 +183,24 @@ namespace Naval.EditorTools
             Random.state = state;
         }
 
+        /// <summary>
+        /// Stops the recorders and forgets them. They are structs over a native handle and outlive Play mode here (no
+        /// domain reload), so one disposed a second time, on the next run, crashes the editor.
+        /// </summary>
+        static void FreeRecorders()
+        {
+            gcRec.Dispose(); mainRec.Dispose();
+            foreach (var r in markerRecs) r.Dispose();
+            gcRec = mainRec = default;
+            markerRecs = new ProfilerRecorder[0];
+        }
+
         static void Begin()
         {
             frames.Clear(); batches = draws = setPass = tris = gcBytes = mainNs = casters = 0; n = 0;
-            gcRec.Dispose(); mainRec.Dispose();
+            FreeRecorders();
             gcRec = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
             mainRec = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 15);
-            foreach (var r in markerRecs) r.Dispose();
             markerRecs = new ProfilerRecorder[Markers.Length];
             markerNs = new double[Markers.Length];
             for (int i = 0; i < Markers.Length; i++) markerRecs[i] = ProfilerRecorder.StartNew(Markers[i].cat, Markers[i].name);
@@ -241,8 +254,7 @@ namespace Naval.EditorTools
         static void Finish()
         {
             EditorApplication.update -= Tick;
-            gcRec.Dispose(); mainRec.Dispose();
-            foreach (var r in markerRecs) r.Dispose();
+            FreeRecorders();
             foreach (var b in ablated) if (b) b.enabled = true;
             ablated.Clear();
             step = Step.Idle;

@@ -50,9 +50,9 @@ namespace Naval
     }
 
     /// <summary>
-    /// Animal carvings for each nation's ships, built in code from tubes, plates and simple shapes:
+    /// Animal carvings for each nation's ships, placed from the carving kit (ShipOrnaments.Carved.cs):
     /// scorpion tails, crab claws, peacock fans, whale flukes, narwhal tusks and so on. Static pieces are
-    /// merged into one mesh per material so a carved ship costs only a few draw calls; moving parts stay
+    /// merged into one mesh so a carved ship costs only a few draw calls; moving parts stay
     /// separate and are animated by <see cref="OrnamentAnimator"/>. Nothing here is random, so every
     /// machine builds the same ship.
     /// </summary>
@@ -61,11 +61,10 @@ namespace Naval
         class Ctx
         {
             public ShipBuilder b;
-            public Transform root, statics;
+            public Transform root;
             public OrnamentAnimator anim;
             public ShipFeatures feat;
             public float k;   // size scale: 1 for a 34 m hull
-            public Material hull, trim, dark, iron, sail, wood, glow, bone, white, black;
 
             public float Z(float zn) => b.ZOf(zn);
             public float Rail(float zn) => b.Sheer(zn);
@@ -76,8 +75,6 @@ namespace Naval
             /// <summary>Top of the stern castle.</summary>
             public float SternTop => b.DeckY(-0.6f) + 2.3f * b.castleMul + (b.DeckY(-1f) - b.DeckY(-0.6f));
             public float ForeTop => b.DeckY(0.5f) + 1.3f * b.forecastleMul + (b.DeckY(0.78f) - b.DeckY(0.5f));
-            public Material Lit(Color c, float smooth = 0.2f) => ShipMaterials.Lit(c, smooth);
-            public Material Glow(Color c, float i = 2.5f) => ShipMaterials.Emissive(c, i);
         }
 
         public static void Build(ShipBuilder b, Transform root, string animal)
@@ -86,18 +83,11 @@ namespace Naval
             var orn = new GameObject("Ornaments").transform;
             orn.SetParent(root, false);
             c.root = orn;
-            c.statics = new GameObject("Static").transform;
-            c.statics.SetParent(orn, false);
             c.anim = orn.gameObject.AddComponent<OrnamentAnimator>();
             c.feat = b.GetComponent<ShipFeatures>();
             if (c.feat == null) c.feat = b.gameObject.AddComponent<ShipFeatures>();
             c.feat.Clear();   // a rebuilt ship: the old carvings are gone
             c.k = Mathf.Clamp(b.length / 34f, 0.6f, 2.2f);
-            c.hull = b.Mat("hull"); c.trim = b.Mat("trim"); c.dark = b.Mat("dark"); c.iron = b.Mat("iron");
-            c.sail = b.Mat("sail"); c.wood = b.Mat("wood"); c.glow = b.Mat("glow");
-            c.bone = ShipMaterials.Lit(new Color(0.9f, 0.86f, 0.74f), 0.25f);
-            c.white = ShipMaterials.Lit(new Color(0.95f, 0.95f, 0.93f), 0.2f);
-            c.black = ShipMaterials.Lit(new Color(0.04f, 0.04f, 0.05f), 0.3f);
 
             switch (animal)
             {
@@ -129,7 +119,6 @@ namespace Naval
                 case "Pufferfish": Pufferfish(c); break;
                 case "Ghost": Ghost(c); break;
             }
-            Combine(c.statics);
             MergeMovingParts(c, orn);
         }
 
@@ -149,24 +138,12 @@ namespace Naval
             var owner = MeshOwner.Of(c.b.gameObject);
             foreach (var t in moving) if (t.IsChildOf(orn)) MeshMerge.Merge(t, moving, owner);
             // Anything left loose that isn't under a moving part (or already merged in Static).
-            moving.Add(c.statics);
             MeshMerge.Merge(orn, moving, owner);
         }
 
         // =====================================================================================
         // Building blocks
         // =====================================================================================
-
-        static GameObject Mesh(Ctx c, Mesh mesh, Material m, string name, Transform parent = null)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent != null ? parent : c.statics, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = m;
-            // One-off meshes (not the shared blob cache) belong to the ship: freed when it sinks or is rebuilt.
-            if (mesh && (mesh.name == "Tube" || mesh.name == "Plate") && c.b) MeshOwner.Of(c.b.gameObject).Add(mesh);
-            return go;
-        }
 
         /// <summary>A transform to hang moving parts on.</summary>
         static Transform Pivot(Ctx c, string name, Vector3 pos, Quaternion rot, Transform parent = null)
@@ -176,20 +153,6 @@ namespace Naval
             t.localPosition = pos;
             t.localRotation = rot;
             return t;
-        }
-
-        /// <summary>
-        /// A smooth rounded lump, <paramref name="size"/> across: power 2 is an egg, higher is a
-        /// softened box (flat tops, blunt fronts). taperX/taperY narrow its front (+z) end, for snouts and beaks.
-        /// </summary>
-        static GameObject Blob(Ctx c, Vector3 pos, Vector3 size, Material m, float power = 2.6f, float taperX = 1f, float taperY = 1f,
-            string name = "Blob", Transform parent = null, Quaternion? rot = null)
-        {
-            var go = Mesh(c, BlobMesh(power, taperX, taperY), m, name, parent);
-            go.transform.localPosition = pos;
-            go.transform.localRotation = rot ?? Quaternion.identity;
-            go.transform.localScale = size;
-            return go;
         }
 
         static readonly Dictionary<(Vector3, int), Mesh> blobCache = new();
@@ -257,21 +220,6 @@ namespace Naval
             return p;
         }
 
-        /// <summary>A tube along <paramref name="pts"/> whose radius at fraction f of its length is radius(f). Capped ends.</summary>
-        static GameObject Tube(Ctx c, IList<Vector3> pts, System.Func<float, float> radius, Material m, string name = "Tube", Transform parent = null, int sides = 8)
-            => Mesh(c, TubeMesh(pts, radius, sides), m, name, parent);
-
-        static GameObject Tube(Ctx c, IList<Vector3> pts, float r0, float r1, Material m, string name = "Tube", Transform parent = null, int sides = 8)
-            => Tube(c, pts, f => Mathf.Lerp(r0, r1, f), m, name, parent, sides);
-
-        /// <summary>A tapered horn or tooth from a to b.</summary>
-        static GameObject Cone(Ctx c, Vector3 a, Vector3 b, float r, Material m, string name = "Cone", Transform parent = null)
-            => Tube(c, new[] { a, b }, r, 0.001f, m, name, parent, 7);
-
-        /// <summary>A curved horn: from a, bulging towards bend, to tip.</summary>
-        static GameObject Horn(Ctx c, Vector3 a, Vector3 bend, Vector3 tip, float r, Material m, string name = "Horn", Transform parent = null)
-            => Tube(c, Bez(a, Vector3.Lerp(a, bend, 0.7f), Vector3.Lerp(bend, tip, 0.3f), tip, 8), r, 0.001f, m, name, parent, 7);
-
         /// <summary>Every other point of a long curve (Low), ends kept.</summary>
         static IList<Vector3> Thinned(IList<Vector3> pts)
         {
@@ -334,11 +282,6 @@ namespace Naval
             return m;
         }
 
-        /// <summary>A flat shape: the 2D <paramref name="outline"/> (convex, around its centre) laid out on the
-        /// plane through <paramref name="origin"/> spanned by <paramref name="right"/> and <paramref name="up"/>, with thickness.</summary>
-        static GameObject Plate(Ctx c, Vector3 origin, Vector3 right, Vector3 up, IList<Vector2> outline, float thick, Material m, string name = "Plate", Transform parent = null)
-            => Mesh(c, PlateMesh(origin, right, up, outline, thick), m, name, parent);
-
         /// <summary>The mesh of <see cref="Plate"/>: a 2D outline (star-shaped around its centre) on a plane, with thickness.</summary>
         internal static Mesh PlateMesh(Vector3 origin, Vector3 right, Vector3 up, IList<Vector2> outline, float thick)
         {
@@ -376,45 +319,6 @@ namespace Naval
 
         /// <summary>A point on the hull side at section zn, height y, pushed out by <paramref name="out"/>.</summary>
         static Vector3 OnSide(Ctx c, float s, float zn, float y, float @out = 0f) => new Vector3(s * (c.Side(zn, y) + @out), y, c.Z(zn));
-
-        /// <summary>Merge every static piece into one mesh per material.</summary>
-        static void Combine(Transform group)
-        {
-            var byMat = new Dictionary<Material, List<CombineInstance>>();
-            var counts = new Dictionary<Material, int>();
-            var toKill = new List<GameObject>();
-            Matrix4x4 inv = group.worldToLocalMatrix;
-            foreach (var mf in group.GetComponentsInChildren<MeshFilter>())
-            {
-                var mr = mf.GetComponent<MeshRenderer>();
-                if (mr == null || mf.sharedMesh == null || mr.sharedMaterial == null) continue;
-                if (!byMat.TryGetValue(mr.sharedMaterial, out var list)) { list = new List<CombineInstance>(); byMat[mr.sharedMaterial] = list; counts[mr.sharedMaterial] = 0; }
-                list.Add(new CombineInstance { mesh = mf.sharedMesh, transform = inv * mf.transform.localToWorldMatrix });
-                counts[mr.sharedMaterial] += mf.sharedMesh.vertexCount;
-                toKill.Add(mf.gameObject);
-            }
-            var owner = group.GetComponentInParent<MeshOwner>();
-            foreach (var kv in byMat)
-            {
-                var mesh = new Mesh { name = "Ornaments" };
-                if (owner) owner.Add(mesh);   // freed with the ship
-                if (counts[kv.Key] > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.CombineMeshes(kv.Value.ToArray(), true, true);
-                mesh.RecalculateBounds();
-                var go = new GameObject("Ornament Mesh");
-                go.transform.SetParent(group, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                go.AddComponent<MeshRenderer>().sharedMaterial = kv.Key;
-            }
-            // The pieces are merged now: free their one-off meshes (tubes and plates are made per call; blobs
-            // come from a shared cache and stay).
-            foreach (var go in toKill)
-            {
-                var m = go.GetComponent<MeshFilter>().sharedMesh;
-                if (m && (m.name == "Tube" || m.name == "Plate")) Object.Destroy(m);
-                Object.DestroyImmediate(go);
-            }
-        }
 
         // =====================================================================================
         // The nations

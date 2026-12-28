@@ -30,7 +30,7 @@ namespace Naval
         void Start()
         {
             builder = GetComponent<ShipBuilder>();
-            if (builder) builder.Rebuilt += () => { tinted = false; nextScan = 0f; };   // new model, new materials
+            if (builder) builder.Rebuilt += () => { FreeTint(); tinted = false; nextScan = 0f; };   // new model, new materials
             health = GetComponent<Health>();
             nextMoan = Time.time + Random.Range(4f, 9f);
             var g = new GameObject("Ghost Light");
@@ -47,7 +47,14 @@ namespace Naval
         void OnDestroy()
         {
             if (health) hidden.Remove(health);
-            foreach (var m in owned) if (m) Destroy(m);   // the copies made by Tint
+            FreeTint();
+        }
+
+        /// <summary>The material copies made by <see cref="Tint"/>.</summary>
+        void FreeTint()
+        {
+            foreach (var m in owned) if (m) Destroy(m);
+            owned.Clear();
         }
 
         ShipBuilder builder;

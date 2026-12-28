@@ -20,7 +20,7 @@ namespace Naval
         OrnamentAnimator anim;
         float phase, nextBite, nextSpout, nextBurst, nextInk, lastHealth = 1f, puff, fanOpen;
         Vector3 fanRest = Vector3.one, inflateRest = Vector3.one;
-        bool breathing;
+        bool breathing, restKnown;
 
         float Power => flagship ? 1.6f : 1f;
 
@@ -31,8 +31,19 @@ namespace Naval
             feat = GetComponentInChildren<ShipFeatures>();
             anim = GetComponentInChildren<OrnamentAnimator>();
             phase = Mathf.Repeat(transform.position.x * 0.37f + transform.position.z * 0.11f, 9f);
-            if (feat && feat.fan) fanRest = feat.fan.localScale;
-            if (feat && feat.inflate) inflateRest = feat.inflate.localScale;
+            FindRest();
+        }
+
+        /// <summary>
+        /// The fan's and spikes' size at rest, read once: after a rebuild (another model detail) this script may already
+        /// have swelled the new ones by the time they are found.
+        /// </summary>
+        void FindRest()
+        {
+            if (restKnown || !feat) return;
+            restKnown = true;
+            if (feat.fan) fanRest = feat.fan.localScale;
+            if (feat.inflate) inflateRest = feat.inflate.localScale;
         }
 
         void Update()
@@ -43,8 +54,7 @@ namespace Naval
             {
                 if (!anim) anim = GetComponentInChildren<OrnamentAnimator>();
                 feat = GetComponentInChildren<ShipFeatures>();
-                if (feat && feat.fan) fanRest = feat.fan.localScale;
-                if (feat && feat.inflate) inflateRest = feat.inflate.localScale;
+                FindRest();
             }
             var me = Captain.Local;
             float dist = me && !me.IsSunk ? Vector3.Distance(me.transform.position, transform.position) : 1e9f;
@@ -187,7 +197,9 @@ namespace Naval
         /// <summary>The point on our own hull nearest to p (our centre if we have no colliders).</summary>
         Vector3 EdgeToward(Vector3 p)
         {
-            if (ownColliders == null) ownColliders = GetComponentsInChildren<Collider>();
+            bool stale = ownColliders == null;
+            if (!stale) foreach (var col in ownColliders) if (!col) stale = true;   // the hull was rebuilt
+            if (stale) ownColliders = GetComponentsInChildren<Collider>();
             Vector3 best = transform.position; float bd = float.PositiveInfinity;
             foreach (var col in ownColliders)
             {

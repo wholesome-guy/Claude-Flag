@@ -41,21 +41,106 @@ namespace Naval
             public override bool Equals(object o) => o is Key k && k.mat == mat && k.shadows == shadows;
         }
 
-        class Group
-        {
-            public readonly List<Vector3> v = new List<Vector3>();
-            public readonly List<Vector3> n = new List<Vector3>();
-            public readonly List<Vector2> uv = new List<Vector2>();
-            public readonly List<Color> col = new List<Color>();
-            public readonly List<int> tris = new List<int>();
-            public bool anyColor;
-        }
+        class Group { public int verts, tris; public bool anyColor; }
+
+        /// <summary>One material's share of a part: only the vertices it uses.</summary>
+        class Sub { public Vector3[] v, n; public Vector2[] uv; public Color[] col; public int[] tris; }
+
+        /// <summary>A part's share to be written into the merged mesh.</summary>
+        struct Use { public Sub sub; public Key key; public Matrix4x4 m, nm; public bool flip; }
+
+        // Kit parts come back on every ship (a ship has some 36 gunports and 20 guns), so they are cut up once.
+        static readonly Dictionary<Mesh, Sub[]> kitSubs = new Dictionary<Mesh, Sub[]>();
+        static readonly List<Use> uses = new List<Use>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => kitSubs.Clear();
 
         static readonly List<Vector3> sv = new List<Vector3>(), sn = new List<Vector3>();
         static readonly List<Vector2> suv = new List<Vector2>();
         static readonly List<Color> scol = new List<Color>();
-        static readonly List<int> stri = new List<int>();
+        static readonly List<int> stri = new List<int>(), used = new List<int>();
         static int[] remap = new int[1024];
+
+        static Sub[] Cut(Mesh mesh)
+        {
+            if (kitSubs.TryGetValue(mesh, out var subs)) return subs;
+            subs = new Sub[mesh.subMeshCount];
+            mesh.GetVertices(sv);
+            mesh.GetNormals(sn);
+            mesh.GetUVs(0, suv);
+            mesh.GetColors(scol);
+            bool hasN = sn.Count == sv.Count, hasUV = suv.Count == sv.Count, hasCol = scol.Count == sv.Count;
+            if (remap.Length < sv.Count) remap = new int[Mathf.NextPowerOfTwo(sv.Count)];
+            for (int s = 0; s < subs.Length; s++)
+            {
+                // Only the vertices this submesh uses: a kit part has several materials, and copying all of its
+                // vertices into each one made a ship's mesh several times bigger than its triangles needed.
+                System.Array.Clear(remap, 0, sv.Count);
+                mesh.GetTriangles(stri, s);
+                var tris = new int[stri.Count];
+                used.Clear();
+                for (int i = 0; i < tris.Length; i++)
+                {
+                    int from = stri[i];
+                    if (remap[from] == 0) { used.Add(from); remap[from] = used.Count; }
+                    tris[i] = remap[from] - 1;
+                }
+                var sub = new Sub { tris = tris, v = new Vector3[used.Count], n = new Vector3[used.Count], uv = new Vector2[used.Count], col = hasCol ? new Color[used.Count] : null };
+                for (int i = 0; i < used.Count; i++)
+                {
+                    int from = used[i];
+                    sub.v[i] = sv[from];
+                    sub.n[i] = hasN ? sn[from] : Vector3.zero;
+                    if (hasUV) sub.uv[i] = suv[from];
+                    if (hasCol) sub.col[i] = scol[from];
+                }
+                subs[s] = sub;
+            }
+            if (ShipKit.Owns(mesh)) kitSubs[mesh] = subs;
+            return subs;
+        }
+
+        /// <summary>Writes every part of one material, moved into the ship's space, from <paramref name="start"/> on (indices count from there).</summary>
+        static void Write(Key key, int start, Vector3[] v, Vector3[] n, Vector2[] uv, Color[] col, int[] tris)
+        {
+            int at = 0, t = 0;
+            for (int u = 0; u < uses.Count; u++)
+            {
+                var use = uses[u];
+                if (!use.key.Equals(key)) continue;
+                var sub = use.sub;
+                Vector3[] fv = sub.v, fn = sub.n;
+                Matrix4x4 m = use.m, k = use.nm;
+                for (int i = 0, o = start + at; i < fv.Length; i++, o++)
+                {
+                    // Written out: a call per vertex was most of the time a ship took to build.
+                    float x = fv[i].x, y = fv[i].y, z = fv[i].z;
+                    v[o].x = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
+                    v[o].y = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
+                    v[o].z = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
+                    x = fn[i].x; y = fn[i].y; z = fn[i].z;
+                    float nx = k.m00 * x + k.m01 * y + k.m02 * z, ny = k.m10 * x + k.m11 * y + k.m12 * z, nz = k.m20 * x + k.m21 * y + k.m22 * z;
+                    float len = nx * nx + ny * ny + nz * nz;
+                    if (len < 1e-12f) { n[o].y = 1f; continue; }
+                    len = 1f / Mathf.Sqrt(len);
+                    n[o].x = nx * len; n[o].y = ny * len; n[o].z = nz * len;
+                }
+                System.Array.Copy(sub.uv, 0, uv, start + at, fv.Length);
+                if (col != null)
+                {
+                    if (sub.col != null) System.Array.Copy(sub.col, 0, col, start + at, fv.Length);
+                    else for (int i = 0; i < fv.Length; i++) col[start + at + i] = Color.white;
+                }
+                var ft = sub.tris;
+                int second = use.flip ? 2 : 1, third = 3 - second;   // mirrored parts turn their faces round
+                for (int i = 0; i + 2 < ft.Length; i += 3)
+                {
+                    tris[t++] = ft[i] + at; tris[t++] = ft[i + second] + at; tris[t++] = ft[i + third] + at;
+                }
+                at += fv.Length;
+            }
+        }
 
         /// <summary>
         /// Merge every static <see cref="MeshRenderer"/> under <paramref name="root"/> into renderers on a new child.
@@ -67,6 +152,7 @@ namespace Naval
         {
             var groups = new Dictionary<Key, Group>();
             var order = new List<Key>();
+            uses.Clear();
             var done = new List<MeshRenderer>();
             Matrix4x4 toRoot = root.worldToLocalMatrix;
 
@@ -84,44 +170,21 @@ namespace Naval
                 Matrix4x4 nm = m.inverse.transpose;
                 bool shadows = mr.shadowCastingMode != ShadowCastingMode.Off;
 
-                mesh.GetVertices(sv);
-                mesh.GetNormals(sn);
-                mesh.GetUVs(0, suv);
-                mesh.GetColors(scol);
-                for (int s = 0; s < mesh.subMeshCount; s++)
+                var subs = Cut(mesh);
+                for (int s = 0; s < subs.Length; s++)
                 {
                     var mat = mats[Mathf.Min(s, mats.Length - 1)];
                     if (mat == null) continue;
                     var key = new Key { mat = mat, shadows = shadows };
                     if (!groups.TryGetValue(key, out var g)) { g = new Group(); groups[key] = g; order.Add(key); }
-                    // Only the vertices this submesh uses: a kit part has several materials, and copying all of its
-                    // vertices into each one made a ship's mesh several times bigger than its triangles needed.
-                    if (remap.Length < sv.Count) remap = new int[Mathf.NextPowerOfTwo(sv.Count)];
-                    System.Array.Clear(remap, 0, sv.Count);
-                    bool hasN = sn.Count == sv.Count, hasUV = suv.Count == sv.Count, hasCol = scol.Count == sv.Count;
-                    int At(int i)
-                    {
-                        if (remap[i] > 0) return remap[i] - 1;
-                        g.v.Add(m.MultiplyPoint3x4(sv[i]));
-                        g.n.Add(hasN ? nm.MultiplyVector(sn[i]).normalized : Vector3.up);
-                        g.uv.Add(hasUV ? suv[i] : Vector2.zero);
-                        g.col.Add(hasCol ? scol[i] : Color.white);
-                        remap[i] = g.v.Count;
-                        return g.v.Count - 1;
-                    }
-                    if (hasCol) g.anyColor = true;
-                    mesh.GetTriangles(stri, s);
-                    for (int i = 0; i + 2 < stri.Count; i += 3)
-                    {
-                        int a = At(stri[i]), b = At(stri[i + 1]), c = At(stri[i + 2]);
-                        g.tris.Add(a);
-                        g.tris.Add(flip ? c : b);
-                        g.tris.Add(flip ? b : c);
-                    }
+                    g.verts += subs[s].v.Length;
+                    g.tris += subs[s].tris.Length;
+                    g.anyColor |= subs[s].col != null;
+                    uses.Add(new Use { sub = subs[s], key = key, m = m, nm = nm, flip = flip });
                 }
                 done.Add(mr);
             }
-            if (done.Count < 2) return 0;
+            if (done.Count < 2) { uses.Clear(); return 0; }
 
             // One renderer for the shadow casters, one for the rest.
             int made = 0;
@@ -132,28 +195,27 @@ namespace Naval
                 if (keys.Count == 0) continue;
                 var mesh = owner.Add(new Mesh { name = shadows ? "Merged" : "Merged (no shadow)" });
                 int total = 0;
-                foreach (var k in keys) total += groups[k].v.Count;
-                if (total > 65000) mesh.indexFormat = IndexFormat.UInt32;
-                var v = new List<Vector3>(total); var n = new List<Vector3>(total);
-                var uv = new List<Vector2>(total); var col = new List<Color>(total);
                 bool anyColor = false;
+                foreach (var k in keys) { total += groups[k].verts; anyColor |= groups[k].anyColor; }
+                if (total > 65000) mesh.indexFormat = IndexFormat.UInt32;
+                var v = new Vector3[total]; var n = new Vector3[total]; var uv = new Vector2[total];
+                var col = anyColor ? new Color[total] : null;
+                var tris = new int[keys.Count][];
                 var starts = new int[keys.Count];
-                for (int i = 0; i < keys.Count; i++)
+                var mats = new Material[keys.Count];
+                for (int i = 0, start = 0; i < keys.Count; i++)
                 {
                     var g = groups[keys[i]];
-                    starts[i] = v.Count;
-                    v.AddRange(g.v); n.AddRange(g.n); uv.AddRange(g.uv); col.AddRange(g.col);
-                    anyColor |= g.anyColor;
+                    starts[i] = start;
+                    mats[i] = keys[i].mat;
+                    tris[i] = new int[g.tris];
+                    Write(keys[i], start, v, n, uv, col, tris[i]);
+                    start += g.verts;
                 }
                 mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv);
                 if (anyColor) mesh.SetColors(col);
                 mesh.subMeshCount = keys.Count;
-                var mats = new Material[keys.Count];
-                for (int i = 0; i < keys.Count; i++)
-                {
-                    mesh.SetTriangles(groups[keys[i]].tris, i, false, starts[i]);
-                    mats[i] = keys[i].mat;
-                }
+                for (int i = 0; i < keys.Count; i++) mesh.SetTriangles(tris[i], i, false, starts[i]);
                 mesh.RecalculateBounds();
                 mesh.UploadMeshData(false);   // keep it readable: other code reads ship bounds from renderers
 
@@ -173,6 +235,7 @@ namespace Naval
                 if (mf) Object.Destroy(mf);
                 mr.enabled = false;   // Destroy waits for the end of the frame
             }
+            uses.Clear();
             return done.Count;
         }
 

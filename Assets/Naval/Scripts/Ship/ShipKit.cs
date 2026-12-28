@@ -21,12 +21,17 @@ namespace Naval
         static readonly Dictionary<string, Piece>[] sets = new Dictionary<string, Piece>[3];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { System.Array.Clear(sets, 0, sets.Length); solids = null; }
+        static void ResetStatics() { System.Array.Clear(sets, 0, sets.Length); solids = null; owned.Clear(); }
 
         // Ship parts (Tools/Blender/ship_kit.py), animal carvings (carving_kit.py) and world parts (Tools/Blender/world_kit.py). "Mid" and "Low" files
         // are the same parts with less detail (the scripts run with --mid or --low).
         static readonly string[] Files = { "ShipKit/ShipKit", "ShipKit/CarvingKit", "WorldKit/WorldKit" };
         static readonly string[] Suffix = { "Low", "Mid", "" };
+
+        static readonly HashSet<Mesh> owned = new HashSet<Mesh>();
+
+        /// <summary>Is this one of the kit's shared meshes (kept for the whole session, unlike one a ship made for itself)?</summary>
+        public static bool Owns(Mesh mesh) => owned.Contains(mesh);
 
         static Dictionary<string, Piece> Load(ModelQuality.Level level)
         {
@@ -43,6 +48,7 @@ namespace Naval
                     for (int i = 0; i < mats.Length; i++) slots[i] = mats[i] ? mats[i].name : "";
                     var mesh = KitPalette.Fold(mf.sharedMesh, ref slots);
                     pieces[mf.name] = new Piece(mesh, slots);
+                    owned.Add(mesh);
                 }
             }
             return pieces;
