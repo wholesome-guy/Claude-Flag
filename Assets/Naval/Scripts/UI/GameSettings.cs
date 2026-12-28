@@ -244,7 +244,7 @@ namespace Naval
             { "LMB", "fire" },
             { "F", "hold: aim the swivel gun" },
             { "Q", "hold: aim the mortar" },
-            { "Astern", "look back + LMB: drop a barrel" },
+            { "LMB", "while looking back: drop a barrel" },
             { "R", "switch barrel type" },
             { "Space", "trim on the golden wind" },
             { "E", "use your ability" },

@@ -537,7 +537,7 @@ namespace Naval
                 { "F", "hold to aim the swivel gun" },
                 { "E", "one-time ability (Kite Rig / Diving Bell)" },
                 { "Q", "hold to aim the mortar (spyglass)" },
-                { "Astern", "look back + LMB drops a barrel" },
+                { "LMB", "while looking back: drop a barrel" },
                 { "R", "switch barrel type" },
                 { "Space", "trim as a gust fills the sails (boost)" },
                 { "1 2 3", "pick an upgrade card" },
