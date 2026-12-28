@@ -726,10 +726,10 @@ MonoBehaviour:
   gustFall: 1
   gustGap: {x: 1.5, y: 3.5}
   cooldown: 4
-  perfectBoost: 1.3
+  perfectBoost: 2
   perfectDuration: 5
   perfectXP: 15
-  goodBoost: 1.12
+  goodBoost: 1.5
   goodDuration: 3
   goodXP: 5
   missSlow: 0.85

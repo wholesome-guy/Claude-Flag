@@ -22,8 +22,8 @@ namespace Naval
         public Vector2 gustGap = new(1.5f, 3.5f);
         [Tooltip("Seconds after a trim before the next gust can come.")]
         public float cooldown = 2.5f;
-        public float perfectBoost = 1.3f, perfectDuration = 5f, perfectXP = 15f;
-        public float goodBoost = 1.12f, goodDuration = 3f, goodXP = 5f;
+        public float perfectBoost = 2f, perfectDuration = 5f, perfectXP = 15f;
+        public float goodBoost = 1.5f, goodDuration = 3f, goodXP = 5f;
         public float missSlow = 0.85f, missDuration = 1.5f;
 
         [Header("Close shaves")]

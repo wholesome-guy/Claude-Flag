@@ -118,8 +118,9 @@ namespace Naval
             weapons.extraShotChance = Mathf.Min(L.doubleShot, 0.8f);
             weapons.barrelThrow = Mathf.Min(L.barrelThrow, 3f);
 
-            // A perfect trim (a big boost starting) reloads the broadsides; any trim boost can add damage.
-            bool boosted = captain.BoostMultiplier >= 1.25f;
+            // A perfect trim (a x2 boost starting) reloads the broadsides; any trim boost can add damage.
+            // 1.9 sits above a good trim (x1.5, ~x1.87 even with four Sail Masters) and below a perfect one.
+            bool boosted = captain.BoostMultiplier >= 1.9f;
             if (boosted && !wasBoosted && L.trimReload && captain.IsLocal)
             {
                 weapons.ReloadBroadsides();

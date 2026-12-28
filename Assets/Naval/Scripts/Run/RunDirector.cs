@@ -230,6 +230,7 @@ namespace Naval
         void Start()
         {
             if (FindAnyObjectByType<WeatherDirector>() == null) gameObject.AddComponent<WeatherDirector>();
+            if (!GetComponent<TitleShowcase>()) gameObject.AddComponent<TitleShowcase>();   // the title screen's backdrop
             world = new GameObject("Run World").transform;
             // The starting harbour, where trinkets are chosen. There's no sailing back to it.
             WorldProps.Haven(new Vector3(0f, 0f, -150f), Vector3.zero, havenRadius, world);
