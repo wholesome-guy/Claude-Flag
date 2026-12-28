@@ -117,7 +117,7 @@ namespace Naval.ModelReview
             {
                 id = "world.haven", name = "Haven island (pirate bay and lighthouse)", category = "World",
                 source = "Assets/Naval/Scripts/Run/WorldProps.cs Haven() + PirateBay.cs + WorldKit.fbx (Bay pieces, IslandA-C, Lighthouse, PalmA/B)",
-                spawn = (v, stage) => Seeded(7, () => { WorldProps.Haven(Vector3.zero, new Vector3(0f, 0f, 150f), 60f, stage); return stage.Find("Haven Island")?.gameObject; }),
+                spawn = (v, stage) => Seeded(7, () => { WorldProps.Haven(Vector3.zero, new Vector3(0f, 0f, 150f), 60f, stage); return Newest(stage, "Haven Island"); }),
                 focus = go => go.transform,   // the island, not the ring of buoys round the safe water
             });
             list.Add(new ModelEntry
@@ -258,6 +258,13 @@ namespace Naval.ModelReview
             UnityEngine.Random.InitState(seed);
             try { return make(); }
             finally { UnityEngine.Random.state = state; }
+        }
+
+        /// <summary>The last child with this name: the model it replaces is only gone at the end of the frame.</summary>
+        static GameObject Newest(Transform stage, string name)
+        {
+            for (int i = stage.childCount - 1; i >= 0; i--) if (stage.GetChild(i).name == name) return stage.GetChild(i).gameObject;
+            return null;
         }
 
         static GameObject PlayerShip(HullTier tier, Transform stage)

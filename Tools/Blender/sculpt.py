@@ -449,7 +449,10 @@ def wing(name, mats, rib, edge, band):
     rows = [(8, 0.28, 1.0, 7.6, 5.2, 4, 14, 1.35, mats[0], 0.0), (11, 0.06, 0.95, 3.7, 3.4, 27, 19, 1.15, mats[1], 0.12),
             (13, 0.02, 0.97, 2.35, 2.2, 36, 24, 0.98, mats[2], 0.24), (15, 0.0, 0.98, 1.35, 1.3, 46, 30, 0.8, mats[3], 0.36)]
     for n, t0, t1, l0, l1, a0, a1, w, m, out in rows:
-        n = few(n, 6) if LOW else n
+        if LOW:
+            n = few(n, 6)
+        elif MID and n > 8:      # fewer, broader coverts
+            n, w = few(n), w * 1.3
         for i in range(n):
             f = i / (n - 1)
             r = on(t0 + (t1 - t0) * f, -0.1)

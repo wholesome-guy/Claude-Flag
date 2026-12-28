@@ -109,6 +109,68 @@ namespace Naval.EditorTools
         }
 
         /// <summary>
+        /// Builds every model in the library at every level, one a frame, and writes what each is made of (triangles,
+        /// materials) and what failed: nothing visible, a missing material, or a level that isn't lighter than the one above.
+        /// </summary>
+        public static void Sweep(string file)
+        {
+            var lib = UnityEngine.Object.FindAnyObjectByType<ModelLibrary>();
+            if (!EditorApplication.isPlaying || lib == null) { Status = "Open the Model Library first."; return; }
+            var T = typeof(ModelLibrary);
+            var sb = new System.Text.StringBuilder();
+            int n = ModelCatalogue.All.Count, i = 0, phase = 0, bad = 0;
+            var tris = new long[3];
+            Application.runInBackground = true;
+            Status = "sweeping";
+            void Tick()
+            {
+                if (!EditorApplication.isPlaying || lib == null) { EditorApplication.update -= Tick; Status = "stopped"; return; }
+                if (i >= n)
+                {
+                    EditorApplication.update -= Tick;
+                    File.WriteAllText(file, sb.ToString());
+                    Status = "swept " + n + " models at 3 levels, " + bad + " problems";
+                    return;
+                }
+                var e = ModelCatalogue.All[i];
+                int level = phase / 2;
+                try
+                {
+                    if (phase % 2 == 0)
+                    {
+                        T.GetField("index", Any).SetValue(lib, i);
+                        T.GetField("variant", Any).SetValue(lib, 0);
+                        T.GetField("quality", Any).SetValue(lib, (ModelQuality.Level)level);
+                        T.GetMethod("Spawn", Any).Invoke(lib, null);
+                    }
+                    else
+                    {
+                        long t = 0; int missing = 0;
+                        var made = (GameObject)T.GetField("spawnedRoot", Any).GetValue(lib);
+                        if (made)
+                            foreach (var r in made.GetComponentsInChildren<Renderer>())
+                            {
+                                var mesh = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.TryGetComponent(out MeshFilter mf) ? mf.sharedMesh : null;
+                                if (!mesh || !r.enabled) continue;
+                                for (int k = 0; k < mesh.subMeshCount; k++) t += mesh.GetIndexCount(k) / 3;
+                                foreach (var m in r.sharedMaterials) if (!m) missing++;
+                            }
+                        tris[level] = t;
+                        if (t == 0 || missing > 0) { bad++; sb.AppendLine("PROBLEM " + e.id + " " + (ModelQuality.Level)level + ": " + t + " triangles, " + missing + " missing materials"); }
+                        if (level == 2)
+                        {
+                            bool heavier = tris[0] > tris[1] || tris[1] > tris[2];
+                            sb.AppendLine((heavier ? "HEAVIER " : "") + (tris[0] == tris[2] ? "SAME " : "") + e.id + " " + tris[0] + " " + tris[1] + " " + tris[2]);
+                        }
+                    }
+                }
+                catch (Exception x) { bad++; sb.AppendLine("PROBLEM " + e.id + " " + (ModelQuality.Level)level + ": " + (x.InnerException ?? x).Message); }
+                if (++phase == 6) { phase = 0; i++; }
+            }
+            EditorApplication.update += Tick;
+        }
+
+        /// <summary>
         /// Every navy at every size: where its guns, drop points and helm sit, and its colliders, as text to compare
         /// before and after a rework. Two ships a frame, each freed before the next pair: building them all in one go
         /// once ran the machine out of memory. Watch <see cref="Status"/> for the average size and build time of a
