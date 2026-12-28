@@ -131,6 +131,30 @@ namespace Naval
 
         void Start() => EnsureBuilt();
 
+        void OnEnable() => ModelQuality.Changed += Restyle;
+        void OnDisable() { ModelQuality.Changed -= Restyle; restyling = null; }
+
+        static int restyleFrame;
+        Coroutine restyling;
+
+        /// <summary>The player picked another level of detail: a ship in play is built again, one ship a frame.</summary>
+        void Restyle()
+        {
+            // Moored scenery (no health) keeps what it was built with, like the islands.
+            if (IsBuilt && restyling == null && TryGetComponent(out Health h) && !h.IsDead) restyling = StartCoroutine(RestyleSoon(h));
+        }
+
+        System.Collections.IEnumerator RestyleSoon(Health h)
+        {
+            // A hull somebody hides (a boss's stand-in, a veiled ghost, a dive) waits until it shows again:
+            // a new model would come back visible.
+            while (HullRenderer && !HullRenderer.enabled || restyleFrame == Time.frameCount) yield return null;
+            restyling = null;
+            if (h.IsDead || level == ModelQuality.Current) yield break;
+            restyleFrame = Time.frameCount;
+            Rebuild();
+        }
+
         public void EnsureBuilt()
         {
             if (IsBuilt) return;

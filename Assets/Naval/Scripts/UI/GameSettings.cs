@@ -113,17 +113,15 @@ namespace Naval
             UIKit.Heading(new Rect(x, y, w, 14), "GRAPHICS");
             y += 28;
 
-            var names = QualitySettings.names;
-            if (names.Length > 1)
+            Row("Detail", "islands: from the next voyage");
+            const float bw = 96.67f;   // three across, as wide as the pairs of buttons below
+            for (int i = 0; i < 3; i++)
             {
-                Row("Quality", null);
-                int q = QualitySettings.GetQualityLevel();
-                float bw = Mathf.Min(150f, (ctlW + 70f - 10f * (names.Length - 1)) / names.Length);
-                for (int i = 0; i < names.Length; i++)
-                    if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 30), names[i].ToUpperInvariant(), i == q, 11) && i != q)
-                        QualitySettings.SetQualityLevel(i, true);
-                y += 48;
+                var level = (ModelQuality.Level)i;
+                if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 30), level.ToString().ToUpperInvariant(), ModelQuality.Saved == level, 12))
+                    ModelQuality.Saved = level;
             }
+            y += 48;
 
 #if !UNITY_WEBGL
             Row("Window", null);

@@ -94,9 +94,7 @@ namespace Naval
             if (builder) builder.Rebuilt += OnRebuilt;
         }
 
-        void OnRebuilt()
-        {
-        }
+        void OnRebuilt() => emblemSource = -1;   // new renderers: look them up again
 
         /// <summary>0..1, set by the sailing skill: how hard the wind is filling the sails right now.</summary>
         [HideInInspector] public float windFill;
