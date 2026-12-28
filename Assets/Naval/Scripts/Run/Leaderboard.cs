@@ -368,13 +368,23 @@ namespace Naval
             }
         }
 
-        // The notice: over the results screen, top centre, for a few seconds.
+        // The notice: over the results screen, top centre, for a few seconds. The results screen draws it itself,
+        // after everything else, so it's always in front; this is only the fallback when no results are showing.
         void OnGUI()
         {
+            var run = RunDirector.Instance;
+            if (run != null && (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)) return;
             float age = Time.unscaledTime - noticeAt;
             if (age < 0f || age > NoticeTime) return;
             GUI.depth = -15;
-            var size = UIKit.Begin();
+            DrawNotice(UIKit.Begin());
+        }
+
+        /// <summary>"YOU MADE THE LEADERBOARD!", popping in at the top centre for a few seconds after a run places.</summary>
+        public static void DrawNotice(Vector2 size)
+        {
+            float age = Time.unscaledTime - noticeAt;
+            if (age < 0f || age > NoticeTime) return;
             float a = Mathf.Clamp01(age / 0.25f) * Mathf.Clamp01((NoticeTime - age) / 0.6f);
             float pop = 1f + 0.12f * Mathf.Exp(-age * 6f);
             int lines = Mathf.Max(1, noticeLines.Count);

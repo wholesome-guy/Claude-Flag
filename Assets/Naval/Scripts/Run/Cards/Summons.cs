@@ -280,12 +280,20 @@ namespace Naval
 
             public override void Free() { HelperLeviathan.FreeRig(rig); rig = null; }
 
+            /// <summary>The path along the arc (0..1). Before 0 the body trails back and down under the water, past 1 it
+            /// carries on down the way it dived (as the helper serpent's), so the hidden part stays close behind.</summary>
             Vector3 Arc(float s)
             {
-                float a = Mathf.Clamp01(s) * Mathf.PI;
+                if (s < 0f) return ArcOn(0f) - dir * (-s * ArcLength) + Vector3.down * (-s * 22f);
+                if (s > 1f) return ArcOn(1f) + dir * ((s - 1f) * ArcLength) + Vector3.down * ((s - 1f) * 22f);
+                return ArcOn(s);
+            }
+
+            Vector3 ArcOn(float s)
+            {
+                float a = s * Mathf.PI;
                 Vector3 p = from + dir * (ArcLength * 0.5f * (1f - Mathf.Cos(a)));
                 p.y = OceanWaves.SeaLevel - 3f + (ArcHeight + 3f) * Mathf.Sin(a);
-                if (s < 0f || s > 1f) p.y -= 4f;
                 return p;
             }
 
@@ -307,8 +315,10 @@ namespace Naval
                     var seg = segments[i];
                     bool show = u > -0.02f && u < 1.02f;
                     if (seg.gameObject.activeSelf != show) seg.gameObject.SetActive(show);
-                    if (!show) continue;
+                    // Every segment is placed, even the ones still under water: the body tube runs through all of them,
+                    // and one never placed stayed at the world origin and stretched the body across the sea to it.
                     seg.position = Arc(u);
+                    if (!show) continue;
                     Vector3 tangent = Arc(u + 0.01f) - Arc(u - 0.01f);
                     if (tangent.sqrMagnitude > 1e-4f)
                         seg.rotation = Quaternion.LookRotation(tangent, Vector3.up) * Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 6f + i) * 6f);

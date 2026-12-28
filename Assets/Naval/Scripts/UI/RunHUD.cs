@@ -300,6 +300,9 @@ namespace Naval
                 int sig = run.TrinketsFound.Count * 1000 + run.TrinketsBroken.Count * 10 + (run.Phase == RunPhase.Won && run.Haul != null ? 1 : 0);
                 if (sig != revealSig) { revealSig = sig; reveal.Begin(run.Phase == RunPhase.Won ? run.Haul : null, run.TrinketsFound, run.TrinketsBroken); }
                 DrawResults(run, size);
+                // The "made the leaderboard" banner comes last, so it pops in front of the results window, the crate
+                // and the trinkets (drawn from here: ordering between two scripts' OnGUI isn't reliable).
+                Leaderboard.DrawNotice(size);
                 return;
             }
             resultsAt = -1f;
@@ -948,18 +951,13 @@ namespace Naval
             if (UIKit.Button(Next(), "SET OUT", true, font)) { NetSession.Ensure().SaveName(); titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
             if (UIKit.Button(Next(), "TUTORIAL", false, font)) { NetSession.Ensure().SaveName(); titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
             if (DebugPanel.DevMode && UIKit.Button(Next(), "PLAYGROUND", DebugPanel.Playground, font)) { titleSettings = false; DebugPanel.EnterPlayground(); }
-            if (UIKit.Button(Next(), "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
+            var setR = Next();
+            if (UIKit.Button(setR, "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
+            // Until a username has been typed once, a blinking diamond points to where it's set.
+            if (GameSettings.NeedsName) GameSettings.HintDiamond(setR.xMax - 40f, setR.center.y, 15f);
 #if !UNITY_WEBGL
             if (UIKit.Button(Next(), "QUIT", false, font)) Application.Quit();
 #endif
-
-            // First launch: Settings opens once on the User panel so the new captain picks a name.
-            if (!PlayerPrefs.HasKey(NameAskedKey))
-            {
-                PlayerPrefs.SetInt(NameAskedKey, 1);
-                titleSettings = true;
-                DebugPanel.Close();
-            }
 
             float devAge = Time.unscaledTime - DebugPanel.DevModeChangedAt;
             if (devAge < 2.5f)
@@ -980,9 +978,6 @@ namespace Naval
             }
         }
 
-        /// <summary>Set once Settings has been shown for the captain's name (first launch).</summary>
-        const string NameAskedKey = "PirateRun.NameAsked";
-
         void DrawHaven(RunDirector run, float W, float H)
         {
             UIKit.Dim(new Vector2(W, H), 0.35f);
@@ -993,7 +988,9 @@ namespace Naval
             // Small corner buttons, the same size on both sides.
             const float cbw = 104f, cbh = 30f;
             if (!Net.Online && UIKit.Button(new Rect(r.x + UIKit.Section, r.y + UIKit.Section, cbw, cbh), "TITLE", false, 11)) titlePassed = false;
-            if (UIKit.Button(new Rect(r.xMax - UIKit.Section - cbw, r.y + UIKit.Section, cbw, cbh), "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
+            var hsR = new Rect(r.xMax - UIKit.Section - cbw, r.y + UIKit.Section, cbw, cbh);
+            if (UIKit.Button(hsR, "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
+            if (GameSettings.NeedsName) GameSettings.HintDiamond(hsR.xMax - 8f, hsR.y + 4f, 9f);
 
             // Tabs: the open one is crimson.
             string[] tabs = { "EQUIPMENT", "SHOP", "CREW", "LEADERBOARD" };

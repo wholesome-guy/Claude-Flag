@@ -124,6 +124,7 @@ namespace Naval
             if (UIKit.Button(new Rect(bx, y, bw, bh + 4), "RESUME", true, 18)) { Close(); return; }
             y += bh + 4 + gap;
             if (UIKit.Button(new Rect(bx, y, bw, bh), "SETTINGS", false, 15)) settings = true;
+            if (GameSettings.NeedsName) GameSettings.HintDiamond(bx + bw - 18f, y + 12f, 10f);
             y += bh + UIKit.Section;
 
             // Leaving the voyage.

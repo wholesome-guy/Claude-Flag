@@ -79,29 +79,83 @@ namespace Naval
 
         static int dragging = -1;
 
-        /// <summary>How tall the settings were last time they were drawn, so windows can fit them.</summary>
-        static float drawnHeight = 450f;
+        public enum Tab { User, Audio, Graphics, Controls, Gameplay }
+        static readonly string[] TabNames = { "USER", "AUDIO", "GRAPHICS", "CONTROLS", "GAMEPLAY" };
+        static Tab tab = Tab.User;
+        static bool tabChosen;
 
-        /// <summary>A <see cref="UIKit.Window"/> that fits the settings exactly (title, ornament, rows, margin).</summary>
-        public static float WindowHeight => 114f + drawnHeight;
+        /// <summary>The tab bar and the tallest tab (Controls): every tab gets the same height, so the window doesn't
+        /// jump when switching.</summary>
+        const float TabBarH = 34f, ContentH = 410f;
 
-        /// <summary>The settings panel's contents, laid out in <paramref name="r"/>. Returns the height used.</summary>
+        /// <summary>A <see cref="UIKit.Window"/> that fits the settings exactly (title, ornament, tabs, rows, margin).</summary>
+        public static float WindowHeight => 114f + TabBarH + UIKit.Section + ContentH;
+
+        // ---------- the username hint ----------
+
+        const string NameEditedKey = "PirateRun.NameEdited";
+
+        /// <summary>True until the player has typed a username once: the Settings button, the User tab and the
+        /// Username row carry a blinking yellow diamond until then.</summary>
+        public static bool NeedsName => !PlayerPrefs.HasKey(NameEditedKey);
+
+        /// <summary>The blinking yellow diamond that points the eye at where the username is set (yellow guides the eye).</summary>
+        public static void HintDiamond(float cx, float cy, float size = 12f)
+        {
+            float blink = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f);
+            float s = size * (0.85f + 0.25f * blink);
+            var old = GUI.matrix;
+            GUI.matrix = old * Matrix4x4.TRS(new Vector3(cx, cy, 0f), Quaternion.Euler(0, 0, 45f), Vector3.one);
+            UIKit.Box(new Rect(-s * 0.5f - 2f, -s * 0.5f - 2f, s + 4f, s + 4f), UIKit.WithAlpha(new Color(0.1f, 0.05f, 0f), 0.6f + 0.3f * blink), 2f);
+            UIKit.Box(new Rect(-s * 0.5f, -s * 0.5f, s, s), UIKit.WithAlpha(UIKit.Gold, 0.45f + 0.55f * blink), 1.5f);
+            GUI.matrix = old;
+        }
+
+        /// <summary>The settings panel's contents, laid out in <paramref name="r"/>: a row of tabs and the open tab.
+        /// Returns the height used.</summary>
         public static float Draw(Rect r)
         {
-            float x = r.x, w = r.width, y = r.y;
-            float labelW = 170f, ctlX = x + labelW, ctlW = Mathf.Min(320f, w - labelW - 70f);
+            // Open on the User tab while the username hasn't been set, otherwise where the player left it.
+            if (!tabChosen && NeedsName) tab = Tab.User;
 
-            void Row(string label, string hint)
+            float n = TabNames.Length;
+            float tw = (r.width - (n - 1) * UIKit.Gap) / n;
+            for (int i = 0; i < TabNames.Length; i++)
             {
-                UIKit.Text(new Rect(x, y, labelW, 20), label, 14, UIKit.Cream, true);
-                if (!string.IsNullOrEmpty(hint)) UIKit.Text(new Rect(x, y + 18, labelW - 10, 16), hint, 11, UIKit.Muted);
+                var tr = new Rect(r.x + i * (tw + UIKit.Gap), r.y, tw, TabBarH);
+                if (UIKit.Button(tr, TabNames[i], (int)tab == i, 12)) { tab = (Tab)i; tabChosen = true; dragging = -1; }
+                if (i == (int)Tab.User && NeedsName) HintDiamond(tr.xMax - 12f, tr.y + 10f, 9f);
             }
 
-            // USER: the captain's name (rooms, crew tags and the leaderboard, solo runs included) and this
-            // captain's own best runs from the online boards.
-            UIKit.Heading(new Rect(x, y, w, 14), "USER");
-            y += 28;
-            Row("Captain's name", "rooms and the leaderboard");
+            var body = new Rect(r.x, r.y + TabBarH + UIKit.Section, r.width, ContentH);
+            switch (tab)
+            {
+                case Tab.User: DrawUser(body); break;
+                case Tab.Audio: DrawAudio(body); break;
+                case Tab.Graphics: DrawGraphics(body); break;
+                case Tab.Controls: DrawControls(body); break;
+                default: DrawGameplay(body); break;
+            }
+            return TabBarH + UIKit.Section + ContentH;
+        }
+
+        const float LabelW = 170f;
+
+        static void Row(float x, float y, string label, string hint)
+        {
+            UIKit.Text(new Rect(x, y, LabelW, 20), label, 14, UIKit.Cream, true);
+            if (!string.IsNullOrEmpty(hint)) UIKit.Text(new Rect(x, y + 18, LabelW - 10, 16), hint, 11, UIKit.Muted);
+        }
+
+        static float CtlW(Rect r) => Mathf.Min(320f, r.width - LabelW - 70f);
+
+        /// <summary>The username (rooms, crew tags and the leaderboard, solo runs included) and this captain's own
+        /// best runs from the online boards.</summary>
+        static void DrawUser(Rect r)
+        {
+            float x = r.x, y = r.y, ctlX = x + LabelW;
+            Row(x, y, "Username", "rooms and the leaderboard");
+            if (NeedsName) HintDiamond(x + UIKit.TextWidth("Username", 14, true) + 14f, y + 10f, 9f);
             var ns = NetSession.Ensure();
             bool canRename = !Net.Online;   // the crew list already carries the name
             string typed = canRename ? RunHUD.Field(new Rect(ctlX, y, 310, 30), ns.playerName, 16) : ns.playerName;
@@ -110,55 +164,42 @@ namespace Naval
             {
                 ns.playerName = typed;
                 if (!string.IsNullOrWhiteSpace(typed)) PlayerPrefs.SetString("PirateRun.Name", typed.Trim());
+                // Edited once: the hints are done for good.
+                if (NeedsName) { PlayerPrefs.SetInt(NameEditedKey, 1); PlayerPrefs.Save(); }
             }
-            y += 44;
+            y += 52;
             Leaderboard.Refresh(Leaderboard.Kills, 120f);
             Leaderboard.Refresh(Leaderboard.Rate, 120f);
-            Row("Highest kills", "your best run");
+            Row(x, y, "Highest kills", "your best run");
             UIKit.Text(new Rect(ctlX, y, 310, 20), Leaderboard.MyBest(Leaderboard.Kills), 14, UIKit.Gold, true);
-            y += 40;
-            Row("Best kills / min", "runs of 3 min or more");
+            y += 44;
+            Row(x, y, "Best kills / min", "runs of 3 min or more");
             UIKit.Text(new Rect(ctlX, y, 310, 20), Leaderboard.MyBest(Leaderboard.Rate), 14, UIKit.Gold, true);
-            y += 48;
+        }
 
-            UIKit.Heading(new Rect(x, y, w, 14), "SOUND");
-            y += 28;
-            Row("Master volume", null);
+        static void DrawAudio(Rect r)
+        {
+            float x = r.x, y = r.y, ctlX = x + LabelW, ctlW = CtlW(r);
+            Row(x, y, "Master volume", null);
             MasterVolume = Slider(0, new Rect(ctlX, y + 2, ctlW, 18), MasterVolume, $"{MasterVolume * 100f:0}%");
-            y += 40;
-            Row("Music", null);
+            y += 44;
+            Row(x, y, "Music", null);
             MusicVolume = Slider(1, new Rect(ctlX, y + 2, ctlW, 18), MusicVolume, $"{MusicVolume * 100f:0}%");
-            y += 40;
-            Row("Crew voices", null);
+            y += 44;
+            Row(x, y, "Crew voices", null);
             float voice01 = VoiceChat.Volume / VoiceChat.MaxVolume;
             float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), voice01, $"{VoiceChat.Volume * 100f:0}%");
             if (v01 != voice01) VoiceChat.Volume = v01 * VoiceChat.MaxVolume;   // only on a change: the setter writes the save
-            y += 40;
-            Row("Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
+            y += 44;
+            Row(x, y, "Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
-            y += 52;
+        }
 
-            UIKit.Heading(new Rect(x, y, w, 14), "CONTROLS");
-            y += 28;
-            Row("Mouse sensitivity", null);
-            float m01 = Mathf.InverseLerp(0.25f, 2.5f, MouseScale);
-            m01 = Slider(2, new Rect(ctlX, y + 2, ctlW, 18), m01, $"{MouseScale:0.00}×");
-            MouseScale = Mathf.Lerp(0.25f, 2.5f, m01);
-            y += 40;
-            Row("Aim guide", AimLines ? "a line and landing circle per gun" : "one see-through sheet");
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PLANE", !AimLines, 12)) AimLines = false;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "LINES", AimLines, 12)) AimLines = true;
-            y += 52;
-            Row("Cinematic hits", "slow-mo shots of big hits (solo)");
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", CinematicHits, 12)) CinematicHits = true;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !CinematicHits, 12)) CinematicHits = false;
-            y += 52;
-
-            UIKit.Heading(new Rect(x, y, w, 14), "GRAPHICS");
-            y += 28;
-
-            Row("Detail", "islands: from the next voyage");
+        static void DrawGraphics(Rect r)
+        {
+            float x = r.x, y = r.y, ctlX = x + LabelW;
+            Row(x, y, "Detail", "islands: from the next voyage");
             const float bw = 96.67f;   // three across, as wide as the pairs of buttons below
             for (int i = 0; i < 3; i++)
             {
@@ -166,21 +207,76 @@ namespace Naval
                 if (UIKit.Choice(new Rect(ctlX + i * (bw + 10f), y, bw, 30), level.ToString().ToUpperInvariant(), ModelQuality.Saved == level, 12))
                     ModelQuality.Saved = level;
             }
-            y += 48;
-            Row("FPS counter", "top left corner");
+            y += 52;
+            Row(x, y, "FPS counter", "top left corner");
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", ShowFps, 12)) ShowFps = true;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !ShowFps, 12)) ShowFps = false;
-            y += 48;
-
+            y += 52;
 #if !UNITY_WEBGL
-            Row("Window", null);
+            Row(x, y, "Window", null);
             bool full = Screen.fullScreen;
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
-            y += 48;
 #endif
-            drawnHeight = y - r.y - 18f;   // the last row's spacing isn't needed below it
-            return drawnHeight;
+        }
+
+        static void DrawGameplay(Rect r)
+        {
+            float x = r.x, y = r.y, ctlX = x + LabelW;
+            Row(x, y, "Aim guide", AimLines ? "a line and landing circle per gun" : "one see-through sheet");
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PLANE", !AimLines, 12)) AimLines = false;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "LINES", AimLines, 12)) AimLines = true;
+            y += 52;
+            Row(x, y, "Cinematic hits", "slow-mo shots of big hits (solo)");
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", CinematicHits, 12)) CinematicHits = true;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !CinematicHits, 12)) CinematicHits = false;
+        }
+
+        /// <summary>Every key and button in the game, in two columns, under the mouse sensitivity.</summary>
+        static readonly string[,] Controls =
+        {
+            { "W", "raise sails (twice = full)" },
+            { "S", "lower sails (twice = furl)" },
+            { "A  D", "steer left / right" },
+            { "Mouse", "look around" },
+            { "Scroll", "zoom" },
+            { "RMB", "aim the broadside" },
+            { "LMB", "fire" },
+            { "F", "hold: aim the swivel gun" },
+            { "Q", "hold: aim the mortar" },
+            { "Astern", "look back + LMB: drop a barrel" },
+            { "R", "switch barrel type" },
+            { "Space", "trim on the golden wind" },
+            { "E", "use your ability" },
+            { "Tab", "switch ability" },
+            { "1 2 3", "pick an upgrade card" },
+            { "V", "hold to talk (voice chat)" },
+            { "B", "change your pirate voice" },
+            { "H", "show / hide the help card" },
+            { "Esc", "menu; in menus, back" },
+        };
+
+        static void DrawControls(Rect r)
+        {
+            float x = r.x, y = r.y, ctlX = x + LabelW, ctlW = CtlW(r);
+            Row(x, y, "Mouse sensitivity", null);
+            float m01 = Mathf.InverseLerp(0.25f, 2.5f, MouseScale);
+            m01 = Slider(2, new Rect(ctlX, y + 2, ctlW, 18), m01, $"{MouseScale:0.00}×");
+            MouseScale = Mathf.Lerp(0.25f, 2.5f, m01);
+            y += 40;
+            UIKit.Heading(new Rect(x, y, r.width, 14), "KEYS");
+            y += 26;
+            int count = Controls.GetLength(0), perCol = (count + 1) / 2;
+            float colW = (r.width - UIKit.Section) * 0.5f, rowH = Mathf.Min(34f, (r.yMax - y) / perCol);
+            for (int i = 0; i < count; i++)
+            {
+                float cx = x + (i < perCol ? 0f : colW + UIKit.Section);
+                float cy = y + (i % perCol) * rowH;
+                string key = Controls[i, 0];
+                float kw = Mathf.Max(26f, UIKit.TextWidth(key, 11, true) + 14f);
+                UIKit.Key(new Rect(cx, cy + 2, kw, 22), key);
+                UIKit.Text(new Rect(cx + 70f, cy, colW - 72f, 26), Controls[i, 1], 13, UIKit.Cream, false, TextAnchor.MiddleLeft);
+            }
         }
 
         /// <summary>
