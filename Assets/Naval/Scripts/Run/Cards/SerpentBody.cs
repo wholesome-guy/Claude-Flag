@@ -10,7 +10,8 @@ namespace Naval
     /// </summary>
     public class SerpentBody : MonoBehaviour
     {
-        const int Sides = 14, Sub = 4;
+        const int Sub = 4;
+        int Sides;
 
         List<Transform> segments;
         float[] radii;
@@ -35,6 +36,7 @@ namespace Naval
 
         void Build()
         {
+            Sides = ModelQuality.By(12, 16, 24);
             int rings = Rings, stride = Sides + 1;
             verts = new Vector3[rings * stride + 1];
             norms = new Vector3[verts.Length];

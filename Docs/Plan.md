@@ -77,7 +77,7 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] Batch 2: player's sea serpent figurehead, Eagle, Lion, Rhino and Merchant carvings, new sail emblems for every nation, and three detail levels (Low, Medium, High) in one style. Gun, drop point and collider positions identical at all three
 - [x] Batch 3: the other nations' carvings and the Ghost Fleet, 128 sculpted pieces at three detail levels. Gun, drop point and collider positions identical at all three; not yet seen in a real run
 - [x] Batch 4: crates, barrels, shipwreck, rocks, palms, trees and islands at three detail levels (haven town and fort keep their design, now with Medium and Low versions). Solid shapes unchanged and the same at every level
-- [ ] Batch 5: Kraken, Leviathan, Tortuga, dolphin, small whale, captain (touch-ups; first to drop if time runs out)
+- [x] Batch 5: Leviathan (sculpted head, spiny back sail, plates, tail), dolphin and small whale at three detail levels. Kraken, Tortuga, Giant Whale, Moby Dick and the captain held up next to the new models and are unchanged
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
 - [x] **Mortar**: new Blender model (`Mortar` in ShipKit): timber bed, stepped cheeks with iron straps and bolts, gold trunnion rings, banded barrel with a fat lip and a hollow bore

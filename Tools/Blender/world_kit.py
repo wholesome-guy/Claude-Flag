@@ -1,6 +1,6 @@
 """
-Builds the world kit (lighthouse, naval battery, pirate bay, sea life; rocks, islands, trees, the wreck and cargo
-come from world_nature.py) and exports one FBX. --mid and --low build the Medium and Low versions.
+Builds the world kit (lighthouse, naval battery, pirate bay; rocks, islands, trees, the wreck and cargo
+come from world_nature.py, sea life from world_creatures.py) and exports one FBX. --mid and --low build the Medium and Low versions.
 Pieces are written in Unity coordinates; WorldProps.cs places them and maps the material
 slots (rock, sand, grass, stone, roof...) to real materials.
 
@@ -17,6 +17,7 @@ from kit_common import *  # noqa: E402,F401,F403
 from kit_common import B, PIECES, _activate, _finish_prim  # noqa: E402
 from mathutils import noise  # noqa: E402
 
+import world_creatures  # noqa: E402
 import world_nature  # noqa: E402
 
 OUT = out_path("WorldKit.fbx")
@@ -596,106 +597,23 @@ def far_island(name, seed):
     return o
 
 
-# ---------------------------------------------------------------- sea life
-# Body and tail are separate pieces; the tail's origin is the joint, so Unity can beat it.
-
-
-def whale():
-    p = []
-    # Chunky cartoon whale, about 15 m: big rounded head, tapering to the tail stock (z = -5).
-    p.append(ellip((0, 0, 2.0), (2.3, 2.0, 4.8), "whale", 16, 10))
-    p.append(ellip((0, -0.4, 4.6), (2.0, 1.7, 2.6), "whale", 16, 10))
-    p.append(rod((0, 0.1, -1.5), (0, 0.25, -5.0), 1.7, 0.6, "whale", 14))
-    # Pale throat grooves along the belly.
-    p.append(ellip((0, -1.25, 3.0), (1.6, 0.8, 3.8), "whaleBelly", 14, 8))
-    for x in (-0.7, -0.25, 0.25, 0.7):
-        p.append(rod((x, -1.95, 5.6), (x * 1.1, -1.6, 0.8), 0.06, 0.05, "whale", 5))
-    for s in (-1, 1):
-        p.append(ellip((s * 1.55, 0.35, 5.0), (0.2, 0.22, 0.2), "dark", 8, 5))
-        p.append(ellip((s * 1.6, 0.45, 5.05), (0.09, 0.1, 0.09), "whaleBelly", 6, 4))
-        # Long pectoral flippers.
-        fl = obox((s * 2.9, -1.1, 2.2), (3.2, 0.25, 1.1), "whale", up=(s * 0.3, 0.95, 0.0), fwd=(0.0, 0.0, 1.0))
-        p.append(fl)
-    p.append(obox((0, 1.6, -1.8), (0.25, 0.8, 1.2), "whale", up=(0, 0.8, -0.6), fwd=(0, 0.6, 0.8)))  # dorsal hump
-    p.append(ellip((0, 1.75, 4.2), (0.25, 0.1, 0.4), "dark", 8, 4))  # blowhole
-    body = piece("WhaleBody", p, 40.0)
-
-    t = []
-    t.append(rod((0, 0, 0), (0, 0, -2.4), 0.6, 0.3, "whale", 12))
-    flukes = [(0.0, -1.8), (2.6, -3.4), (3.2, -4.4), (1.6, -3.9), (0.0, -3.2), (-1.6, -3.9), (-3.2, -4.4), (-2.6, -3.4)]
-    me = bpy.data.meshes.new("fluke")
-    bm = bmesh.new()
-    top = [bm.verts.new(B((x, 0.12, z))) for x, z in flukes]
-    bot = [bm.verts.new(B((x, -0.12, z))) for x, z in flukes]
-    bm.faces.new(top)
-    bm.faces.new(list(reversed(bot)))
-    for i in range(len(flukes)):
-        j = (i + 1) % len(flukes)
-        bm.faces.new((top[i], top[j], bot[j], bot[i]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    fo = bpy.data.objects.new("fluke", me)
-    bpy.context.collection.objects.link(fo)
-    fo.data.materials.append(mat("whale"))
-    t.append(fo)
-    tail = piece("WhaleTail", t, 40.0)
-    return body, tail
-
-
-def dolphin():
-    p = []
-    # About 2.6 m, tail joint at z = -1.0.
-    p.append(ellip((0, 0, 0.1), (0.38, 0.42, 1.15), "dolphin", 14, 9))
-    p.append(ellip((0, -0.12, 0.2), (0.3, 0.26, 0.95), "dolphinBelly", 12, 7))
-    p.append(rod((0, 0.02, 1.05), (0, -0.05, 1.55), 0.16, 0.08, "dolphin", 10))   # beak
-    p.append(ellip((0, 0.12, 0.95), (0.3, 0.3, 0.35), "dolphin", 12, 7))          # melon
-    p.append(rod((0, 0.05, -0.6), (0, 0.08, -1.05), 0.22, 0.12, "dolphin", 10))
-    p.append(obox((0, 0.5, -0.1), (0.06, 0.5, 0.42), "dolphin", up=(0, 0.75, -0.66), fwd=(0, 0.66, 0.75)))  # dorsal fin
-    for s in (-1, 1):
-        p.append(ellip((s * 0.24, 0.12, 0.95), (0.05, 0.06, 0.05), "dark", 6, 4))
-        p.append(obox((s * 0.42, -0.25, 0.45), (0.42, 0.05, 0.2), "dolphin", up=(s * 0.4, 0.9, 0.0)))
-    body = piece("DolphinBody", p, 40.0)
-    t = []
-    t.append(rod((0, 0, 0), (0, 0, -0.35), 0.12, 0.08, "dolphin", 8))
-    fl = [(0.0, -0.25), (0.42, -0.5), (0.5, -0.66), (0.2, -0.58), (0.0, -0.5), (-0.2, -0.58), (-0.5, -0.66), (-0.42, -0.5)]
-    me = bpy.data.meshes.new("dfluke")
-    bm = bmesh.new()
-    top = [bm.verts.new(B((x, 0.03, z))) for x, z in fl]
-    bot = [bm.verts.new(B((x, -0.03, z))) for x, z in fl]
-    bm.faces.new(top)
-    bm.faces.new(list(reversed(bot)))
-    for i in range(len(fl)):
-        j = (i + 1) % len(fl)
-        bm.faces.new((top[i], top[j], bot[j], bot[i]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    fo = bpy.data.objects.new("dfluke", me)
-    bpy.context.collection.objects.link(fo)
-    fo.data.materials.append(mat("dolphin"))
-    t.append(fo)
-    tail = piece("DolphinTail", t, 40.0)
-    return body, tail
-
-
 if "--preview" in sys.argv:         # world_kit.py -- --preview rocks,palms [--mid|--low]
     import sculpt
     for n in sys.argv[sys.argv.index("--preview") + 1].split(","):
         PIECES.clear()
-        world_nature.BUILD[n]() if n in world_nature.BUILD else globals()[n]()
+        ({**world_nature.BUILD, **world_creatures.BUILD}.get(n) or globals()[n])()
         for o in list(PIECES):
             print("PIECE", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons), "triangles")
             sculpt.preview([o], os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../ModelReview/style/carve/" + o.name), ((35, 14), (200, 22)))
     sys.exit()
 
 world_nature.build()
+world_creatures.build()
 for build in (
     lighthouse, lambda: battery_wall("BatteryWall"), lambda: battery_wall("BatteryGate", True), battery_bastion, battery_keep,
     bay_tavern, lambda: bay_shop("BayShopA", "thatch", "red", "coins"), lambda: bay_shop("BayShopB", "slate", "blue", "anchor"),
     bay_house, bay_quay, bay_pier, bay_crane, bay_cargo, bay_lamp, bay_boat,
     lambda: far_island("IslandFarA", 21), lambda: far_island("IslandFarB", 22), lambda: far_island("IslandFarC", 23),
-    whale, dolphin,
 ):
     build()
 
