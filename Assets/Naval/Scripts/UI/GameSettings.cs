@@ -13,7 +13,7 @@ namespace Naval
 
         static bool loaded;
         static float master = 0.9f, music = 0.8f, mouse = 1f;
-        static bool cinematic = true, fps;
+        static bool cinematic = true, fps, aimLines;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => loaded = false;
@@ -30,6 +30,7 @@ namespace Naval
             mouse = PlayerPrefs.GetFloat(Prefix + "Mouse", 1f);
             cinematic = PlayerPrefs.GetInt(Prefix + "Cinematic", 1) != 0;
             fps = PlayerPrefs.GetInt(Prefix + "Fps", 0) != 0;
+            aimLines = PlayerPrefs.GetInt(Prefix + "AimLines", 0) != 0;
         }
 
         /// <summary>Solo: slow motion and a camera shot for record hits and the last hit on a target (<see cref="HitCam"/>).</summary>
@@ -44,6 +45,14 @@ namespace Naval
         {
             get { Load(); return fps; }
             set { Load(); if (fps == value) return; fps = value; PlayerPrefs.SetInt(Prefix + "Fps", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>Aim guide: false = the see-through sheet (default), true = a white line per gun with a circle
+        /// where each ball lands (the older look, see ShipWeapons).</summary>
+        public static bool AimLines
+        {
+            get { Load(); return aimLines; }
+            set { Load(); if (aimLines == value) return; aimLines = value; PlayerPrefs.SetInt(Prefix + "AimLines", value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
         /// <summary>Red attack warnings on the water (broadside lanes, ram paths, blast and strike circles).
@@ -113,6 +122,10 @@ namespace Naval
             m01 = Slider(2, new Rect(ctlX, y + 2, ctlW, 18), m01, $"{MouseScale:0.00}×");
             MouseScale = Mathf.Lerp(0.25f, 2.5f, m01);
             y += 40;
+            Row("Aim guide", AimLines ? "a line and landing circle per gun" : "one see-through sheet");
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PLANE", !AimLines, 12)) AimLines = false;
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "LINES", AimLines, 12)) AimLines = true;
+            y += 52;
             Row("Cinematic hits", "slow-mo shots of big hits (solo)");
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", CinematicHits, 12)) CinematicHits = true;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !CinematicHits, 12)) CinematicHits = false;

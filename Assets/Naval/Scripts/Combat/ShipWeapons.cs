@@ -129,6 +129,11 @@ namespace Naval
 
         AimSheet sheet;   // every gun's flight path joined into one see-through sheet
         LineRenderer ring;
+        // The other aim style (Settings > Aim guide > LINES): a white line per gun and a circle where it lands.
+        readonly List<LineRenderer> arcs = new(), splashes = new();
+        static readonly List<Vector3> arcPoints = new();
+        [Tooltip("Radius (m) of the landing circle each gun's line ends in (LINES aim guide).")]
+        public float splashRadius = 3f;
 
         static float Ready01(float next, float reload) => Mathf.Clamp01(1f - (next - Time.time) / reload);
 
@@ -149,6 +154,13 @@ namespace Naval
         void EnsureArcs()
         {
             if (sheet == null) sheet = AimSheet.Create("Aim Sheet");
+            int lines = Mathf.Max(builder.LeftCannons.Count, builder.RightCannons.Count, builder.ChaseCannons.Count, 1);
+            while (arcs.Count < lines)
+            {
+                arcs.Add(MakeLine("Aim Arc", FX.LineMaterial, arcWidth, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.75f), false));
+                var c = new Color(1f, 1f, 1f, 0.85f);
+                splashes.Add(MakeLine("Aim Splash", FX.LineMaterial, arcWidth * 0.7f, c, c, true));
+            }
         }
 
         static LineRenderer MakeLine(string name, Material mat, float width, Color a, Color b, bool loop)
@@ -171,6 +183,8 @@ namespace Naval
         {
             if (sheet) Destroy(sheet.gameObject);
             if (ring) Destroy(ring.gameObject);
+            foreach (var a in arcs) if (a) Destroy(a.gameObject);
+            foreach (var a in splashes) if (a) Destroy(a.gameObject);
         }
 
         void Update()
@@ -621,7 +635,23 @@ namespace Naval
         bool IsFoe(Health h) => h != null && h != health && !h.IsDead && h.team != health.team
             && !ShipAbility.Protected(h) && !DramaticEntry.Protects(h) && !GhostVeil.Hidden(h);
 
-        bool Submerged => transform.position.y < -3f;
+        // Dived under = more than 3 m below the sea surface right here. Measured from the local surface, not from
+        // sea level: in windy weather and storms a wave trough is 4-5 m deep and the ship riding it is not under.
+        bool Submerged
+        {
+            get
+            {
+                if (submergedFrame != Time.frameCount)
+                {
+                    submergedFrame = Time.frameCount;
+                    Vector3 p = transform.position;
+                    submerged = p.y < OceanWaves.HeightAt(p) - 3f;
+                }
+                return submerged;
+            }
+        }
+        int submergedFrame = -1;
+        bool submerged;
 
         /// <summary>The nearest enemy within <paramref name="range"/>, and within <paramref name="arc"/> degrees of
         /// <paramref name="dir"/> (pass a zero dir for any bearing).</summary>
@@ -761,6 +791,8 @@ namespace Naval
         {
             if (sheet) sheet.Hide();
             if (ring) ring.enabled = false;
+            foreach (var a in arcs) if (a) a.enabled = false;
+            foreach (var a in splashes) if (a) a.enabled = false;
         }
 
         void UpdatePreviews()
@@ -775,9 +807,9 @@ namespace Naval
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 ring.widthMultiplier = Mathf.Lerp(0.7f, 2.2f, d / Mathf.Max(1f, mortarMaxRange));
                 DrawCircle(ring, MortarPoint, clusterMortar ? mortarRadius * 1.8f : mortarRadius);
-                sheet.Begin();
-                sheet.AddArc(builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)));
-                sheet.End();
+                BeginGuide();
+                AddGuide(0, builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)), false);
+                EndGuide();
                 return;
             }
 
@@ -788,17 +820,17 @@ namespace Naval
                 // One arc per gun on that side, so you see the whole spread of the volley.
                 if (Time.time < (Zone == AimZone.Left ? nextLeft : nextRight)) return;
                 var list = Zone == AimZone.Left ? builder.LeftCannons : builder.RightCannons;
-                sheet.Begin();
-                for (int i = 0; i < list.Count; i++) sheet.AddArc(list[i].position, BroadsideVelocity(list[i], false));
-                sheet.End();
+                BeginGuide();
+                for (int i = 0; i < list.Count; i++) AddGuide(i, list[i].position, BroadsideVelocity(list[i], false), true);
+                EndGuide();
             }
             else if (Zone == AimZone.Front)
             {
                 if (Time.time < nextChase) return;
                 Vector3 target = ChaseAimPoint();
-                sheet.Begin();
-                for (int i = 0; i < builder.ChaseCannons.Count; i++) sheet.AddArc(builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false));
-                sheet.End();
+                BeginGuide();
+                for (int i = 0; i < builder.ChaseCannons.Count; i++) AddGuide(i, builder.ChaseCannons[i].position, ChaseVelocity(builder.ChaseCannons[i], target, false), true);
+                EndGuide();
             }
         }
 
@@ -832,6 +864,41 @@ namespace Naval
                 cam.SetAimView(pivot, broadsideViewDistance);
                 cam.SetYawLimit(90f * side, maxBroadsideYaw);
             }
+        }
+
+        // ---------- the aim guide in either style ----------
+
+        void BeginGuide() { if (!GameSettings.AimLines) sheet.Begin(); }
+        void EndGuide() { if (!GameSettings.AimLines) sheet.End(); }
+
+        /// <summary>One gun's flight: a strip of the sheet, or (LINES) its own white line ending in a circle on the
+        /// water where the ball lands. The mortar has its own red strike circle, so it gets no landing circle.</summary>
+        void AddGuide(int i, Vector3 from, Vector3 v, bool splash)
+        {
+            if (!GameSettings.AimLines) { sheet.AddArc(from, v); return; }
+            if (i >= arcs.Count) EnsureArcs();
+            if (i >= arcs.Count) return;
+            Vector3 land = DrawArc(arcs[i], from, v);
+            if (splash) DrawCircle(splashes[i], land, splashRadius);
+        }
+
+        /// <summary>Traces a shot's flight and returns where it meets the water.</summary>
+        static Vector3 DrawArc(LineRenderer lr, Vector3 from, Vector3 v)
+        {
+            arcPoints.Clear();
+            Vector3 p = from;
+            const float step = 0.08f;
+            for (int i = 0; i < 160; i++)
+            {
+                arcPoints.Add(p);
+                v += Ballistics.G * step * Vector3.down;
+                p += v * step;
+                if (p.y < OceanWaves.HeightAt(p)) { arcPoints.Add(p); break; }
+            }
+            lr.positionCount = arcPoints.Count;
+            for (int i = 0; i < arcPoints.Count; i++) lr.SetPosition(i, arcPoints[i]);
+            lr.enabled = true;
+            return arcPoints[arcPoints.Count - 1];
         }
 
         static void DrawCircle(LineRenderer lr, Vector3 center, float radius)

@@ -15,7 +15,12 @@ namespace Naval
 
         Mesh mesh;
         MeshRenderer mr;
+        // Each arc's whole flight, one point per trace step (the same step for every gun), so point k of every arc is the
+        // same moment of flight. The sheet is sampled by that moment, not by each arc's own length: in a wave trough one
+        // ball can hit the slope ahead after a few metres while its neighbour flies 150 m, and stretching both over the
+        // same 40 rows pulled the sheet into long torn triangles.
         readonly List<List<Vector3>> arcs = new();
+        readonly List<int> rowOf = new();
         int used;
         readonly List<Vector3> verts = new();
         readonly List<Color> cols = new();
@@ -57,16 +62,10 @@ namespace Naval
                 p += v * step;
                 if (p.y < OceanWaves.HeightAt(p)) { trace.Add(p); break; }
             }
-            if (used >= arcs.Count) arcs.Add(new List<Vector3>(Samples));
+            if (used >= arcs.Count) arcs.Add(new List<Vector3>(161));
             var a = arcs[used++];
             a.Clear();
-            // Resample to a fixed count so neighbouring arcs line up point for point.
-            for (int j = 0; j < Samples; j++)
-            {
-                float f = j / (float)(Samples - 1) * (trace.Count - 1);
-                int i0 = Mathf.FloorToInt(f), i1 = Mathf.Min(i0 + 1, trace.Count - 1);
-                a.Add(Vector3.Lerp(trace[i0], trace[i1], f - i0));
-            }
+            a.AddRange(trace);
             return trace[trace.Count - 1];
         }
 
@@ -75,20 +74,27 @@ namespace Naval
         {
             if (used == 0) { Hide(); return; }
             verts.Clear(); cols.Clear(); tris.Clear();
+
+            // Rows are moments of flight, from the muzzle to the longest flight's splash.
+            int longest = 2;
+            for (int i = 0; i < used; i++) longest = Mathf.Max(longest, arcs[i].Count);
+            rowOf.Clear();
+            for (int j = 0; j < Samples; j++) rowOf.Add(Mathf.RoundToInt(j / (float)(Samples - 1) * (longest - 1)));
+
             int columns;
             if (used == 1)
             {
                 // A flat ribbon, edge-on to nothing: it lies across the line of flight.
                 columns = 3;
-                var a = arcs[0];
                 for (int j = 0; j < Samples; j++)
                 {
-                    Vector3 d = Ballistics.Flat(a[Mathf.Min(j + 1, Samples - 1)] - a[Mathf.Max(j - 1, 0)]);
+                    Vector3 c = At(0, j);
+                    Vector3 d = Ballistics.Flat(At(0, Mathf.Min(j + 1, Samples - 1)) - At(0, Mathf.Max(j - 1, 0)));
                     Vector3 side = Vector3.Cross(Vector3.up, d.sqrMagnitude > 0.001f ? d : Vector3.forward);
                     float al = AlongAlpha(j);
-                    Add(a[j] - side * RibbonHalf, 0f);
-                    Add(a[j], al * 1.4f);
-                    Add(a[j] + side * RibbonHalf, 0f);
+                    Add(c - side * RibbonHalf, 0f);
+                    Add(c, al * 1.4f);
+                    Add(c + side * RibbonHalf, 0f);
                 }
             }
             else
@@ -98,11 +104,11 @@ namespace Naval
                 for (int j = 0; j < Samples; j++)
                 {
                     float al = AlongAlpha(j);
-                    Vector3 first = arcs[0][j], last = arcs[used - 1][j];
+                    Vector3 first = At(0, j), last = At(used - 1, j);
                     Vector3 across = Ballistics.Flat(last - first);
-                    if (across.sqrMagnitude < 0.001f) across = Vector3.right;
+                    if (across.sqrMagnitude < 0.001f) across = Vector3.right;   // the soft edge is as wide as the battery's own spread, as before
                     Add(first - across * Feather, 0f);
-                    for (int i = 0; i < used; i++) Add(arcs[i][j], al);
+                    for (int i = 0; i < used; i++) Add(At(i, j), al);
                     Add(last + across * Feather, 0f);
                 }
             }
@@ -111,6 +117,9 @@ namespace Naval
                 int b = (j - 1) * columns, n = j * columns;
                 for (int c = 0; c < columns - 1; c++)
                 {
+                    // Only join two neighbours while both shots are still flying: once one has hit the water the
+                    // sheet ends there between them instead of stretching from its splash to the other's flight.
+                    if (!Flying(ArcOfColumn(c, columns), j) || !Flying(ArcOfColumn(c + 1, columns), j)) continue;
                     tris.Add(b + c); tris.Add(b + c + 1); tris.Add(n + c + 1);
                     tris.Add(b + c); tris.Add(n + c + 1); tris.Add(n + c);
                 }
@@ -120,8 +129,21 @@ namespace Naval
             mesh.SetColors(cols);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
-            mr.enabled = true;
+            mr.enabled = tris.Count > 0;
         }
+
+        /// <summary>Arc <paramref name="i"/> at row <paramref name="j"/>; a shot that has landed stays at its splash.</summary>
+        Vector3 At(int i, int j)
+        {
+            var a = arcs[i];
+            return a[Mathf.Min(rowOf[j], a.Count - 1)];
+        }
+
+        /// <summary>Was arc <paramref name="i"/> still in the air at the previous row (so row j belongs to its flight)?</summary>
+        bool Flying(int i, int j) => rowOf[j - 1] < arcs[i].Count - 1;
+
+        /// <summary>Which arc a column draws: the single ribbon's three columns and the two feather strips use their neighbour's.</summary>
+        int ArcOfColumn(int c, int columns) => used == 1 ? 0 : Mathf.Clamp(c - 1, 0, used - 1);
 
         /// <summary>Faint at the muzzle, strongest through the middle of the flight, easing off at the splash.</summary>
         static float AlongAlpha(int j)

@@ -278,7 +278,7 @@ namespace Naval
                         Mat(new Color(0.08f, 0.08f, 0.09f), 0.5f), false, "Barrel");
                 fort.Guns.Add(gun);
             }
-            // Siege mortars in the yard, between the blockhouse and the walls. For show: the corner guns do the firing.
+            // Siege mortars in the yard, between the blockhouse and the walls. They fire too, two at a time (Fort).
             for (int i = 0; i < 6; i++)
             {
                 float a = (i + 0.5f) / 6f * 360f;
@@ -286,6 +286,10 @@ namespace Naval
                 var at = Quaternion.Euler(0f, a, 0f) * new Vector3(0f, baseY + 3f, 12.8f);
                 Part(PrimitiveType.Cube, go.transform, at + Vector3.down * 1.5f, new Vector3(0f, a, 0f), new Vector3(5f, 3.2f, 5f), darkStone, false, "Mortar Platform");
                 Kit("Mortar", go.transform, at + Vector3.up * 0.1f, Quaternion.Euler(0f, a, 0f), Vector3.one * 2.2f, "Fort Mortar");
+                var muzzle = new GameObject("Fort Mortar Muzzle").transform;
+                muzzle.SetParent(go.transform, false);
+                muzzle.localPosition = at + Vector3.up * 2.4f;
+                fort.Mortars.Add(muzzle);
             }
             var keep = new GameObject("Keep").transform;
             keep.SetParent(go.transform, false);

@@ -119,8 +119,10 @@ namespace Naval
                 var seg = segments[i];
                 bool show = s > -0.02f && s < 1.02f;
                 if (seg.gameObject.activeSelf != show) seg.gameObject.SetActive(show);
-                if (!show) continue;
+                // Every segment is placed, even the ones still under water: the body tube runs through all of them,
+                // and one left behind from the last strike stretched the body across the sea to it.
                 seg.position = ArcPoint(s);
+                if (!show) continue;
                 Vector3 tangent = ArcPoint(s + 0.01f) - ArcPoint(s - 0.01f);
                 if (tangent.sqrMagnitude > 1e-4f)
                     seg.rotation = Quaternion.LookRotation(tangent, Vector3.up) * Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 6f + i) * 6f);
@@ -140,12 +142,20 @@ namespace Naval
             }
         }
 
+        /// <summary>The path along the arc (0..1). Before 0 the body trails back and down under the water, past 1 it
+        /// carries on down the way it dived, so the hidden part of the body stays close behind instead of bunching.</summary>
         Vector3 ArcPoint(float s)
         {
-            float a = Mathf.Clamp01(s) * Mathf.PI;
+            if (s < 0f) return ArcEnd(0f) - strikeDir * (-s * ArcLength) + Vector3.down * (-s * 22f);
+            if (s > 1f) return ArcEnd(1f) + strikeDir * ((s - 1f) * ArcLength) + Vector3.down * ((s - 1f) * 22f);
+            return ArcEnd(s);
+        }
+
+        Vector3 ArcEnd(float s)
+        {
+            float a = s * Mathf.PI;
             Vector3 p = strikeFrom + strikeDir * (ArcLength * 0.5f * (1f - Mathf.Cos(a)));
             p.y = OceanWaves.SeaLevel - 3f + (ArcHeight + 3f) * Mathf.Sin(a);
-            if (s < 0f || s > 1f) p.y -= 4f;
             return p;
         }
 
