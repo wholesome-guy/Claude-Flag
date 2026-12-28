@@ -20,6 +20,8 @@ from kit_common import B, PIECES, _finish_prim, bmesh, bpy  # noqa: E402
 
 # ---------------------------------------------------------------- pieces
 
+EDGE = 0 if MID else 0.02     # there are dozens of guns and ports on a ship: Medium leaves their timbers square
+
 
 def cannon():
     """Ship's gun on a truck carriage. Barrel along +Z, axis at y = 0, muzzle tip at z = 1.36; wheels rest at y = -0.55."""
@@ -30,30 +32,30 @@ def cannon():
                                   (-0.6, 0.31), (-0.52, 0.31), (-0.5, 0.275), (0.08, 0.255), (0.1, 0.28), (0.17, 0.28), (0.19, 0.235),
                                   (0.6, 0.21), (0.62, 0.225), (0.68, 0.225), (0.7, 0.2), (1.14, 0.175), (1.2, 0.2), (1.29, 0.25), (1.36, 0.235),
                                   (1.36, 0.14), (1.05, 0.12)], "iron", 14, cap=False))
-    p.append(rod((0, 0, 1.06), (0, 0, 1.07), 0.125, 0.125, "dark", 10))
+    p.append(rod((0, 0, 1.06), (0, 0, 1.07), 0.125, 0.125, "dark", 8))
     for z, r in ((-0.56, 0.325), (0.135, 0.295), (1.29, 0.262)):
         p.append(lathe((0, 0, 0), f, [(z - 0.03, r - 0.05), (z - 0.03, r), (z + 0.03, r), (z + 0.03, r - 0.05)], "trim", 14, cap=False))
-    p.append(bx((0, 0.29, -0.4), (0.09, 0.06, 0.14), "trim"))                 # vent field
-    for s in (-1, 1):                                                          # dolphins (lifting loops)
-        p.append(sweep([(s * 0.09, 0.22, 0.0), (s * 0.09, 0.33, 0.03), (s * 0.09, 0.33, 0.12), (s * 0.09, 0.21, 0.17)], [0.028] * 4, "trim", 5))
-    p.append(rod((-0.4, -0.02, 0.1), (0.4, -0.02, 0.1), 0.075, 0.075, "iron", 10))
+    p.append(bx((0, 0.29, -0.4), (0.09, 0.06, 0.14), "trim", ch=0))           # vent field
+    for s in () if LOW else (-1, 1):                                                          # dolphins (lifting loops)
+        p.append(sweep([(s * 0.09, 0.22, 0.0), (s * 0.09, 0.33, 0.03), (s * 0.09, 0.33, 0.12), (s * 0.09, 0.21, 0.17)], [0.028] * 4, "trim", 4))
+    p.append(rod((-0.4, -0.02, 0.1), (0.4, -0.02, 0.1), 0.075, 0.075, "iron", 8))
     # Carriage: stepped cheeks, iron capsquares, axles, solid trucks with iron tyres and gold hubs, a quoin.
     for s in (-1, 1):
         x = s * 0.3
-        p.append(bx((x, -0.22, 0.13), (0.11, 0.34, 0.72), "wood"))
-        p.append(bx((x, -0.27, -0.36), (0.11, 0.24, 0.34), "wood"))
-        p.append(bx((x, -0.32, -0.62), (0.11, 0.14, 0.24), "wood"))
-        p.append(bx((x, 0.05, 0.1), (0.13, 0.05, 0.3), "iron", ch=0.012))
-        p.append(bx((x + s * 0.045, -0.2, 0.34), (0.05, 0.32, 0.07), "iron", ch=0.01))
+        p.append(bx((x, -0.22, 0.13), (0.11, 0.34, 0.72), "wood", ch=EDGE))
+        p.append(bx((x, -0.27, -0.36), (0.11, 0.24, 0.34), "wood", ch=EDGE))
+        p.append(bx((x, -0.32, -0.62), (0.11, 0.14, 0.24), "wood", ch=EDGE))
+        p.append(bx((x, 0.05, 0.1), (0.13, 0.05, 0.3), "iron", ch=0))
+        p.append(bx((x + s * 0.045, -0.2, 0.34), (0.05, 0.32, 0.07), "iron", ch=0))
         for y, z in ((-0.12, -0.02), (-0.26, -0.3), (-0.12, 0.24)):
-            p.append(stud((x + s * 0.055, y, z), (s, 0, 0), 0.032, "trim", 6))
+            p.append(stud((x + s * 0.055, y, z), (s, 0, 0), 0.032, "trim", 5))
         for z in (-0.5, 0.36):
-            p.append(lathe((s * 0.33, -0.37, z), (s, 0, 0), [(0, 0.15), (0, 0.18), (0.1, 0.18), (0.1, 0.13), (0.085, 0.06), (0.13, 0.055), (0.135, 0.02)], "woodLight", 12))
-            p.append(lathe((s * 0.33, -0.37, z), (s, 0, 0), [(0.025, 0.17), (0.025, 0.187), (0.075, 0.187), (0.075, 0.17)], "iron", 12, cap=False))
-            p.append(stud((s * 0.46, -0.37, z), (s, 0, 0), 0.05, "trim", 6))
+            p.append(lathe((s * 0.33, -0.37, z), (s, 0, 0), [(0, 0.18), (0.1, 0.18), (0.1, 0.13), (0.085, 0.05)], "woodLight", 12))
+            p.append(lathe((s * 0.33, -0.37, z), (s, 0, 0), [(0.025, 0.178), (0.025, 0.19), (0.075, 0.19), (0.075, 0.178)], "iron", 12, cap=False)) if not LOW else None
+            p.append(stud((s * 0.46, -0.37, z), (s, 0, 0), 0.056, "trim", 6))
     for z in (-0.5, 0.36):
-        p.append(bx((0, -0.38, z), (0.66, 0.12, 0.14), "wood"))
-    p.append(bx((0, -0.3, -0.08), (0.52, 0.07, 0.9), "wood"))
+        p.append(bx((0, -0.38, z), (0.66, 0.12, 0.14), "wood", ch=0))
+    p.append(bx((0, -0.3, -0.08), (0.52, 0.07, 0.9), "wood", ch=0))
     p.append(bx((0, -0.24, -0.45), (0.24, 0.1, 0.34), "woodLight", up=(0, 1, 0.22), fwd=(0, -0.22, 1)))
     return piece("Cannon", p, 38)
 
@@ -129,7 +131,7 @@ def swivel_gun():
     rad = [0.1, 0.085, 0.075, 0.08, 0.095]
     for i in range(len(pts) - 1):
         p.append(rod(pts[i], pts[i + 1], rad[i], rad[i + 1], "wood", 12))
-        p.append(ellip(pts[i + 1], (rad[i + 1],) * 3, "wood", 12, 6))
+        p.append(ellip(pts[i + 1], (rad[i + 1],) * 3, "wood", 12, 6)) if not (LOW or MID) or i == len(pts) - 2 else None
     p.append(rod((0, -0.01, -0.4), (0, -0.01, -0.34), 0.115, 0.125, "trim", 14))
     # Yoke, post and foot.
     p.append(rod((-0.23, 0, 0.1), (0.23, 0, 0.1), 0.045, 0.045, "iron", 10))
@@ -145,22 +147,24 @@ def swivel_gun():
 
 def gunport():
     """Framed port, facing +Z; opening 0.72 x 0.6. The lid is planked, strapped and propped open."""
-    p = [bx((0, 0, 0), (0.74, 0.62, 0.12), "dark", ch=0.005)]
+    p = [bx((0, 0, 0), (0.74, 0.62, 0.12), "dark", ch=0)]
     for y, h in ((-0.36, 0.12), (0.36, 0.12)):
-        p.append(bx((0, y, 0.05), (1.0, h, 0.2), "trim", ch=0.03))
+        p.append(bx((0, y, 0.05), (1.0, h, 0.2), "trim", ch=0 if MID else 0.03))
     for x in (-0.43, 0.43):
-        p.append(bx((x, 0, 0.04), (0.12, 0.62, 0.17), "trim", ch=0.03))
+        p.append(bx((x, 0, 0.04), (0.12, 0.62, 0.17), "trim", ch=0 if MID else 0.03))
         for y in (-0.36, 0.36):
-            p.append(stud((x, y, 0.15), (0, 0, 1), 0.035, "iron", 6))
+            p.append(stud((x, y, 0.15), (0, 0, 1), 0.035, "iron", 5))
     a = math.radians(48)
     d = Vector((0, math.sin(a), math.cos(a)))
     n = Vector((0, -d[2], d[1]))
     hinge = Vector((0, 0.43, 0.13))
-    for i in range(3):   # planks run across the lid
+    if MID:              # planks run across the lid
+        p.append(bx(tuple(hinge + d * 0.335), (0.86, 0.635, 0.075), "accent", up=tuple(d), fwd=tuple(-n), ch=0))
+    for i in range(0 if MID else 3):
         p.append(bx(tuple(hinge + d * (0.12 + i * 0.215)), (0.86, 0.205, 0.075), "accent", up=tuple(d), fwd=tuple(-n), ch=0.018))
     for x in (-0.26, 0.26):
-        p.append(bx(tuple(Vector((x, 0, 0)) + hinge + d * 0.32 - n * 0.045), (0.09, 0.62, 0.03), "iron", up=tuple(d), fwd=tuple(-n), ch=0.008))
-        p.append(rod((x - 0.07, hinge[1], hinge[2]), (x + 0.07, hinge[1], hinge[2]), 0.04, 0.04, "iron", 7))
+        p.append(bx(tuple(Vector((x, 0, 0)) + hinge + d * 0.32 - n * 0.045), (0.09, 0.62, 0.03), "iron", up=tuple(d), fwd=tuple(-n), ch=0))
+        p.append(rod((x - 0.07, hinge[1], hinge[2]), (x + 0.07, hinge[1], hinge[2]), 0.04, 0.04, "iron", 5))
     return piece("Gunport", p, 30)
 
 
@@ -413,12 +417,14 @@ def yard():
     for s in (-1, 1):
         p.append(lathe((s * 0.985, 0, 0), (s, 0, 0), [(0, 0.24), (0.005, 0.36), (0.035, 0.38), (0.045, 0.2), (0.07, 0.24), (0.085, 0.1)], "trim", 10))
         for x, r in ((0.22, 0.56), (0.45, 0.5), (0.7, 0.42)):
+            if MID and x == 0.45:
+                continue
             p.append(lathe((s * x, 0, 0), xax, [(-0.012, r - 0.12), (-0.012, r), (0.012, r), (0.012, r - 0.12)], "iron", 10, cap=False))
         # Studding-sail boom in its irons.
         p.append(rod((s * 0.42, 0.72, 0.3), (s * 1.08, 0.62, 0.3), 0.2, 0.14, "woodLight", 7))
         for x in (0.5, 0.86):
             p.append(lathe((s * x, 0.7, 0.3), xax, [(-0.008, 0.16), (-0.008, 0.28), (0.008, 0.28), (0.008, 0.16)], "iron", 8, cap=False))
-    for x in (-0.035, 0, 0.035):   # the sling: rope turns round the middle
+    for x in (0,) if MID else (-0.035, 0, 0.035):   # the sling: rope turns round the middle
         p.append(lathe((x, 0, 0), xax, [(-0.015, 0.48), (-0.01, 0.62), (0.01, 0.62), (0.015, 0.48)], "rope", 10, cap=False))
     return piece("Yard", p, 40)
 
@@ -448,8 +454,8 @@ def mast_foot():
         for sz in (-1, 1):
             p.append(lathe((sx * 1.0, 0, sz * 0.7), (0, 1, 0), [(0, 0.13), (0.1, 0.13), (0.16, 0.08), (0.45, 0.12), (0.75, 0.08), (0.86, 0.12), (1.04, 0.12), (1.1, 0.05)], "wood", 8))
         p.append(bx((sx * 1.0, 0.88, 0), (0.22, 0.14, 1.75), "woodLight", ch=0.035))
-        for i in range(4):
-            z = -0.45 + i * 0.3
+        for i in range(2 if LOW else 4):
+            z = -0.3 + i * 0.6 if LOW else -0.45 + i * 0.3
             p.append(lathe((sx * 1.0, 0.66, z), (0, 1, 0), [(0, 0.025), (0.28, 0.03), (0.32, 0.055), (0.44, 0.05), (0.5, 0.02)], "trim", 6))
             # A hank of line hung on the pin.
             p.append(sweep([(sx * 1.12, 0.98, z - 0.05), (sx * 1.17, 0.7, z - 0.11), (sx * 1.15, 0.42, z), (sx * 1.17, 0.7, z + 0.11), (sx * 1.12, 0.98, z + 0.05)],
@@ -536,7 +542,7 @@ def channel():
         for k in (-0.07, 0.0, 0.07):
             p.append(rod((0.26, 0.26, z + k), (0.26, 0.6, z + k), 0.018, 0.018, "rope", 4, cap=False))
         p.append(rod((0.28, 0.14, z), (0.05, -0.62, z * 0.94), 0.035, 0.035, "iron", 5))
-        p.append(stud((0.03, -0.65, z * 0.94), (1, 0, 0), 0.075, "iron", 7))
+        p.append(stud((0.03, -0.65, z * 0.94), (1, 0, 0), 0.075, "iron", 7) if not MID else None)
     return piece("Channel", p, 35)
 
 
@@ -606,7 +612,7 @@ def ram_head():
 
 def baluster():
     """Turned rail post, 0.86 tall (RailCap sits on it)."""
-    p = [lathe((0, 0.08, 0), (0, 1, 0), [(0, 0.07), (0.05, 0.1), (0.1, 0.055), (0.24, 0.105), (0.42, 0.06), (0.52, 0.042), (0.6, 0.08), (0.66, 0.05), (0.74, 0.06)], "trim", 7, cap=False)]
+    p = [lathe((0, 0.08, 0), (0, 1, 0), [(0, 0.07), (0.05, 0.1), (0.1, 0.055), (0.24, 0.105), (0.42, 0.06), (0.52, 0.042), (0.6, 0.08), (0.66, 0.05), (0.74, 0.06)], "trim", 5 if MID else 7, cap=False)]
     return piece("Baluster", p, 50)
 
 

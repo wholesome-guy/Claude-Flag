@@ -230,6 +230,7 @@ def lathe(origin, axis, profile, material, verts=20, cap=True):
 
 def bx(c, size, material, up=(0, 1, 0), fwd=(0, 0, 1), ch=0.02, taper=1.0):
     """Cheap chamfered box (44 triangles): the plank, post and moulding every detailed part is made of.
+    ch=0 leaves its corners square (12 triangles), for parts too small or too hidden to show a chamfer.
     taper < 1 narrows the top (x and z)."""
     up = Vector(up).normalized()
     fwd = Vector(fwd).normalized()
@@ -244,7 +245,7 @@ def bx(c, size, material, up=(0, 1, 0), fwd=(0, 0, 1), ch=0.02, taper=1.0):
         for sy in (-1, 1):
             t = taper if sy > 0 else 1.0
             for sz in (-1, 1):
-                if LOW or MID and min(size) < 0.12:
+                if not ch or LOW or MID and min(size) < 0.12:
                     pts.append(bm.verts.new(B(o0 + right * (sx * h[0] * t) + up * (sy * h[1]) + fwd * (sz * h[2] * t))))
                     continue
                 for a in range(3):
@@ -361,7 +362,7 @@ def flat(points, material, z=0.0):
     vs = [bm.verts.new(B((x, y, z))) for x, y in points]
     bm.faces.new(vs)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1 if LOW else 2, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1 if LOW or MID else 2, use_grid_fill=True)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()
