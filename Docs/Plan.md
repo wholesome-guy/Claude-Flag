@@ -78,6 +78,11 @@ From the Model Library brief (`ModelReview/Export/ModelReworkBrief_2026-12-27_23
 - [x] Batch 3: the other nations' carvings and the Ghost Fleet, 128 sculpted pieces at three detail levels. Gun, drop point and collider positions identical at all three; not yet seen in a real run
 - [x] Batch 4: crates, barrels, shipwreck, rocks, palms, trees and islands at three detail levels (haven town and fort keep their design, now with Medium and Low versions). Solid shapes unchanged and the same at every level
 - [x] Batch 5: Leviathan (sculpted head, spiny back sail, plates, tail), dolphin and small whale at three detail levels. Kraken, Tortuga, Giant Whale, Moby Dick and the captain held up next to the new models and are unchanged
+- [x] Detail setting in the settings menu (Low, Medium, High): same style, different detail. Ships average 48k, 93k and 165k triangles (targets 49k, 85k, 161k; Medium is 9% over because more cuts would show). Ships already sailing rebuild at once; islands change from the next voyage
+- [x] Model Library shows every model at all three levels (buttons, or keys 1, 2, 3), in the editor and in the rebuilt `Builds/ModelLibrary/ModelLibrary.exe`. Lit windows checked in that build
+- [x] Bug review of the new models, with fixes: stale references after a ship rebuilds, ghost materials that were never freed, a glow that builds would have lost
+- [x] Optimisation: ships build about 40% faster at every level (High 62.8 to 36.5 ms) and Low and Medium draw fewer shadows. **No measurable frame-rate gain on the RTX 5090 laptop**: a 24-ship battle stays around 5 ms at every level
+- [ ] Your look at all of it, then a full run, a co-op game and a weaker PC: none of these has been tried with the new models
 
 **Deck kit (shared by every ship, so fix it once in `ShipBuilder.cs` and it fixes the 3 player hulls and 24 navies)**
 - [x] **Mortar**: new Blender model (`Mortar` in ShipKit): timber bed, stepped cheeks with iron straps and bolts, gold trunnion rings, banded barrel with a fat lip and a hollow bore
