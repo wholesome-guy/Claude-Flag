@@ -38,6 +38,18 @@ namespace Naval
             return m;
         }
 
+        /// <summary>Timber or cloth: <paramref name="color"/> times a <see cref="ToonTextures"/> pattern.</summary>
+        public static Material Patterned(Color color, float smoothness, Texture2D pattern, int kind, bool doubleSided = true)
+        {
+            var key = Key(color, smoothness, 10 + kind);
+            if (cache.TryGetValue(key, out var m) && m != null) return m;
+            m = new Material(Lit(color, smoothness, doubleSided)) { name = pattern.name };
+            m.SetTexture("_BaseMap", pattern);
+            m.SetTexture("_MainTex", pattern);
+            cache[key] = m;
+            return m;
+        }
+
         public static Material Emissive(Color color, float intensity)
         {
             var key = Key(color, intensity, 2);

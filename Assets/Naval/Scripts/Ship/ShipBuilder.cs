@@ -9,7 +9,7 @@ namespace Naval
     /// Waterline is local y = 0, bow points along +Z.
     /// </summary>
     [DefaultExecutionOrder(-50)]
-    public class ShipBuilder : MonoBehaviour
+    public partial class ShipBuilder : MonoBehaviour
     {
         [Header("Hull")]
         public float length = 34f;
@@ -121,9 +121,10 @@ namespace Naval
         public event System.Action Rebuilt;
 
         Transform root;
-        const float UV = 1f / 2.5f;   // texture UVs: one tile per 2.5 m, the same as the realistic kit
         Material hullMat, trimMat, deckMat, ironMat, sailMat, ropeMat, darkMat, woodMat, glowMat;
         Material coatMat, skinMat, shirtMat;
+        Material hullDarkMat, accentMat, woodLightMat, coilMat;             // more shades for the kit parts
+        Material plankMat, plankDarkMat, plankAccentMat, deckPlankMat, canvasMat;   // patterned, for meshes built here
 
         void Start() => EnsureBuilt();
 
@@ -177,15 +178,6 @@ namespace Naval
         public float DeckY(float zn) => Sheer(zn) - 0.75f;
         public float ZOf(float zn) => zn * length * 0.5f;
 
-        Vector2 HullPoint(float zn, float t)
-        {
-            float th = t * Mathf.PI * 0.5f;
-            // Clamp: cos(pi/2) comes out as a tiny negative, and Pow of a negative is NaN.
-            float x = HalfWidth(zn) * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(th)), 0.55f) * Tumble(Mathf.Clamp01(Mathf.Sin(th)));
-            float y = Mathf.Lerp(Sheer(zn), Keel(zn), Mathf.Pow(Mathf.Clamp01(Mathf.Sin(th)), 1.6f));
-            return new Vector2(x, y);
-        }
-
         /// <summary>Half-width of the hull surface at height y for section zn.</summary>
         public float ProfileX(float zn, float y)
         {
@@ -211,17 +203,9 @@ namespace Naval
 
         void BuildModel()
         {
-            {
-                hullMat = ShipMaterials.Lit(hullColor, 0.25f, true);
-                trimMat = ShipMaterials.Lit(trimColor, 0.3f, true);
-                deckMat = ShipMaterials.Lit(deckColor, 0.15f, true);
-                woodMat = ShipMaterials.Lit(hullColor * 1.4f, 0.2f);
-                ironMat = ShipMaterials.Lit(new Color(0.08f, 0.08f, 0.09f), 0.55f);
-                sailMat = ShipMaterials.Lit(sailColor, 0.05f, true);
-                ropeMat = ShipMaterials.Lit(new Color(0.12f, 0.09f, 0.06f), 0.1f);
-            }
+            PickMaterials();
             darkMat = ShipMaterials.Lit(new Color(0.03f, 0.025f, 0.02f), 0.1f);
-            glowMat = ShipMaterials.Emissive(new Color(1f, 0.72f, 0.35f), 2.2f);
+            glowMat = ShipMaterials.Emissive(new Color(1f, 0.56f, 0.16f), 1.15f);   // candlelight, not a white-out
             coatMat = ShipMaterials.Lit(coatColor, 0.25f);
             skinMat = ShipMaterials.Lit(new Color(0.78f, 0.58f, 0.44f), 0.3f);
             shirtMat = ShipMaterials.Lit(new Color(0.85f, 0.82f, 0.75f), 0.1f);
@@ -229,20 +213,7 @@ namespace Naval
             root = new GameObject("Visual").transform;
             root.SetParent(transform, false);
 
-            AddMesh("Hull", Loft(32, 14, -1f, 1f, HullPoint), hullMat);
-            AddMesh("Transom", TransomMesh(), hullMat);
-            AddMesh("Deck", DeckMesh(), deckMat);
-            AddMesh("Wale", Loft(32, 1, -0.99f, 0.96f, (zn, t) =>
-            {
-                float y = Mathf.Lerp(Sheer(zn) - 0.02f, Sheer(zn) - 0.22f, t);
-                return new Vector2(ProfileX(zn, y) + 0.05f, y);
-            }), trimMat);
-            AddMesh("Lower Wale", Loft(32, 1, -0.98f, 0.9f, (zn, t) =>
-            {
-                float y = Mathf.Lerp(Sheer(zn) - 2.1f, Sheer(zn) - 2.35f, t);
-                return new Vector2(ProfileX(zn, y) + 0.04f, y);
-            }), trimMat);
-
+            BuildHull();
             BuildCastles();
             BuildGuns();
             BuildRig();
@@ -304,7 +275,7 @@ namespace Naval
             bool kitCastle = Kit("SternCastle", new Vector3(0f, baseY + h * 0.5f, cz), Quaternion.identity, new Vector3(w, h, len), "Stern Castle") != null;
             if (!kitCastle)
                 Part(PrimitiveType.Cube, new Vector3(0f, baseY + h * 0.5f, cz), Vector3.zero, new Vector3(w, h, len), hullMat, "Stern Castle");
-            Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.03f, cz), Vector3.zero, new Vector3(w * 0.9f, 0.08f, len * 0.97f), deckMat, "Quarterdeck");
+            DeckPlate("Quarterdeck", w * 0.92f, len * 0.99f, topY + 0.07f, cz);
             float rw = kitCastle ? w * 0.92f : w; // the modelled castle leans in toward the top
             Rail(new Vector3(-rw * 0.5f, topY, zA), new Vector3(-rw * 0.5f, topY, zB));
             Rail(new Vector3(rw * 0.5f, topY, zA), new Vector3(rw * 0.5f, topY, zB));
@@ -321,9 +292,14 @@ namespace Naval
                 if (!Kit("Lantern", new Vector3(s * rw * 0.42f, castleTop, zA + 0.25f), Quaternion.identity, Vector3.one, "Lantern"))
                     Part(PrimitiveType.Sphere, new Vector3(s * w * 0.4f, topY + 1.1f, zA - 0.3f), Vector3.zero, Vector3.one * 0.45f, glowMat, "Lantern");
 
+            BuildSternCarving(w, topY, zA);
+            foreach (float s in new[] { -1f, 1f })
+                Kit("Stair", new Vector3(s * w * 0.29f, DeckY(-0.6f), zB + 0.12f), Quaternion.identity, new Vector3(1f, topY - baseY, 1f), "Stair");
+
             // Helm
             var wheelPos = new Vector3(0f, topY + 1.15f, zB - 1.2f);
-            Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.55f, zB - 1.05f), Vector3.zero, new Vector3(0.35f, 1.1f, 0.35f), woodMat, "Wheel Pedestal");
+            if (!Kit("HelmStand", new Vector3(0f, topY + 0.06f, zB - 1.02f), Quaternion.identity, new Vector3(1f, 0.95f, 1f), "Wheel Pedestal"))
+                Part(PrimitiveType.Cube, new Vector3(0f, topY + 0.55f, zB - 1.05f), Vector3.zero, new Vector3(0.35f, 1.1f, 0.35f), woodMat, "Wheel Pedestal");
             var wheel = Kit("Wheel", wheelPos, Quaternion.Euler(90f, 0f, 0f), Vector3.one, "Wheel");
             if (wheel == null)
             {
@@ -349,8 +325,9 @@ namespace Naval
             var fCenter = new Vector3(0f, fBase + fh * 0.5f, (fA + fB) * 0.5f);
             if (!Kit("Forecastle", fCenter, Quaternion.identity, new Vector3(fw, fh, fB - fA), "Forecastle"))
                 Part(PrimitiveType.Cube, fCenter, Vector3.zero, new Vector3(fw, fh, fB - fA), hullMat, "Forecastle");
-            Part(PrimitiveType.Cube, new Vector3(0f, fTop + 0.03f, (fA + fB) * 0.5f), Vector3.zero, new Vector3(fw * 0.92f, 0.08f, (fB - fA) * 0.97f), deckMat, "Foredeck");
+            DeckPlate("Foredeck", fw * 0.94f, (fB - fA) * 0.99f, fTop + 0.07f, (fA + fB) * 0.5f);
             Rail(new Vector3(-fw * 0.47f, fTop, fA), new Vector3(fw * 0.47f, fTop, fA));
+            BuildAnchors();
             ForeRailZ = fA; ForeRailY = fTop; ForeRailHalfW = fw * 0.47f;
 
             if (chaseCannons)
@@ -581,8 +558,10 @@ namespace Naval
                 Vector3 L(Vector3 p) => baseP + lean * (p - baseP);
                 Quaternion LR(Quaternion q) => lean * q;
 
-                if (!Kit("Mast", L(new Vector3(0f, deck + h * 0.5f, z)), lean, new Vector3(0.7f, h * 0.5f, 0.7f), "Mast"))
+                if (!Kit("Mast", L(new Vector3(0f, deck + h * 0.5f, z)), lean, new Vector3(0.82f, h * 0.5f, 0.82f), "Mast"))
                     Part(PrimitiveType.Cylinder, L(new Vector3(0f, deck + h * 0.5f, z)), lean.eulerAngles, new Vector3(0.6f, h * 0.5f, 0.6f), woodMat, "Mast");
+
+                Kit("MastFoot", new Vector3(0f, deck, z), Quaternion.identity, Vector3.one * Mathf.Clamp(beam / 10f, 0.7f, 1.25f), "Mast Foot");
 
                 // Sails hang high, starting above the camera's eye line, so you can see where you're going.
                 float bottomY = deck + Mathf.Min(sailClearance, h * 0.55f) * Mathf.Lerp(1f, 0.85f, sailHeightMul - 1f);
@@ -640,22 +619,18 @@ namespace Naval
                     }
 
                     // Every course (lowest sail) carries the navy emblem, so it reads from any angle.
-                    var course = AddSail(L(new Vector3(0f, lowY - 0.15f, z + 0.5f)), lowW * 0.92f, lowW * 1.0f, lowY - bottomY, 1.6f, lean, sailCut);
-                    AddEmblem(course, lowW * 0.92f, lowW * 1.0f, Mathf.Max(1f, lowY - bottomY), 1.6f, 0.5f, 1f);
-                    AddSail(L(new Vector3(0f, upY - 0.15f, z + 0.5f)), upW * 0.9f, lowW * 0.88f, upY - lowY - 0.6f, 1.1f, lean, sailCut);
+                    var course = AddSail(L(new Vector3(0f, lowY - 0.15f, z + 0.5f)), lowW * 0.92f, lowW * 1.0f, lowY - bottomY, CourseBillow, lean, sailCut);
+                    AddEmblem(course, lowW * 0.92f, lowW * 1.0f, Mathf.Max(1f, lowY - bottomY), CourseBillow, 0.5f, 1f);
+                    AddSail(L(new Vector3(0f, upY - 0.15f, z + 0.5f)), upW * 0.9f, lowW * 0.88f, upY - lowY - 0.6f, CourseBillow * 0.75f, lean, sailCut);
                 }
 
-                // Shrouds
-                float sideW = ProfileX(zn, DeckY(zn)) + 0.1f;
-                foreach (float s in new[] { -1f, 1f })
-                    for (int k = -1; k <= 1; k++)
-                        Rope(L(new Vector3(0f, topsY, z)), new Vector3(s * sideW, Sheer(zn), z + k * 1.1f - 1.2f));
-                Rope(L(new Vector3(0f, deck + h, z)), new Vector3(0f, Sheer(-1f), ZOf(-0.98f)));
+                Shrouds(zn, L(new Vector3(0f, topsY, z)));
+                Rope(L(new Vector3(0f, deck + h, z)), new Vector3(0f, Sheer(-1f) + BulwarkRise, ZOf(-0.98f)));
 
                 if (m == 0) foreTop = L(new Vector3(0f, deck + h * 0.86f, z));
                 if (m == Mathf.Min(1, mastZn.Length - 1))
                 {
-                    var flag = Part(PrimitiveType.Cube, L(new Vector3(0f, deck + h + 0.9f, z - 1.3f)), lean.eulerAngles, new Vector3(0.04f, 1.4f, 2.6f), ShipMaterials.Lit(flagColor, 0.1f, true), "Flag");
+                    var flag = FlagObject(L(new Vector3(0f, deck + h + 0.9f, z - 1.3f)), lean);
                     flag.AddComponent<FlagWave>();
                 }
             }
@@ -664,9 +639,15 @@ namespace Naval
             var bowBase = new Vector3(0f, Sheer(1f) - 0.3f, ZOf(0.97f));
             var dir = Quaternion.Euler(-20f, 0f, 0f) * Vector3.forward;
             float spritLen = length * 0.3f;
-            Part(PrimitiveType.Cylinder, bowBase + dir * spritLen * 0.5f, Quaternion.FromToRotation(Vector3.up, dir).eulerAngles, new Vector3(0.35f, spritLen * 0.5f, 0.35f), woodMat, "Bowsprit");
+            var spritRot = Quaternion.FromToRotation(Vector3.up, dir);
+            if (!Kit("Mast", bowBase + dir * spritLen * 0.5f, spritRot, new Vector3(0.62f, spritLen * 0.5f, 0.62f), "Bowsprit"))
+                Part(PrimitiveType.Cylinder, bowBase + dir * spritLen * 0.5f, spritRot.eulerAngles, new Vector3(0.35f, spritLen * 0.5f, 0.35f), woodMat, "Bowsprit");
             Vector3 tip = bowBase + dir * spritLen;
             Rope(tip, foreTop);
+            Rope(bowBase + dir * spritLen * 0.72f, Vector3.Lerp(bowBase, foreTop, 0.72f));
+            if (!ram) Rope(bowBase + dir * spritLen * 0.8f, new Vector3(0f, 0.35f, ZOf(1f) + 0.1f));   // bobstay
+            BuildHatch();
+            FinishRopes();
         }
 
         /// <summary>Distance along the deck to the nearest other mast (a whole hull length for a single mast).</summary>
@@ -690,7 +671,7 @@ namespace Naval
             height = Mathf.Max(1f, height);
             var mf = pivot.gameObject.AddComponent<MeshFilter>();
             mf.sharedMesh = SailMesh(wTop, wBot, height, billow, cut);
-            pivot.gameObject.AddComponent<MeshRenderer>().sharedMaterial = sailMat;
+            pivot.gameObject.AddComponent<MeshRenderer>().sharedMaterial = canvasMat;
             Sails.Add(pivot);
             SailDetails(pivot, wTop, wBot, height, billow, cut);
             return pivot;
@@ -767,7 +748,7 @@ namespace Naval
             {
                 string slot = slots[s];
                 // Each layer stands a little further off the cloth so they never fight for the same pixels.
-                float lift = slot == "sail" ? 0.1f : slot == "emblem2" ? 0.14f : 0.06f;
+                float lift = slot == "sail" ? 0.13f : slot == "emblem2" ? 0.17f : 0.09f;
                 var tris = src.GetTriangles(s);
                 foreach (float side in new[] { 1f, -1f })
                 {
@@ -792,6 +773,11 @@ namespace Naval
                     mesh.SetVertices(verts);
                     mesh.SetTriangles(list, 0);
                     mesh.RecalculateNormals();
+                    // Lit from the side it is seen from, like the cloth under it.
+                    var en = mesh.normals;
+                    float facing = 0f;
+                    foreach (var q in en) facing += q.z;
+                    if (facing * side < 0f) { for (int i = 0; i < en.Length; i++) en[i] = -en[i]; mesh.normals = en; }
                     mesh.RecalculateBounds();
                     var go = new GameObject("Emblem");
                     go.transform.SetParent(sail, false);
@@ -809,7 +795,7 @@ namespace Naval
 
         static Mesh SailMesh(float wTop, float wBot, float h, float billow, SailCut cut)
         {
-            const int nx = 12, ny = 10;
+            const int nx = 18, ny = 14;
             var v = new Vector3[(nx + 1) * (ny + 1)];
             var uv = new Vector2[v.Length];
             for (int j = 0; j <= ny; j++)
@@ -863,107 +849,22 @@ namespace Naval
             m.uv = uv;
             m.triangles = t.ToArray();
             m.RecalculateNormals();
+            // Both faces of the cloth, each with its own normals: one sheet drawn from both sides was lit from
+            // the back, and every sail came out grey in full sun.
+            var nrm = m.normals;
+            int n = v.Length, tc = t.Count;
+            System.Array.Resize(ref v, n * 2); System.Array.Resize(ref uv, n * 2); System.Array.Resize(ref nrm, n * 2);
+            for (int i = 0; i < n; i++) { v[n + i] = v[i]; uv[n + i] = uv[i]; nrm[n + i] = -nrm[i]; }
+            for (int i = 0; i < tc; i += 3) { t.Add(t[i] + n); t.Add(t[i + 2] + n); t.Add(t[i + 1] + n); }
+            m.vertices = v;
+            m.uv = uv;
+            m.normals = nrm;
+            m.triangles = t.ToArray();
             m.RecalculateBounds();
             return m;
         }
 
         // ---------- mesh helpers ----------
-
-        Mesh Loft(int sections, int rows, float znMin, float znMax, System.Func<float, float, Vector2> profile)
-        {
-            var v = new List<Vector3>();
-            var uv = new List<Vector2>();
-            var t = new List<int>();
-            for (int side = 0; side < 2; side++)
-            {
-                float sx = side == 0 ? 1f : -1f;
-                int b = v.Count;
-                for (int s = 0; s <= sections; s++)
-                {
-                    float zn = Mathf.Lerp(znMin, znMax, s / (float)sections);
-                    float z = ZOf(zn);
-                    float arc = 0f;
-                    Vector2 prev = profile(zn, 0f);
-                    for (int r = 0; r <= rows; r++)
-                    {
-                        Vector2 p = profile(zn, r / (float)rows);
-                        arc += (p - prev).magnitude;
-                        prev = p;
-                        v.Add(new Vector3(p.x * sx, p.y, z));
-                        uv.Add(new Vector2(z * UV, (Sheer(zn) - arc) * UV));
-                    }
-                }
-                for (int s = 0; s < sections; s++)
-                    for (int r = 0; r < rows; r++)
-                    {
-                        int a = b + s * (rows + 1) + r, bb = a + rows + 1, c = a + 1, d = bb + 1;
-                        if (side == 0) { t.Add(a); t.Add(bb); t.Add(d); t.Add(a); t.Add(d); t.Add(c); }
-                        else { t.Add(a); t.Add(d); t.Add(bb); t.Add(a); t.Add(c); t.Add(d); }
-                    }
-            }
-            var m = Own(new Mesh { name = "Loft" });
-            m.SetVertices(v);
-            m.SetUVs(0, uv);
-            m.SetTriangles(t, 0);
-            m.RecalculateNormals();
-            m.RecalculateBounds();
-            return m;
-        }
-
-        Mesh TransomMesh()
-        {
-            const int rows = 14;
-            var v = new List<Vector3>();
-            var t = new List<int>();
-            float z = ZOf(-1f);
-            v.Add(new Vector3(0f, (Sheer(-1f) + Keel(-1f)) * 0.5f, z));
-            for (int r = 0; r <= rows; r++) { var p = HullPoint(-1f, r / (float)rows); v.Add(new Vector3(p.x, p.y, z)); }
-            for (int r = 0; r <= rows; r++) { var p = HullPoint(-1f, r / (float)rows); v.Add(new Vector3(-p.x, p.y, z)); }
-            int right = 1, left = rows + 2;
-            for (int r = 0; r < rows; r++)
-            {
-                t.Add(0); t.Add(right + r); t.Add(right + r + 1);
-                t.Add(0); t.Add(left + r + 1); t.Add(left + r);
-            }
-            t.Add(0); t.Add(left); t.Add(right);
-            var m = Own(new Mesh { name = "Transom" });
-            m.SetVertices(v);
-            var tuv = new List<Vector2>(v.Count);
-            foreach (var p in v) tuv.Add(new Vector2(p.x * UV, p.y * UV));
-            m.SetUVs(0, tuv);
-            m.SetTriangles(t, 0);
-            m.RecalculateNormals();
-            return m;
-        }
-
-        Mesh DeckMesh()
-        {
-            const int sections = 32;
-            var v = new List<Vector3>();
-            var t = new List<int>();
-            for (int s = 0; s <= sections; s++)
-            {
-                float zn = Mathf.Lerp(-0.99f, 0.97f, s / (float)sections);
-                float y = DeckY(zn);
-                float w = ProfileX(zn, y) * 0.99f;
-                v.Add(new Vector3(-w, y, ZOf(zn)));
-                v.Add(new Vector3(w, y, ZOf(zn)));
-            }
-            for (int s = 0; s < sections; s++)
-            {
-                int l0 = s * 2, r0 = l0 + 1, l1 = l0 + 2, r1 = l0 + 3;
-                t.Add(l0); t.Add(l1); t.Add(r1);
-                t.Add(l0); t.Add(r1); t.Add(r0);
-            }
-            var m = Own(new Mesh { name = "Deck" });
-            m.SetVertices(v);
-            var duv = new List<Vector2>(v.Count);
-            foreach (var p in v) duv.Add(new Vector2(p.z * UV, p.x * UV));   // planks run fore and aft
-            m.SetUVs(0, duv);
-            m.SetTriangles(t, 0);
-            m.RecalculateNormals();
-            return m;
-        }
 
         void AddMesh(string name, Mesh mesh, Material mat)
         {
@@ -993,11 +894,10 @@ namespace Naval
             if (ShipKit.TryGet("Baluster", out _))
             {
                 // Turned posts under a cap rail.
-                int posts = Mathf.Max(2, Mathf.RoundToInt(d.magnitude / 0.9f) + 1);
+                int posts = Mathf.Max(2, Mathf.RoundToInt(d.magnitude / 0.75f) + 1);
                 for (int i = 0; i < posts; i++)
                     Kit("Baluster", Vector3.Lerp(a, b, i / (posts - 1f)), Quaternion.identity, Vector3.one, "Baluster");
-                var cap = Part(PrimitiveType.Cube, (a + b) * 0.5f + Vector3.up * 0.88f, Vector3.zero, new Vector3(0.16f, 0.1f, d.magnitude + 0.1f), trimMat, "Rail");
-                cap.transform.localRotation = Quaternion.LookRotation(d.normalized);
+                Kit("RailCap", (a + b) * 0.5f, Quaternion.LookRotation(d.normalized), new Vector3(1f, 1f, d.magnitude + 0.24f), "Rail");
                 return;
             }
             Vector3 mid = (a + b) * 0.5f + Vector3.up * 0.45f;
@@ -1011,6 +911,9 @@ namespace Naval
 
         Material Slot(string slot) => slot switch
         {
+            "hullDark" => hullDarkMat,
+            "accent" => accentMat,
+            "woodLight" => woodLightMat,
             "trim" => trimMat,
             "deck" => deckMat,
             "wood" => woodMat,
@@ -1020,20 +923,10 @@ namespace Naval
             "coat" => coatMat,
             "skin" => skinMat,
             "shirt" => shirtMat,
-            "rope" => ropeMat,
+            "rope" => coilMat,
             "sail" => sailMat,
             _ => hullMat,
         };
-
-        void Rope(Vector3 a, Vector3 b)
-        {
-            // A thin box rather than a LineRenderer: it merges with the rest of the rigging into one draw call.
-            Vector3 d = b - a;
-            if (d.sqrMagnitude < 1e-4f) return;
-            var go = Part(PrimitiveType.Cube, (a + b) * 0.5f, Vector3.zero, new Vector3(0.06f, 0.06f, d.magnitude), ropeMat, "Rope");
-            go.transform.localRotation = Quaternion.LookRotation(d);
-            go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
 
         // Gun muzzles and drop points hang off the ship itself, not the model root: Rebuild clears them.
         readonly List<Transform> mounts = new();

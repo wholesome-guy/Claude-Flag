@@ -16,7 +16,8 @@ PREVIEW = {
     "hull": (0.2, 0.12, 0.07), "trim": (0.62, 0.46, 0.2), "deck": (0.5, 0.37, 0.24),
     "wood": (0.3, 0.18, 0.1), "iron": (0.08, 0.08, 0.09), "dark": (0.03, 0.025, 0.02),
     "glow": (1.0, 0.72, 0.35), "coat": (0.12, 0.16, 0.32), "skin": (0.78, 0.58, 0.44),
-    "shirt": (0.85, 0.82, 0.75),
+    "shirt": (0.85, 0.82, 0.75), "hullDark": (0.13, 0.08, 0.05), "woodLight": (0.52, 0.34, 0.19),
+    "rope": (0.55, 0.43, 0.27), "accent": (0.5, 0.1, 0.08),
 }
 MATS = {}
 
@@ -175,11 +176,105 @@ def lathe(origin, axis, profile, material, verts=20, cap=True):
         bm.faces.new(rows[0])
         bm.faces.new(rows[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # An open profile has no inside, so Blender may guess wrong: most of the area must face away from the axis.
+    out = 0.0
+    for fc in bm.faces:
+        q = fc.calc_center_median() - o0
+        out += fc.calc_area() * fc.normal.dot(q - a * q.dot(a))
+    if out < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()
     o = bpy.data.objects.new("lathe", me)
     bpy.context.collection.objects.link(o)
     return _finish_prim(o, material)
+
+
+def bx(c, size, material, up=(0, 1, 0), fwd=(0, 0, 1), ch=0.02, taper=1.0):
+    """Cheap chamfered box (44 triangles): the plank, post and moulding every detailed part is made of.
+    taper < 1 narrows the top (x and z)."""
+    up = Vector(up).normalized()
+    fwd = Vector(fwd).normalized()
+    right = Vector((up[1] * fwd[2] - up[2] * fwd[1], up[2] * fwd[0] - up[0] * fwd[2], up[0] * fwd[1] - up[1] * fwd[0]))
+    h = [v * 0.5 for v in size]
+    k = min(ch, min(h) * 0.8)
+    me = bpy.data.meshes.new("bx")
+    bm = bmesh.new()
+    o0 = Vector(c)
+    pts = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            t = taper if sy > 0 else 1.0
+            for sz in (-1, 1):
+                for a in range(3):
+                    q = [sx * h[0] * t, sy * h[1], sz * h[2] * t]
+                    for b in range(3):
+                        if b != a:
+                            q[b] -= (sx, sy, sz)[b] * k
+                    pts.append(bm.verts.new(B(o0 + right * q[0] + up * q[1] + fwd * q[2])))
+    bmesh.ops.convex_hull(bm, input=pts)
+    bmesh.ops.dissolve_limit(bm, angle_limit=0.01, verts=bm.verts[:], edges=bm.edges[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("bx", me)
+    bpy.context.collection.objects.link(o)
+    return _finish_prim(o, material)
+
+
+def stud(c, axis, r, material="trim", verts=7):
+    """A bolt head: a low dome facing along axis."""
+    return lathe(c, axis, [(0, r), (r * 0.45, r * 0.8), (r * 0.7, r * 0.3)], material, verts)
+
+
+def sweep(pts, radii, material, verts=8, cap=True):
+    """A smooth tube through pts (Unity coords) with a radius at each point: scrolls, horns, ropes."""
+    P = [B(q) for q in pts]
+    me = bpy.data.meshes.new("sweep")
+    bm = bmesh.new()
+    rows = []
+    n = None
+    for i, q in enumerate(P):
+        d = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized()
+        n = d.orthogonal().normalized() if n is None else (n - d * n.dot(d)).normalized()
+        b = d.cross(n)
+        rows.append([bm.verts.new(q + (n * math.cos(2 * math.pi * k / verts) + b * math.sin(2 * math.pi * k / verts)) * radii[i])
+                     for k in range(verts)])
+    for lo, hi in zip(rows, rows[1:]):
+        for k in range(verts):
+            j = (k + 1) % verts
+            bm.faces.new((lo[k], lo[j], hi[j], hi[k]))
+    if cap:
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("sweep", me)
+    bpy.context.collection.objects.link(o)
+    return _finish_prim(o, material)
+
+
+def spiral(c, r, turns, thick, material, u=(1, 0, 0), v=(0, 1, 0), start=0.0, steps=18, verts=6, flip=1):
+    """A carved volute in the plane u, v: outer end at angle start, winding in to the eye."""
+    c, u, v = Vector(c), Vector(u), Vector(v)
+    pts, rad = [], []
+    for i in range(steps + 1):
+        t = i / steps
+        a = start + flip * turns * 2 * math.pi * t
+        rr = r * (1 - 0.82 * t)
+        pts.append(tuple(c + u * (math.cos(a) * rr) + v * (math.sin(a) * rr)))
+        rad.append(thick * (1 - 0.45 * t))
+    return [sweep(pts, rad, material, verts), ellip(tuple(c), (thick * 1.5,) * 3, material, 8, 5)]
+
+
+def rescale(o, k):
+    """Divide a finished piece's Unity x, y, z by k (parts modelled in metres, used as unit boxes)."""
+    for vtx in o.data.vertices:
+        vtx.co.x /= k[0]
+        vtx.co.y /= k[2]
+        vtx.co.z /= k[1]
+    return o
 
 
 PIECES = []
@@ -194,6 +289,9 @@ def piece(name, parts, smooth_angle=40.0):
         bpy.ops.object.join()
     o = bpy.context.object
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    # No UVs: the planked and sail textures are for meshes built in code; kit parts take a texture's plain corner.
+    while o.data.uv_layers:
+        o.data.uv_layers.remove(o.data.uv_layers[0])
     o.name = name
     o.data.name = name
     try:

@@ -55,6 +55,7 @@ namespace Naval
         static readonly List<Vector2> suv = new List<Vector2>();
         static readonly List<Color> scol = new List<Color>();
         static readonly List<int> stri = new List<int>();
+        static int[] remap = new int[1024];
 
         /// <summary>
         /// Merge every static <see cref="MeshRenderer"/> under <paramref name="root"/> into renderers on a new child.
@@ -93,23 +94,30 @@ namespace Naval
                     if (mat == null) continue;
                     var key = new Key { mat = mat, shadows = shadows };
                     if (!groups.TryGetValue(key, out var g)) { g = new Group(); groups[key] = g; order.Add(key); }
-                    int baseV = g.v.Count;
-                    for (int i = 0; i < sv.Count; i++)
+                    // Only the vertices this submesh uses: a kit part has several materials, and copying all of its
+                    // vertices into each one made a ship's mesh several times bigger than its triangles needed.
+                    if (remap.Length < sv.Count) remap = new int[Mathf.NextPowerOfTwo(sv.Count)];
+                    System.Array.Clear(remap, 0, sv.Count);
+                    bool hasN = sn.Count == sv.Count, hasUV = suv.Count == sv.Count, hasCol = scol.Count == sv.Count;
+                    int At(int i)
                     {
+                        if (remap[i] > 0) return remap[i] - 1;
                         g.v.Add(m.MultiplyPoint3x4(sv[i]));
-                        g.n.Add(sn.Count == sv.Count ? nm.MultiplyVector(sn[i]).normalized : Vector3.up);
-                        g.uv.Add(suv.Count == sv.Count ? suv[i] : Vector2.zero);
-                        g.col.Add(scol.Count == sv.Count ? scol[i] : Color.white);
+                        g.n.Add(hasN ? nm.MultiplyVector(sn[i]).normalized : Vector3.up);
+                        g.uv.Add(hasUV ? suv[i] : Vector2.zero);
+                        g.col.Add(hasCol ? scol[i] : Color.white);
+                        remap[i] = g.v.Count;
+                        return g.v.Count - 1;
                     }
-                    if (scol.Count == sv.Count) g.anyColor = true;
+                    if (hasCol) g.anyColor = true;
                     mesh.GetTriangles(stri, s);
                     for (int i = 0; i + 2 < stri.Count; i += 3)
                     {
-                        g.tris.Add(baseV + stri[i]);
-                        g.tris.Add(baseV + (flip ? stri[i + 2] : stri[i + 1]));
-                        g.tris.Add(baseV + (flip ? stri[i + 1] : stri[i + 2]));
+                        int a = At(stri[i]), b = At(stri[i + 1]), c = At(stri[i + 2]);
+                        g.tris.Add(a);
+                        g.tris.Add(flip ? c : b);
+                        g.tris.Add(flip ? b : c);
                     }
-                    // Vertices of submeshes not in this group are carried along unused; ships' parts are tiny.
                 }
                 done.Add(mr);
             }
