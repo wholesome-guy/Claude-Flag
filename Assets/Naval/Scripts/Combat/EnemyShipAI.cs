@@ -546,7 +546,7 @@ namespace Naval
             float best = 180f;
             foreach (var o in All)
             {
-                if (o == this || o.navy != navy || o.health.IsDead || o.uid > uid) continue;
+                if (o == this || o == null || o.health == null || o.navy != navy || o.health.IsDead || o.uid > uid) continue;   // a ship still being set up has no health yet
                 float d = Vector3.Distance(o.transform.position, pos);
                 if (d < best) { best = d; leader = o; }
             }

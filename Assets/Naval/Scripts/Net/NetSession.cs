@@ -48,6 +48,11 @@ namespace Naval
         public static NetSession Instance { get; private set; }
         public const ushort DefaultPort = 7777;
         public const int MaxPlayers = 4;
+        /// <summary>
+        /// Bump whenever a message's layout changes. A crewmate on another build would misread the host's messages
+        /// (and could be left in the haven when the host sails), so the host turns them away with a clear reason.
+        /// </summary>
+        public const int Protocol = 22;
         const string Channel = "naval";
         const int SnapshotBatch = 24;
 
@@ -361,7 +366,8 @@ namespace Naval
             if (wasOnline) ReloadScene();
         }
 
-        void SaveName()
+        /// <summary>Tidy the name and keep it: the title screen's box sets it, rooms and the leaderboard use it.</summary>
+        public void SaveName()
         {
             if (string.IsNullOrWhiteSpace(playerName)) playerName = "Captain";
             playerName = playerName.Trim();
@@ -387,7 +393,8 @@ namespace Naval
             connected = true;
             Status = $"Connected to {address}";
             lastEquip = string.Join(",", Trinkets.Effective());
-            SendToHost(Pack(Msg.Hello, w => { w.Write(playerName); w.Write(lastEquip); }));
+            SendToHost(Pack(Msg.Hello, w => { w.Write(playerName); w.Write(lastEquip); w.Write(Protocol); }));
+            Debug.Log($"[Net] connected to {address}, said hello as {playerName}");
         }
 
         void OnDisconnected(ulong client)
@@ -811,9 +818,14 @@ namespace Naval
                 {
                     string name = r.ReadString();
                     string equip = r.ReadString();
-                    if ((run && run.Phase != RunPhase.Haven) || Roster.Count >= MaxPlayers)
+                    // Builds before the protocol number sent none.
+                    int protocol = r.BaseStream.Position < r.BaseStream.Length ? r.ReadInt32() : 0;
+                    Debug.Log($"[Net] hello from {name} (client {sender}, protocol {protocol})");
+                    if (protocol != Protocol || (run && run.Phase != RunPhase.Haven) || Roster.Count >= MaxPlayers)
                     {
-                        string why = Roster.Count >= MaxPlayers ? "the crew is full" : "they've already set sail";
+                        string why = protocol != Protocol ? "you're on a different version of the game: both captains need the same build"
+                            : Roster.Count >= MaxPlayers ? "the crew is full" : "they've already set sail";
+                        Debug.Log($"[Net] refused {name}: {why}");
                         SendTo(sender, Pack(Msg.Refused, w => w.Write(why)));
                         StartCoroutine(DisconnectSoon(sender));
                         return;
@@ -939,20 +951,32 @@ namespace Naval
                     Vector3 dir = NetIO.ReadV3(r);
                     var entry = (RunDirector.StartEntry)r.ReadByte();
                     int n = r.ReadByte();
+                    Debug.Log($"[Net] host set sail ({n} captains, run {(run ? run.Phase.ToString() : "missing")})");
                     Vector3 myStart = Captain.Local ? Captain.Local.transform.position : Vector3.zero;
-                    for (int i = 0; i < n; i++)
+                    try
                     {
-                        var id = NetId.Get(r.ReadInt32());
-                        string equip = r.ReadString();
-                        Vector3 start = NetIO.ReadV3(r);
-                        var c = id ? id.GetComponent<Captain>() : null;
-                        if (c == null) continue;
-                        if (c.IsLocal) myStart = start;
-                        if (equip.Length > 0) Trinkets.ApplyList(equip.Split(','), c.loadout);
-                        c.ApplyLoadout(c.Builder.IsBuilt, true);
-                        if (!c.IsLocal) c.Ship.controlsEnabled = true;
+                        for (int i = 0; i < n; i++)
+                        {
+                            int netId = r.ReadInt32();
+                            string equip = r.ReadString();
+                            Vector3 start = NetIO.ReadV3(r);
+                            var id = NetId.Get(netId);
+                            var c = id ? id.GetComponent<Captain>() : null;
+                            if (c == null) { Debug.LogWarning($"[Net] sail: no captain {netId} here"); continue; }
+                            if (c.IsLocal) myStart = start;
+                            try
+                            {
+                                if (equip.Length > 0) Trinkets.ApplyList(equip.Split(','), c.loadout);
+                                c.ApplyLoadout(c.Builder.IsBuilt, true);
+                            }
+                            catch (Exception e) { Debug.LogWarning($"[Net] sail: fitting out {c.displayName} failed: {e}"); }
+                            if (!c.IsLocal) c.Ship.controlsEnabled = true;
+                        }
                     }
+                    catch (Exception e) { Debug.LogWarning($"[Net] sail: bad captain list: {e}"); }
+                    // Whatever went wrong above, this crewmate leaves the haven with the host.
                     if (run) run.ClientSailed(dir, myStart, entry);
+                    else Debug.LogWarning("[Net] sail: no run here to start");
                     break;
                 }
                 case Msg.Spawn:
@@ -1067,6 +1091,7 @@ namespace Naval
                     break;
                 case Msg.Refused:
                     Status = "Refused: " + r.ReadString();
+                    Debug.Log($"[Net] {Status}");
                     break;
             }
         }

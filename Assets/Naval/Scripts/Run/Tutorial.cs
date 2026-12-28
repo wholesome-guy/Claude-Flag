@@ -6,9 +6,11 @@ namespace Naval
 {
     /// <summary>
     /// A single short guided run, started from the title screen or the haven. It sets sail straight away
-    /// on a shortened, gentle voyage. Harmless practice hulks turn up for the swivel and mortar lessons;
-    /// the convoy (two ships) only arrives once the guns have been taught. Then one hunter that locks
-    /// the haven until it's sunk, then the haven. No roaming packs.
+    /// on a shortened, gentle voyage over a flat, calm sea: clear skies, no whirlpools, tornadoes or rogue
+    /// waves, no rocks, wrecks or islands, and a see-through blue border around the practice waters.
+    /// Harmless practice hulks turn up for the swivel and mortar lessons; each gun is fired three times.
+    /// Two small warships only arrive once the guns have been taught. Then one hunter that locks the
+    /// haven until it's sunk, then the haven. No roaming packs and no merchants.
     /// Each step pauses the game and shows the controls as keyboard and mouse pictures with a two-word
     /// title; pressing the key (or clicking) resumes, and the player does it for real while a small
     /// reminder stays on screen. Very little reading. Single-player only.
@@ -35,13 +37,22 @@ namespace Naval
             run.chainLength = 1;          // one target, then only the haven
             run.maxPursuers = 1;
             run.pursuitDelay = 6f;        // the hunter turns up soon after the convoy sinks
-            run.forcedEncounter = (int)Encounter.Convoy;
+            run.forcedEncounter = (int)Encounter.Fleet;   // two small warships (the gentle fleet)
             run.gentle = true;
             run.holdEncounter = true;     // the convoy waits until the guns have been taught
             // The tutorial teaches every gun, so the starting sloop gets a swivel and a mortar fitted
             // (SetSail rebuilds the ship from the loadout).
             foreach (var c in Captain.All)
                 if (c.IsLocal) { c.loadout.swivels = true; c.loadout.mortar = true; }
+            // Clear skies on a flat sea, nothing from the weather to dodge. The scene reloads when the tutorial ends.
+            var weather = WeatherDirector.Instance;
+            if (weather)
+            {
+                weather.randomWeather = false;
+                weather.hazards = false;
+                weather.calmSea = true;
+                weather.SetWeather(Weather.Clear, false);
+            }
             run.gameObject.AddComponent<Tutorial>();
             run.SetSail();
         }
@@ -74,13 +85,20 @@ namespace Naval
             public Func<bool> ready;
             /// <summary>Runs when the step's card opens (spawn what the step needs).</summary>
             public Action onShow;
+            /// <summary>Shots fired so far in a three-shot step, shown as "1 / 3" on the reminder.</summary>
+            public Func<int> count;
         }
 
         Step[] steps;
         int index;
         bool paused, started;
         float pausedAt, held, stepStart, doneAt = -1f;
-        bool firedSinceStep;
+        /// <summary>Hand shots per weapon when the step began: each gun is fired three times.</summary>
+        int broadsidesAt, swivelsAt, mortarsAt;
+        const int ShotsPerGun = 3;
+        int Broadsides => guns != null ? guns.HandBroadsides - broadsidesAt : 0;
+        int Swivels => guns != null ? guns.HandSwivels - swivelsAt : 0;
+        int Mortars => guns != null ? guns.HandMortars - mortarsAt : 0;
         Captain me;
         ShipWeapons guns;
         SailingSkill skill;
@@ -91,33 +109,17 @@ namespace Naval
         float tipUntil;
         bool tipCards, tipCargo;
 
-        // Practice hulks for the swivel and mortar lessons, and whether each gun has hit one.
+        // Practice hulks for the swivel and mortar lessons.
         readonly System.Collections.Generic.List<Health> dummies = new();
-        bool swivelHit, mortarHit;
-        float lastSwivelAim = -99f;
 
         bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
         bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
-        /// <summary>A mortar shell fired by hand since this step began.</summary>
-        bool MortarFired => guns != null && guns.LastHandMortar > stepStart;
         /// <summary>In any aim view (spyglass included): the next card waits until the player lets go.</summary>
         bool AnyAiming => guns != null && (guns.Aiming || guns.MortarAiming || guns.SwivelAiming);
 
-        void OnEnable() { FX.Fired += OnFired; Health.AnyDamaged += OnDamaged; }
-
         void OnDisable()
         {
-            FX.Fired -= OnFired;
-            Health.AnyDamaged -= OnDamaged;
             if (paused) Resume();
-        }
-
-        void OnDamaged(Health victim, float amount, Vector3 point, Health source)
-        {
-            if (me == null || source != me.Health || !dummies.Contains(victim)) return;
-            if (Time.time - lastSwivelAim < 1.5f) swivelHit = true;
-            // Only a shell the player lobbed counts: a crew gun hitting the hulk while Q is held used to finish it.
-            if (MortarFired && Time.time - guns.LastHandMortar < 7f) mortarHit = true;
         }
 
         /// <summary>Make sure there are practice hulks ahead of the ship: one off each bow.</summary>
@@ -133,14 +135,11 @@ namespace Naval
             dummies.Add(run.SpawnDummy(p + f * 190f - r * 45f, -r));
         }
 
-        void OnFired(Vector3 pos, Vector3 dir)
-        {
-            if (me != null && (pos - me.transform.position).sqrMagnitude < 45f * 45f) firedSinceStep = true;
-        }
-
         void Start()
         {
             var run = RunDirector.Instance;
+            // The practice waters: from the start, past the target, round to where the haven opens.
+            if (run != null) TutorialBorder.Create(Ballistics.FlatVec(run.TargetPoint) * 0.5f, 1300f);
             steps = new[]
             {
                 new Step { title = "RAISE SAILS", hint = "W more sail  ·  S less", icon = Icon.Keys, lit = new[] { "W", "S" },
@@ -149,15 +148,19 @@ namespace Naval
                     go = new[] { Key.A, Key.D, Key.LeftArrow, Key.RightArrow }, doing = () => Mathf.Abs(me.Ship.Rudder) > 0.4f },
                 new Step { title = "AIM", hint = "look to a side, hold right click", icon = Icon.Mouse, rightClick = true, hold = 0.8f,
                     doing = () => guns != null && guns.Aiming },
-                new Step { title = "FIRE", hint = "aim, then left click", icon = Icon.Mouse, leftClick = true, rightClick = true,
-                    doing = () => firedSinceStep },
-                new Step { title = "SWIVEL GUN", hint = "hit the practice target: hold F to lock on, click to fire", icon = Icon.Keys, lit = new[] { "F" },
-                    go = new[] { Key.F }, onShow = () => { swivelHit = false; EnsureDummies(); }, doing = () => swivelHit || StepTimedOut, skip = () => !HasSwivel },
-                new Step { title = "MORTAR", hint = "hold Q, put the ring on a target, click to lob", icon = Icon.Keys, lit = new[] { "Q" },
-                    go = new[] { Key.Q }, onShow = () => { mortarHit = false; EnsureDummies(); }, doing = () => mortarHit || (MortarFired && Time.time - guns.LastHandMortar > 4f) || StepTimedOut, skip = () => !HasMortar },
-                new Step { title = "TRIM", hint = "tap Space when the sails fill", icon = Icon.Space,
-                    go = new[] { Key.Space }, doing = () => skill != null && skill.LastTrimTime > stepStart },
-                new Step { title = "SINK THE CONVOY", hint = "two ships - follow the gold marker", icon = Icon.Target,
+                new Step { title = "FIRE", hint = "aim, then left click - fire 3 broadsides", icon = Icon.Mouse, leftClick = true, rightClick = true,
+                    doing = () => Broadsides >= ShotsPerGun, count = () => Broadsides },
+                new Step { title = "SWIVEL GUN", hint = "hold F to lock on a practice target, click to fire - 3 shots", icon = Icon.Keys, lit = new[] { "F" },
+                    go = new[] { Key.F }, onShow = EnsureDummies, doing = () => Swivels >= ShotsPerGun || StepTimedOut,
+                    count = () => Swivels, skip = () => !HasSwivel },
+                new Step { title = "MORTAR", hint = "hold Q, put the ring on a target, click to lob - 3 shells", icon = Icon.Keys, lit = new[] { "Q" },
+                    go = new[] { Key.Q }, onShow = EnsureDummies,
+                    doing = () => (Mortars >= ShotsPerGun && Time.time - guns.LastHandMortar > 3f) || StepTimedOut, count = () => Mortars, skip = () => !HasMortar },
+                // The golden wind: each gust swells the sails and the wind streaks round the ship turn gold at its
+                // peak. Space then is a perfect trim (double speed); too early or late is weaker, a slack sail luffs.
+                new Step { title = "GOLDEN WIND", hint = "wait for the wind to turn GOLD, then tap Space: double speed", icon = Icon.Space,
+                    go = new[] { Key.Space }, doing = () => skill != null && skill.LastTrimTime > stepStart && (skill.LastTrimResult == "PERFECT" || StepTimedOut) },
+                new Step { title = "SINK THE WARSHIPS", hint = "two ships - follow the gold marker", icon = Icon.Target,
                     onShow = () => run.ReleaseEncounter(me.transform.position, me.transform.forward),
                     doing = () => run.MissionsCompleted >= 1 },
                 new Step { title = "HUNTERS!", hint = "they lock the haven - sink them", icon = Icon.Hunter,
@@ -188,8 +191,8 @@ namespace Naval
             UpgradeDirector.ApplyTimeScale(1f);
             GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             stepStart = Time.time;
-            firedSinceStep = false;
             held = 0f;
+            if (guns != null) { broadsidesAt = guns.HandBroadsides; swivelsAt = guns.HandSwivels; mortarsAt = guns.HandMortars; }
         }
 
         void Update()
@@ -207,13 +210,10 @@ namespace Naval
             var up = UpgradeDirector.Instance;
             bool choosing = up != null && up.Choosing;
 
-            if (guns != null)
-            {
-                if (guns.SwivelAiming) lastSwivelAim = Time.time;
-            }
             if (paused)
             {
-                if (!PauseMenu.Open && Time.unscaledTime - pausedAt > 0.5f && GoPressed(steps[index])) Resume();
+                // A beat to read the card before it can be closed (the tutorial runs at an unhurried pace).
+                if (!PauseMenu.Open && Time.unscaledTime - pausedAt > 1.2f && GoPressed(steps[index])) Resume();
                 return;
             }
             if (index >= steps.Length) return;
@@ -239,8 +239,8 @@ namespace Naval
                 }
                 else if (s.hold > 0f) held = Mathf.Max(0f, held - Time.deltaTime * 0.5f);
             }
-            // "Nice!" briefly, then the next step's card.
-            else if (Time.time - doneAt > 1f)
+            // "Nice!" for a moment, then the next step's card.
+            else if (Time.time - doneAt > 2.5f)
             {
                 index++;
                 held = 0f;
@@ -336,7 +336,7 @@ namespace Naval
             float W = size.x;
             bool done = doneAt > 0f;
             float iconW = s.icon == Icon.Keys ? s.lit.Length * 34f - 6f : s.icon == Icon.Space ? 80f : 30f;
-            string label = done ? "NICE!" : s.title;
+            string label = done ? "NICE!" : s.count != null ? $"{s.title}   {Mathf.Min(s.count(), ShotsPerGun)} / {ShotsPerGun}" : s.title;
             float textW = UIKit.TextWidth(label, 16, true);
             float w = iconW + textW + 52f;
             // Under whatever the HUD stacks at the top centre (upgrade timer, hunters pill, objective).

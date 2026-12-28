@@ -546,7 +546,15 @@ namespace Naval
             s.cam.cullingMask = 1 << Layer;
             s.cam.allowHDR = false;
             s.cam.depth = -50f;
-            s.rt = new RenderTexture(680, 544, 24, RenderTextureFormat.ARGB32) { name = "Results Crate", antiAliasing = 4 };
+            // Playtest 28 Dec: the game crashed here on a Snapdragon laptop (Adreno GPU, 128 MB of its own memory,
+            // running the x64 build under emulation). A multisampled render target is the riskiest thing in this
+            // scene for a weak or emulated driver, so only GPUs with real memory of their own get MSAA, and only
+            // as much as they say they support.
+            var desc = new RenderTextureDescriptor(680, 544, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+            int aa = SystemInfo.graphicsMemorySize >= 1024 ? SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc) : 1;
+            desc.msaaSamples = Mathf.Clamp(aa, 1, 4);
+            s.rt = new RenderTexture(desc) { name = "Results Crate" };
+            if (!s.rt.Create()) Debug.LogWarning($"[Results] crate render texture failed ({desc.msaaSamples}x MSAA)");
             s.cam.targetTexture = s.rt;
 
             SetLayer(s.root.transform);

@@ -101,6 +101,10 @@ namespace Naval
         public bool MortarAiming { get; private set; }
         /// <summary>When the player last lobbed a mortar shell by hand (Q + click); the tutorial waits for one.</summary>
         public float LastHandMortar { get; private set; } = -99f;
+        /// <summary>Shots the player fired by hand, per weapon (the tutorial asks for three of each).</summary>
+        public int HandBroadsides { get; private set; }
+        public int HandSwivels { get; private set; }
+        public int HandMortars { get; private set; }
         public bool SwivelAiming { get; private set; }
         public Vector3 MortarPoint { get; private set; }
         public Health SwivelTarget { get; private set; }
@@ -243,13 +247,14 @@ namespace Naval
 
             if (fire && MortarAiming)
             {
-                if (Time.time >= nextMortar) { LastHandMortar = Time.time; StartCoroutine(FireMortar(MortarPoint)); }
+                if (Time.time >= nextMortar) { LastHandMortar = Time.time; HandMortars++; StartCoroutine(FireMortar(MortarPoint)); }
             }
             else if (fire && SwivelAiming)
             {
                 if (SwivelInRange && Time.time >= nextSwivel)
                 {
                     nextSwivel = Time.time + swivelReload;
+                    HandSwivels++;
                     FireSwivel(SwivelTarget);
                 }
             }
@@ -259,10 +264,10 @@ namespace Naval
                 switch (Zone)
                 {
                     case AimZone.Left:
-                        if (Time.time >= nextLeft && builder.LeftCannons.Count > 0) { nextLeft = Time.time + broadsideReload; StartCoroutine(FireBroadside(builder.LeftCannons)); }
+                        if (Time.time >= nextLeft && builder.LeftCannons.Count > 0) { nextLeft = Time.time + broadsideReload; HandBroadsides++; StartCoroutine(FireBroadside(builder.LeftCannons)); }
                         break;
                     case AimZone.Right:
-                        if (Time.time >= nextRight && builder.RightCannons.Count > 0) { nextRight = Time.time + broadsideReload; StartCoroutine(FireBroadside(builder.RightCannons)); }
+                        if (Time.time >= nextRight && builder.RightCannons.Count > 0) { nextRight = Time.time + broadsideReload; HandBroadsides++; StartCoroutine(FireBroadside(builder.RightCannons)); }
                         break;
                     case AimZone.Front:
                         if (Time.time >= nextChase && builder.ChaseCannons.Count > 0) { nextChase = Time.time + chaseReload; StartCoroutine(FireChase()); }

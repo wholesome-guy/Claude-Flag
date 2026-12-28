@@ -29,6 +29,8 @@ namespace Naval
         public bool randomWeather = true;
         [Tooltip("Off: no whirlpools, rogue waves or tornadoes (the model library's calm stage).")]
         public bool hazards = true;
+        [Tooltip("A flat sea with no waves at all (the tutorial).")]
+        public bool calmSea;
         [Tooltip("Hold the time of day where it is (the model library).")]
         public bool freezeClock;
 
@@ -313,7 +315,7 @@ namespace Naval
         void Apply()
         {
             var waves = OceanWaves.Instance;
-            if (waves) { waves.wavesEnabled = true; waves.waveScale = cur.waves; }
+            if (waves) { waves.wavesEnabled = !calmSea; waves.waveScale = cur.waves; }
 
             float day = dayFactor;
             if (sun)

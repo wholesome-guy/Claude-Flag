@@ -60,6 +60,8 @@ namespace Naval
             // The haven and results screens have the screen to themselves.
             var run = RunDirector.Instance;
             if (run != null && (run.Phase == RunPhase.Haven || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)) return;
+            // Behind RunHUD (a higher depth draws first): the ship card stays under the level-up cards and stats.
+            GUI.depth = 1;
             var size = UIKit.Begin();
             float W = size.x, H = size.y;
 

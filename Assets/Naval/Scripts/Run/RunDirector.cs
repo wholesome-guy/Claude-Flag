@@ -703,6 +703,7 @@ namespace Naval
 
         void BuildRoute(Vector3 from, Vector3 dir, float distance)
         {
+            if (Tutorial.Active) return;   // open water only: no rocks, reefs, wrecks or islands to learn around
             Vector3 perp = Vector3.Cross(Vector3.up, dir);
             int n = 0;
             for (float d = 260f; d < distance - raidRadius * 0.6f; d += featureSpacing * Random.Range(0.7f, 1.3f), n++)
@@ -811,6 +812,11 @@ namespace Naval
                     SpawnShip(Navy.Merchant, ShipSize.Medium, t + new Vector3(50f, 0f, 30f), t, 140f, 3, true);
                     SpawnShip(Navy.Merchant, ShipSize.Small, t + new Vector3(-50f, 0f, 20f), t, 140f, 2, true);
                     SpawnTargetGroup(EnemyNavy, budget, t, t + new Vector3(0f, 0f, -90f), true, ShipSize.Large, 160f, 1, 1, 95f);
+                    break;
+                case Encounter.Fleet when gentle:
+                    // The tutorial: two small warships, no merchants. Their loot teaches cargo.
+                    SpawnShip(EnemyNavy, ShipSize.Small, t, t, 150f, 2, true, target: true);
+                    SpawnShip(EnemyNavy, ShipSize.Small, t + new Vector3(60f, 0f, -70f), t, 150f, 2, true, target: true);
                     break;
                 case Encounter.Fleet:
                     // Later on the fleet is led by its nation's great galleon (when the budget runs to one).
@@ -978,7 +984,7 @@ namespace Naval
         public Health SpawnDummy(Vector3 pos, Vector3 facing)
         {
             var rot = Quaternion.LookRotation(Flat(facing).sqrMagnitude > 0.01f ? Flat(facing) : Vector3.forward);
-            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, Navy.Merchant, ShipSize.Small);
+            var go = NetWorld.Enemy(new Vector3(pos.x, 0f, pos.z), rot, EnemyNavy, ShipSize.Small);
             go.transform.SetParent(world, true);
             go.name = "Practice Target";
             go.GetComponent<EnemyShipAI>().dummy = true;
@@ -1422,6 +1428,15 @@ namespace Naval
             NearestPursuer = np ? np.transform : null;
 
             // Leaving the haven comes with the Sail message, the end with the Results message.
+            // Backstop: if the host is at sea and we're still in the haven, the Sail message never took effect here
+            // (lost, or it failed part way). Sail anyway, from where we are, toward the first target.
+            if (Phase == RunPhase.Haven && (phase == RunPhase.Outbound || phase == RunPhase.Raid))
+            {
+                Debug.LogWarning("[Net] the host is at sea but we're still in the haven: sailing without the Sail message");
+                var me = Captain.Local;
+                Vector3 from = me ? me.transform.position : Vector3.zero;
+                ClientSailed(Ballistics.Flat(TargetPoint - from), from, StartEntry.Normal);
+            }
             bool ended = Phase == RunPhase.Won || Phase == RunPhase.Lost;
             if (Phase != RunPhase.Haven && !ended && (phase == RunPhase.Outbound || phase == RunPhase.Raid)) Phase = phase;
             if (Phase != RunPhase.Haven && world)

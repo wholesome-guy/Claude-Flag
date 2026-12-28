@@ -320,17 +320,6 @@ namespace Naval
             }
         }
 
-        /// <summary>The record line under the title menu: the most kills in one run, who and how long.</summary>
-        public static void DrawRecord(Rect r)
-        {
-            Refresh(Kills, 120f);
-            if (Kills.Top.Count == 0) return;
-            var best = Kills.Top[0];
-            UIKit.Text(new Rect(r.x, r.y, r.width, 16f), "HIGHEST KILLS", 11, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 18f, r.width, 30f), Kills.Show(best.score), 26, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            UIKit.Text(new Rect(r.x, r.y + 50f, r.width, 18f), UIKit.Fit($"{best.name}  ·  {Clock(best.seconds)}", 13, r.width), 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
-        }
-
         // The notice: over the results screen, top centre, for a few seconds.
         void OnGUI()
         {
