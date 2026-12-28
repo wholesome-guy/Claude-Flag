@@ -216,7 +216,7 @@ namespace Naval
             // The battery is picked when you start aiming and stays locked until you let go of RMB,
             // so swinging the camera while aiming never switches guns.
             // You can only aim a battery the ship actually has (no chase guns = nothing to aim forward).
-            bool wantAim = mouse.rightButton.isPressed || debugAlwaysAim;
+            bool wantAim = (mouse.rightButton.isPressed && Tutorial.Allows(Tutorial.Control.Aim)) || debugAlwaysAim;
             if (!wantAim || !Aiming) Zone = ComputeZone();
             Aiming = wantAim && HasBattery(Zone);
             // A gun the crew mans is theirs while they have something to shoot at: you can't aim it then
@@ -225,9 +225,9 @@ namespace Naval
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
-            MortarAiming = kb.qKey.isPressed && builder.Mortar != null;
+            MortarAiming = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
             if (MortarAiming && CrewBusyMortar()) { MortarAiming = false; SayCrew("mortar"); }
-            SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0;
+            SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
             if (SwivelAiming && CrewBusySwivel()) { SwivelAiming = false; SayCrew("swivel gun"); }
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
@@ -241,9 +241,9 @@ namespace Naval
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 cam.spyglassFov = Mathf.Lerp(36f, 11f, Mathf.InverseLerp(mortarMinRange, mortarMaxRange, d));
             }
-            if (kb.rKey.wasPressedThisFrame) CycleBarrel();
+            if (kb.rKey.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Other)) CycleBarrel();
             UpdateAimView();
-            bool fire = canFire && mouse.leftButton.wasPressedThisFrame;
+            bool fire = canFire && mouse.leftButton.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Fire);
 
             if (fire && MortarAiming)
             {
@@ -552,6 +552,7 @@ namespace Naval
         void AutoFire()
         {
             if (!(autoBroadside || autoChase || autoSwivel || autoMortar) || Submerged) return;
+            if (!Tutorial.Allows(Tutorial.Control.CrewGuns)) return;   // the gun lessons are the player's own
             Vector3 pos = transform.position;
             Vector3 fwd = Ballistics.Flat(transform.forward);
 

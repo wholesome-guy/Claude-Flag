@@ -9,6 +9,11 @@ namespace Naval
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
         void Awake() => useGUILayout = false;
 
+        /// <summary>The local player's HUD (the level-up screen draws the ship card under its tint).</summary>
+        public static NavalHUD Instance { get; private set; }
+        void OnEnable() => Instance = this;
+        void OnDisable() { if (Instance == this) Instance = null; }
+
         public ShipController player;
 
         ShipWeapons weapons;
@@ -70,7 +75,10 @@ namespace Naval
             if (cam && !menu) { DrawEnemyBars(); DrawSwivelLock(); DrawMark(); }
             if (weapons) DrawSpyglass(W, H);
             if (weapons && !(weapons.MortarAiming) && !menu) DrawCrosshair(W, H);
-            DrawShipCard(H);
+            // While a level-up is open the cards screen draws the ship card itself, under its dark tint (like the
+            // XP gauge), so the card never sits bright on top of the stats panel.
+            var up = UpgradeDirector.Instance;
+            if (up == null || !up.Choosing) DrawShipCard(H);
 
             if (run == null)
                 UIKit.Pill(W - 16, 16, $"Ships sunk: {EnemyShipAI.Sunk}", UIKit.Ink, UIKit.Cream, 14, true);
@@ -282,6 +290,12 @@ namespace Naval
         /// the mortar amidships, swivels at the four corners, barrels at the stern), and fills up as it reloads;
         /// the one you'd fire now is ringed in gold. Hull numbers and sail setting underneath.
         /// </summary>
+        /// <summary>The level-up screen: the ship card, drawn before (so under) its tint and stats panel.</summary>
+        public void DrawShipCardUnderMenu(float H)
+        {
+            if (player != null && health != null) DrawShipCard(H);
+        }
+
         void DrawShipCard(float H)
         {
             EnsureHullTextures();

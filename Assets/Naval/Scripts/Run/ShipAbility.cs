@@ -80,7 +80,7 @@ namespace Naval
             if (!Has || captain.IsSunk || DramaticEntry.Active) return;
 
             var kb = Keyboard.current;
-            if (kb == null || GameUI.Blocking) return;
+            if (kb == null || GameUI.Blocking || !Tutorial.Allows(Tutorial.Control.Other)) return;
             var list = Held();
             if (list.Count == 0) return;
             if (!list.Contains(picked)) picked = list[0];

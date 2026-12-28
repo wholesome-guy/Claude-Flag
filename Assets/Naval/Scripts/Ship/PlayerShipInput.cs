@@ -46,15 +46,17 @@ namespace Naval
             if (kb == null || !ship.controlsEnabled) return;
 
             // Tap W/S to step the sails; hold to keep stepping until full sail / furled.
-            bool up = kb.wKey.isPressed || kb.upArrowKey.isPressed;
-            bool down = kb.sKey.isPressed || kb.downArrowKey.isPressed;
-            if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) { StepSail(1); nextRepeat = Time.time + sailRepeatDelay; }
-            else if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) { StepSail(-1); nextRepeat = Time.time + sailRepeatDelay; }
+            // The tutorial lets through only the keys its current step teaches.
+            bool canUp = Tutorial.Allows(Tutorial.Control.SailUp), canDown = Tutorial.Allows(Tutorial.Control.SailDown);
+            bool up = canUp && (kb.wKey.isPressed || kb.upArrowKey.isPressed);
+            bool down = canDown && (kb.sKey.isPressed || kb.downArrowKey.isPressed);
+            if (canUp && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame)) { StepSail(1); nextRepeat = Time.time + sailRepeatDelay; }
+            else if (canDown && (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame)) { StepSail(-1); nextRepeat = Time.time + sailRepeatDelay; }
             else if ((up ^ down) && Time.time >= nextRepeat) { StepSail(up ? 1 : -1); nextRepeat = Time.time + sailRepeatDelay; }
 
             float steer = 0f;
-            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steer -= 1f;
-            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steer += 1f;
+            if ((kb.aKey.isPressed || kb.leftArrowKey.isPressed) && Tutorial.Allows(Tutorial.Control.SteerLeft)) steer -= 1f;
+            if ((kb.dKey.isPressed || kb.rightArrowKey.isPressed) && Tutorial.Allows(Tutorial.Control.SteerRight)) steer += 1f;
             ship.steerInput = steer;
         }
 

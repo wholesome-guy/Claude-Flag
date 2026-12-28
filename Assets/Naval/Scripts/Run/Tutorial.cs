@@ -22,8 +22,22 @@ namespace Naval
 
         public static bool Active { get; private set; }
 
+        /// <summary>What the player can do. Each early step lets through only what it teaches.</summary>
+        [Flags]
+        public enum Control
+        {
+            None = 0, SailUp = 1, SailDown = 2, SteerLeft = 4, SteerRight = 8, Look = 16, Aim = 32, Fire = 64,
+            Swivel = 128, Mortar = 256, Trim = 512, CrewGuns = 1024, Other = 2048,
+            All = ~0,
+        }
+
+        static Control allowed = Control.All;
+
+        /// <summary>Input scripts ask before acting: outside the tutorial everything is allowed.</summary>
+        public static bool Allows(Control c) => !Active || (allowed & c) != 0;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Active = false;
+        static void ResetStatics() { Active = false; allowed = Control.All; }
 
         /// <summary>Start the tutorial voyage from the haven.</summary>
         public static void Begin(RunDirector run)
@@ -61,6 +75,7 @@ namespace Naval
         public static void Quit()
         {
             Active = false;
+            allowed = Control.All;
             UpgradeDirector.ApplyTimeScale(1f);
             RunDirector.Instance?.LocalRestart();
             if (RunHUD.TutorialFromTitle) { RunHUD.TutorialFromTitle = false; RunHUD.ShowTitle(); }
@@ -87,6 +102,14 @@ namespace Naval
             public Action onShow;
             /// <summary>Shots fired so far in a three-shot step, shown as "1 / 3" on the reminder.</summary>
             public Func<int> count;
+            /// <summary>0..1 shown as the bar (a turn or a look); the step is done at 1.</summary>
+            public Func<float> progress;
+            /// <summary>Runs as the step is left (despawn its targets).</summary>
+            public Action onDone;
+            /// <summary>What the step lets the player do (everything once the lessons are over).</summary>
+            public Control allow = Control.All;
+            /// <summary>The ship stays furled and stopped during this step.</summary>
+            public bool anchored;
         }
 
         Step[] steps;
@@ -109,8 +132,14 @@ namespace Naval
         float tipUntil;
         bool tipCards, tipCargo;
 
-        // Practice hulks for the swivel and mortar lessons.
-        readonly System.Collections.Generic.List<Health> dummies = new();
+        // Practice targets: spawned for one lesson each and removed once it's done, so they never pile up.
+        readonly System.Collections.Generic.List<Health> targets = new();
+        Health airTarget;
+        float airBaseY, lowerStart = -1f;
+        const float AirHeight = 14f, LowerTime = 3f;
+        /// <summary>Heading at the start of a turn step, to measure the quarter turn.</summary>
+        float headingAt;
+        ShipCamera shipCam;
 
         bool HasSwivel => me != null && me.Builder != null && me.Builder.Swivels.Count > 0;
         bool HasMortar => me != null && me.Builder != null && me.Builder.Mortar != null;
@@ -122,18 +151,58 @@ namespace Naval
             if (paused) Resume();
         }
 
-        /// <summary>Make sure there are practice hulks ahead of the ship: one off each bow.</summary>
-        void EnsureDummies()
+        Vector3 Fwd { get { var f = me.transform.forward; f.y = 0f; return f.normalized; } }
+        Vector3 Right => Vector3.Cross(Vector3.up, Fwd);
+
+        /// <summary>A practice target at <paramref name="offset"/> (ship frame: x right, z forward), lying
+        /// alongside. Held still (kinematic) and too tough to sink: it only has to be shot at.</summary>
+        Health SpawnTarget(float x, float z)
         {
-            dummies.RemoveAll(h => h == null || h.IsDead);
-            if (dummies.Count >= 2 || me == null) return;
             var run = RunDirector.Instance;
-            Vector3 f = me.transform.forward; f.y = 0f; f.Normalize();
-            Vector3 r = Vector3.Cross(Vector3.up, f);
-            Vector3 p = me.transform.position;
-            if (dummies.Count == 0) dummies.Add(run.SpawnDummy(p + f * 130f + r * 35f, r));
-            dummies.Add(run.SpawnDummy(p + f * 190f - r * 45f, -r));
+            Vector3 p = me.transform.position + Right * x + Fwd * z;
+            var h = run.SpawnDummy(p, Fwd);
+            h.SetMaxHealth(h.maxHealth * 40f, true);
+            var rb = h.GetComponent<Rigidbody>();
+            if (rb) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; }
+            targets.Add(h);
+            return h;
         }
+
+        void ClearTargets()
+        {
+            foreach (var t in targets) if (t) Destroy(t.gameObject);
+            targets.Clear();
+            airTarget = null;
+            lowerStart = -1f;
+        }
+
+        /// <summary>The left target floats above the sea for the first shot (aim up), then sinks to the waterline.</summary>
+        void SpawnAirTarget()
+        {
+            airTarget = SpawnTarget(-110f, 0f);
+            airBaseY = airTarget.transform.position.y;
+            airTarget.transform.position += Vector3.up * AirHeight;
+            lowerStart = -1f;
+        }
+
+        void UpdateAirTarget()
+        {
+            if (airTarget == null) return;
+            float k = lowerStart < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (Time.time - lowerStart) / LowerTime);
+            var p = airTarget.transform.position;
+            p.y = airBaseY + AirHeight * (1f - k);
+            airTarget.transform.position = p;
+            var rb = airTarget.GetComponent<Rigidbody>();
+            if (rb) rb.position = p;
+        }
+
+        /// <summary>Signed degrees the ship has turned since the step began (right is positive).</summary>
+        float Turned => Mathf.DeltaAngle(headingAt, me.transform.eulerAngles.y);
+
+        /// <summary>Signed degrees the camera looks away from the bow (right is positive).</summary>
+        float LookAngle => shipCam != null ? Mathf.DeltaAngle(me.transform.eulerAngles.y, shipCam.Yaw) : 0f;
+
+        const Control Gunnery = Control.Look | Control.Aim | Control.Fire;
 
         void Start()
         {
@@ -142,20 +211,52 @@ namespace Naval
             if (run != null) TutorialBorder.Create(Ballistics.FlatVec(run.TargetPoint) * 0.5f, 1300f);
             steps = new[]
             {
-                new Step { title = "RAISE SAILS", hint = "W more sail  ·  S less", icon = Icon.Keys, lit = new[] { "W", "S" },
-                    go = new[] { Key.W, Key.UpArrow }, doing = () => me.Ship.sailLevel >= me.Ship.MaxSailLevel },
-                new Step { title = "STEER", hint = "turn early - ships are slow", icon = Icon.Keys, lit = new[] { "A", "D" }, hold = 1.5f,
-                    go = new[] { Key.A, Key.D, Key.LeftArrow, Key.RightArrow }, doing = () => Mathf.Abs(me.Ship.Rudder) > 0.4f },
-                new Step { title = "AIM", hint = "look to a side, hold right click", icon = Icon.Mouse, rightClick = true, hold = 0.8f,
-                    doing = () => guns != null && guns.Aiming },
-                new Step { title = "FIRE", hint = "aim, then left click - fire 3 broadsides", icon = Icon.Mouse, leftClick = true, rightClick = true,
-                    doing = () => Broadsides >= ShotsPerGun, count = () => Broadsides },
-                new Step { title = "SWIVEL GUN", hint = "hold F to lock on a practice target, click to fire - 3 shots", icon = Icon.Keys, lit = new[] { "F" },
-                    go = new[] { Key.F }, onShow = EnsureDummies, doing = () => Swivels >= ShotsPerGun || StepTimedOut,
-                    count = () => Swivels, skip = () => !HasSwivel },
-                new Step { title = "MORTAR", hint = "hold Q, put the ring on a target, click to lob - 3 shells", icon = Icon.Keys, lit = new[] { "Q" },
-                    go = new[] { Key.Q }, onShow = EnsureDummies,
-                    doing = () => (Mortars >= ShotsPerGun && Time.time - guns.LastHandMortar > 3f) || StepTimedOut, count = () => Mortars, skip = () => !HasMortar },
+                // Sails: two taps of W to full sail, two of S to furl and stop. From then on the ship stays put
+                // (anchored) until the guns have been taught.
+                new Step { title = "RAISE SAILS", hint = "press W twice: more sail, more speed", icon = Icon.Keys, lit = new[] { "W" },
+                    go = new[] { Key.W, Key.UpArrow }, allow = Control.SailUp,
+                    doing = () => me.Ship.sailLevel >= Mathf.Min(2, me.Ship.MaxSailLevel) },
+                new Step { title = "LOWER SAILS", hint = "press S twice to furl the sails and stop", icon = Icon.Keys, lit = new[] { "S" },
+                    go = new[] { Key.S, Key.DownArrow }, allow = Control.SailDown,
+                    doing = () => me.Ship.sailLevel == 0 && Speed < 0.8f },
+                // Steering: hold A until the ship has made a quarter turn, then D back. The bar is the turn.
+                new Step { title = "STEER LEFT", hint = "hold A to turn the ship to port", icon = Icon.Keys, lit = new[] { "A" },
+                    go = new[] { Key.A, Key.LeftArrow }, allow = Control.SteerLeft, anchored = true,
+                    progress = () => Mathf.Clamp01(-Turned / 90f) },
+                new Step { title = "STEER RIGHT", hint = "hold D to turn back to starboard", icon = Icon.Keys, lit = new[] { "D" },
+                    go = new[] { Key.D, Key.RightArrow }, allow = Control.SteerRight, anchored = true,
+                    progress = () => Mathf.Clamp01(Turned / 90f) },
+                // The camera.
+                new Step { title = "LOOK LEFT", hint = "move the mouse to the left", icon = Icon.Mouse, allow = Control.Look, anchored = true,
+                    progress = () => Mathf.Clamp01(-LookAngle / 75f) },
+                new Step { title = "LOOK RIGHT", hint = "move the mouse to the right", icon = Icon.Mouse, allow = Control.Look, anchored = true,
+                    progress = () => Mathf.Clamp01(LookAngle / 75f) },
+                // Broadsides: a target to starboard at sea level, three shots; then one to port that floats above
+                // the sea for the first shot (aim higher) and comes down to the waterline for the last two (lower).
+                new Step { title = "AIM", hint = "look at the ship on your right and hold right click", icon = Icon.Mouse, rightClick = true, hold = 0.8f,
+                    allow = Gunnery & ~Control.Fire, anchored = true,
+                    onShow = () => { ClearTargets(); SpawnTarget(110f, 0f); }, doing = () => guns != null && guns.Aiming },
+                new Step { title = "FIRE", hint = "aim at the ship on your right, left click - 3 broadsides", icon = Icon.Mouse, leftClick = true, rightClick = true,
+                    allow = Gunnery, anchored = true, doing = () => Broadsides >= ShotsPerGun, count = () => Broadsides, onDone = ClearTargets },
+                new Step { title = "AIM HIGHER", hint = "a target on your left: move the mouse UP to aim higher, then fire", icon = Icon.Mouse, leftClick = true, rightClick = true,
+                    allow = Gunnery, anchored = true, onShow = () => { ClearTargets(); SpawnAirTarget(); },
+                    doing = () => Broadsides >= 1, onDone = () => lowerStart = Time.time },
+                new Step { title = "AIM LOWER", hint = "it's down at the water: move the mouse DOWN to aim lower - 2 broadsides", icon = Icon.Mouse, leftClick = true, rightClick = true,
+                    allow = Gunnery, anchored = true, ready = () => lowerStart >= 0f && Time.time - lowerStart > LowerTime,
+                    doing = () => Broadsides >= 2, count = () => Broadsides + 1, onDone = ClearTargets },
+                // Swivel: two close targets off the bows. Mortar: one far ahead, where only the mortar reaches.
+                new Step { title = "SWIVEL GUN", hint = "hold F to lock on a close target, click to fire - 3 shots", icon = Icon.Keys, lit = new[] { "F" },
+                    go = new[] { Key.F }, allow = Control.Look | Control.Swivel | Control.Fire, anchored = true,
+                    onShow = () => { ClearTargets(); SpawnTarget(32f, 30f); SpawnTarget(-32f, 30f); },
+                    doing = () => Swivels >= ShotsPerGun || StepTimedOut, count = () => Swivels, skip = () => !HasSwivel, onDone = ClearTargets },
+                new Step { title = "MORTAR", hint = "hold Q, put the ring on the far target, click to lob - 3 shells", icon = Icon.Keys, lit = new[] { "Q" },
+                    go = new[] { Key.Q }, allow = Control.Look | Control.Mortar | Control.Fire, anchored = true,
+                    onShow = () => { ClearTargets(); SpawnTarget(0f, 200f); },
+                    doing = () => (Mortars >= ShotsPerGun && Time.time - guns.LastHandMortar > 3f) || StepTimedOut, count = () => Mortars, skip = () => !HasMortar,
+                    onDone = ClearTargets },
+                // Free from here on: everything is allowed.
+                new Step { title = "SET SAIL", hint = "press W to raise the sails again", icon = Icon.Keys, lit = new[] { "W" },
+                    go = new[] { Key.W, Key.UpArrow }, doing = () => me.Ship.sailLevel >= 1 },
                 // The golden wind: each gust swells the sails and the wind streaks round the ship turn gold at its
                 // peak. Space then is a perfect trim (double speed); too early or late is weaker, a slack sail luffs.
                 new Step { title = "GOLDEN WIND", hint = "wait for the wind to turn GOLD, then tap Space: double speed", icon = Icon.Space,
@@ -192,6 +293,7 @@ namespace Naval
             GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             stepStart = Time.time;
             held = 0f;
+            if (me != null) headingAt = me.transform.eulerAngles.y;
             if (guns != null) { broadsidesAt = guns.HandBroadsides; swivelsAt = guns.HandSwivels; mortarsAt = guns.HandMortars; }
         }
 
@@ -205,8 +307,15 @@ namespace Naval
                 if (me == null) return;
                 guns = me.GetComponent<ShipWeapons>();
                 skill = me.GetComponent<SailingSkill>();
+                shipCam = Camera.main ? Camera.main.GetComponent<ShipCamera>() : null;
             }
-            if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { if (paused) Resume(); return; }
+            UpdateAirTarget();
+            // Only what the current step teaches gets through; once the lessons are over, everything does.
+            var cur = index < steps.Length ? steps[index] : null;
+            allowed = cur != null ? cur.allow : Control.All;
+            if (cur != null && cur.anchored) Anchor();
+            else if (cur != null && index <= 1 && me.Ship.sailLevel == 0) Brake();
+            if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) { allowed = Control.All; if (paused) Resume(); return; }
             var up = UpgradeDirector.Instance;
             bool choosing = up != null && up.Choosing;
 
@@ -232,7 +341,12 @@ namespace Naval
             if (doneAt < 0f)
             {
                 var s = steps[index];
-                if (!me.IsSunk && s.doing())
+                if (s.progress != null)
+                {
+                    held = s.progress();
+                    if (!me.IsSunk && held >= 1f) { doneAt = Time.time; Sfx.Play(Sfx.Kind.Sparkle, me.transform.position, 0.6f); }
+                }
+                else if (!me.IsSunk && s.doing())
                 {
                     held += Time.deltaTime;
                     if (held >= s.hold) { doneAt = Time.time; Sfx.Play(Sfx.Kind.Sparkle, me.transform.position, 0.6f); }
@@ -242,6 +356,7 @@ namespace Naval
             // "Nice!" for a moment, then the next step's card.
             else if (Time.time - doneAt > 2.5f)
             {
+                steps[index].onDone?.Invoke();
                 index++;
                 held = 0f;
                 doneAt = -1f;
@@ -250,6 +365,25 @@ namespace Naval
 
             if (!tipCards && choosing) { tipCards = true; Tip("PICK AN UPGRADE", "1", "2", "3"); }
             if (!tipCargo && me.Cargo > 0) { tipCargo = true; Tip("CARGO!  BRING IT HOME FOR TRINKETS"); }
+        }
+
+        float Speed => me != null && me.Ship.Body != null ? Ballistics.FlatVec(me.Ship.Body.linearVelocity).magnitude : 0f;
+
+        /// <summary>The ship's way comes off quickly (furled sails alone take a long time to stop it).</summary>
+        void Brake()
+        {
+            var rb = me.Ship.Body;
+            if (rb == null || rb.isKinematic) return;
+            Vector3 v = rb.linearVelocity;
+            Vector3 flat = Ballistics.FlatVec(v) * Mathf.Exp(-0.9f * Time.deltaTime);
+            rb.linearVelocity = new Vector3(flat.x, v.y, flat.z);
+        }
+
+        /// <summary>Furled and still while the turns, the look round and the guns are taught.</summary>
+        void Anchor()
+        {
+            me.Ship.sailLevel = 0;
+            Brake();
         }
 
         static bool GoPressed(Step s)
@@ -295,7 +429,7 @@ namespace Naval
         {
             var cam = Camera.main;
             if (cam == null) return;
-            foreach (var h in dummies)
+            foreach (var h in targets)
             {
                 if (h == null || h.IsDead) continue;
                 var p = UIKit.WorldToUI(cam, h.transform.position + Vector3.up * 14f);
@@ -347,8 +481,8 @@ namespace Naval
             UIKit.Outline(r, done ? UIKit.WithAlpha(UIKit.Green, 0.7f) : UIKit.Edge, 1.5f, 12f);
             DrawIcon(s, new Rect(r.x + 16, r.y + 7, iconW, 32), false);
             UIKit.Text(new Rect(r.x + 28 + iconW, r.y, textW + 10, r.height), label, 16, done ? UIKit.Green : UIKit.Cream, true);
-            if (s.hold > 0f && !done)
-                UIKit.Bar(new Rect(r.x + 12, r.yMax - 6, r.width - 24, 3), held / s.hold, UIKit.Gold);
+            if ((s.hold > 0f || s.progress != null) && !done)
+                UIKit.Bar(new Rect(r.x + 12, r.yMax - 6, r.width - 24, 3), s.progress != null ? held : held / s.hold, UIKit.Gold);
 
             if (!string.IsNullOrEmpty(tip) && Time.time < tipUntil)
             {

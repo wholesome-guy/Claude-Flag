@@ -729,6 +729,8 @@ namespace Naval
         void DrawCards(UpgradeDirector up, Vector2 size)
         {
             float W = size.x;
+            // The ship card goes under the tint, dimmed like the XP gauge; the stats panel may grow over it.
+            if (NavalHUD.Instance != null) NavalHUD.Instance.DrawShipCardUnderMenu(size.y);
             UIKit.Dim(size, 0.6f);
             int left = up.Chooser ? up.Chooser.PendingLevels : 0;
             int n = up.Offer.Count;
@@ -951,7 +953,13 @@ namespace Naval
             if (UIKit.Button(Next(), "QUIT", false, font)) Application.Quit();
 #endif
 
-            DrawNameBox(W);
+            // First launch: Settings opens once on the User panel so the new captain picks a name.
+            if (!PlayerPrefs.HasKey(NameAskedKey))
+            {
+                PlayerPrefs.SetInt(NameAskedKey, 1);
+                titleSettings = true;
+                DebugPanel.Close();
+            }
 
             float devAge = Time.unscaledTime - DebugPanel.DevModeChangedAt;
             if (devAge < 2.5f)
@@ -972,27 +980,8 @@ namespace Naval
             }
         }
 
-        /// <summary>
-        /// Title, top right: the captain's name. One name for everything: the crew list in a room and the
-        /// leaderboard, solo runs included. Kept as it's typed.
-        /// </summary>
-        void DrawNameBox(float W)
-        {
-            var ns = NetSession.Ensure();
-            const float w = 260f, h = 34f;
-            float x = W - UIKit.Section - w, y = UIKit.Section;
-            // A dark backing so it reads over the bright sky of the showcase.
-            UIKit.Box(new Rect(x - 12f, y - 10f, w + 24f, 20f + h + 32f), UIKit.WithAlpha(UIKit.Ink, 0.72f), 10f);
-            UIKit.Text(new Rect(x, y, w, 16f), "YOUR CAPTAIN'S NAME", 11, UIKit.Muted, true, TextAnchor.MiddleLeft);
-            string typed = Field(new Rect(x, y + 20f, w, h), ns.playerName, 16);
-            if (typed != ns.playerName)
-            {
-                ns.playerName = typed;
-                // Saved as typed (an empty box is only filled in once you leave the title).
-                if (!string.IsNullOrWhiteSpace(typed)) PlayerPrefs.SetString("PirateRun.Name", typed.Trim());
-            }
-            UIKit.Text(new Rect(x, y + 20f + h + 4f, w, 16f), "used for rooms and the leaderboard", 11, UIKit.Muted, false, TextAnchor.MiddleLeft);
-        }
+        /// <summary>Set once Settings has been shown for the captain's name (first launch).</summary>
+        const string NameAskedKey = "PirateRun.NameAsked";
 
         void DrawHaven(RunDirector run, float W, float H)
         {
@@ -1555,7 +1544,7 @@ namespace Naval
     
         // ---------- multiplayer ----------
 
-        GUIStyle fieldStyle;
+        static GUIStyle fieldStyle;
         const string FieldName = "PirateRun.TextField";
         static float typingUntil = -1f;
 
@@ -1566,7 +1555,8 @@ namespace Naval
         /// </summary>
         public static bool Typing => Time.unscaledTime < typingUntil;
 
-        string Field(Rect r, string value, int max)
+        /// <summary>A text box drawn at screen resolution (the haven's join box, Settings > User's name).</summary>
+        public static string Field(Rect r, string value, int max)
         {
             if (fieldStyle == null)
             {
@@ -1601,7 +1591,7 @@ namespace Naval
             if (!Net.Online)
             {
                 bool busy = ns.Busy;
-                // The name is set on the title screen (top right), for rooms and solo runs alike.
+                // The name is set in Settings > User, for rooms and solo runs alike.
                 UIKit.Text(new Rect(r.x, y, 50, 30), "Name", 12, UIKit.Muted);
                 UIKit.Text(new Rect(r.x + 44, y, 170, 30), UIKit.Fit(ns.playerName, 14, 170f, true), 14, UIKit.Cream, true, TextAnchor.MiddleLeft);
                 if (UIKit.Button(new Rect(r.x + 226, y, 150, 30), "HOST ROOM", true, 13, !busy)) ns.HostRoom();

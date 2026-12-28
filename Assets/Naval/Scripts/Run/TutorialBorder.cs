@@ -64,7 +64,21 @@ namespace Naval
             var mr = gameObject.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            mr.sharedMaterial = FX.LineMaterial;   // unlit, alpha-blended, both faces, coloured by the vertices
+            mr.sharedMaterial = BorderMaterial;
+        }
+
+        static Material borderMat;
+        /// <summary>Naval/Border: unlit, alpha-blended, both faces, coloured by the vertices, hidden by whatever is
+        /// in front (AimLine, used before, also drew faintly through sails: a blue line over everything).</summary>
+        static Material BorderMaterial
+        {
+            get
+            {
+                if (borderMat != null) return borderMat;
+                var sh = Shader.Find("Naval/Border");
+                borderMat = sh != null ? new Material(sh) { name = "Tutorial Border" } : FX.LineMaterial;
+                return borderMat;
+            }
         }
 
         /// <summary>Blue, strongest at the waterline and gone at the top.</summary>

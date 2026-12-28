@@ -13,8 +13,6 @@ namespace Naval
     {
         public const float Width = 290f;
         const float RowH = 24f, HeadH = 26f, Pad = 18f;
-        /// <summary>Height of NavalHUD's ship card in the bottom-left corner.</summary>
-        const float ShipCardH = NavalHUD.ShipCardH;
 
         static bool draw;
         static float y, x0, w;
@@ -34,14 +32,15 @@ namespace Naval
             draw = false; y = 0f; x0 = 0f; w = Width - Pad * 2f;
             Body(c, L, P);
             float h = y + Pad * 2f;
-            // Between the kill counter (top left) and the ship card (bottom left) when it fits there; otherwise it
-            // takes the whole height and covers the dimmed ship card. A ship with more traits than even that holds
-            // is drawn smaller (down to 75%) rather than cut off; past that the bottom is clipped.
-            float lo = top + NavalHUD.TopRowH + UIKit.Gap, hi = bottom - ShipCardH - UIKit.Gap;
+            // Always starts just under the kill counter (top left) and grows downward: when it outgrows the space
+            // above the ship card it carries on over the dimmed card instead of jumping to a new spot (playtest
+            // 28 Dec: it used to re-centre and slide down as cards were picked). A ship with more traits than the
+            // whole height holds is drawn smaller (down to 75%) rather than cut off; past that the bottom is clipped.
+            float lo = top + NavalHUD.TopRowH + UIKit.Gap, hi = bottom;
             float s = 1f;
-            if (h > hi - lo) { lo = top; hi = bottom; if (h > hi - lo) s = Mathf.Max(0.75f, (hi - lo) / h); }
+            if (h > hi - lo) s = Mathf.Max(0.75f, (hi - lo) / h);
             float hu = Mathf.Min(h, (hi - lo) / s);   // panel height before the shrink
-            var r = new Rect(UIKit.Pad, (lo + hi) * 0.5f - hu * s * 0.5f, Width, hu);
+            var r = new Rect(UIKit.Pad, lo, Width, hu);
             var m = GUI.matrix;
             if (s < 1f)
                 GUI.matrix = m * Matrix4x4.Translate(new Vector3(r.x, r.y, 0f)) * Matrix4x4.Scale(new Vector3(s, s, 1f)) * Matrix4x4.Translate(new Vector3(-r.x, -r.y, 0f));

@@ -97,6 +97,30 @@ namespace Naval
                 if (!string.IsNullOrEmpty(hint)) UIKit.Text(new Rect(x, y + 18, labelW - 10, 16), hint, 11, UIKit.Muted);
             }
 
+            // USER: the captain's name (rooms, crew tags and the leaderboard, solo runs included) and this
+            // captain's own best runs from the online boards.
+            UIKit.Heading(new Rect(x, y, w, 14), "USER");
+            y += 28;
+            Row("Captain's name", "rooms and the leaderboard");
+            var ns = NetSession.Ensure();
+            bool canRename = !Net.Online;   // the crew list already carries the name
+            string typed = canRename ? RunHUD.Field(new Rect(ctlX, y, 310, 30), ns.playerName, 16) : ns.playerName;
+            if (!canRename) UIKit.Text(new Rect(ctlX, y, 310, 30), UIKit.Fit(ns.playerName, 14, 310f, true) + "   (leave the crew to rename)", 13, UIKit.Muted, false, TextAnchor.MiddleLeft);
+            if (typed != ns.playerName)
+            {
+                ns.playerName = typed;
+                if (!string.IsNullOrWhiteSpace(typed)) PlayerPrefs.SetString("PirateRun.Name", typed.Trim());
+            }
+            y += 44;
+            Leaderboard.Refresh(Leaderboard.Kills, 120f);
+            Leaderboard.Refresh(Leaderboard.Rate, 120f);
+            Row("Highest kills", "your best run");
+            UIKit.Text(new Rect(ctlX, y, 310, 20), Leaderboard.MyBest(Leaderboard.Kills), 14, UIKit.Gold, true);
+            y += 40;
+            Row("Best kills / min", "runs of 3 min or more");
+            UIKit.Text(new Rect(ctlX, y, 310, 20), Leaderboard.MyBest(Leaderboard.Rate), 14, UIKit.Gold, true);
+            y += 48;
+
             UIKit.Heading(new Rect(x, y, w, 14), "SOUND");
             y += 28;
             Row("Master volume", null);

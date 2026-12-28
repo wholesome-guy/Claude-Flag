@@ -132,6 +132,51 @@ namespace Naval
             return string.IsNullOrWhiteSpace(n) ? "Captain" : n.Trim();
         }
 
+        // ---------- names ----------
+        // The captain's name lives on the player's Unity account (the dashboard's player name), so every machine
+        // and the dashboard show the same, current name, renames included. The service allows no spaces and adds
+        // a #1234 tag: "Captain Palak" is stored as "Captain_Palak#1234" and shown as "Captain Palak".
+
+        /// <summary>The name as the service stores it: spaces become underscores.</summary>
+        static string ServiceName(string n) => (string.IsNullOrWhiteSpace(n) ? "Captain" : n.Trim()).Replace(' ', '_');
+
+        /// <summary>A service player name as shown in the game: no #tag, underscores back to spaces.</summary>
+        static string ShownName(string playerName)
+        {
+            if (string.IsNullOrWhiteSpace(playerName)) return null;
+            int hash = playerName.LastIndexOf('#');
+            string n = (hash > 0 ? playerName.Substring(0, hash) : playerName).Replace('_', ' ').Trim();
+            return n.Length > 0 ? n : null;
+        }
+
+        static string syncedName;
+
+        /// <summary>Put this captain's current name on their Unity account, if it changed (after signing in).</summary>
+        static async Task SyncName()
+        {
+            string want = ServiceName(MyName());
+            if (want == syncedName) return;
+            try
+            {
+                string have = AuthenticationService.Instance.PlayerName;
+                if (string.IsNullOrEmpty(have)) have = await AuthenticationService.Instance.GetPlayerNameAsync();
+                int hash = have != null ? have.LastIndexOf('#') : -1;
+                if (hash > 0) have = have.Substring(0, hash);
+                if (have != want) await AuthenticationService.Instance.UpdatePlayerNameAsync(want);
+                syncedName = want;
+            }
+            catch (Exception e) { Debug.LogWarning("[Leaderboard] couldn't set the player name: " + e.Message); }
+        }
+
+        /// <summary>Settings > User: this captain's own best on a board ("42  ·  #3"), or why there's none.</summary>
+        public static string MyBest(Board b)
+        {
+            if (b.HasMine) return $"{b.Show(b.Mine.score)}   ·   #{b.Mine.rank}";
+            if (!string.IsNullOrEmpty(b.Problem)) return "offline";
+            if (!b.Loaded) return "loading...";
+            return "no runs yet";
+        }
+
         /// <summary>Kills per minute, to two decimals (the score sent and shown).</summary>
         public static float PerMinute(int kills, float seconds) => Mathf.Round(kills / Mathf.Max(1f, seconds / 60f) * 100f) / 100f;
 
@@ -152,6 +197,7 @@ namespace Naval
             try
             {
                 await NetSession.SignIn();
+                await SyncName();
                 var meta = new Dictionary<string, string> { { "name", name }, { "time", Mathf.RoundToInt(seconds).ToString() }, { "kills", kills.ToString() } };
                 var entry = await LeaderboardsService.Instance.AddPlayerScoreAsync(b.Id, score, new AddPlayerScoreOptions { Metadata = meta });
                 // The service keeps the player's best: the entry is this run only if its score is this run's.
@@ -173,6 +219,7 @@ namespace Naval
             try
             {
                 await NetSession.SignIn();
+                await SyncName();
                 string me = AuthenticationService.Instance.PlayerId;
                 var page = await LeaderboardsService.Instance.GetScoresAsync(b.Id, new GetScoresOptions { Limit = Size, IncludeMetadata = true });
                 b.Top.Clear();
@@ -224,8 +271,9 @@ namespace Naval
                 }
                 catch (Exception) { }
             }
-            // Your own row always shows your current name: the service keeps the best run's metadata, which may
-            // carry an old name (solo runs before this fix were all sent as "Captain").
+            // The account's player name wins: it's the current name (the metadata is the best run's, maybe older).
+            string account = ShownName(e.PlayerName);
+            if (account != null) row.name = account;
             if (row.mine) row.name = MyName();
             return row;
         }

@@ -226,7 +226,14 @@ namespace Naval
             var mouse = Mouse.current;
 
             // While a cinematic hit has the camera the mouse doesn't steer the view hidden underneath it.
-            if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView) && !HitCam.Active)
+            // The tutorial's first steps keep the view behind the ship: the mouse isn't taught yet.
+            bool lookLocked = !Tutorial.Allows(Tutorial.Control.Look) && target != null;
+            if (lookLocked)
+            {
+                targetYaw = Mathf.MoveTowardsAngle(targetYaw, target.eulerAngles.y, 120f * dt);
+                targetPitch = Mathf.MoveTowards(targetPitch, 12f, 30f * dt);
+            }
+            else if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView) && !HitCam.Active)
             {
                 Vector2 d = mouse.delta.ReadValue();
                 float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
