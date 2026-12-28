@@ -16,24 +16,11 @@ import kit_common as K  # noqa: E402
 from kit_common import LOW, MID, few, piece, sweep, lathe, bx, ring, spiral, stud, ellip  # noqa: E402
 from sculpt import *  # noqa: E402,F403
 import emblems  # noqa: E402
+import carvings_land  # noqa: E402,F401
+import carvings_wild  # noqa: E402,F401
+import carvings_sea  # noqa: E402,F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NATIONS = {}
-
-
-def nation(hull, trim, sail, *names):
-    """Registers a function that builds a nation's pieces, with the colours to preview them in."""
-    def reg(f):
-        NATIONS[f.__name__] = (f, dict(hull=hull, trim=trim, sail=sail))
-        return f
-    return reg
-
-
-def skip(n, k):
-    """Every k-th of n on Low, all otherwise."""
-    return range(0, n, k) if LOW else range(n)
-
-
 # ---------------------------------------------------------------- batch 2
 
 @nation((0.12, 0.14, 0.18), (0.55, 0.6, 0.68), (0.62, 0.64, 0.66))
@@ -82,30 +69,8 @@ def Eagle():
         p.append(lock((x, y, 0.1), (x * 1.2, y + 0.42, -0.8), (x * 1.8, y + 0.5 - abs(x) * 0.3, -1.75), 0.27, WHITE, 0.5, face=(x, 1, 0)))
     piece("EagleHead", p, 50)
 
-    # ---- wing: laid along a plane x = 0 facing +x, shoulder at the origin, swept aft (-z); C# bends it to the hull
-    p = []
-    arm = through([(0, 0, 0), (0, 0.35, -2.2), (0, -0.1, -5.0), (0, -0.65, -7.6)], 14)
-
-    def on(t, dy=0.0):
-        k = min(13, int(t * 14))
-        return Vector(arm[k]).lerp(Vector(arm[k + 1]), t * 14 - k) + Vector((0, dy, 0))
-    rows = [(8, 0.28, 1.0, 7.6, 5.2, 4, 14, 1.35, "c_66758f", 0.0), (11, 0.06, 0.95, 3.7, 3.4, 27, 19, 1.15, "c_93a1b6", 0.12),
-            (13, 0.02, 0.97, 2.35, 2.2, 36, 24, 0.98, "c_c3cbd6", 0.24), (15, 0.0, 0.98, 1.35, 1.3, 46, 30, 0.8, WHITE, 0.36)]
-    for n, t0, t1, l0, l1, a0, a1, w, m, out in rows:
-        n = few(n, 6) if LOW else n
-        for i in range(n):
-            f = i / (n - 1)
-            r = on(t0 + (t1 - t0) * f, -0.1)
-            L, a = l1 + (l0 - l1) * f if n == 8 else l0 + (l1 - l0) * f, math.radians(a1 + (a0 - a1) * f if n == 8 else a0 + (a1 - a0) * f)
-            if n == rows[0][0]:
-                a, L = math.radians(30 - 26 * f), 4.2 + 3.6 * f
-            r.x = out + 0.012 * (i % 2)
-            p += feather(r, r + Vector((0, -math.sin(a), -math.cos(a))) * L, (1, 0, 0), w * (1.45 if LOW else 1.0), m, rib="c_39455c" if m != WHITE else "c_aeb3bd", thick=0.11, bend=0.012)
-    p.append(sweep([(0.42 + 0.02 * i / 14, y, z) for i, (x, y, z) in enumerate(arm)], [0.34 * (1 - 0.55 * i / 14) for i in range(15)], WHITE, 9))
-    for t in (0.0, 0.33, 0.66):   # gilt bands on the leading edge
-        q, q2 = on(t + 0.03), on(t + 0.08)
-        p.append(sweep([(0.42, q.y, q.z), (0.42, q2.y, q2.z)], [0.4 - 0.13 * t] * 2, gold, 9))
-    piece("EagleWing", p, 40)
+    # ---- wing for each side
+    wing("EagleWing", ("c_66758f", "c_93a1b6", "c_c3cbd6", WHITE), "c_39455c", WHITE, gold)
 
     # ---- tail: origin at the root, spreading aft
     p = []
@@ -122,23 +87,6 @@ def Eagle():
         p += feather((f * 0.3, 0.2, 0.1), (math.sin(a) * 2.4, 0.42, -math.cos(a) * 2.4), (0, 1, 0), 0.95, "hullLight", rib="hullDark", thick=0.12)
     p.append(egg((0, 0.1, 0.1), (1.5, 0.8, 1.2), "trim"))
     piece("EagleTail", p, 40)
-
-def mane(c, rings, mats, face=(0, 0, 1), squash=1.0):
-    """Locks of hair round a head at c: rings of (count, start radius, length, z start, sweep back, thickness, droop)."""
-    p = []
-    c = Vector(c)
-    for r, (n, r0, L, z, back, th, droop) in enumerate(rings):
-        n = few(n, 7)
-        for i in range(n):
-            a = 2 * math.pi * (i + 0.5 * (r % 2)) / n
-            o = Vector((math.cos(a), math.sin(a) * squash, 0))
-            wob = 1 + 0.16 * math.sin(i * 2.4 + r)
-            root = c + o * r0 + Vector((0, 0, z))
-            bend = root + o * L * 0.55 * wob + Vector((0, 0, 0.12))
-            tip = root + o * L * wob + Vector((0.18 * math.sin(i * 1.7), -droop * (1 - o.y) * 0.5, -back))
-            p.append(lock(tuple(root), tuple(bend), tuple(tip), th * (1.25 if LOW else 1), mats[(i + r) % len(mats)], 0.5, face=(o.x * 0.5, o.y * 0.5, 1)))
-    return p
-
 
 @nation((0.25, 0.08, 0.06), (0.85, 0.65, 0.2), (0.92, 0.86, 0.7))
 def Lion():

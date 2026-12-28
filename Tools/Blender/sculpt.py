@@ -20,6 +20,17 @@ from kit_common import B, LOW, MID, few, mat, _activate, _finish_prim, sweep, la
 WHITE, BONE, BLACK, GUM = "c_f0eee6", "c_e2d5b2", "c_0f0e12", "c_7a1c20"
 
 
+NATIONS = {}
+
+
+def nation(hull, trim, sail):
+    """Registers a function that builds a nation's pieces, with the colours to preview them in."""
+    def reg(f):
+        NATIONS[f.__name__] = (f, dict(hull=hull, trim=trim, sail=sail))
+        return f
+    return reg
+
+
 def U(b):
     """Blender vector -> Unity."""
     return Vector((-b[0], b[2], -b[1]))
@@ -191,11 +202,18 @@ def onto(o, p, direction, lift=0.0):
     return U(hit + n * lift), U(n)
 
 
-def paint(o, f, material):
-    """Gives the part where f(unity point) > 0 its own colour, with a clean contour instead of a jagged one."""
+def paint(o, f, material, detail=0.0):
+    """Gives the part where f(unity point) > 0 its own colour, with a clean contour instead of a jagged one.
+    detail > 0 first cuts edges near the contour down to about that length (for spots and stripes)."""
     bm = bmesh.new()
     bm.from_mesh(o.data)
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    for _ in range(3 if detail and not LOW else 0):
+        cut = [e for e in bm.edges if e.calc_length() > detail * (1.7 if MID else 1) and abs(f(U((e.verts[0].co + e.verts[1].co) / 2))) < e.calc_length() * 0.75]
+        if not cut:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=cut, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
     val = {v: f(U(v.co)) for v in bm.verts}
     for v in val:
         if abs(val[v]) < 1e-5:
@@ -415,6 +433,106 @@ def fin(outline, thick, material, frame, edge=0.25, rays=0, ray_mat=None):
                      for t, h in ((0.15, 0.32), (0.55, 0.46), (0.95, 0.06))]
                 out.append(sweep([tuple(z) for z in q], [thick * 0.16, thick * 0.13, thick * 0.03], ray_mat or material, 4))
     return out
+
+
+# ---------------------------------------------------------------- shared animal parts
+
+def wing(name, mats, rib, edge, band):
+    """A folded wing laid along a plane x = 0 facing +x, shoulder at the origin, swept aft (-z); C# bends it to the hull.
+    mats: flight feathers, then three rows of coverts."""
+    p = []
+    arm = through([(0, 0, 0), (0, 0.35, -2.2), (0, -0.1, -5.0), (0, -0.65, -7.6)], 14)
+
+    def on(t, dy=0.0):
+        k = min(13, int(t * 14))
+        return Vector(arm[k]).lerp(Vector(arm[k + 1]), t * 14 - k) + Vector((0, dy, 0))
+    rows = [(8, 0.28, 1.0, 7.6, 5.2, 4, 14, 1.35, mats[0], 0.0), (11, 0.06, 0.95, 3.7, 3.4, 27, 19, 1.15, mats[1], 0.12),
+            (13, 0.02, 0.97, 2.35, 2.2, 36, 24, 0.98, mats[2], 0.24), (15, 0.0, 0.98, 1.35, 1.3, 46, 30, 0.8, mats[3], 0.36)]
+    for n, t0, t1, l0, l1, a0, a1, w, m, out in rows:
+        n = few(n, 6) if LOW else n
+        for i in range(n):
+            f = i / (n - 1)
+            r = on(t0 + (t1 - t0) * f, -0.1)
+            L, a = l1 + (l0 - l1) * f if n == 8 else l0 + (l1 - l0) * f, math.radians(a1 + (a0 - a1) * f if n == 8 else a0 + (a1 - a0) * f)
+            if n == rows[0][0]:
+                a, L = math.radians(30 - 26 * f), 4.2 + 3.6 * f
+            r.x = out + 0.012 * (i % 2)
+            p += feather(r, r + Vector((0, -math.sin(a), -math.cos(a))) * L, (1, 0, 0), w * (1.45 if LOW else 1.0), m, rib=rib if m != mats[3] else mats[2], thick=0.11, bend=0.012)
+    p.append(sweep([(0.42 + 0.02 * i / 14, y, z) for i, (x, y, z) in enumerate(arm)], [0.34 * (1 - 0.55 * i / 14) for i in range(15)], edge, 9))
+    for t in (0.0, 0.33, 0.66):   # gilt bands on the leading edge
+        q, q2 = on(t + 0.03), on(t + 0.08)
+        p.append(sweep([(0.42, q.y, q.z), (0.42, q2.y, q2.z)], [0.4 - 0.13 * t] * 2, band, 9))
+    K.piece(name, p, 40)
+
+
+def mane(c, rings, mats, face=(0, 0, 1), squash=1.0):
+    """Locks of hair round a head at c: rings of (count, start radius, length, z start, sweep back, thickness, droop)."""
+    p = []
+    c = Vector(c)
+    for r, (n, r0, L, z, back, th, droop) in enumerate(rings):
+        n = few(n, 7)
+        for i in range(n):
+            a = 2 * math.pi * (i + 0.5 * (r % 2)) / n
+            o = Vector((math.cos(a), math.sin(a) * squash, 0))
+            wob = 1 + 0.16 * math.sin(i * 2.4 + r)
+            root = c + o * r0 + Vector((0, 0, z))
+            bend = root + o * L * 0.55 * wob + Vector((0, 0, 0.12))
+            tip = root + o * L * wob + Vector((0.18 * math.sin(i * 1.7), -droop * (1 - o.y) * 0.5, -back))
+            p.append(lock(tuple(root), tuple(bend), tuple(tip), th * (1.25 if LOW else 1), mats[(i + r) % len(mats)], 0.5, face=(o.x * 0.5, o.y * 0.5, 1)))
+    return p
+
+
+def scatter(o, spacing, test=lambda p: True, seed=1):
+    """Points spread over the clay at least `spacing` apart (always the same ones)."""
+    import random
+    rnd = random.Random(seed)
+    vs = [U(v.co) for v in o.data.vertices]
+    rnd.shuffle(vs)
+    out = []
+    for p in vs:
+        if test(p) and all((p - q).length > spacing for q in out):
+            out.append(p)
+    return out
+
+
+def dots(centres, r, ring=0.0):
+    """A paint() field: spots of radius r round these points, or broken rings (rosettes) of radius `ring`."""
+    def f(q):
+        i, d = min(((i, (q - c).length) for i, c in enumerate(centres)), key=lambda t: t[1])
+        size = 1 + 0.25 * math.sin(i * 2.3)
+        if not ring:
+            return r * size - d
+        e = q - centres[i]
+        gap = 0.45 * r * math.sin(3 * math.atan2(e.y, e.z + e.x) + i)
+        return r + gap - abs(d - ring * size)
+    return f
+
+
+def paw(name, material, claw=BONE, scale=1.0, webbed=None):
+    """A great paw gripping the side: x out of the hull, forearm coming down from the rail."""
+    k = scale
+    toes = [(-0.95, 0.15), (-0.32, 0.42), (0.36, 0.42), (0.98, 0.12)]
+    o = clay([limb([(-1.0, 2.0, -1.7), (0.0, 1.35, -0.95), (0.45, 0.1, 0.0)], [0.7, 0.85, 0.8], verts=14), egg((-0.75, 1.9, -1.5), (1.5, 1.4, 1.5)), egg((0.4, -0.15, 0.05), (1.5, 1.7, 2.3), power=2.4),
+              *[egg((0.6, -0.75 - dy, z), (0.95, 1.25, 0.72), power=2.3) for z, dy in toes]], material, 0.075, 5, 1300)
+    for z in (-0.64, 0.02, 0.68):
+        press(o, [(1.1, -0.3, z), (1.0, -1.5, z)], 0.17, 0.14)
+    p = [fire(o)]
+    for z, dy in toes:
+        y = -1.15 - dy
+        p.append(horn([(0.85, y, z), (1.25, y - 0.45, z + 0.05), (1.0, y - 1.25, z + 0.12)], 0.24, claw, 0, 8, 7))
+    if webbed:
+        for (z0, d0), (z1, d1) in zip(toes, toes[1:]):
+            p.append(egg((0.55, -1.15 - (d0 + d1) / 2, (z0 + z1) / 2), (0.3, 0.9, 0.7), webbed, seg=8, rings=6))
+    for q in p:
+        q.scale = (k, k, k)
+        q.location = q.location * k
+    K.piece(name, p, 50)
+
+
+def furrows(o, paths, radius=0.12, depth=0.08):
+    for q in paths:
+        for s in (-1, 1):
+            press(o, [(s * x, y, z) for x, y, z in through(q, 8)], radius, depth)
 
 
 # ---------------------------------------------------------------- previews
