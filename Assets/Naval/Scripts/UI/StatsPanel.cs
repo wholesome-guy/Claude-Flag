@@ -21,12 +21,12 @@ namespace Naval
 
         /// <summary>Draw it for <paramref name="c"/>; <paramref name="preview"/> is the hovered card (or null).
         /// <paramref name="top"/> and <paramref name="bottom"/> are the screen's usable edges.</summary>
-        public static void Draw(Captain c, UpgradeCard preview, float top, float bottom)
+        public static void Draw(Captain c, UpgradeCard preview, float top, float bottom, int rarity = 0)
         {
             if (c == null) return;
             var L = c.loadout;
             ShipLoadout P = null;
-            if (preview != null) { P = L.Clone(); preview.apply(P); }
+            if (preview != null) { P = L.Clone(); UpgradeCards.ApplyTo(P, preview, rarity); }
 
             // Measure, then draw in a panel that fits.
             draw = false; y = 0f; x0 = 0f; w = Width - Pad * 2f;

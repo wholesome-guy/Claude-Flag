@@ -41,9 +41,36 @@ namespace Naval
         public bool Running { get; set; }
         public bool Choosing { get; private set; }
         public float TimeToNext => Mathf.Max(0f, interval - timer);
-        public float AutoPickRemaining => Mathf.Max(0f, autoPickAfter - (Time.unscaledTime - choiceStart));
-        /// <summary>The cards have been up long enough to take a deliberate pick.</summary>
-        public bool CanPick => Time.unscaledTime - choiceStart >= pickGuard;
+        /// <summary>The auto-pick clock starts once every card has been revealed.</summary>
+        public float AutoPickRemaining => Mathf.Max(0f, autoPickAfter - Mathf.Max(0f, RevealClock - RevealEnd));
+        /// <summary>The cards have been up long enough to take a deliberate pick, and all of them are face up.</summary>
+        public bool CanPick => RevealClock >= Mathf.Max(pickGuard, RevealEnd + 0.15f);
+
+        // ---------- the reveal ----------
+        // Cards come up face down. One at a time each glows in its rarity's colour (longer for rarer cards, so the
+        // hope builds), then flips; each flip a note higher. Now and then a card cracks after flipping and turns
+        // into the next rarity up. A click, Space or Enter skips to the end.
+
+        /// <summary>Each offered card's rarity (after any upgrade on reveal).</summary>
+        public List<int> OfferRarity { get; } = new();
+        /// <summary>The rarity each card first shows (lower than <see cref="OfferRarity"/> if it upgrades on reveal).</summary>
+        public List<int> OfferShownRarity { get; } = new();
+        /// <summary>When each card's glow starts and when it flips (seconds of <see cref="RevealClock"/>).</summary>
+        public List<float> GlowAt { get; } = new();
+        public List<float> FlipAt { get; } = new();
+        /// <summary>When every card is face up (seconds of <see cref="RevealClock"/>).</summary>
+        public float RevealEnd { get; private set; }
+        /// <summary>Real seconds since these cards came up (held while the Esc menu is open solo).</summary>
+        public float RevealClock => Time.unscaledTime - choiceStart;
+        public bool Revealing => Choosing && RevealClock < RevealEnd;
+        public const float DealTime = 0.22f, FlipTime = 0.14f, CrackDelay = 0.3f, CrackTime = 0.45f;
+        public bool UpgradesOnReveal(int i) => i >= 0 && i < OfferRarity.Count && OfferRarity[i] != OfferShownRarity[i];
+        /// <summary>When card <paramref name="i"/> cracks into its new rarity.</summary>
+        public float UpgradeAt(int i) => FlipAt[i] + FlipTime + CrackDelay + CrackTime;
+        /// <summary>The rarity card <paramref name="i"/> shows right now.</summary>
+        public int RarityNow(int i) => UpgradesOnReveal(i) && RevealClock < UpgradeAt(i) ? OfferShownRarity[i] : OfferRarity[i];
+        public int LastPickedRarity { get; private set; }
+        int flipsPlayed, cracksPlayed, upgradesPlayed;
         /// <summary>The countdown is in its last seconds and someone will choose: the sea is slowing.</summary>
         public bool Warning { get; private set; }
         /// <summary>Names of the captains still choosing (everyone sees it; the HUD shows it to those done).</summary>
@@ -90,6 +117,7 @@ namespace Naval
             // Online the sea doesn't stop for one player: the clock runs on, or the crew would wait in slow motion.
             bool held = PauseMenu.Open && !Net.Online;
             if (Choosing && held) choiceStart += Time.unscaledDeltaTime;
+            if (Choosing && !held) UpdateReveal();
             if (Choosing)
             {
                 var kb = Keyboard.current;
@@ -133,6 +161,89 @@ namespace Naval
             timer = 0f;
             Warning = false;
             StartMoment();
+        }
+
+        /// <summary>Lay out the reveal for a new offer: rarities, glows and flips.</summary>
+        void PlanReveal()
+        {
+            OfferRarity.Clear(); OfferShownRarity.Clear(); GlowAt.Clear(); FlipAt.Clear();
+            flipsPlayed = cracksPlayed = upgradesPlayed = 0;
+            // Late in a run levels come every few seconds: commons flip at once there, and only rare or better get a glow.
+            bool fast = Chooser && Chooser.Level >= 40;
+            float t = DealTime;
+            for (int i = 0; i < Offer.Count; i++)
+            {
+                int shown = UpgradeCards.RollRarity(Chooser);
+                int final = shown < UpgradeCards.Legendary && Random.value < UpgradeCards.UpgradeOnReveal ? shown + 1 : shown;
+                OfferShownRarity.Add(shown); OfferRarity.Add(final);
+                float glow = shown switch
+                {
+                    UpgradeCards.Legendary => 0.8f,
+                    UpgradeCards.Epic => 0.55f,
+                    UpgradeCards.Rare => 0.32f,
+                    _ => fast ? 0f : 0.08f,
+                };
+                GlowAt.Add(t);
+                t += glow;
+                FlipAt.Add(t);
+                t += FlipTime + (fast && shown == UpgradeCards.Common ? -0.06f : 0.03f);
+                if (final != shown) t += CrackDelay + CrackTime;
+            }
+            RevealEnd = t;
+        }
+
+        /// <summary>The reveal's sounds and shakes, and skipping it.</summary>
+        void UpdateReveal()
+        {
+            float clock = RevealClock;
+            var at = Chooser ? Chooser.transform.position : Vector3.zero;
+            if (clock < RevealEnd)
+            {
+                var kb = Keyboard.current; var mouse = Mouse.current;
+                bool skip = !PauseMenu.Open && ((mouse != null && mouse.leftButton.wasPressedThisFrame && clock > DealTime + 0.1f)
+                    || (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)));
+                if (skip)
+                {
+                    choiceStart = Time.unscaledTime - RevealEnd;
+                    flipsPlayed = cracksPlayed = upgradesPlayed = Offer.Count;
+                    int best = 0;
+                    foreach (var r in OfferRarity) best = Mathf.Max(best, r);
+                    Sfx.Play(Sfx.Kind.CardFly, at, 0.6f);
+                    if (best >= UpgradeCards.Epic) Sfx.Play(Sfx.Kind.Fanfare, at, best == UpgradeCards.Legendary ? 0.5f : 0.3f);
+                    return;
+                }
+            }
+            while (flipsPlayed < FlipAt.Count && clock >= FlipAt[flipsPlayed])
+            {
+                int i = flipsPlayed++;
+                Sfx.Play(Sfx.Kind.CardFly, at, 0.65f, Sfx.Ladder("flip", 0.9f, 1.5f));
+                RarityBurst(OfferShownRarity[i], at, false);
+            }
+            while (cracksPlayed < FlipAt.Count && (!UpgradesOnReveal(cracksPlayed) || clock >= FlipAt[cracksPlayed] + FlipTime + CrackDelay))
+            {
+                if (UpgradesOnReveal(cracksPlayed)) { Sfx.Play(Sfx.Kind.Wood, at, 0.7f, 1.3f); ShipCamera.Shake(at, 0.15f); }
+                cracksPlayed++;
+            }
+            while (upgradesPlayed < FlipAt.Count && (!UpgradesOnReveal(upgradesPlayed) || clock >= UpgradeAt(upgradesPlayed)))
+            {
+                if (UpgradesOnReveal(upgradesPlayed)) RarityBurst(OfferRarity[upgradesPlayed], at, true);
+                upgradesPlayed++;
+            }
+        }
+
+        /// <summary>A card turned face up at <paramref name="rarity"/>: rare stings, epic and legendary blow the fanfare and shake.</summary>
+        static void RarityBurst(int rarity, Vector3 at, bool upgraded)
+        {
+            if (upgraded) Sfx.Play(Sfx.Kind.CardPick, at, 0.9f, 1.2f);
+            switch (rarity)
+            {
+                case UpgradeCards.Rare: Sfx.Play(Sfx.Kind.Sparkle, at, 0.6f, 1.2f); ShipCamera.Shake(at, 0.12f); break;
+                case UpgradeCards.Epic: Sfx.Play(Sfx.Kind.Sparkle, at, 0.7f, 1.4f); Sfx.Play(Sfx.Kind.Fanfare, at, 0.3f); ShipCamera.Shake(at, 0.25f); break;
+                case UpgradeCards.Legendary:
+                    Sfx.Play(Sfx.Kind.Fanfare, at, 0.6f); Sfx.Play(Sfx.Kind.DeepImpact, at, 0.4f); Sfx.Play(Sfx.Kind.Sparkle, at, 0.8f, 1.6f);
+                    ShipCamera.Shake(at, 0.5f);
+                    break;
+            }
         }
 
         /// <summary>Solo: as soon as a level is ready (and the run is on), ease into slow motion and show its cards.</summary>
@@ -227,6 +338,7 @@ namespace Naval
                 GameUI.OpenMenus++;
             }
             choiceStart = Time.unscaledTime;
+            PlanReveal();
         }
 
         public void Pick(int index)
@@ -234,12 +346,14 @@ namespace Naval
             if (!Choosing || index < 0 || index >= Offer.Count) return;
             if (!CanPick && AutoPickRemaining > 0f) return;   // a stray click from firing, not a choice
             var card = Offer[index];
+            int rarity = index < OfferRarity.Count ? OfferRarity[index] : UpgradeCards.Common;
+            LastPickedRarity = rarity;
             LastPicked = card; LastPickedIndex = index; LastPickedCount = Offer.Count; LastPickedAt = Time.unscaledTime;
             var at = Chooser ? Chooser.transform.position : Vector3.zero;
             Sfx.Play(Sfx.Kind.CardPick, at, 0.9f);
             Sfx.Play(Sfx.Kind.CardFly, at, 0.7f);
-            UpgradeCards.Apply(Chooser, card, Offer);
-            if (Net.Online) NetSession.Instance.CardPicked(Chooser, card.id);
+            UpgradeCards.Apply(Chooser, card, Offer, rarity);
+            if (Net.Online) NetSession.Instance.CardPicked(Chooser, card.id, rarity);
             Chooser.PendingLevels--;
             if (Chooser.PendingLevels > 0 && !Chooser.IsSunk) BeginChoosing(Chooser);
             if (Offer.Count == 0 || Chooser.PendingLevels <= 0 || Chooser.IsSunk) EndChoosing();

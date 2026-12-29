@@ -797,28 +797,111 @@ namespace Naval
             UIKit.Ornament(W * 0.5f, y - 76, 220f);
             UIKit.Text(new Rect(0, y - 66, W, 22), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
             string keys = n > 3 ? "1 / 2 / 3 / 4" : "1 / 2 / 3";
-            string sub = $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
+            bool revealing = up.Revealing;
+            string sub = revealing ? "click or press Space to reveal them all"
+                : $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
             UIKit.Text(new Rect(0, y - 40, W, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
-            // The ship's stats down the left; hovering a card previews what it would change.
+            // The ship's stats down the left; hovering a card previews what it would change (once they're all face up).
             int hovered = -1;
-            for (int i = 0; i < n; i++)
-                if (new Rect(x0 + i * (cw + gap), y, cw, ch).Contains(Event.current.mousePosition)) hovered = i;
+            if (!revealing)
+                for (int i = 0; i < n; i++)
+                    if (new Rect(x0 + i * (cw + gap), y, cw, ch).Contains(Event.current.mousePosition)) hovered = i;
             // Always: solo, crew (host and client) and the tutorial. It used to be skipped whenever the cards came
             // within its width, which on a 16:10 screen was every time. The chooser is the local captain.
-            StatsPanel.Draw(up.Chooser ? up.Chooser : me, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad);
+            var chooser = up.Chooser ? up.Chooser : me;
+            StatsPanel.Draw(chooser, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad,
+                hovered >= 0 && hovered < up.OfferRarity.Count ? up.OfferRarity[hovered] : 0);
 
-            // Every card looks the same: the roll may lean on the captain's situation,
-            // but that is never shown. Reading the cards is the player's job.
+            // The blessing (the roll leaning on the captain's situation) is never shown. Rarity is: each card comes
+            // up face down, glows in its rarity's colour, then flips.
+            float clock = up.RevealClock;
             for (int i = 0; i < n; i++)
             {
                 var hit = new Rect(x0 + i * (cw + gap), y, cw, ch);
                 bool hover = i == hovered;
                 var r = hover ? new Rect(hit.x, hit.y - 10, hit.width, hit.height) : hit;
-                                DrawCardFace(r, up.Offer[i], i, hover);
+                DrawRevealCard(up, i, r, hover, clock, chooser ? chooser.loadout : null);
                 // Picking changes the offer: stop here, or the next card reads past the end of it.
-                if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) { up.Pick(i); break; }
+                if (!revealing && GUI.Button(hit, GUIContent.none, GUIStyle.none)) { up.Pick(i); break; }
             }
+        }
+
+        /// <summary>One card of the reveal: dealt in face down, glowing in its rarity colour, flipping face up, and
+        /// (now and then) cracking and bursting into the next rarity up.</summary>
+        void DrawRevealCard(UpgradeDirector up, int i, Rect r, bool hover, float clock, ShipLoadout L)
+        {
+            if (i >= up.FlipAt.Count) { DrawCardFace(r, up.Offer[i], i, hover); return; }
+            int shown = up.OfferShownRarity[i], now = up.RarityNow(i);
+            // Dealt: slides up into place, a little after the card before it.
+            float deal = Mathf.Clamp01((clock - i * 0.05f) / UpgradeDirector.DealTime);
+            float dealEase = 1f - (1f - deal) * (1f - deal);
+            r.y += (1f - dealEase) * 80f;
+            if (deal <= 0f) return;
+
+            float f = Mathf.Clamp01((clock - up.FlipAt[i]) / UpgradeDirector.FlipTime);
+            var centre = r.center;
+            var saved = GUI.matrix;
+            if (f < 1f || deal < 1f)
+            {
+                // Flip about the long axis: the back narrows to an edge, the face widens out of it.
+                float sx = Mathf.Max(Mathf.Abs(Mathf.Cos(f * Mathf.PI)), 0.03f);
+                float lift = 1f + 0.08f * Mathf.Sin(f * Mathf.PI);
+                GUI.matrix = saved * Matrix4x4.Translate(centre) * Matrix4x4.Scale(new Vector3(sx * lift, lift, 1f)) * Matrix4x4.Translate(-centre);
+            }
+            Color rc = UpgradeCards.RarityColor(f < 0.5f ? shown : now);
+            if (f < 0.5f)
+            {
+                // Face down. While its turn comes, it glows in its rarity colour, swelling and pulsing faster.
+                float glowSpan = Mathf.Max(0.05f, up.FlipAt[i] - up.GlowAt[i]);
+                float g = clock >= up.GlowAt[i] ? Mathf.Clamp01((clock - up.GlowAt[i]) / glowSpan) : 0f;
+                if (g > 0f || f > 0f)
+                {
+                    float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * (10f + 18f * g));
+                    float spread = 6f + 18f * g * (1f + shown * 0.4f);
+                    UIKit.Box(new Rect(r.x - spread, r.y - spread, r.width + spread * 2f, r.height + spread * 2f), UIKit.WithAlpha(rc, (0.18f + 0.4f * g) * pulse), 18f + spread);
+                    UIKit.Box(new Rect(r.x - 4, r.y - 4, r.width + 8, r.height + 8), UIKit.WithAlpha(rc, 0.55f * g), 16f);
+                }
+                DrawCardBack(r);
+                if (g > 0f) UIKit.Box(new Rect(r.x + 8, r.y + 8, r.width - 16, r.height - 16), UIKit.WithAlpha(rc, 0.25f * g), 10f);
+            }
+            else
+            {
+                // Face up: a rarity aura behind it, and a flash as it turns over.
+                if (now > UpgradeCards.Common)
+                {
+                    float pulse = 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * 3f + i);
+                    float spread = 4f + 4f * now;
+                    UIKit.Box(new Rect(r.x - spread, r.y - spread, r.width + spread * 2f, r.height + spread * 2f), UIKit.WithAlpha(rc, (0.18f + 0.08f * now) * pulse), 16f + spread);
+                }
+                DrawCardFace(r, up.Offer[i], i, hover, now, UpgradeCards.RarityNote(L, up.Offer[i], now));
+                float flash = 1f - Mathf.Clamp01((clock - up.FlipAt[i] - UpgradeDirector.FlipTime * 0.5f) / 0.35f);
+                if (flash > 0f) UIKit.Box(r, new Color(1f, 1f, 1f, 0.55f * flash * (0.4f + 0.2f * shown)), 14f);
+
+                if (up.UpgradesOnReveal(i))
+                {
+                    // It cracks... then bursts into the next rarity up.
+                    float crackStart = up.FlipAt[i] + UpgradeDirector.FlipTime + UpgradeDirector.CrackDelay;
+                    float upAt = up.UpgradeAt(i);
+                    if (clock >= crackStart && clock < upAt)
+                    {
+                        float k = Mathf.Clamp01((clock - crackStart) / UpgradeDirector.CrackTime);
+                        GUI.matrix = saved * Matrix4x4.Translate(new Vector3(Mathf.Sin(Time.unscaledTime * 90f) * 3f * k, 0f, 0f));
+                        DrawCracks(r, k, 7919 + i * 31);
+                        UIKit.Box(r, UIKit.WithAlpha(UpgradeCards.RarityColor(up.OfferRarity[i]), 0.25f * k), 14f);
+                    }
+                    float since = clock - upAt;
+                    if (since >= 0f && since < 1.4f)
+                    {
+                        float a = 1f - Mathf.Clamp01((since - 0.9f) / 0.5f);
+                        float burst = 1f - Mathf.Clamp01(since / 0.3f);
+                        if (burst > 0f) UIKit.Box(new Rect(r.x - 20, r.y - 20, r.width + 40, r.height + 40), UIKit.WithAlpha(rc, 0.7f * burst), 30f);
+                        float pop = 1f + 0.6f * Mathf.Exp(-since * 9f);
+                        UIKit.Juicy(new Vector2(r.center.x, r.y - 22f), "UPGRADED!", 26f * pop, rc, a, -4f);
+                    }
+                }
+            }
+            GUI.matrix = saved;
         }
 
         /// <summary>Card background: the Steampunk copper frame on rust when the pack is here, else a plain panel.
@@ -843,9 +926,20 @@ namespace Naval
             return 0f;
         }
 
-        static void DrawCardFace(Rect r, UpgradeCard card, int i, bool lit)
+        static void DrawCardFace(Rect r, UpgradeCard card, int i, bool lit, int rarity = 0, string rarityNote = null)
         {
             float pad = CardFrame(r, lit);
+            if (rarity > UpgradeCards.Common)
+            {
+                // The rarity: a coloured edge, its name in the top corner, and what it adds along the bottom.
+                Color rc = UpgradeCards.RarityColor(rarity);
+                UIKit.Outline(new Rect(r.x + 3, r.y + 3, r.width - 6, r.height - 6), UIKit.WithAlpha(rc, 0.9f), 2f + rarity * 0.5f, 14f);
+                string rn = UpgradeCards.RarityName[Mathf.Min(rarity, UpgradeCards.Legendary)];
+                float pw = UIKit.TextWidth(rn, 10, true) + 16f;
+                UIKit.Pill(r.xMax - 16 - pad - pw, r.y + 18 + pad, rn, UIKit.WithAlpha(rc, 0.92f), new Color(0.08f, 0.03f, 0.04f), 10);
+                if (!string.IsNullOrEmpty(rarityNote))
+                    UIKit.Text(new Rect(r.x + 16 + pad, r.yMax - 34 - pad, r.width - 32 - pad * 2f, 18), rarityNote, 13, rc, true, TextAnchor.MiddleCenter);
+            }
 
             UIKit.Key(new Rect(r.x + 16 + pad, r.y + 16 + pad, 28, 28), (i + 1).ToString());
             // Card art (generated), or a soft gold disc when there's none yet.
@@ -918,7 +1012,7 @@ namespace Naval
                          * Matrix4x4.Scale(new Vector3(sx, scale, 1f)) * Matrix4x4.Translate(-centre);
             var r = new Rect(centre.x - cw * 0.5f, centre.y - ch * 0.5f, cw, ch);
             UIKit.Box(new Rect(r.x - 12, r.y - 12, r.width + 24, r.height + 24), new Color(1f, 0.82f, 0.35f, 0.25f + 0.2f * (1f - f)), 24f);
-            if (flip >= 0f) DrawCardFace(r, up.LastPicked, up.LastPickedIndex, true);
+            if (flip >= 0f) DrawCardFace(r, up.LastPicked, up.LastPickedIndex, true, up.LastPickedRarity);
             else DrawCardBack(r);
             GUI.matrix = saved;
         }

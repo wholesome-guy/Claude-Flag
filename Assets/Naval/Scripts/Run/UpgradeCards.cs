@@ -602,11 +602,102 @@ namespace Naval
             if (!L.autoBroadside) yield return ("autobroadside", "Too many guns to aim alone");
         }
 
-        public static void Apply(Captain c, UpgradeCard card, List<UpgradeCard> offered = null)
+        // ---------- rarity ----------
+        // Every card in an offer rolls a rarity: the same card, stronger. Its numbers (every float and int the card
+        // changes on the loadout) are scaled: added amounts by the multiplier, "...Mul" factors by the power. A card
+        // with nothing to scale (an on/off card like Gun Crew, or +1 that rounds back to +1) adds a flat damage bonus.
+
+        public const int Common = 0, Rare = 1, Epic = 2, Legendary = 3;
+        public static readonly float[] RarityMul = { 1f, 1.3f, 1.7f, 2.2f };
+        /// <summary>Damage bonus for a card whose effect can't be scaled.</summary>
+        public static readonly float[] RarityFlatDamage = { 0f, 0.05f, 0.12f, 0.2f };
+        public static readonly string[] RarityName = { "COMMON", "RARE", "EPIC", "LEGENDARY" };
+        /// <summary>Base odds of rare, epic and legendary (the rest is common). Luck moves odds up.</summary>
+        public const float RareOdds = 0.26f, EpicOdds = 0.09f, LegendaryOdds = 0.03f;
+        /// <summary>Chance that a revealed card cracks and turns into the next rarity up.</summary>
+        public const float UpgradeOnReveal = 0.05f;
+
+        /// <summary>Grey, blue, purple, gold.</summary>
+        public static Color RarityColor(int r) => r switch
+        {
+            Rare => new Color(0.42f, 0.68f, 1f),
+            Epic => new Color(0.74f, 0.47f, 1f),
+            Legendary => new Color(1f, 0.79f, 0.32f),
+            _ => new Color(0.74f, 0.74f, 0.78f),
+        };
+
+        public static int RollRarity(Captain c)
+        {
+            // Each point of luck lifts the odds a little (luck 20: x1.4 the odds of each).
+            float lk = 1f + Mathf.Max(0f, c ? c.loadout.luck : 0f) / 50f;
+            lk = Mathf.Min(lk, 2.4f);   // common never drops below about 10%
+            float r = UnityEngine.Random.value;
+            if (r < LegendaryOdds * lk) return Legendary;
+            if (r < (LegendaryOdds + EpicOdds) * lk) return Epic;
+            if (r < (LegendaryOdds + EpicOdds + RareOdds) * lk) return Rare;
+            return Common;
+        }
+
+        static readonly HashSet<string> NotScaled = new() { "barrelKinds", "trinketsWorn" };
+        static System.Reflection.FieldInfo[] scalable;
+        static System.Reflection.FieldInfo[] Scalable
+        {
+            get
+            {
+                if (scalable != null) return scalable;
+                var list = new List<System.Reflection.FieldInfo>();
+                foreach (var f in typeof(ShipLoadout).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                    if ((f.FieldType == typeof(float) || f.FieldType == typeof(int)) && !NotScaled.Contains(f.Name)) list.Add(f);
+                return scalable = list.ToArray();
+            }
+        }
+
+        /// <summary>Apply <paramref name="card"/> to <paramref name="L"/> at <paramref name="rarity"/>. Returns false when
+        /// nothing could be scaled and the flat damage bonus was given instead. Deterministic: the same loadout and
+        /// card give the same result on every machine.</summary>
+        public static bool ApplyTo(ShipLoadout L, UpgradeCard card, int rarity)
+        {
+            if (rarity <= Common) { card.apply(L); return true; }
+            var before = L.Clone();
+            card.apply(L);
+            float m = RarityMul[Mathf.Min(rarity, Legendary)];
+            bool scaled = false;
+            foreach (var f in Scalable)
+            {
+                if (f.FieldType == typeof(float))
+                {
+                    float a = (float)f.GetValue(before), b = (float)f.GetValue(L);
+                    if (Mathf.Approximately(a, b)) continue;
+                    float v = f.Name.EndsWith("Mul") && a > 0f && b > 0f ? a * Mathf.Pow(b / a, m) : a + (b - a) * m;
+                    f.SetValue(L, v);
+                    scaled = true;
+                }
+                else
+                {
+                    int a = (int)f.GetValue(before), b = (int)f.GetValue(L);
+                    if (a == b) continue;
+                    int v = a + Mathf.RoundToInt((b - a) * m);
+                    if (v != b) { f.SetValue(L, v); scaled = true; }
+                }
+            }
+            if (!scaled) L.damageMul *= 1f + RarityFlatDamage[Mathf.Min(rarity, Legendary)];
+            return scaled;
+        }
+
+        /// <summary>What the rarity adds, as a line for the card ("Effect x1.7", or "+12% damage" for a card that can't scale).</summary>
+        public static string RarityNote(ShipLoadout L, UpgradeCard card, int rarity)
+        {
+            if (rarity <= Common || L == null) return null;
+            bool scaled = ApplyTo(L.Clone(), card, rarity);
+            int r = Mathf.Min(rarity, Legendary);
+            return scaled ? $"Effect x{RarityMul[r]:0.0#}" : $"+{Mathf.RoundToInt(RarityFlatDamage[r] * 100f)}% damage";
+        }
+
+        public static void Apply(Captain c, UpgradeCard card, List<UpgradeCard> offered = null, int rarity = Common)
         {
             if (Net.IsAuthority)
             {
-                var note = new System.Text.StringBuilder($"{c.displayName}:{card.id}:L{c.Level}");
+                var note = new System.Text.StringBuilder($"{c.displayName}:{card.id}{(rarity > Common ? "*" + RarityName[Mathf.Min(rarity, Legendary)] : "")}:L{c.Level}");
                 if (offered != null)
                 {
                     note.Append(" from ");
@@ -614,9 +705,10 @@ namespace Naval
                 }
                 BalanceOverlay.Note("card", note.ToString());
             }
-            card.apply(c.loadout);
+            ApplyTo(c.loadout, card, rarity);
             c.ApplyLoadout(card.rebuild, card.id == "planks" || card.id == "hull");
-            if (c.IsLocal) RunLog.PostLocal($"Upgrade: {card.title}", new Color(0.5f, 1f, 0.6f));
+            if (c.IsLocal) RunLog.PostLocal(rarity > Common ? $"Upgrade: {RarityName[Mathf.Min(rarity, Legendary)]} {card.title}" : $"Upgrade: {card.title}",
+                rarity > Common ? RarityColor(rarity) : new Color(0.5f, 1f, 0.6f));
         }
     }
 }

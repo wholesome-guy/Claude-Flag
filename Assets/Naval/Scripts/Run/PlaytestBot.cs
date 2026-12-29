@@ -442,7 +442,7 @@ namespace Naval
                 // People read three cards and think: 2–5 seconds of real time.
                 thinkUntil = Time.unscaledTime + UnityEngine.Random.Range(2f, 5f);
             }
-            if (Time.unscaledTime < thinkUntil) return;
+            if (Time.unscaledTime < thinkUntil || !up.CanPick) return;   // the cards are still being revealed
 
             int best = 0; float bestScore = float.MinValue; string why = "";
             var names = new List<string>();
@@ -452,6 +452,7 @@ namespace Naval
                 var c = up.Offer[i];
                 float s = Score(c, hp, out string w);
                 if (i == up.BlessedIndex) { s += 1.5f; w += " (blessed)"; }   // the glow draws the eye
+                if (i < up.OfferRarity.Count && up.OfferRarity[i] > 0) { s += up.OfferRarity[i]; w += $" ({UpgradeCards.RarityName[up.OfferRarity[i]].ToLower()})"; }
                 names.Add($"{c.title} ({s:F0})");
                 if (s > bestScore) { bestScore = s; best = i; why = w; }
             }

@@ -782,9 +782,9 @@ namespace Naval
         public void SendChoosingDone() => SendToHost(Pack(Msg.ChoosingDone, null));
 
         /// <summary>A card was picked here: tell the others so every copy of the ship matches.</summary>
-        public void CardPicked(Captain c, string cardId)
+        public void CardPicked(Captain c, string cardId, int rarity = 0)
         {
-            var data = Pack(Msg.Card, w => { w.Write(NetId.IdOf(c)); w.Write(cardId); });
+            var data = Pack(Msg.Card, w => { w.Write(NetId.IdOf(c)); w.Write(cardId); w.Write((byte)rarity); });
             if (Net.IsHost) SendToClients(data);
             else SendToHost(data);
         }
@@ -894,9 +894,10 @@ namespace Naval
                 {
                     var n = NetId.Get(r.ReadInt32());
                     var card = UpgradeCards.Get(r.ReadString());
+                    int rarity = r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : 0;
                     var c = n ? n.GetComponent<Captain>() : null;
                     if (c == null || card == null || c.OwnerClientId != sender) return;
-                    UpgradeCards.Apply(c, card);
+                    UpgradeCards.Apply(c, card, null, rarity);
                     c.PendingLevels = Mathf.Max(0, c.PendingLevels - 1);
                     SendToClients(raw, true, sender);
                     break;
@@ -1028,8 +1029,9 @@ namespace Naval
                 {
                     var id = NetId.Get(r.ReadInt32());
                     var card = UpgradeCards.Get(r.ReadString());
+                    int rarity = r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : 0;
                     var c = id ? id.GetComponent<Captain>() : null;
-                    if (c && card != null && !c.IsLocal) UpgradeCards.Apply(c, card);
+                    if (c && card != null && !c.IsLocal) UpgradeCards.Apply(c, card, null, rarity);
                     break;
                 }
                 case Msg.RunState:
