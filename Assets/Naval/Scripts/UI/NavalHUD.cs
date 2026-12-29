@@ -349,6 +349,10 @@ namespace Naval
 
         /// <summary>Height of the top-left row (the kill counter); the crew list and stats panel go below it.</summary>
         public const float TopRowH = 56f;
+        /// <summary>The kill-streak box beside the kill counter stands a little taller than the row.</summary>
+        public const float StreakH = 68f;
+        /// <summary>Where the FPS readout and the things under the top row start (clear of the streak box).</summary>
+        public const float UnderTopRow = UIKit.Pad + StreakH + 4f;
 
         /// <summary>Draw the hull silhouette between <paramref name="from"/> and <paramref name="to"/>
         /// (0 = stern, 1 = bow) in <paramref name="c"/>.</summary>

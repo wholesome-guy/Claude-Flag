@@ -41,7 +41,7 @@ namespace Naval
             if (text == null || Event.current.type != EventType.Repaint) return;
             UIKit.Begin();
             // Under the kill counter, so the top row is free for the kill streak beside it.
-            var r = new Rect(UIKit.Pad, UIKit.Pad + NavalHUD.TopRowH + 2f, UIKit.TextWidth(text, 11, true) + 16f, 18f);
+            var r = new Rect(UIKit.Pad, NavalHUD.UnderTopRow, UIKit.TextWidth(text, 11, true) + 16f, 18f);
             UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.7f), 4f);   // reads over bright sky too
             UIKit.Text(r, text, 11, UIKit.Cream, true, TextAnchor.MiddleCenter);
         }

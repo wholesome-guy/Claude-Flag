@@ -36,7 +36,7 @@ namespace Naval
             // above the ship card it carries on over the dimmed card instead of jumping to a new spot (playtest
             // 28 Dec: it used to re-centre and slide down as cards were picked). A ship with more traits than the
             // whole height holds is drawn smaller (down to 75%) rather than cut off; past that the bottom is clipped.
-            float lo = top + NavalHUD.TopRowH + UIKit.Gap + (GameSettings.ShowFps ? 22f : 0f), hi = bottom;   // below the FPS readout when it's on
+            float lo = NavalHUD.UnderTopRow + (GameSettings.ShowFps ? 22f : 0f), hi = bottom;   // below the FPS readout when it's on
             float s = 1f;
             if (h > hi - lo) s = Mathf.Max(0.75f, (hi - lo) / h);
             float hu = Mathf.Min(h, (hi - lo) / s);   // panel height before the shrink
