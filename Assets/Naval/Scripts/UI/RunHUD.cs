@@ -1025,6 +1025,7 @@ namespace Naval
         {
             // The same rust-and-copper card as the faces, a thin gold edge inside the copper, and the white skull emblem centred.
             float pad = CardFrame(r, false);
+            UIKit.Outline(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), UIKit.Gold, 2f, 15f);   // the gold border round the whole card
             float gi = pad > 0f ? 20f : 12f;
             UIKit.Outline(new Rect(r.x + gi, r.y + gi, r.width - gi * 2f, r.height - gi * 2f), UIKit.WithAlpha(UIKit.Gold, 0.85f), 1.5f, 5f);
             UIKit.Outline(new Rect(r.x + gi + 5, r.y + gi + 5, r.width - gi * 2f - 10, r.height - gi * 2f - 10), UIKit.WithAlpha(UIKit.Gold, 0.35f), 1f, 4f);
@@ -1033,7 +1034,7 @@ namespace Naval
             if (art != null)
             {
                 // Fit inside a centred box, keeping the emblem's shape.
-                float bw = r.width * 0.7f, bh = r.height * 0.74f;
+                float bw = r.width * 0.5f, bh = r.height * 0.52f;
                 float s = Mathf.Min(bw / art.width, bh / art.height);
                 float w = art.width * s, h = art.height * s;
                 GUI.DrawTexture(new Rect(r.center.x - w * 0.5f, r.center.y - h * 0.5f, w, h), art, ScaleMode.StretchToFill, true);
