@@ -205,7 +205,7 @@ namespace Naval
             var hit = new System.Collections.Generic.List<Health>();
             foreach (var col in Physics.OverlapSphere(p, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                var t = col.GetComponentInParent<Health>();
+                var t = Health.Of(col);
                 if (t == null || t == h || t.IsDead || t.team == h.team || hit.Contains(t)) continue;
                 hit.Add(t);
                 float d = Mathf.Min(Ballistics.HullDistance(t, p), radius);   // nearest part of the hull

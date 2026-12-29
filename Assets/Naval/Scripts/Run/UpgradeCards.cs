@@ -553,26 +553,80 @@ namespace Naval
         /// <summary>Up to <paramref name="count"/> different cards this captain can take, picked by weight.</summary>
         public static UpgradeCard Get(string id) => All.Find(x => x.id == id);
 
+        /// <summary>Cards that add a new weapon or ammunition. Each is taken once (its canOffer says no after),
+        /// and every offer holds one while any are left: the 29 Dec run reached level 52 with few weapons.</summary>
+        public static readonly HashSet<string> WeaponIds = new()
+        {
+            "autobroadside", "autochase", "autoswivel", "automortar", "fire", "ram", "swivel", "chase", "mortar",
+            "shrapnel", "fragkegs", "oilcasks", "fireship", "smokepots", "chainshot", "carronade", "spartorpedo",
+            "harpoon", "rockets",
+        };
+        public static bool IsWeapon(UpgradeCard card) => card != null && WeaponIds.Contains(card.id);
+
+        /// <summary>Cards offered in this captain's last two rolls. None of them comes back in the next roll, the
+        /// rule targets already follow: no card twice in a row (XXY) or after one roll's pause (XYX).</summary>
+        static readonly Dictionary<Captain, List<HashSet<string>>> recentOffers = new();
+        const int RecentRolls = 2;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetRecent() => recentOffers.Clear();
+
+        static bool OfferedRecently(Captain c, string id)
+        {
+            if (c == null || !recentOffers.TryGetValue(c, out var list)) return false;
+            foreach (var set in list) if (set.Contains(id)) return true;
+            return false;
+        }
+
+        static void Remember(Captain c, List<UpgradeCard> picks)
+        {
+            if (c == null) return;
+            if (!recentOffers.TryGetValue(c, out var list)) recentOffers[c] = list = new List<HashSet<string>>();
+            var set = new HashSet<string>();
+            foreach (var p in picks) set.Add(p.id);
+            list.Add(set);
+            while (list.Count > RecentRolls) list.RemoveAt(0);
+        }
+
+        static UpgradeCard Draw(List<UpgradeCard> pool)
+        {
+            float total = 0f;
+            foreach (var card in pool) total += card.weight;
+            float r = UnityEngine.Random.value * total;
+            int i = 0;
+            for (; i < pool.Count - 1; i++)
+            {
+                r -= pool[i].weight;
+                if (r <= 0f) break;
+            }
+            var pick = pool[i];
+            pool.RemoveAt(i);
+            return pick;
+        }
+
+        /// <summary>Up to <paramref name="count"/> different cards this captain can take, picked by weight: one
+        /// weapon while any are left, and nothing from the last two offers unless the deck runs short.</summary>
         public static List<UpgradeCard> Roll(Captain c, int count)
         {
-            var pool = new List<UpgradeCard>();
+            var fresh = new List<UpgradeCard>();
+            var stale = new List<UpgradeCard>();
             foreach (var card in All)
-                if (c.Level >= card.minLevel && card.canOffer(c.loadout)) pool.Add(card);
+                if (c.Level >= card.minLevel && card.canOffer(c.loadout)) (OfferedRecently(c, card.id) ? stale : fresh).Add(card);
             var picks = new List<UpgradeCard>();
-            while (picks.Count < count && pool.Count > 0)
+            // The weapon slot: a fresh weapon if there is one, else a recent one (a weapon beats a repeat stat card).
+            var weapons = fresh.FindAll(IsWeapon);
+            if (weapons.Count == 0) weapons = stale.FindAll(IsWeapon);
+            if (weapons.Count > 0 && count > 0)
             {
-                float total = 0f;
-                foreach (var card in pool) total += card.weight;
-                float r = UnityEngine.Random.value * total;
-                int i = 0;
-                for (; i < pool.Count - 1; i++)
-                {
-                    r -= pool[i].weight;
-                    if (r <= 0f) break;
-                }
-                picks.Add(pool[i]);
-                pool.RemoveAt(i);
+                var w = Draw(weapons);
+                picks.Add(w);
+                fresh.Remove(w); stale.Remove(w);
             }
+            while (picks.Count < count && fresh.Count > 0) picks.Add(Draw(fresh));
+            // A thin deck late in a run: fill from the recent cards rather than offer fewer.
+            while (picks.Count < count && stale.Count > 0) picks.Add(Draw(stale));
+            // Shuffle, so the weapon is not always the first card.
+            for (int i = picks.Count - 1; i > 0; i--) { int j = UnityEngine.Random.Range(0, i + 1); (picks[i], picks[j]) = (picks[j], picks[i]); }
             return picks;
         }
 
@@ -590,16 +644,29 @@ namespace Naval
         {
             var picks = Roll(c, count);
             blessed = -1; blessing = null;
-            if (picks.Count == 0 || UnityEngine.Random.value >= BlessingChance(c)) return picks;
-            foreach (var (id, why) in Needs(c))
+            if (picks.Count > 0 && UnityEngine.Random.value < BlessingChance(c))
             {
-                var card = Get(id);
-                if (card == null || c.Level < card.minLevel || !card.canOffer(c.loadout)) continue;
-                int at = picks.IndexOf(card);
-                if (at < 0) { at = UnityEngine.Random.Range(0, picks.Count); picks[at] = card; }
-                blessed = at; blessing = why;
-                return picks;
+                foreach (var (id, why) in Needs(c))
+                {
+                    var card = Get(id);
+                    if (card == null || c.Level < card.minLevel || !card.canOffer(c.loadout)) continue;
+                    int at = picks.IndexOf(card);
+                    // The goddess follows the no-repeat rule too, unless the card is already in this offer.
+                    if (at < 0 && OfferedRecently(c, id)) continue;
+                    if (at < 0)
+                    {
+                        // Never swap out the offer's only weapon.
+                        var slots = new List<int>();
+                        for (int k = 0; k < picks.Count; k++) if (!IsWeapon(picks[k]) || IsWeapon(card)) slots.Add(k);
+                        if (slots.Count == 0) continue;
+                        at = slots[UnityEngine.Random.Range(0, slots.Count)];
+                        picks[at] = card;
+                    }
+                    blessed = at; blessing = why;
+                    break;
+                }
             }
+            Remember(c, picks);
             return picks;
         }
 

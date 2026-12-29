@@ -43,6 +43,7 @@ namespace Naval
             rig = new GameObject("Leviathan Body").transform;
             rig.localScale = Vector3.one * Scale;
             segments = HelperLeviathan.BuildSerpentVisual(rig);
+            AddHitboxes();
             rig.gameObject.SetActive(true);
             path.Add(Head());
             Sfx.Play(Sfx.Kind.CreatureRoar, transform.position, 1f);
@@ -106,6 +107,28 @@ namespace Naval
             hidden = true;
             foreach (var r in GetComponentsInChildren<Renderer>(true))
                 if (r is not ParticleSystemRenderer && !r.transform.IsChildOf(rig)) r.enabled = false;
+            // The hidden hull still floats it and rams, but shots go through it: they hit the serpent's body
+            // (AddHitboxes) instead. On a sharp turn the body curls away from the straight hull, and shots
+            // used to land on empty water where the hull was (29 Dec run).
+            foreach (var col in GetComponentsInChildren<Collider>(true))
+                if (!col.transform.IsChildOf(rig)) col.gameObject.layer = 2;   // Ignore Raycast
+        }
+
+        /// <summary>A sphere on every body segment, sized to the body, standing in for this Health.</summary>
+        void AddHitboxes()
+        {
+            Hitbox.PrepareLayer();
+            rig.gameObject.AddComponent<Hitbox>().owner = health;
+            int n = segments.Count;
+            for (int i = 0; i < n; i++)
+            {
+                float k = i / (float)Mathf.Max(1, n - 1);
+                // Local radius under the rig's scale; a little fuller than the tube so near misses still count.
+                float r = i == 0 ? 1.8f : Mathf.Lerp(2.6f, 0.6f, k);
+                var col = segments[i].gameObject.AddComponent<SphereCollider>();
+                col.radius = r;
+                segments[i].gameObject.layer = Hitbox.Layer;
+            }
         }
 
         void UpdatePath()

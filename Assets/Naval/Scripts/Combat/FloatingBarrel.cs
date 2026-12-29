@@ -160,7 +160,7 @@ namespace Naval
             scratch.Clear();
             foreach (var col in Physics.OverlapSphere(at, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                var h = col.GetComponentInParent<Health>();
+                var h = Health.Of(col);
                 if (h == null || h.IsDead || scratch.Contains(h) || !h.CanBeHurtBy(team, owner)) continue;
                 scratch.Add(h);
                 float d = Mathf.Min(Ballistics.HullDistance(h, at), radius);   // nearest part of the hull, not the first collider found

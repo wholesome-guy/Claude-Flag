@@ -99,16 +99,18 @@ namespace Naval
                 if (was >= 2) StreakEnded?.Invoke(this, was);
             }
         }
-        /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming. Past level 10 it grows
-        /// by a flat 60 a level instead of quadratically: playtesters found levels 10+ crawled. Past level 30 a
-        /// quadratic term comes back: the 28 Dec run reached level 163 in 56 min (a level every 10 s at the end).</summary>
+        /// <summary>Gentle at first (36, 54, 80, 114, 156...) so upgrades keep coming. Past level 10 it grows
+        /// by a flat 30 a level instead of quadratically: playtesters found levels 10+ crawled. Past level 30 a
+        /// quadratic term comes back: the 28 Dec run reached level 163 in 56 min (a level every 10 s at the end).
+        /// 29 Dec: lowered about a third (level 30 at 16.7k XP, was 25.6k): the war came at level 28 after 49 min,
+        /// with levels 12 to 27 spread over 37 minutes and few weapon cards.</summary>
         public float XPToNext => XPFor(Level);
         /// <summary>XP needed to go from <paramref name="level"/> to the next.</summary>
         public static float XPFor(int level)
         {
-            if (level <= 10) return 40f + 18f * (level - 1) + 5f * (level - 1) * (level - 1);
+            if (level <= 10) return 36f + 14f * (level - 1) + 4f * (level - 1) * (level - 1);
             float late = Mathf.Max(0, level - 30);
-            return 607f + 60f * (level - 10) + 3f * late * late;
+            return 466f + 30f * (level - 10) + 5f * late * late;
         }
 
         /// <summary>Each level makes the guns hit harder and the hull a little stronger, so the numbers keep climbing.

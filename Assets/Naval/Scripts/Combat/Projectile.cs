@@ -240,7 +240,7 @@ namespace Naval
                 for (int i = 0; i < n; i++)
                 {
                     var hit = rayHits[i];
-                    var h = hit.collider.GetComponentInParent<Health>();
+                    var h = Health.Of(hit.collider);
                     if (h != null && !h.CanBeHurtBy(team, Owner)) continue;
                     HitSolid(hit.point, hit.normal, h);
                     return;
@@ -324,7 +324,7 @@ namespace Naval
             nearest.Clear();
             foreach (var col in Physics.OverlapSphere(point, splashRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                var h = col.GetComponentInParent<Health>();
+                var h = Health.Of(col);
                 if (h == null || h == alreadyHit || !h.CanBeHurtBy(team, Owner) || h.IsDead) continue;
                 float dist = Vector3.Distance(point, col.ClosestPoint(point));
                 if (!nearest.TryGetValue(h, out float had) || dist < had) nearest[h] = dist;

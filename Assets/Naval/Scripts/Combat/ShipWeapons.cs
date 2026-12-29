@@ -476,7 +476,7 @@ namespace Naval
             Ray r = new Ray(cam.transform.position, cam.transform.forward);
             foreach (var hit in SortedHits(r, 450f))
             {
-                var h = hit.collider.GetComponentInParent<Health>();
+                var h = Health.Of(hit.collider);
                 if (h == health) continue;
                 return hit.point;
             }

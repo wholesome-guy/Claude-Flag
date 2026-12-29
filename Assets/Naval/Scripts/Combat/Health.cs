@@ -8,6 +8,14 @@ namespace Naval
     {
         public static readonly List<Health> All = new();
 
+        /// <summary>The Health a collider belongs to: the one a <see cref="Hitbox"/> stands in for, else its parent's.</summary>
+        public static Health Of(Component c)
+        {
+            if (!c) return null;
+            var box = c.GetComponentInParent<Hitbox>();
+            return box ? box.owner : c.GetComponentInParent<Health>();
+        }
+
         [Tooltip("0 = player, 1 = enemies. Shots never hurt their own team.")]
         public int team;
         public float maxHealth = 100f;

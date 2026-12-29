@@ -23,7 +23,8 @@ namespace Naval
 
         /// <summary>Everything that makes the sea harder: the host's Notoriety and, after the war, the endless tier.
         /// Multiplies enemy hull, damage and the threat budgets.</summary>
-        public float HardMul => 1f + Cfg.notorietyStep * Notoriety.Level + (WarWon ? Cfg.endlessStep * EndlessTier : 0f);
+        public float HardMul => (1f + Cfg.notorietyStep * Notoriety.Level + (WarWon ? Cfg.endlessStep * EndlessTier : 0f))
+                                * (warStarted && !WarWon ? Cfg.warHardMul : 1f);
 
         readonly List<Navy> warQueue = new();
         readonly List<Health> warFlagships = new();
@@ -39,8 +40,11 @@ namespace Naval
         bool WarDue()
         {
             if (warFought || WarWon || gentle || Tutorial.Active || Crew == null) return false;
-            if (Crew.PhaseName != "Plateau") return false;
-            return MissionsCompleted >= havenOpensAfter && Elapsed >= Cfg.warMinMinutes * 60f;
+            if (MissionsCompleted < havenOpensAfter) return false;
+            // At the plateau after warMinMinutes; or at warForceMinutes whatever the curve says, so a run with slow
+            // targets still ends near 35 min (29 Dec: the plateau came at 49 min and the run lasted 58).
+            if (Elapsed >= Cfg.warForceMinutes * 60f) return true;
+            return Crew.PhaseName == "Plateau" && Elapsed >= Cfg.warMinMinutes * 60f;
         }
 
         /// <summary>The war is marked as the next target: line up the nations (nothing is at sea yet).</summary>

@@ -122,6 +122,10 @@ namespace Naval
         static BalanceConfig Cfg => BalanceConfig.I;
         CrewValue Crew => CrewValue.Instance;
         float HullScale => Crew ? Crew.HullScale : 1f;
+        /// <summary>What XP grows with: G, the crew's progress, which climbs at most gRisePerMin. Kill XP used to follow
+        /// enemy hull, which follows crew damage: in the 29 Dec run that loop paid 61,000 XP in the last 8 minutes
+        /// (level 27 to 52) against 19,000 in the 49 before.</summary>
+        float XpScale => Crew ? Mathf.Max(1f, Crew.G) : 1f;
         float DmgScale => Crew ? Crew.DmgScale : 1f;
         int CrewN => Crew ? Crew.N : Mathf.Max(1, Captain.All.Count);
         bool Unl(System.Func<CrewValue, bool> gate) => Crew == null || gate(Crew);
@@ -390,6 +394,8 @@ namespace Naval
                 bool recent = false;
                 for (int k = Mathf.Max(0, n - 2); k < n; k++)
                     if (recentEncounters[k] == e || (IsMonster(e) && IsMonster(recentEncounters[k]))) recent = true;
+                // Each sea monster once a voyage: the 29 Dec run met the Leviathan twice.
+                if (IsMonster(e) && recentEncounters.Contains(e)) recent = true;
                 if (!recent) encounterPool.Add(e);
             }
             if (encounterPool.Count == 0) encounterPool.AddRange(pool);
@@ -401,8 +407,18 @@ namespace Naval
                 if (monsterOk) encounterPool.Add((Encounter)(-1));
             }
             var pick = encounterPool[Random.Range(0, encounterPool.Count)];
-            if ((int)pick == -1) pick = new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken }[Random.Range(0, 3)];
+            if ((int)pick == -1) pick = encounterPool.Count > 0 ? PickMonster() : Encounter.Leviathan;
             return pick;
+        }
+
+        /// <summary>A sea monster not yet met this voyage (any, once all three have been).</summary>
+        Encounter PickMonster()
+        {
+            var left = new List<Encounter>();
+            foreach (var m in new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken })
+                if (!recentEncounters.Contains(m)) left.Add(m);
+            if (left.Count == 0) left.AddRange(new[] { Encounter.Leviathan, Encounter.GiantWhale, Encounter.Kraken });
+            return left[Random.Range(0, left.Count)];
         }
 
         /// <summary>Lay out a route from <paramref name="from"/> and put a new target at the end of it.</summary>
@@ -925,7 +941,7 @@ namespace Naval
                         fg.wildShotChance *= Mathf.Lerp(1f, Cfg.wildVolley.y / Mathf.Max(0.01f, Cfg.wildVolley.x), k);
                     }
                     encounterShips.Add(fh);
-                    float fortXp = 200f * Mathf.Pow(HullScale, Cfg.xpExp);
+                    float fortXp = 200f * Mathf.Pow(XpScale, Cfg.xpExp);
                     fh.Died += _ =>
                     {
                         OnShipSunk();
@@ -1044,7 +1060,10 @@ namespace Naval
             // once now and never changed on a live ship. A boss takes fire from every captain, so it grows with the crew.
             float nationMult = h.maxHealth / Threat.BaseHull(size);
             float hp = HullScale;
-            if (Threat.IsMonster(navy)) hp *= BalanceConfig.ByCrew(Cfg.bossCrew, CrewN);
+            // A monster's hull follows the crew's damage one to one (not to the 0.7 power), so the fight takes about
+            // the same time however strong the crew is. 29 Dec run: two Leviathans took 17 and 14 minutes.
+            if (Threat.IsMonster(navy))
+                hp = Cfg.monsterHullMul * Mathf.Clamp(Crew ? Crew.CrewDn : 1f, 1f, Cfg.monsterScaleMax) * BalanceConfig.ByCrew(Cfg.bossCrew, CrewN);
             float gentleMul = gentle ? 0.6f : 1f;
             if (gentle) { ai.inaccuracyDeg *= 1.8f; ai.broadsideReload *= 1.5f; }
             h.SetMaxHealth(h.maxHealth * hp * gentleMul * HardMul, true);
@@ -1056,7 +1075,7 @@ namespace Naval
             else if (target) targetShips[h] = cost;
             if (encounter) encounterShips.Add(h);
             // XP follows how tough the ship really is: its nation's hull and the crew's scaling (balance pass 7.1).
-            float xp = Threat.BaseXP(size) * Mathf.Pow(Mathf.Max(0.05f, nationMult * HullScale), Cfg.xpExp);
+            float xp = Threat.BaseXP(size) * Mathf.Pow(Mathf.Max(0.05f, nationMult * XpScale), Cfg.xpExp);
             if (navy == Navy.Merchant) xp *= 0.7f;
             xp *= 1f + 0.12f * ai.ExtraWeapons;
             string what = Threat.IsMonster(navy) ? $"the {Navies.Style(navy).name}" : $"a {size.ToString().ToLower()} {Navies.Style(navy).name} ship";
@@ -1318,7 +1337,7 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c == null || c.IsSunk) continue;
-                c.AddXP(220f * Mathf.Pow(DmgScale, Cfg.xpExp), "Tortuga saved");
+                c.AddXP(220f * Mathf.Pow(XpScale, Cfg.xpExp), "Tortuga saved");
                 c.Health.Heal(c.Health.maxHealth);   // the castle's shipwrights patch you up
             }
             CheckCleared();
@@ -1361,7 +1380,7 @@ namespace Naval
             Vector3 at = prize.transform.position;
             RunLog.Post("The prize is delivered! Its cargo is yours.", new Color(0.5f, 1f, 0.6f));
             LootCrate.Scatter(at, 12 + 2 * Mission, 20f);
-            foreach (var c in Captain.All) if (c != null && !c.IsSunk) c.AddXP(180f * Mathf.Pow(DmgScale, Cfg.xpExp), "Prize delivered");
+            foreach (var c in Captain.All) if (c != null && !c.IsSunk) c.AddXP(180f * Mathf.Pow(XpScale, Cfg.xpExp), "Prize delivered");
             FX.Splash(at, 2.5f);
             Destroy(prize.gameObject);
             prize = null;

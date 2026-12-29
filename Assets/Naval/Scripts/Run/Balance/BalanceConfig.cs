@@ -61,6 +61,9 @@ namespace Naval
         public float dmgExp = 0.75f, dmgScaleMax = 10f;
         public float hitCap = 0.35f, telegraphedHitCap = 0.60f;
         public float[] bossCrew = { 1f, 1.6f, 2.1f, 2.6f };
+        [Tooltip("Sea monsters: hull = base x this x crew damage rating (Dn, one to one) x bossCrew. 29 Dec run: the Leviathan " +
+                 "on hull scale (Dn^0.7) took 17 and 14 min; 0.25 aims for about 6.")]
+        public float monsterHullMul = 0.25f, monsterScaleMax = 120f;
         public float[] allyCrew = { 1f, 1.2f, 1.4f, 1.6f };
         [Tooltip("Accuracy from Shape: values at Shape 0.30 (x) and 1.00 (y).")]
         public Vector2 wildVolley = new(0.35f, 0.12f);
@@ -83,7 +86,11 @@ namespace Naval
 
         [Header("The Great War (final mission) and endless mode")]
         [Tooltip("The war is the next target once the curve reaches its plateau, the haven has opened and at least this many minutes have passed.")]
-        public float warMinMinutes = 20f;
+        public float warMinMinutes = 24f;
+        [Tooltip("The war comes at this many minutes even if the curve has not reached its plateau (the haven must still be open). A run should end by 35 min.")]
+        public float warForceMinutes = 27f;
+        [Tooltip("Enemy hull, damage and budgets in the war, on top of notoriety. 29 Dec: the war felt too easy.")]
+        public float warHardMul = 1.5f;
         [Tooltip("Nations in the war solo, and how many more for each extra captain.")]
         public int warNations = 10, warNationsPerCaptain = 2;
         [Tooltip("Seconds between nations joining the war (a nation comes sooner when fewer than warLowShips enemies are left).")]
