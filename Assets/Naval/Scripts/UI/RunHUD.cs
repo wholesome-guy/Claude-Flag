@@ -1421,6 +1421,59 @@ namespace Naval
         }
 
         float resultsAt = -1f;
+
+        // ---------- results: count-up, records and the near miss ----------
+        const float TileStart = 0.35f, TileStep = 0.22f, TileCount = 0.85f;
+        int tilesLanded, stampsPlayed;
+        float bestsTakenFor = -2f;
+        readonly bool[] bestBroken = new bool[5];
+        static readonly string[] BestKeys = { "PirateRun.Best.Time", "PirateRun.Best.Targets", "PirateRun.Best.Sunk", "PirateRun.Best.Level", "PirateRun.Best.Streak" };
+
+        /// <summary>Once per results screen: which of this run's numbers beat the saved personal bests, and save the new ones.
+        /// Not in the tutorial or the playground, and nothing counts as a record on a first-ever run (no best saved yet) or at 0.</summary>
+        void TakeBests(float[] values)
+        {
+            if (Mathf.Approximately(bestsTakenFor, resultsAt)) return;
+            bestsTakenFor = resultsAt;
+            tilesLanded = stampsPlayed = 0;
+            bool counts = !Tutorial.Active && !DebugPanel.Playground;
+            for (int i = 0; i < values.Length && i < BestKeys.Length; i++)
+            {
+                bestBroken[i] = false;
+                if (!counts) continue;
+                bool had = PlayerPrefs.HasKey(BestKeys[i]);
+                float old = PlayerPrefs.GetFloat(BestKeys[i], 0f);
+                if (values[i] > old && values[i] > 0f)
+                {
+                    bestBroken[i] = had;
+                    PlayerPrefs.SetFloat(BestKeys[i], values[i]);
+                }
+            }
+            if (counts) { PlayerPrefs.Save(); Leaderboard.Refresh(Leaderboard.Kills, 20f); }
+        }
+
+        /// <summary>"3 kills from #12", or this run's place if it made the board; null when the board isn't loaded.</summary>
+        string NearMiss()
+        {
+            if (me == null || Tutorial.Active || DebugPanel.Playground || me.Kills <= 0) return null;
+            var b = Leaderboard.Kills;
+            if (!b.Loaded || b.Top.Count == 0) return null;
+            int kills = me.Kills;
+            int above = 0;          // other captains ahead of this run
+            Leaderboard.Row next = default;
+            bool hasNext = false;
+            foreach (var row in b.Top)
+            {
+                if (row.mine) continue;
+                if (row.score > kills) { above++; if (!hasNext || row.score < next.score) { next = row; hasNext = true; } }
+            }
+            int place = above + 1;
+            if (place == 1) return "TOP OF THE KILLS BOARD!";
+            int gap = Mathf.RoundToInt(next.score) - kills + 1;
+            int nextPlace = place - 1;
+            if (place > Leaderboard.Size) { gap = Mathf.RoundToInt(b.Top[b.Top.Count - 1].score) - kills + 1; nextPlace = Leaderboard.Size; }
+            return $"{gap} kill{(gap == 1 ? "" : "s")} from #{nextPlace}";
+        }
         int breaksSounded, revealSig = -2;
         readonly float[] goodsPopAt = new float[6];
         readonly int[] goodsShown = new int[6];
@@ -1571,22 +1624,52 @@ namespace Naval
             string line = won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.";
             var body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
 
-            // Stat tiles.
-            var stats = new List<(string label, string value, Color color)>
-            {
-                ("TIME", UIKit.Clock(run.Elapsed), UIKit.Cream),
-                ("TARGETS BEATEN", run.MissionsCompleted.ToString(), UIKit.Cream),
-                ("SHIPS SUNK", run.ShipsSunk.ToString(), UIKit.Cream),
-                ("LEVEL", me != null ? me.Level.ToString() : "-", UIKit.Cream),
-            };
-            float tw = (body.width - (stats.Count - 1) * UIKit.Gap) / stats.Count, ty = body.y;
-            for (int i = 0; i < stats.Count; i++)
+            // Stat tiles: each counts up in turn, lands with a note a step higher than the last, and a record
+            // gets a NEW BEST stamp slammed on it.
+            float[] values = { run.Elapsed, run.MissionsCompleted, run.ShipsSunk, me != null ? me.Level : 0, me != null ? me.BestStreak : 0 };
+            string[] labels = { "TIME", "TARGETS BEATEN", "SHIPS SUNK", "LEVEL", "BEST STREAK" };
+            TakeBests(values);
+            float since = Time.unscaledTime - resultsAt;
+            int count = values.Length;
+            float tw = (body.width - (count - 1) * UIKit.Gap) / count, ty = body.y;
+            var cam0 = Camera.main;
+            Vector3 earAt = cam0 ? cam0.transform.position : Vector3.zero;
+            for (int i = 0; i < count; i++)
             {
                 var t = new Rect(body.x + i * (tw + UIKit.Gap), ty, tw, 70);
-                UIKit.Box(t, UIKit.WithAlpha(UIKit.CrimsonDeep, 0.55f), 10f);
-                UIKit.Outline(t, UIKit.WithAlpha(UIKit.Edge, 0.35f), 1f, 10f);
-                UIKit.Text(new Rect(t.x, t.y + 8, t.width, 30), stats[i].value, 24, stats[i].color, true, TextAnchor.MiddleCenter);
-                UIKit.Text(new Rect(t.x, t.y + 44, t.width, 16), stats[i].label, 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
+                float start = TileStart + i * TileStep;
+                float k = Mathf.Clamp01((since - start) / TileCount);
+                float eased = 1f - Mathf.Pow(1f - k, 3f);
+                float landed = since - (start + TileCount);
+                if (Event.current.type == EventType.Repaint && landed >= 0f && i >= tilesLanded)
+                {
+                    tilesLanded = i + 1;
+                    Sfx.Play(Sfx.Kind.Loot, earAt, 0.55f, Sfx.Ladder("tiles", 0.85f, 2f));
+                }
+                bool record = bestBroken[i];
+                float pop = landed >= 0f ? 1f + 0.25f * Mathf.Exp(-landed * 10f) : 1f;
+                UIKit.Box(t, UIKit.WithAlpha(record && landed >= 0f ? UIKit.GoldDeep : UIKit.CrimsonDeep, 0.55f), 10f);
+                UIKit.Outline(t, UIKit.WithAlpha(record && landed >= 0f ? UIKit.Gold : UIKit.Edge, 0.35f + (record && landed >= 0f ? 0.4f : 0f)), 1f, 10f);
+                float v = values[i] * eased;
+                string shown = i == 0 ? UIKit.Clock(v) : Mathf.RoundToInt(v).ToString();
+                UIKit.Juicy(new Vector2(t.center.x, t.y + 24), shown, 26f * pop, record && landed >= 0f ? UIKit.Gold : UIKit.Cream);
+                UIKit.Text(new Rect(t.x, t.y + 44, t.width, 16), labels[i], 10, UIKit.Muted, true, TextAnchor.MiddleCenter);
+                if (record)
+                {
+                    // The stamp: slams down big a beat after the number lands, then settles crooked on the corner.
+                    float st = landed - 0.2f;
+                    if (st >= 0f)
+                    {
+                        if (Event.current.type == EventType.Repaint && i >= stampsPlayed)
+                        {
+                            stampsPlayed = i + 1;
+                            Sfx.Play(Sfx.Kind.Wood, earAt, 0.7f, 0.8f);
+                            Sfx.Play(Sfx.Kind.Fanfare, earAt, 0.3f);
+                        }
+                        float slam = Mathf.Lerp(2.6f, 1f, Mathf.Clamp01(st / 0.12f)) + 0.12f * Mathf.Exp(-st * 12f) * Mathf.Sin(st * 40f);
+                        UIKit.Juicy(new Vector2(t.xMax - 26f, t.y + 4f), "NEW BEST", 15f * slam, UIKit.Gold, Mathf.Clamp01(st * 10f), -14f, UIKit.Crimson);
+                    }
+                }
             }
 
             float y = ty + 70 + UIKit.Pad, x = body.x, w = body.width;
@@ -1594,6 +1677,10 @@ namespace Naval
                                (run.CaptainsTotal > 1 ? $"   ·   captains escaped {run.CaptainsReturned}/{run.CaptainsTotal}" : "")
                              : $"Targets beaten: {run.MissionsCompleted}";
             UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            // How close this run came to the next place on the kills board: the pull toward one more run.
+            string near = NearMiss();
+            if (near != null && since > TileStart + count * TileStep + TileCount)
+                UIKit.Text(new Rect(x, y + 15, w, 16), near, 12, UIKit.Gold, true, TextAnchor.MiddleCenter);
             y += 18 + UIKit.Pad;
             reveal.DrawBackdrop(new Rect(r.x + 6, y - 4, r.width - 12, r.yMax - y - 2));
             // While the crate plays, the empty list fades back; what lands is drawn bright.
