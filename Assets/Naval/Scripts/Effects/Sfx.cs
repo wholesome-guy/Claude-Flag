@@ -38,7 +38,7 @@ namespace Naval
         // Play mode starts without a domain reload in this project, so this cache outlives the clips,
         // which Unity destroys when play mode ends. Start each session with an empty cache.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetCache() => clips.Clear();
+        static void ResetCache() { clips.Clear(); ladders.Clear(); }
 
         /// <param name="pitch">Fixed pitch; 0 keeps the usual small random spread.</param>
         public static void Play(Kind kind, Vector3 pos, float volume = 1f, float pitch = 0f)
@@ -68,6 +68,28 @@ namespace Naval
             src.dopplerLevel = 0f;
             src.Play();
         }
+
+        // ---------- pitch ladders ----------
+        // Pickups in quick succession climb a major scale, one note each, and drop back after a short gap:
+        // the classic trick that makes picking things up feel good. Each ladder is keyed by a name.
+
+        static readonly float[] Scale = { 0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24 };
+        static readonly Dictionary<string, (int step, float at)> ladders = new();
+
+        /// <summary>The next pitch on the ladder <paramref name="key"/>: one note higher than the last call if it came
+        /// within <paramref name="gap"/> seconds (real time), otherwise back to the bottom. <paramref name="baseP"/> is the bottom note.</summary>
+        public static float Ladder(string key, float baseP = 0.9f, float gap = 1.1f)
+        {
+            float now = Time.unscaledTime;
+            int step = 0;
+            if (ladders.TryGetValue(key, out var l) && now - l.at <= gap) step = Mathf.Min(l.step + 1, Scale.Length - 1);
+            ladders[key] = (step, now);
+            return baseP * Mathf.Pow(2f, Scale[step] / 12f);
+        }
+
+        /// <summary>How far up the ladder <paramref name="key"/> is (0 at the bottom), for visuals that grow with it.</summary>
+        public static int LadderStep(string key, float gap = 1.1f)
+            => ladders.TryGetValue(key, out var l) && Time.unscaledTime - l.at <= gap ? l.step : 0;
 
         // ---------- voice pool ----------
         // One-shot sounds reuse a fixed set of AudioSources instead of making a GameObject each time.

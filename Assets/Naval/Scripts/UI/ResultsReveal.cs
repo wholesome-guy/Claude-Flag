@@ -455,7 +455,7 @@ namespace Naval
                 var it = items[i];
                 if (Once(100 + i, t >= it.start))
                 {
-                    Sfx.Play(Sfx.Kind.Loot, at, 0.6f);
+                    Sfx.Play(Sfx.Kind.Loot, at, 0.6f, Sfx.Ladder("reveal", 0.85f, 2.5f));
                     if (!it.isGoods && it.trinket.tier >= TrinketTier.Epic) Sfx.Play(Sfx.Kind.Fanfare, at, it.trinket.tier == TrinketTier.Legendary ? 0.55f : 0.3f);
                 }
                 if (it.broken && Once(400 + i, t > SnapIn(it) + 0.0001f)) ShipCamera.Shake(at, 0.3f);
