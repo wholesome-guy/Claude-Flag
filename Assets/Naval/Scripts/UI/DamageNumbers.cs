@@ -6,9 +6,9 @@ namespace Naval
     /// <summary>
     /// Floating damage numbers with game juice: they punch in big, settle with a wobble, arc up and away
     /// with a tilt, and shrink as they fade. Damage you deal is gold, turning orange and red as it grows;
-    /// damage you take is red and shakes. Hits on the same target in quick succession (a broadside) add up
-    /// into one number that punches again with every hit. A crit is gold with a CRIT tag, and the blow
-    /// that sinks a ship adds SUNK!
+    /// damage you take is red and shakes. Hits you land on one ship keep adding into one number that rides
+    /// with that ship, counts up like an odometer, swells with every hit and shows the hit count ("x12");
+    /// once the hits stop it flies off. A crit is gold with a CRIT tag, and the blow that sinks a ship adds SUNK!
     /// </summary>
     public class DamageNumbers : MonoBehaviour
     {
@@ -16,14 +16,18 @@ namespace Naval
         void Awake() => useGUILayout = false;
 
         public Health player;
-        [Tooltip("Hits on one target within this many seconds merge into one number.")]
+        [Tooltip("Damage taken within this many seconds merges into one number.")]
         public float mergeWindow = 0.6f;
+        [Tooltip("Hits you land on one ship within this many seconds of the last keep adding into its number.")]
+        public float stackWindow = 1.8f;
+        [Tooltip("A stacked number holds on its ship this long after the last hit before it flies off.")]
+        public float holdAfterHit = 0.4f;
         public float lifetime = 1.25f;
 
         class Pop
         {
             public Health target;
-            public Vector3 point;
+            public Vector3 point, offset; // offset: from the ship hit, so a stack rides with it
             public float amount, shown, born, lastHit, tilt;
             public bool mine; // dealt by the player (else: taken by the player)
             public bool crit, sunk;
@@ -50,14 +54,13 @@ namespace Naval
             float now = Time.time;
             foreach (var p in pops)
             {
-                if (p.target == victim && p.mine == mine && now - p.lastHit < mergeWindow)
+                if (p.target == victim && p.mine == mine && now - p.lastHit < (mine ? stackWindow : mergeWindow))
                 {
                     p.amount += amount;
                     p.lastHit = now;
                     p.hits++;
                     p.crit |= crit;
                     p.sunk |= victim.IsDead || victim.Current <= 0f;
-                    p.born = Mathf.Max(p.born, now - 0.15f); // keep it on screen while hits keep coming
                     return;
                 }
             }
@@ -65,7 +68,7 @@ namespace Naval
             float side = Random.value < 0.5f ? -1f : 1f;
             pops.Add(new Pop
             {
-                target = victim, point = at, amount = amount, born = now, lastHit = now, mine = mine,
+                target = victim, point = at, offset = at - victim.transform.position, amount = amount, born = now, lastHit = now, mine = mine,
                 drift = new Vector2(side * Random.Range(20f, 55f), 0f),
                 tilt = side * Random.Range(4f, 11f),
                 crit = crit, sunk = victim.IsDead || victim.Current <= 0f, hits = 1,   // the event comes just before it's marked dead
@@ -100,11 +103,14 @@ namespace Naval
             {
                 var p = pops[i];
                 float life = lifetime + (p.amount >= 150f || p.crit || p.sunk ? 0.45f : 0f);
-                float age = now - p.born;
+                float sinceHit = now - p.lastHit;
+                // A stack holds on its ship while the hits keep coming; its flight starts once they stop.
+                float hold = p.mine ? holdAfterHit : 0f;
+                float age = Mathf.Max(0f, sinceHit - hold);
                 if (age > life) { pops.RemoveAt(i); continue; }
                 // Follow the ship that was hit, so numbers don't slide off a moving target.
                 Vector3 world = p.point;
-                if (p.target != null && !p.mine) world = p.target.transform.position + Vector3.up * 8f;
+                if (p.target != null) world = p.mine ? p.target.transform.position + p.offset : p.target.transform.position + Vector3.up * 8f;
                 var sp = UIKit.WorldToUI(cam, world);
                 if (sp.z <= 0f) continue;
 
@@ -113,8 +119,9 @@ namespace Naval
                 float up = 95f * age - 45f * age * age;
                 Vector2 c = new Vector2(sp.x + p.drift.x * age, sp.y - 16f - up);
 
-                float sinceHit = now - p.lastHit;
                 float baseSize = Mathf.Clamp(20f + Mathf.Sqrt(p.amount) * 2.6f, 22f, 62f);
+                // Every hit in a stack swells it a little more (up to +50% at 30 hits).
+                if (p.mine) baseSize *= 1f + Mathf.Min(p.hits - 1, 30) * (0.5f / 30f);
                 if (p.crit) baseSize *= 1.25f;
                 float scale = Punch(sinceHit) * (t > 0.75f ? Mathf.Lerp(1f, 0.6f, (t - 0.75f) / 0.25f) : 1f);
                 float a = t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f;
@@ -126,8 +133,9 @@ namespace Naval
 
                 // Shown ten times larger (see Num), counting up quickly to the total as a volley lands.
                 // Once per frame: OnGUI runs for every event (layout, repaint, mouse), which used to speed it up.
+                // Odometer: it closes a share of the gap each frame, so a big hit rolls up visibly instead of jumping.
                 if (Event.current.type == EventType.Repaint)
-                    p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max(p.amount, 1f) * Time.deltaTime * 7f);
+                    p.shown = Mathf.MoveTowards(p.shown, p.amount, Mathf.Max((p.amount - p.shown) * 9f, p.amount * 1.5f, 1f) * Time.deltaTime);
                 string text = p.mine ? Num.Show(p.shown) : "-" + Num.Show(p.shown);
                 if (p.mine && p.amount >= 150f) text += "!";
                 Color col = Tier(p);
@@ -136,6 +144,9 @@ namespace Naval
                 float tagSize = Mathf.Max(14f, baseSize * 0.42f) * Mathf.Min(scale, 1.2f);
                 if (p.crit)
                     UIKit.Juicy(c + new Vector2(0f, -baseSize * 0.85f), "CRIT", tagSize, new Color(0.96f, 0.88f, 0.62f), a, angle * 0.5f);
+                if (p.mine && p.hits >= 3)
+                    UIKit.Juicy(c + new Vector2(baseSize * scale * (0.32f + 0.17f * text.Length), -baseSize * 0.2f), "x" + p.hits,
+                        tagSize * 0.95f, new Color(0.96f, 0.88f, 0.62f), a, angle + 8f);
                 if (p.sunk)
                     UIKit.Juicy(c + new Vector2(0f, baseSize * 0.8f), "SUNK", tagSize * 1.15f, new Color(0.72f, 0.82f, 0.86f), a, -angle * 0.5f);
             }
