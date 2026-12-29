@@ -1023,31 +1023,21 @@ namespace Naval
 
         static void DrawCardBack(Rect r)
         {
-            // The engraved skulls back (Resources/UI/CardBack) in the gold card frame; the old drawn back if it's missing.
-            var art = TrinketIcons.Load("UI", "CardBack");
+            // The same rust-and-copper card as the faces, a thin gold edge inside the copper, and the white skull emblem centred.
+            float pad = CardFrame(r, false);
+            float gi = pad > 0f ? 20f : 12f;
+            UIKit.Outline(new Rect(r.x + gi, r.y + gi, r.width - gi * 2f, r.height - gi * 2f), UIKit.WithAlpha(UIKit.Gold, 0.85f), 1.5f, 5f);
+            UIKit.Outline(new Rect(r.x + gi + 5, r.y + gi + 5, r.width - gi * 2f - 10, r.height - gi * 2f - 10), UIKit.WithAlpha(UIKit.Gold, 0.35f), 1f, 4f);
+
+            var art = TrinketIcons.Load("UI", "CardEmblem");
             if (art != null)
             {
-                var lib = AssetLibrary.I;
-                bool frame = lib != null && lib.uiCardFrame != null;
-                UIKit.Box(new Rect(r.x + 4, r.y + 6, r.width, r.height), new Color(0f, 0f, 0f, 0.35f), 14f);   // drop shadow, as the faces
-                // Inside the frame's opening, so the copper edge doesn't hide the art's corners.
-                var inner = frame ? new Rect(r.x + 17, r.y + 17, r.width - 34, r.height - 34) : new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 14);
-                if (frame) UIKit.Box(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), new Color(0.12f, 0.1f, 0.09f), 6f);
-                else UIKit.Panel(r, UIKit.Gold, 14f, UIKit.InkDeep);
-                GUI.DrawTexture(inner, art, ScaleMode.ScaleAndCrop, false);
-                // The faces' copper frame over its edge, so both sides read as one card.
-                if (frame) UIKit.Sprite(r, lib.uiCardFrame, Color.white);
-                else UIKit.Outline(inner, UIKit.WithAlpha(UIKit.GoldDeep, 0.9f), 2f, 4f);
-                return;
+                // Fit inside a centred box, keeping the emblem's shape.
+                float bw = r.width * 0.7f, bh = r.height * 0.74f;
+                float s = Mathf.Min(bw / art.width, bh / art.height);
+                float w = art.width * s, h = art.height * s;
+                GUI.DrawTexture(new Rect(r.center.x - w * 0.5f, r.center.y - h * 0.5f, w, h), art, ScaleMode.StretchToFill, true);
             }
-            UIKit.Panel(r, UIKit.Gold, 14f, UIKit.InkDeep);
-            UIKit.Plate(new Rect(r.x + 8, r.y + 8, r.width - 16, r.height - 16), UIKit.WithAlpha(UIKit.CrimsonDeep, 0.95f), 10f);
-            UIKit.Outline(new Rect(r.x + 16, r.y + 16, r.width - 32, r.height - 32), UIKit.WithAlpha(UIKit.Gold, 0.35f), 1f, 6f);
-            float d = r.width * 0.42f;
-            var c = new Rect(r.center.x - d * 0.5f, r.center.y - d * 0.5f, d, d);
-            UIKit.Box(c, UIKit.WithAlpha(UIKit.Gold, 0.85f), d * 0.5f);
-            UIKit.Box(new Rect(c.x + 6, c.y + 6, d - 12, d - 12), UIKit.Crimson, d * 0.5f - 6f);
-            UIKit.Box(new Rect(c.center.x - d * 0.18f, c.center.y - d * 0.18f, d * 0.36f, d * 0.36f), UIKit.Gold, d * 0.18f);
         }
 
         /// <summary>The card just taken spins and zooms up into the sky.</summary>
