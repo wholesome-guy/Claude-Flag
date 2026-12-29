@@ -14,7 +14,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 | Mon 28 | Giant whale and kraken bosses, towing with your Verlet rope and a chain link, escort target. Co-op playtest if your friends can |
 | Tue 29 | Tortuga turtle. Feature freeze at end of day |
 | Wed 30 | Balance pass over everything, performance and optimisation run, fix crashes and blockers |
-| Thu 31 | Final build and zip, the end-of-project report |
+| Thu 31 | Co-op run with your friends, final build and zip, the end-of-project report |
 
 ## PRIORITY (you)
 
@@ -51,7 +51,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
 - [x] Enemy hull cap 12 -> 40; enemy damage exponent 0.6 -> 0.75, cap 6 -> 10
 - [x] G climbs at most 0.6 a minute (`gRisePerMin`), so the peak can't be skipped
 - [x] Plateau climbs again: Shape 0.93 at G 8, 1.00 at G 14 (more attackers, bigger budgets late)
-- [ ] Compiled only (dotnet, 0 errors). Needs a fresh run log to check: level at 30/45 min, damage taken late, time per target, first death
+- [x] **Balance pass done (30 Dec, you).** Was: compiled only (dotnet, 0 errors). Needs a fresh run log to check: level at 30/45 min, damage taken late, time per target, first death
 
 ## Features to build now
 
@@ -73,7 +73,7 @@ Features first, then one balance pass over everything, then performance. Co-op p
   - [x] Leviathan: the body is good; the face is too blocky
 - [x] **Solo and co-op split** (your idea, 27 Dec): solo has no upgrade timer, so a level-up's card choice comes at once; co-op keeps the timer. Solo: the sea eases into slow motion for 0.6 s after the level-up, then the cards show; the NEXT UPGRADE countdown is hidden. Compiled, not played
 - [x] **Flagships for solo**: at the peak a solo target budget is 12 and a lead may cost at most half (6), so solo fleets topped out at a Large lead (a flagship costs 8). Chosen: a mix of the first two options. Solo, once flagships are unlocked, each fleet has a 50% chance that its lead may take 75% of the budget (9, so ram flagships fit too); the escorts get what's left. Tunable as `soloFlagshipChance` and `soloLeadShare` in BalanceConfig. Pursuers are unaffected (the solo ambient budget of 8 is too small). Compiled, not played
-- [ ] Card and trinket retune (caps, stacking, Kite Rig, Diving Bell): balance-pass follow-ups. **28 Dec:** your 79-min solo run (`BalanceLogs/run_20261228_004505.csv`) showed the late game breaking: damage rating 25x at 38 min, 132x at 40 min, ~1,100x at the end, while enemies hit their caps (hull x12, damage x6) and you took ~650 damage in the last 40 min. Waiting on one more run with the new logging, then rebalance enemies, cards and trinkets from it
+- [x] **Covered by the 30 Dec balance pass (you).** Card and trinket retune (caps, stacking, Kite Rig, Diving Bell): balance-pass follow-ups. **28 Dec:** your 79-min solo run (`BalanceLogs/run_20261228_004505.csv`) showed the late game breaking: damage rating 25x at 38 min, 132x at 40 min, ~1,100x at the end, while enemies hit their caps (hull x12, damage x6) and you took ~650 damage in the last 40 min. Waiting on one more run with the new logging, then rebalance enemies, cards and trinkets from it
 - [x] **Run log records the build** (28 Dec): trinkets worn at the start, every card offered and picked (with level), every summon, and damage dealt and taken by source (cannon, mortar, swivel, fire, barrel, thorns, ram, summon, helper serpent, kraken slam/grab...) at each target and at the end. Compiled; not yet seen in a run. Co-op: a client's own hits show as "co-op client"
 - [x] **Kraken stays brutal early** (your call, 28 Dec): it attacks constantly and can't be beaten without another sea creature, and you like that it forces a plan. Don't soften it in the rebalance
 - [x] **Online kills leaderboard** (28 Dec): Unity Leaderboards (`kills` in the Unity Cloud dashboard: highest first, best score kept, so one row per player). Each captain sends their own kills when a run ends (not the tutorial or playground, not 0 kills), with the run length and name. Haven LEADERBOARD tab: top 100 (rank, captain, kills, run length), your best pinned on top; title screen: HIGHEST KILLS under the menu; a run that makes the top 100 gets a "YOU MADE THE LEADERBOARD!" banner and fanfare. Tested in Play mode against the live service (submit, load, tab, title, banner). A test entry "Claude test", 1 kill, is on the board under your editor's player: your first real run replaces it, or use Reset Leaderboard. Not tested: a real run's end, co-op clients, a built player **29 Dec: real run end, co-op clients and a built player all checked.**
@@ -153,7 +153,7 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 ## Release
 
 - [x] Co-op playtest of everything marked "untested": new bosses (whale, kraken), towing, escort and cinematic hits done 28 Dec. Still to do: patch 3 items, the bug-review fixes, Tortuga, damage stages **Done (29 Dec, your playtests).**
-- [ ] Balance pass: now item 1 under PRIORITY at the top
+- [x] Balance pass: done 30 Dec (you)
 - [x] Performance and optimisation run (26 Dec): `Naval/Stress Test`, 24-ship battle went from 80 to about 150-158 fps and from 9,290 to 1,200-2,050 draw calls. Not yet measured: 4 real players, storm with tornadoes **29 Dec:** stable 60 fps on Low on a 128 MB ARM GPU
 - [x] Joining and quitting: by design there are no late joiners. If a crewmate fails to connect after the host sets sail, the run goes on without them. If the host quits, everyone is sent back
 - [x] Patch 4 visual check: done, everything looks good (you, 27 Dec)
