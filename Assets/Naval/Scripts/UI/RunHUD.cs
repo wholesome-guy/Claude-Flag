@@ -530,10 +530,65 @@ namespace Naval
                 UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
                 UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
+            DrawStreak(new Rect(k.xMax + UIKit.Gap, k.y, 200, k.height), repaint);
         }
 
         int shownKills;
         float killPop;
+
+        // ---------- kill streak ----------
+        int shownStreak, endedStreak;
+        float streakPop, endedAt = -99f;
+
+        /// <summary>Beside the kill counter: "x5 PLUNDER STREAK" with what it pays and a draining fuse. It pops,
+        /// climbs a note and heats from gold to red with each kill; every fifth kill blows a fanfare. When the
+        /// streak breaks it greys out and fades.</summary>
+        void DrawStreak(Rect r, bool repaint)
+        {
+            float now = Time.time;
+            int s = me.Streak;
+            if (s != shownStreak)
+            {
+                if (s > shownStreak && s >= 2)
+                {
+                    streakPop = 1f;
+                    var at = me.transform.position;
+                    Sfx.Play(Sfx.Kind.Loot, at, 0.55f, Sfx.Ladder("streak", 0.8f, Captain.StreakWindow + 0.5f));
+                    if (s % 5 == 0)
+                    {
+                        Sfx.Play(Sfx.Kind.Fanfare, at, 0.35f);
+                        ShipCamera.Shake(at, 0.25f);
+                    }
+                }
+                else if (s == 0 && shownStreak >= 2) { endedStreak = shownStreak; endedAt = now; }
+                shownStreak = s;
+            }
+            if (repaint) streakPop = Mathf.Max(0f, streakPop - Time.unscaledDeltaTime * 2.2f);
+
+            if (s < 2)
+            {
+                // The broken streak, greyed, fading out.
+                float fa = 1f - (now - endedAt) / 1.6f;
+                if (fa <= 0f || endedStreak < 2) return;
+                UIKit.Panel(r, null, 10f, UIKit.WithAlpha(UIKit.InkSoft, 0.84f * fa));
+                UIKit.Text(new Rect(r.x, r.y, r.width, r.height), $"STREAK x{endedStreak} ENDED", 14, UIKit.WithAlpha(UIKit.Muted, fa), true, TextAnchor.MiddleCenter);
+                return;
+            }
+
+            // Heat: gold, then orange from 5, hot red from 10.
+            Color heat = s >= 10 ? UIKit.Red : s >= 5 ? new Color(1f, 0.58f, 0.25f) : UIKit.Gold;
+            float shakeAmt = s >= 10 ? 1.5f : 0f;
+            var rr = new Rect(r.x + Mathf.Sin(now * 83f) * shakeAmt, r.y + Mathf.Cos(now * 71f) * shakeAmt, r.width, r.height);
+            UIKit.Panel(rr, UIKit.WithAlpha(heat, 0.35f + 0.65f * streakPop), 10f, UIKit.InkSoft);
+            float numSize = 30f + 14f * streakPop;
+            UIKit.Juicy(new Vector2(rr.x + 34f, rr.center.y - 2f), "x" + s, numSize, heat, 1f, -6f * streakPop);
+            UIKit.Text(new Rect(rr.x + 66f, rr.y + 7f, rr.width - 72f, 18f), "PLUNDER STREAK", 13, heat, true);
+            string pays = $"+{Mathf.RoundToInt((me.StreakXpMul - 1f) * 100f)}% XP" + (me.StreakCargo > 0 ? $"  +{me.StreakCargo} CARGO" : "");
+            UIKit.Text(new Rect(rr.x + 66f, rr.y + 24f, rr.width - 72f, 16f), pays, 11, UIKit.Cream, true);
+            // The fuse: time left before the streak breaks.
+            float left = Mathf.Clamp01((me.StreakUntil - now) / Captain.StreakWindow);
+            UIKit.Bar(new Rect(rr.x + 66f, rr.yMax - 12f, rr.width - 76f, 5f), left, left < 0.3f ? UIKit.Red : heat);
+        }
 
         /// <summary>Top right: cargo as a fraction.</summary>
         void DrawCargo(RunDirector run, float W)

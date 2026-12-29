@@ -1484,7 +1484,14 @@ namespace Naval
                 if (c == killer)
                 {
                     c.Kills++;
-                    c.AddXP(xp * c.loadout.killXpMul, $"Sank {what}");
+                    c.NoteKills();
+                    c.AddXP(xp * c.loadout.killXpMul * c.StreakXpMul, c.Streak >= 2 ? $"Sank {what}  (streak x{c.Streak})" : $"Sank {what}");
+                    int plunder = c.StreakCargo;
+                    if (plunder > 0)
+                    {
+                        int took = c.AddCargo(plunder);
+                        if (took > 0) RunLog.PostFor(c, $"+{took} streak plunder", new Color(1f, 0.85f, 0.35f));
+                    }
                     if (c.loadout.healOnKill > 0f) c.Health.Heal(c.Health.maxHealth * c.loadout.healOnKill);
                 }
                 else c.AddXP(xp * (killer ? 0.3f : 0.5f) * c.loadout.killXpMul, killer ? "Crew share" : $"{what} sunk");

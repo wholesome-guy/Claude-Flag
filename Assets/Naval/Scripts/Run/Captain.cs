@@ -56,6 +56,49 @@ namespace Naval
         public int Kills { get; set; }
         public int Cargo { get; private set; }
         public int Capacity => loadout.CargoCapacity;
+
+        // ---------- kill streak ----------
+        // Kills within StreakWindow seconds of the last one build a streak. The host pays it out (more XP and
+        // cargo per kill); every machine follows it from the kill count, so the HUD shows it for clients too.
+
+        /// <summary>Seconds a streak lasts after each kill.</summary>
+        public const float StreakWindow = 6f;
+        /// <summary>Kills in the current streak (0 when there is none).</summary>
+        public int Streak { get; private set; }
+        /// <summary>When the current streak breaks (Time.time).</summary>
+        public float StreakUntil { get; private set; }
+        /// <summary>The longest streak this voyage.</summary>
+        public int BestStreak { get; private set; }
+        /// <summary>A streak broke: captain, how long it was.</summary>
+        public static event Action<Captain, int> StreakEnded;
+        int streakSeenKills;
+
+        /// <summary>XP multiplier on kills: +10% per kill in the streak after the first, up to +50%.</summary>
+        public float StreakXpMul => Streak >= 2 ? 1f + Mathf.Min(0.1f * (Streak - 1), 0.5f) : 1f;
+        /// <summary>Extra cargo per kill: from the third kill on, one more each, up to 8.</summary>
+        public int StreakCargo => Streak >= 3 ? Mathf.Min(Streak - 2, 8) : 0;
+
+        /// <summary>Catch up the streak with the kill count (the host calls it right after counting a kill).</summary>
+        public void NoteKills()
+        {
+            int d = Kills - streakSeenKills;
+            streakSeenKills = Kills;
+            if (d <= 0) return;   // a new voyage resets the count
+            Streak = Time.time < StreakUntil ? Streak + d : d;
+            StreakUntil = Time.time + StreakWindow;
+            if (Streak > BestStreak) BestStreak = Streak;
+        }
+
+        void UpdateStreak()
+        {
+            NoteKills();
+            if (Streak > 0 && Time.time >= StreakUntil)
+            {
+                int was = Streak;
+                Streak = 0;
+                if (was >= 2) StreakEnded?.Invoke(this, was);
+            }
+        }
         /// <summary>Gentle at first (40, 63, 96, 139, 192...) so upgrades keep coming. Past level 10 it grows
         /// by a flat 60 a level instead of quadratically: playtesters found levels 10+ crawled. Past level 30 a
         /// quadratic term comes back: the 28 Dec run reached level 163 in 56 min (a level every 10 s at the end).</summary>
@@ -134,6 +177,7 @@ namespace Naval
         void Update()
         {
             if (Time.time >= nextChaseCheck) { nextChaseCheck = Time.time + 0.4f; CheckChased(); }
+            UpdateStreak();
 
             // Cargo never slows the ship: only the loadout and trim boosts set its speed.
             // Wind (weather) adds up to ~12% speed; Running Wind adds speed while chased.
