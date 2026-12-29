@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// Frames per second and the time one frame takes, averaged over half a second, beside the kill count.
+    /// Frames per second and the time one frame takes, averaged over half a second, under the kill count.
     /// On every screen, menus included, while <see cref="GameSettings.ShowFps"/> is on.
     /// </summary>
     public class FpsCounter : MonoBehaviour
@@ -40,9 +40,10 @@ namespace Naval
             GUI.depth = -110;   // over every window
             if (text == null || Event.current.type != EventType.Repaint) return;
             UIKit.Begin();
-            var r = new Rect(UIKit.Pad + 94f, UIKit.Pad, UIKit.TextWidth(text, 13, true) + 20f, 24f);
+            // Under the kill counter, so the top row is free for the kill streak beside it.
+            var r = new Rect(UIKit.Pad, UIKit.Pad + NavalHUD.TopRowH + 2f, UIKit.TextWidth(text, 11, true) + 16f, 18f);
             UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.7f), 4f);   // reads over bright sky too
-            UIKit.Text(r, text, 13, UIKit.Cream, true, TextAnchor.MiddleCenter);
+            UIKit.Text(r, text, 11, UIKit.Cream, true, TextAnchor.MiddleCenter);
         }
     }
 }

@@ -530,9 +530,7 @@ namespace Naval
                 UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
                 UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
-            // Beside the kill counter, past the frame-rate readout when that's on (it sits right of the counter).
-            float sx = k.xMax + UIKit.Gap + (GameSettings.ShowFps ? UIKit.TextWidth("000 FPS  ·  00.0 ms", 13, true) + 20f + UIKit.Gap : 0f);
-            DrawStreak(new Rect(sx, k.y, 200, k.height), repaint);
+            DrawStreak(new Rect(k.xMax + UIKit.Gap, k.y, 264, k.height), repaint);
         }
 
         int shownKills;
@@ -583,13 +581,14 @@ namespace Naval
             var rr = new Rect(r.x + Mathf.Sin(now * 83f) * shakeAmt, r.y + Mathf.Cos(now * 71f) * shakeAmt, r.width, r.height);
             UIKit.Panel(rr, UIKit.WithAlpha(heat, 0.35f + 0.65f * streakPop), 10f, UIKit.InkSoft);
             float numSize = 30f + 14f * streakPop;
-            UIKit.Juicy(new Vector2(rr.x + 34f, rr.center.y - 2f), "x" + s, numSize, heat, 1f, -6f * streakPop);
-            UIKit.Text(new Rect(rr.x + 66f, rr.y + 7f, rr.width - 72f, 18f), "PLUNDER STREAK", 13, heat, true);
+            UIKit.Juicy(new Vector2(rr.x + 44f, rr.center.y - 1f), "x" + s, numSize, heat, 1f, -6f * streakPop);
+            const float tx = 92f;   // the text column, clear of the biggest number ("x10" mid-pop)
+            UIKit.Text(new Rect(rr.x + tx, rr.y + 7f, rr.width - tx - 10f, 18f), "PLUNDER STREAK", 13, heat, true);
             string pays = $"+{Mathf.RoundToInt((me.StreakXpMul - 1f) * 100f)}% XP" + (me.StreakCargo > 0 ? $"  +{me.StreakCargo} CARGO" : "");
-            UIKit.Text(new Rect(rr.x + 66f, rr.y + 24f, rr.width - 72f, 16f), pays, 11, UIKit.Cream, true);
+            UIKit.Text(new Rect(rr.x + tx, rr.y + 24f, rr.width - tx - 10f, 16f), pays, 11, UIKit.Cream, true);
             // The fuse: time left before the streak breaks.
             float left = Mathf.Clamp01((me.StreakUntil - now) / Captain.StreakWindow);
-            UIKit.Bar(new Rect(rr.x + 66f, rr.yMax - 12f, rr.width - 76f, 5f), left, left < 0.3f ? UIKit.Red : heat);
+            UIKit.Bar(new Rect(rr.x + tx, rr.yMax - 12f, rr.width - tx - 14f, 5f), left, left < 0.3f ? UIKit.Red : heat);
         }
 
         /// <summary>Top right: cargo as a fraction.</summary>
