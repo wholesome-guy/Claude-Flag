@@ -889,7 +889,7 @@ namespace Naval
             if (i >= up.FlipAt.Count) { DrawCardFace(r, up.Offer[i], i, hover); return; }
             int shown = up.OfferShownRarity[i], now = up.RarityNow(i);
             // Dealt: slides up into place, a little after the card before it.
-            float deal = Mathf.Clamp01((clock - i * 0.05f) / UpgradeDirector.DealTime);
+            float deal = Mathf.Clamp01((clock - i * UpgradeDirector.DealStagger) / UpgradeDirector.DealTime);
             float dealEase = 1f - (1f - deal) * (1f - deal);
             r.y += (1f - dealEase) * 80f;
             if (deal <= 0f) return;

@@ -63,7 +63,8 @@ namespace Naval
         /// <summary>Real seconds since these cards came up (held while the Esc menu is open solo).</summary>
         public float RevealClock => Time.unscaledTime - choiceStart;
         public bool Revealing => Choosing && RevealClock < RevealEnd;
-        public const float DealTime = 0.22f, FlipTime = 0.14f, CrackDelay = 0.3f, CrackTime = 0.45f;
+        // Playtest: the old reveal (0.22 deal, 0.14 flip, 0.08 glow) was over before you could read it.
+        public const float DealTime = 0.55f, DealStagger = 0.12f, FlipTime = 0.38f, FlipGap = 0.18f, CrackDelay = 0.35f, CrackTime = 0.55f;
         public bool UpgradesOnReveal(int i) => i >= 0 && i < OfferRarity.Count && OfferRarity[i] != OfferShownRarity[i];
         /// <summary>When card <paramref name="i"/> cracks into its new rarity.</summary>
         public float UpgradeAt(int i) => FlipAt[i] + FlipTime + CrackDelay + CrackTime;
@@ -138,7 +139,7 @@ namespace Naval
             if (remoteChoosers.Count > 0)
             {
                 var stale = staleScratch; stale.Clear();
-                foreach (var kv in remoteChoosers) if (Time.unscaledTime - kv.Value > autoPickAfter + 8f) stale.Add(kv.Key);
+                foreach (var kv in remoteChoosers) if (Time.unscaledTime - kv.Value > autoPickAfter + 20f) stale.Add(kv.Key);   // + the reveal, which can run ~10 s
                 foreach (var id in stale) remoteChoosers.Remove(id);
             }
             UpdateWaitingFor();
@@ -170,7 +171,7 @@ namespace Naval
             flipsPlayed = cracksPlayed = upgradesPlayed = 0;
             // Late in a run levels come every few seconds: commons flip at once there, and only rare or better get a glow.
             bool fast = Chooser && Chooser.Level >= 40;
-            float t = DealTime;
+            float t = DealTime + DealStagger * (Offer.Count - 1);   // every card is in place before the first glow
             for (int i = 0; i < Offer.Count; i++)
             {
                 int shown = UpgradeCards.RollRarity(Chooser);
@@ -178,15 +179,15 @@ namespace Naval
                 OfferShownRarity.Add(shown); OfferRarity.Add(final);
                 float glow = shown switch
                 {
-                    UpgradeCards.Legendary => 0.8f,
-                    UpgradeCards.Epic => 0.55f,
-                    UpgradeCards.Rare => 0.32f,
-                    _ => fast ? 0f : 0.08f,
+                    UpgradeCards.Legendary => 1.6f,
+                    UpgradeCards.Epic => 1.15f,
+                    UpgradeCards.Rare => 0.8f,
+                    _ => fast ? 0f : 0.45f,
                 };
                 GlowAt.Add(t);
                 t += glow;
                 FlipAt.Add(t);
-                t += FlipTime + (fast && shown == UpgradeCards.Common ? -0.06f : 0.03f);
+                t += FlipTime + (fast && shown == UpgradeCards.Common ? -0.2f : FlipGap);
                 if (final != shown) t += CrackDelay + CrackTime;
             }
             RevealEnd = t;
