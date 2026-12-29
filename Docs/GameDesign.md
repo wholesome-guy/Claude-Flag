@@ -290,6 +290,23 @@ Feedback history is in `PlaytestFeedback.md`.
 - Generated art: free, from Cloudflare Workers AI (FLUX.1 schnell for icons, FLUX.2 klein for the title, inside the 10,000 Neurons a day free tier). `Tools/ImageGen/cf_generate.py` reads the prompts in `Tools/ImageGen/art.json` and the `CF_ACCOUNT_ID` / `CF_API_TOKEN` environment variables, and saves raw images to `Tools/ImageGen/out` (not in git). `Naval/Import Generated Art` cuts out the icons' flat backgrounds, scales them to 256 px and writes `Resources/TrinketIcons/<id>.png`, `Resources/GunIcons/<id>.png` (from `gun_<id>`), `Resources/CardIcons/<id>.png` (from `card_<id>`), and `Resources/UI/TitleArt.png` only if a title painting was generated (`title` argument). Gun pictures sit on the ship card; card pictures sit at the top of each level-up card.
 - Ship card art: the "Steampunk UI" Asset Store pack (Gentleland), in `Assets/ThirdParty/SteampunkUI` (not in git). `Naval/Rebuild Asset Library` puts four of its sprites in the library (card backing, copper frame, brass gauge, needle). The pack also frames every `UIKit.Panel` (copper border around the dark fill), draws `UIKit.Button` (brass-capped plates, copper for the main button) and the level-up cards. `UIKit.NineSlice` draws a sprite using its import border. Without the pack, the plain look is drawn instead.
 
+## Addiction and the ending (decided 29 Dec)
+
+**Cards revealed one by one.** Every level-up card has a rarity: common x1, rare x1.3, epic x1.7, legendary x2.2 (the same card, stronger). Cards come up face down with a glow in their rarity colour (grey, blue, purple, gold), then flip one at a time, each flip a note higher. Rare cards get a bigger sting and a small shake, legendaries the full burst. About 5% of revealed cards crack and upgrade one rarity on the spot. About 0.25 s a card; late in a run commons flip fast and only rare or better get the full show; a click skips. Solo adds the reveal to the slowdown; co-op fits it inside the timer.
+
+**Number go up.**
+- Pickup sounds climb a note with each pickup in quick succession and reset after a short gap.
+- Repeated hits on one ship merge into one number that keeps climbing and swelling.
+- Kill streak: kills close together build a capped multiplier on XP and goods ("x5 PLUNDER STREAK"); it breaks if you stop.
+- End-of-run screen counts up every stat, stamps NEW BEST on records and shows the nearest leaderboard rank ("3 kills from #12").
+- Loot pulls towards you from further away; cargo holds are 10x bigger.
+
+**The Great War (the final mission).** The first time difficulty reaches its plateau (around 30-35 min) a banner and countdown announce the war: pirates against the nations. Every nation's flagship comes with its army, in waves, sized by crew count, with a cap on ships afloat (lower on Low detail). NPC pirate ships fight on your side. Win and choose: sail home to the haven (the run counts as a victory) or press on into endless mode, which keeps climbing.
+
+**Notoriety.** Each war won adds +1 Notoriety, saved between voyages; future voyages start harder. Shown in the haven and on the leaderboard.
+
+**Fleet Support** (trinket, only from winning the war, never breaks). Once per voyage, a group of pirate ships comes to help you and leaves when its timer runs out. More copies make the pirates stronger and better armed.
+
 ## Open questions
 
 - Whether cargo is lost when you sink (for now it floats free).

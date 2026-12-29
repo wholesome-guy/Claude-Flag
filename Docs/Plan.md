@@ -28,6 +28,17 @@ Features first, then one balance pass over everything, then performance. Co-op p
    - [x] **Stats panel on card picks** (27 Dec, night): down the left while cards are up. Hull (max hull, repairs, damage taken, top speed, turning, cargo), every gun with its icon, damage, reload and a CREW or HAND tag, the ram, one-use specials (Kite Rig, Diving Bell, summons with uses left) and passive traits (crits, double shot, lifesteal, auras, luck...). Hovering a card previews it: changed values show old → new in green, new rows say NEW, a new hull shows Sloop → Brig. Sits between the sail card and ship card, or takes the full height if it's long; hidden if the screen is too narrow. Seen in Play mode solo with Bow Gunners, Extra Guns and New Hull; co-op untested
    - [x] **XP gauge in the Steampunk pack's own art** (kept, your call 28 Dec) (27 Dec, overnight, its own commit so it reverts cleanly): the pack's brass gauge (glass face, gears and pipe, `Steampunk_UI_Loading_Bars_3`) and its gold needle (`_10`) replace the drawn dial; the ticks, gear badge, sparks, steam and burst are unchanged. Kept
 
+## Overnight 29-30 Dec: addiction pass and the ending (design in `GameDesign.md`)
+
+- [ ] Loot pulls from further away; cargo holds x10
+- [ ] Pickup sounds that climb in pitch
+- [ ] Stacking damage numbers (one number per ship that keeps climbing)
+- [ ] Kill streak counter with a capped XP and goods multiplier
+- [ ] Card rarity (x1 / x1.3 / x1.7 / x2.2) and cards revealed one by one, with the 5% upgrade on the spot
+- [ ] End-of-run screen: count-up, NEW BEST stamps, nearest leaderboard rank
+- [ ] The Great War: pirates vs the nations at the plateau, then sail home or endless; Notoriety saved between voyages
+- [ ] Fleet Support trinket: only from winning the war, once per voyage, stronger with copies, never breaks
+
 ## Rebalance from the 28 Dec solo run log (`run_20261228_154911.csv`)
 
 56 min solo, 30 targets, level 163, escaped, never sunk. Player damage (Dn) reached x760 a fresh sloop; enemy hull capped at x12 from 33 min; enemy damage only x2.6 at 40 min, and from 36 to 54 min the player took about 700 damage in total. Levels came every 10 s at the end. One New Hull pick jumped G 2.4 -> 3.6, so the peak (Shape 1.0) was never played.
