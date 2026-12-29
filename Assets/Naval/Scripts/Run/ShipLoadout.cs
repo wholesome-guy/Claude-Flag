@@ -165,6 +165,14 @@ namespace Naval
         /// <summary>Fleet Support copies worn: how many and how strong the pirate ships it calls are.</summary>
         public int fleetSupport;
 
+        // ---------- weapons added 29 Dec ----------
+        /// <summary>Chain Shot: broadside hits slow ships. Carronades: harder, shorter, wider broadsides.</summary>
+        public bool chainShot, carronade;
+        /// <summary>Spar Torpedo: strength of the charge a ram sets off (0 = none).</summary>
+        public float sparTorpedo;
+        /// <summary>Harpoon Gun on the bow; Rocket Battery in the swivels.</summary>
+        public bool harpoon, rockets;
+
         public HullSpec Spec => HullSpec.Of(hull);
         public int CannonsPerSide => Spec.cannonsPerSide + Mathf.Min(extraCannons, Spec.maxExtraCannons);
         public bool HasChase => chase || Spec.chase;

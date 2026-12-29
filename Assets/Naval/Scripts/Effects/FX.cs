@@ -599,6 +599,17 @@ namespace Naval
             });
         }
 
+        /// <summary>A wide, slow puff of thick grey smoke (Smoke Pots). Called again every second or so to keep a cloud up.</summary>
+        public static void SmokePuff(Vector3 pos, float radius)
+        {
+            Emit("Smoke Screen", pos, Facing(Vector3.up), SmokeMaterial, new Burst
+            {
+                count = 28, life = new Vector2(4f, 6f), speed = new Vector2(0.5f, 2f),
+                size = new Vector2(radius * 0.55f, radius * 0.95f), c0 = new Color(0.82f, 0.81f, 0.78f, 1f), c1 = new Color(0.95f, 0.94f, 0.92f, 1f),
+                gravity = -0.01f, radius = radius * 0.7f, sphere = true, drag = 0.6f, startScale = 0.6f, spin = 10f
+            });
+        }
+
         public static void Explosion(Vector3 pos, float scale = 1f)
         {
             ShipCamera.Shake(pos, 0.22f * Mathf.Clamp(scale, 0.3f, 2.5f));

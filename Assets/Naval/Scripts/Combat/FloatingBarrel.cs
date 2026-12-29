@@ -24,6 +24,10 @@ namespace Naval
         bool visualOnly;
         Vector3 drift;
         Telegraph ring;   // enemy barrels: a red disc the size of the blast, brightening as it's about to go
+        bool fireShip;    // Fire Ships card: sails at the nearest enemy instead of waiting
+        Health prey;
+        float nextPreyScan;
+        public const float FireShipSpeed = 15f, FireShipLife = 22f, FireShipHunt = 170f;
 
         static readonly List<Health> scratch = new();
 
@@ -37,12 +41,21 @@ namespace Naval
             b.born = Time.time;
             b.drift = new Vector3(Random.Range(-0.4f, 0.4f), 0f, Random.Range(-0.4f, 0.4f));
             if (team != 0) b.ring = Telegraph.Disc(at, go.transform, BlastRadius(kind), Life + 1f);
+            if (kind == Projectile.Kind.BarrelFireShip)
+            {
+                // A blazing raft: the barrel stands upright and burns as it goes.
+                b.fireShip = true;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale *= 1.3f;
+                FX.CreateFire(go.transform, Vector3.up * 0.6f, 0.45f);
+            }
         }
 
         static float BlastRadius(Projectile.Kind kind) => kind switch
         {
             Projectile.Kind.BarrelFire => 12f,
             Projectile.Kind.BarrelOil => 17f,
+            Projectile.Kind.BarrelFireShip => 15f,
             _ => 14f,
         };
 
@@ -50,12 +63,13 @@ namespace Naval
 
         void Update()
         {
+            if (fireShip) Hunt();
             Vector3 p = transform.position + drift * Time.deltaTime;
             p.y = OceanWaves.HeightAtVisual(p) + 0.2f + Mathf.Sin(Time.time * 2.3f + born) * 0.12f;
             transform.position = p;
-            transform.Rotate(0f, 0f, 25f * Time.deltaTime, Space.Self);
+            if (!fireShip) transform.Rotate(0f, 0f, 25f * Time.deltaTime, Space.Self);
 
-            bool go = Time.time - born > Life;
+            bool go = Time.time - born > (fireShip ? FireShipLife : Life);
             float nearest = float.MaxValue;
             if (!go)
                 foreach (var h in Health.All)
@@ -82,6 +96,29 @@ namespace Naval
             }
         }
 
+        /// <summary>Fire ship: steer for the nearest enemy within <see cref="FireShipHunt"/> m, picking again now and then.</summary>
+        void Hunt()
+        {
+            Vector3 p = transform.position;
+            if (Time.time >= nextPreyScan || prey == null || prey.IsDead)
+            {
+                nextPreyScan = Time.time + 0.5f;
+                prey = null;
+                float best = FireShipHunt;
+                foreach (var h in Health.All)
+                {
+                    if (h == null || h.IsDead || h.team == team || !h.CanBeHurtBy(team, owner)) continue;
+                    float d = Ballistics.FlatDistance(h.transform.position, p);
+                    if (d < best) { best = d; prey = h; }
+                }
+            }
+            // Eases up to speed after the drop, then holds a course for the prey (or just drifts on).
+            float speed = FireShipSpeed * Mathf.Clamp01((Time.time - born) / 1.5f);
+            Vector3 want = prey ? Ballistics.FlatVec(prey.transform.position - p).normalized * speed : Ballistics.FlatVec(drift).normalized * speed * 0.4f;
+            drift = Vector3.MoveTowards(drift, want, 12f * Time.deltaTime);
+            if (drift.sqrMagnitude > 0.1f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(drift), 4f * Time.deltaTime);
+        }
+
         /// <summary>A barrel goes off here.</summary>
         public static void Detonate(Projectile.Kind kind, Vector3 at, float damage, int team, Health owner, bool visualOnly)
         {
@@ -97,6 +134,18 @@ namespace Naval
                 case Projectile.Kind.BarrelOil:
                     FX.Splash(at, 1.6f);
                     OilSlick.Spawn(at, 17f, 18f, false, team, owner, visualOnly);
+                    break;
+                case Projectile.Kind.BarrelFireShip:
+                    // A fire ship goes up bigger than a fire barrel: blast, burning, and a wide pool of pitch.
+                    FX.Explosion(at + Vector3.up, 2.2f);
+                    FX.Splash(at, 1.8f, true);
+                    Area(at, 15f, damage * 0.8f, team, owner, visualOnly, true);
+                    OilSlick.IgniteNear(at, 22f);
+                    OilSlick.Spawn(at, 12f, 8f, true, team, owner, visualOnly);
+                    break;
+                case Projectile.Kind.BarrelSmoke:
+                    FX.Splash(at, 1f, true);
+                    SmokeCloud.Spawn(at, team);
                     break;
                 default:
                     FX.Explosion(at + Vector3.up, 2.3f);

@@ -48,6 +48,18 @@ namespace Naval
         [Header("Upgrades")]
         [Tooltip("Cannon and chase shots set targets on fire.")]
         public bool fireShot;
+        [Tooltip("Chain Shot card: broadside hits slow ships.")]
+        public bool chainShot;
+        [Tooltip("Carronades card: broadsides spread wider (the damage and shorter reach are set by the captain).")]
+        public bool carronade;
+        [Tooltip("Harpoon Gun card: the first bow gun of a volley fires a harpoon that reels the ship in.")]
+        public bool harpoon;
+        public float harpoonReload = 8f;
+        [Tooltip("Rocket Battery card: swivels fire a spray of rockets.")]
+        public bool rockets;
+        public const int RocketsPerShot = 3;
+        float nextHarpoon;
+        public float HarpoonReady01 => Ready01(nextHarpoon, harpoonReload);
 
         [Header("Auto-fire crews (upgrade cards)")]
         [Tooltip("Broadsides fire by themselves at enemies abeam.")]
@@ -84,17 +96,18 @@ namespace Naval
 
         [Header("Barrels")]
         public bool hasBarrels = true;
-        /// <summary>Bitmask of barrel kinds carried: 1 fire, 2 fragment, 4 oil.</summary>
+        /// <summary>Bitmask of barrel kinds carried: 1 fire, 2 fragment, 4 oil, 8 fire ship, 16 smoke.</summary>
         public int barrelKinds = 1;
         public float barrelReload = 6f;
         public float barrelDamage = 18f;
         public float barrelDamageMul = 1f;
         public int barrelsPerDrop = 1;
-        /// <summary>Which barrel goes over next: 0 fire, 1 fragment, 2 oil.</summary>
+        /// <summary>Which barrel goes over next: 0 fire, 1 fragment, 2 oil, 3 fire ship, 4 smoke.</summary>
         public int BarrelChoice { get; private set; }
         public float BarrelReady01 => Ready01(nextBarrel, barrelReload);
         public bool HasBarrelRack => hasBarrels && builder != null && builder.BarrelDrop != null;
-        public static readonly string[] BarrelNames = { "FIRE", "FRAGMENT", "OIL" };
+        public static readonly string[] BarrelNames = { "FIRE", "FRAGMENT", "OIL", "FIRE SHIP", "SMOKE" };
+        public const int BarrelKindCount = 5;
 
         public AimZone Zone { get; private set; }
         public bool Aiming { get; private set; }
@@ -333,9 +346,9 @@ namespace Naval
         /// <summary>R: the next kind of barrel you carry.</summary>
         void CycleBarrel()
         {
-            for (int i = 1; i <= 3; i++)
+            for (int i = 1; i <= BarrelKindCount; i++)
             {
-                int c = (BarrelChoice + i) % 3;
+                int c = (BarrelChoice + i) % BarrelKindCount;
                 if (Carries(c)) { BarrelChoice = c; return; }
             }
         }
@@ -392,8 +405,9 @@ namespace Naval
             float speed = cannonSpeed;
             if (withSpread)
             {
-                yaw += Random.Range(-1.2f, 1.2f);
-                elev += Random.Range(-0.8f, 0.8f);
+                float k = carronade ? 2.6f : 1f;   // carronades: short, fat and wild
+                yaw += Random.Range(-1.2f, 1.2f) * k;
+                elev += Random.Range(-0.8f, 0.8f) * k;
                 speed *= Random.Range(0.97f, 1.03f);
             }
             Vector3 dir = Quaternion.AngleAxis(yaw, Vector3.up) * side;
@@ -409,7 +423,7 @@ namespace Naval
                 if (health.IsDead) yield break;
                 if (muzzle == null) continue;
                 Vector3 v = BroadsideVelocity(muzzle, true);
-                Shoot(muzzle.position, v, broadsideDamage, Projectile.Kind.Cannonball, 1f, 0f, 0.06f);
+                Shoot(muzzle.position, v, broadsideDamage, Projectile.Kind.Cannonball, 1f, 0f, carronade ? 0.1f : 0.06f, broadside: true);
                 yield return new WaitForSeconds(Random.Range(0.05f, 0.11f));
             }
         }
@@ -446,12 +460,23 @@ namespace Naval
         IEnumerator FireChase()
         {
             Vector3 target = ChaseAimPoint();
+            bool harpoonUp = TakeHarpoon();
             foreach (var muzzle in builder.ChaseCannons.ToArray())
             {
                 if (muzzle == null) continue;
-                Shoot(muzzle.position, ChaseVelocity(muzzle, target, true), chaseDamage, Projectile.Kind.Cannonball, 1f, 0f, 0.04f);
+                var kind = harpoonUp ? Projectile.Kind.Harpoon : Projectile.Kind.Cannonball;
+                harpoonUp = false;   // the first gun throws the harpoon, the rest fire balls
+                Shoot(muzzle.position, ChaseVelocity(muzzle, target, true), chaseDamage, kind, 1f, 0f, 0.04f);
                 yield return new WaitForSeconds(0.12f);
             }
+        }
+
+        /// <summary>Harpoon Gun: is a harpoon loaded? Takes it if so (it reloads on its own, slower than the balls).</summary>
+        bool TakeHarpoon()
+        {
+            if (!harpoon || Time.time < nextHarpoon) return false;
+            nextHarpoon = Time.time + harpoonReload;
+            return true;
         }
 
         // ---------- swivel ----------
@@ -501,8 +526,26 @@ namespace Naval
             var trb = target.Body;
             float t = Vector3.Distance(from, aim) / swivelSpeed;
             if (trb) aim += trb.linearVelocity * t;
+            if (rockets) { FireRockets(from, aim, target); return; }
             Vector3 v = Ballistics.LaunchVelocity(from, aim, swivelSpeed);
             Shoot(from, v, swivelDamage, Projectile.Kind.Swivel, 0.4f, 0f, 0f);
+        }
+
+        /// <summary>Rocket Battery: a hissing spray of rockets in place of the swivel ball. Each is weaker than the
+        /// ball, but bursts, sets fire, and some always go wide.</summary>
+        void FireRockets(Vector3 from, Vector3 aim, Health target)
+        {
+            const float speed = 115f;
+            for (int i = 0; i < RocketsPerShot; i++)
+            {
+                Vector3 v = Ballistics.LaunchVelocity(from, aim + Random.insideUnitSphere * 4f, speed);
+                v = Quaternion.Euler(Random.Range(-2.5f, 1f), Random.Range(-5f, 5f), 0f) * v;
+                FX.MuzzleFlash(from, v.normalized, 0.6f);
+                var p = Projectile.Launch(from, v + ShipFlatVelocity(), swivelDamage * 0.55f * damageBoost, health.team, Projectile.Kind.Rocket, 7f);
+                p.Owner = health;
+                p.Incendiary = true;
+            }
+            Sfx.Play(Sfx.Kind.Mortar, from, 0.45f);
         }
 
         // ---------- mortar ----------
@@ -724,6 +767,9 @@ namespace Naval
         /// <summary>A volley from <paramref name="guns"/>, each gun leading the target.</summary>
         IEnumerator AutoVolley(List<Transform> guns, Health target, float speed, float damage, float recoil, float aimError = 1f)
         {
+            bool broadside = guns == builder.LeftCannons || guns == builder.RightCannons;
+            bool harpoonUp = guns == builder.ChaseCannons && TakeHarpoon();
+            if (broadside && carronade) aimError *= 1.8f;
             foreach (var muzzle in guns.ToArray())
             {
                 if (health.IsDead || target == null || target.IsDead) yield break;
@@ -736,7 +782,8 @@ namespace Naval
                 Vector3 v = Ballistics.LaunchVelocity(muzzle.position, aim, speed);
                 // Crews aren't perfect.
                 v = Quaternion.Euler(Random.Range(-0.8f, 0.8f) * aimError, Random.Range(-1.5f, 1.5f) * aimError, 0f) * v;
-                Shoot(muzzle.position, v + shipV, damage, Projectile.Kind.Cannonball, 1f, 0f, recoil);
+                Shoot(muzzle.position, v + shipV, damage, harpoonUp ? Projectile.Kind.Harpoon : Projectile.Kind.Cannonball, 1f, 0f, recoil, broadside);
+                harpoonUp = false;
                 yield return new WaitForSeconds(Random.Range(0.05f, 0.11f));
             }
         }
@@ -752,13 +799,15 @@ namespace Naval
 
         // ---------- shared ----------
 
-        void Shoot(Vector3 from, Vector3 velocity, float damage, Projectile.Kind kind, float fxScale, float splash, float recoil)
+        void Shoot(Vector3 from, Vector3 velocity, float damage, Projectile.Kind kind, float fxScale, float splash, float recoil, bool broadside = false)
         {
             FX.MuzzleFlash(from, velocity.normalized, fxScale);
             damage *= damageBoost;
             var p = Projectile.Launch(from, velocity, damage, health.team, kind, splash);
             p.Owner = health;
             p.Incendiary = fireShot && kind == Projectile.Kind.Cannonball;
+            p.Chain = chainShot && broadside && kind == Projectile.Kind.Cannonball;
+            if (kind == Projectile.Kind.Harpoon) Sfx.Play(Sfx.Kind.Wood, from, 0.7f);
             // Double Load: now and then a cannon has a second ball in it.
             if (kind == Projectile.Kind.Cannonball && extraShotChance > 0f && Random.value < extraShotChance)
             {
@@ -766,6 +815,7 @@ namespace Naval
                 var p2 = Projectile.Launch(from, v2 * Random.Range(0.96f, 1.02f), damage, health.team, kind, splash);
                 p2.Owner = health;
                 p2.Incendiary = p.Incendiary;
+                p2.Chain = p.Chain;
             }
             if (recoil > 0f && ship.Body)
                 ship.Body.AddForceAtPosition(-velocity.normalized * ship.Body.mass * recoil, from, ForceMode.Impulse);

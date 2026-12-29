@@ -6,11 +6,18 @@ namespace Naval
     /// <summary>Ballistic shot integrated by hand with ray sweeps, so fast balls never tunnel.</summary>
     public class Projectile : MonoBehaviour
     {
-        public enum Kind { Cannonball, Swivel, Mortar, Fragment, BarrelFire, BarrelFrag, BarrelOil }
+        // Barrel kinds stay in a row (BarrelFire + the rack's choice), new kinds go on the end (they're sent as a byte).
+        public enum Kind { Cannonball, Swivel, Mortar, Fragment, BarrelFire, BarrelFrag, BarrelOil, BarrelFireShip, BarrelSmoke, Harpoon, Rocket }
 
-        public static bool IsBarrel(Kind k) => k == Kind.BarrelFire || k == Kind.BarrelFrag || k == Kind.BarrelOil;
+        public static bool IsBarrel(Kind k) => k >= Kind.BarrelFire && k <= Kind.BarrelSmoke;
         /// <summary>Damage tag for the balance run log.</summary>
-        public static string TagOf(Kind k) => k switch { Kind.Cannonball => "cannon", Kind.Swivel => "swivel", Kind.Mortar => "mortar", Kind.Fragment => "fragment", _ => "barrel" };
+        public static string TagOf(Kind k) => k switch
+        {
+            Kind.Cannonball => "cannon", Kind.Swivel => "swivel", Kind.Mortar => "mortar", Kind.Fragment => "fragment",
+            Kind.Harpoon => "harpoon", Kind.Rocket => "rocket", _ => "barrel",
+        };
+        /// <summary>Shots that burst over an area (mortar shells, fragments, rockets).</summary>
+        static bool Bursts(Kind k) => k == Kind.Mortar || k == Kind.Fragment || k == Kind.Rocket;
 
         Vector3 velocity;
         float damage;
@@ -26,6 +33,9 @@ namespace Naval
         public bool Incendiary;
         /// <summary>Mortar shell (Shrapnel Shells card): bursts high over the target into a rain of fragments.</summary>
         public bool Cluster;
+        /// <summary>Chain Shot: a hit slows the ship (top speed x0.65 for 4 s).</summary>
+        public bool Chain;
+        public const float ChainSlowMul = 0.65f, ChainSlowTime = 4f;
         /// <summary>Only for show: a client's copy of a shot. The host's copy does the damage.</summary>
         public bool VisualOnly;
         /// <summary>Set while creating a copy of a shot that came over the network, so it isn't sent on again.</summary>
@@ -42,8 +52,8 @@ namespace Naval
         static readonly Dictionary<Health, float> nearest = new();
 
         static Mesh sphereMesh;
-        static Material shotMat;
-        static Gradient shotTrail, swivelTrail;
+        static Material shotMat, rocketMat;
+        static Gradient shotTrail, swivelTrail, rocketTrail;
         static readonly Dictionary<Kind, AnimationCurve> widthCurves = new();
         static readonly Dictionary<Kind, string> shotNames = new();
         static string ShotName(Kind k) { if (!shotNames.TryGetValue(k, out var n)) shotNames[k] = n = k + " Shot"; return n; }
@@ -64,7 +74,7 @@ namespace Naval
         public static Projectile Launch(Vector3 position, Vector3 velocity, float damage, int team, Kind kind, float splashRadius = 0f)
         {
             bool barrel = IsBarrel(kind);
-            float size = kind switch { Kind.Mortar => 0.75f, Kind.Swivel => 0.16f, Kind.Fragment => 0.22f, _ when barrel => 1.1f, _ => 0.36f };
+            float size = kind switch { Kind.Mortar => 0.75f, Kind.Swivel => 0.16f, Kind.Fragment => 0.22f, Kind.Rocket => 0.3f, Kind.Harpoon => 0.3f, _ when barrel => 1.1f, _ => 0.36f };
             GameObject go;
             if (barrel) go = BarrelModel.Create(kind, size * 1.15f, kind + " Shot");
             else
@@ -72,9 +82,12 @@ namespace Naval
                 // A plain mesh renderer (CreatePrimitive made a collider only to destroy it, every shot).
                 go = new GameObject(ShotName(kind));
                 go.AddComponent<MeshFilter>().sharedMesh = SphereMesh;
-                go.transform.localScale = Vector3.one * size;
+                // Harpoons and rockets are long shafts that point along their flight (see Update).
+                go.transform.localScale = kind == Kind.Harpoon ? new Vector3(0.22f, 0.22f, 2.4f) : kind == Kind.Rocket ? new Vector3(0.3f, 0.3f, 1.3f) : Vector3.one * size;
+                if (velocity.sqrMagnitude > 0.01f) go.transform.rotation = Quaternion.LookRotation(velocity);
                 if (!shotMat) shotMat = ShipMaterials.Lit(new Color(0.06f, 0.06f, 0.06f), 0.5f);
-                go.AddComponent<MeshRenderer>().sharedMaterial = shotMat;
+                if (!rocketMat) rocketMat = ShipMaterials.Lit(new Color(0.75f, 0.12f, 0.08f), 0.4f);
+                go.AddComponent<MeshRenderer>().sharedMaterial = kind == Kind.Rocket ? rocketMat : shotMat;
             }
             go.transform.position = position;
             var mr = go.GetComponent<MeshRenderer>();
@@ -84,13 +97,21 @@ namespace Naval
             trailGo.transform.SetParent(go.transform, false);
             var tr = trailGo.AddComponent<TrailRenderer>();
             tr.sharedMaterial = FX.SmokeMaterial;
-            tr.time = kind == Kind.Mortar ? 2.4f : barrel ? 0.25f : kind == Kind.Fragment ? 0.35f : 0.7f;
+            tr.time = kind == Kind.Mortar ? 2.4f : barrel ? 0.25f : kind == Kind.Fragment ? 0.35f : kind == Kind.Rocket ? 1.1f : 0.7f;
             tr.minVertexDistance = 0.5f;
             // Shared per kind (the setters copy them): built once, not on every shot.
             if (!widthCurves.TryGetValue(kind, out var curve))
                 widthCurves[kind] = curve = new AnimationCurve(new Keyframe(0f, size * 1.4f), new Keyframe(1f, size * 4f));
             tr.widthCurve = curve;
-            var grad = kind == Kind.Swivel ? swivelTrail : shotTrail;
+            var grad = kind == Kind.Swivel ? swivelTrail : kind == Kind.Rocket ? rocketTrail : shotTrail;
+            if (grad == null && kind == Kind.Rocket)
+            {
+                // Fire at the nozzle fading into grey smoke.
+                grad = rocketTrail = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(new Color(1f, 0.7f, 0.25f), 0f), new GradientColorKey(new Color(0.75f, 0.72f, 0.7f), 0.25f), new GradientColorKey(new Color(0.6f, 0.6f, 0.6f), 1f) },
+                    new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0.5f, 0.3f), new GradientAlphaKey(0f, 1f) });
+            }
             if (grad == null)
             {
                 grad = new Gradient();
@@ -120,6 +141,8 @@ namespace Naval
         {
             Kind.BarrelFire => new Color(0.7f, 0.18f, 0.08f),
             Kind.BarrelOil => new Color(0.12f, 0.1f, 0.08f),
+            Kind.BarrelFireShip => new Color(0.9f, 0.45f, 0.1f),
+            Kind.BarrelSmoke => new Color(0.7f, 0.7f, 0.68f),
             _ => new Color(0.5f, 0.32f, 0.14f),
         };
 
@@ -163,8 +186,17 @@ namespace Naval
             // Shrapnel shells burst on the way down, high over the target.
             if (Cluster && velocity.y < 0f && pos.y - OceanWaves.SeaLevel < 45f) { Burst(pos); return; }
             if (IsBarrel(kind)) transform.Rotate(220f * dt, 90f * dt, 0f, Space.Self);
-            Vector3 next = pos + velocity * dt + 0.5f * Ballistics.G * dt * dt * Vector3.down;
-            velocity += Ballistics.G * dt * Vector3.down;
+            // Rockets fly on their own thrust: little drop, and a wobble (the same on every machine: seeded by the launch).
+            float g = kind == Kind.Rocket ? Ballistics.G * 0.3f : Ballistics.G;
+            if (kind == Kind.Rocket)
+            {
+                float seed = (LaunchPosition.x * 13.7f + LaunchPosition.z * 7.3f) % 100f;
+                Vector3 side = Vector3.Cross(velocity.normalized, Vector3.up);
+                velocity += (side * Mathf.Sin(age * 9f + seed) * 14f + Vector3.up * Mathf.Cos(age * 7f + seed) * 5f) * dt;
+            }
+            Vector3 next = pos + velocity * dt + 0.5f * g * dt * dt * Vector3.down;
+            velocity += g * dt * Vector3.down;
+            if ((kind == Kind.Harpoon || kind == Kind.Rocket) && velocity.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(velocity);
 
             Vector3 delta = next - pos;
             float len = delta.magnitude;
@@ -205,16 +237,20 @@ namespace Naval
             {
                 target.TakeDamage(damage, point, Owner, TagOf(kind));
                 if (Incendiary) Burning.Ignite(target, Owner);
+                if (Chain && target.TryGetComponent(out ShipController sc)) sc.Slow(ChainSlowTime, ChainSlowMul);
             }
+            // The rope shows on every machine; only the host pulls (see Tether).
+            if (kind == Kind.Harpoon && target != null && !target.IsDead && Owner != null) Tether.Attach(Owner, target, point);
+            if (Chain && target != null) FX.Splinters(point + Vector3.up * 4f, Vector3.up, 0.9f);   // chain tearing through the rigging
 
             if (IsBarrel(kind))
             {
                 // Dropped onto a ship: it goes off right there.
                 FloatingBarrel.Detonate(kind, point, damage, team, Owner, VisualOnly);
             }
-            else if (kind == Kind.Mortar || kind == Kind.Fragment)
+            else if (Bursts(kind))
             {
-                FX.Explosion(point, kind == Kind.Mortar ? 1.6f : 0.7f);
+                FX.Explosion(point, kind == Kind.Mortar ? 1.6f : kind == Kind.Rocket ? 0.9f : 0.7f);
                 AreaDamage(point, target);
             }
             else
@@ -227,13 +263,19 @@ namespace Naval
 
         void HitWater(Vector3 point)
         {
-            if (IsBarrel(kind))
+            if (kind == Kind.BarrelSmoke)
             {
-                // Barrels float: a mine that goes off when an enemy ship comes close.
+                // Smoke pots don't wait: the cloud rises where they land.
+                FX.Splash(point, 0.8f, true);
+                SmokeCloud.Spawn(point, team);
+            }
+            else if (IsBarrel(kind))
+            {
+                // Barrels float: a mine that goes off when an enemy ship comes close (a fire ship sails at one).
                 FX.Splash(point, 0.8f, true);
                 FloatingBarrel.Spawn(kind, point, damage, team, Owner, VisualOnly);
             }
-            else if (kind == Kind.Mortar || kind == Kind.Fragment)
+            else if (Bursts(kind))
             {
                 FX.Splash(point, kind == Kind.Mortar ? 2.2f : 0.8f, kind == Kind.Fragment);
                 FX.Explosion(point + Vector3.up * 0.5f, kind == Kind.Mortar ? 1f : 0.5f);

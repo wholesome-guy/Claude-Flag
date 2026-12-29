@@ -83,6 +83,15 @@ namespace Naval
         public bool Oiled => Time.time < oilUntil;
         public void Oil(float seconds) => oilUntil = Mathf.Max(oilUntil, Time.time + seconds);
 
+        // Chain shot in the rigging: top speed cut for a few seconds.
+        float slowUntil = -1f, slowMul = 1f;
+        public bool Slowed => Time.time < slowUntil;
+        public void Slow(float seconds, float speedMul)
+        {
+            slowMul = Slowed ? Mathf.Min(slowMul, speedMul) : speedMul;
+            slowUntil = Mathf.Max(slowUntil, Time.time + seconds);
+        }
+
         void Start()
         {
             rb = GetComponent<Rigidbody>();
@@ -207,6 +216,7 @@ namespace Naval
             Vector3 vel = rb.linearVelocity;
 
             float topSpeed = controlsEnabled ? sailSpeeds[Mathf.Clamp(sailLevel, 0, MaxSailLevel)] * speedMultiplier : 0f;
+            if (Slowed) { topSpeed *= slowMul; targetSpeed = Mathf.Min(targetSpeed, topSpeed); }   // the hit bites at once
             bool aground = Aground;
             if (aground)
             {

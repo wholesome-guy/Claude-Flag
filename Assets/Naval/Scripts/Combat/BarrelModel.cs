@@ -12,6 +12,8 @@ namespace Naval
         {
             Projectile.Kind.BarrelFire => new Color(0.85f, 0.2f, 0.07f),
             Projectile.Kind.BarrelOil => new Color(0.06f, 0.06f, 0.06f),
+            Projectile.Kind.BarrelFireShip => new Color(0.95f, 0.55f, 0.1f),
+            Projectile.Kind.BarrelSmoke => new Color(0.85f, 0.85f, 0.82f),
             _ => new Color(0.62f, 0.64f, 0.66f),
         };
 

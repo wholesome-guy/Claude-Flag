@@ -725,9 +725,13 @@ namespace Naval
             return Ballistics.Flat(desired);
         }
 
+        /// <summary>Smoke Pots: no aiming through a smoke screen at the ship behind it.</summary>
+        bool Smoked(Vector3 at) => SmokeCloud.Blocks(transform.position, at, health.team);
+
         void TryFire(float dist, Vector3 dirP, Vector3 right)
         {
             if (dist < fireRangeMin || dist > fireRangeMax) return;
+            if (Smoked(transform.position + dirP * dist)) return;
             // The flock fires on a shared beat, so its broadsides arrive together.
             if (tactic == Tactic.Pack && Mathf.Repeat(Time.time, broadsideReload) > 0.6f) return;
             if (Time.time >= nextRight && Vector3.Angle(right, dirP) < fireArc)
@@ -770,6 +774,7 @@ namespace Naval
         void TryExtraWeapons(float dist, Vector3 dirP, Vector3 fwd)
         {
             if (builder == null || target == null || target.IsSunk || target.Escaped) return;
+            if (Smoked(target.transform.position)) return;
             float spread = inaccuracyDeg;
             Vector3 tPos = target.transform.position;
             var trb = target.Ship ? target.Ship.Body : null;

@@ -690,7 +690,7 @@ namespace Naval
         {
             NetIO.Write(w, p.LaunchPosition); NetIO.Write(w, p.LaunchVelocity);
             w.Write(p.Damage); w.Write((byte)p.Team); w.Write((byte)p.ShotKind); w.Write(p.SplashRadius);
-            w.Write((byte)((p.Incendiary ? 1 : 0) | (p.Cluster ? 2 : 0))); w.Write(owner);
+            w.Write((byte)((p.Incendiary ? 1 : 0) | (p.Cluster ? 2 : 0) | (p.Chain ? 4 : 0))); w.Write(owner);
         }
 
         static Projectile ReadShot(BinaryReader r)
@@ -706,6 +706,7 @@ namespace Naval
                 p.Owner = NetId.HealthOf(owner);
                 p.Incendiary = fire;
                 p.Cluster = (flags & 2) != 0;
+                p.Chain = (flags & 4) != 0;
                 float fx = kind switch { Projectile.Kind.Mortar => 1.6f, Projectile.Kind.Swivel => 0.4f, _ => 1f };
                 FX.MuzzleFlash(pos, vel.normalized, fx);
                 return p;

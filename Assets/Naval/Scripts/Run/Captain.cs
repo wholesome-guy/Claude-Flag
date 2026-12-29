@@ -260,6 +260,9 @@ namespace Naval
             };
         }
 
+        /// <summary>Carronades: broadside damage multiplier, and how far their shot carries (see CaptainPerks).</summary>
+        public const float CarronadeDamage = 1.7f, CarronadeReach = 0.84f;   // range goes with speed squared: 0.84 is about 30% shorter
+
         void ApplyWeaponTimings()
         {
             if (!Weapons) return;
@@ -414,7 +417,7 @@ namespace Naval
             {
                 ApplyWeaponTimings();
                 float dmg = L.damageMul * LevelDamageMul;
-                Weapons.broadsideDamage = baseBroadsideDamage * dmg;
+                Weapons.broadsideDamage = baseBroadsideDamage * dmg * (L.carronade ? CarronadeDamage : 1f);
                 Weapons.chaseDamage = baseChaseDamage * dmg;
                 Weapons.swivelDamage = baseSwivelDamage * dmg;
                 Weapons.mortarDamage = baseMortarDamage * dmg;
@@ -430,6 +433,10 @@ namespace Naval
                 Weapons.autoSwivel = L.autoSwivel && L.HasSwivels;
                 Weapons.autoMortar = L.autoMortar && L.HasMortar;
                 Weapons.spotRange = L.spotRange;
+                Weapons.chainShot = L.chainShot;
+                Weapons.carronade = L.carronade;
+                Weapons.harpoon = L.harpoon && L.HasChase;
+                Weapons.rockets = L.rockets && L.HasSwivels;
             }
         }
     }

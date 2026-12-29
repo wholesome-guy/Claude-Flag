@@ -389,13 +389,13 @@ namespace Naval
             if (weapons.HasBarrelRack)
             {
                 var r = At(0f, 0.06f);
-                MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0, 1f, BarrelIcons[Mathf.Clamp(weapons.BarrelChoice, 0, 2)]);
+                MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0, 1f, BarrelIcons[Mathf.Clamp(weapons.BarrelChoice, 0, BarrelIcons.Length - 1)]);
                 UIKit.Text(new Rect(r.x - 40, r.yMax + 1, r.width + 80, 12), ShipWeapons.BarrelNames[weapons.BarrelChoice] + (CarriesSeveralBarrels() ? "  ·  R" : ""), 9,
                     UIKit.WithAlpha(UIKit.Cream, 0.85f), true, TextAnchor.MiddleCenter);
             }
         }
 
-        static readonly string[] BarrelIcons = { "barrel", "nails", "oil" };
+        static readonly string[] BarrelIcons = { "barrel", "nails", "oil", "fireship", "smoke" };
 
         bool CarriesSeveralBarrels()
         {

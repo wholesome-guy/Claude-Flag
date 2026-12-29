@@ -312,13 +312,13 @@ namespace Naval
 
             Label("BARRELS");
             row = Row();
-            string[] names = { "FIRE", "NAILS", "OIL" };
-            for (int i = 0; i < 3; i++)
+            string[] names = { "FIRE", "NAILS", "OIL", "FIRESHIP", "SMOKE" };
+            for (int i = 0; i < 5; i++)
             {
                 bool has = (L.barrelKinds & (1 << i)) != 0;
-                if (UIKit.Button(Cell(row, i, 4), names[i] + (has ? " ON" : ""), has, 14)) { L.barrelKinds ^= 1 << i; Refit(me); }
+                if (UIKit.Button(Cell(row, i, 6), names[i] + (has ? " ON" : ""), has, 12)) { L.barrelKinds ^= 1 << i; Refit(me); }
             }
-            if (UIKit.Button(Cell(row, 3, 4), $"PER DROP {L.barrelsPerDrop}", false, 14)) { L.barrelsPerDrop = L.barrelsPerDrop % 4 + 1; Refit(me); }
+            if (UIKit.Button(Cell(row, 5, 6), $"DROP {L.barrelsPerDrop}", false, 12)) { L.barrelsPerDrop = L.barrelsPerDrop % 4 + 1; Refit(me); }
 
             Label("SHOT AND MORTAR");
             row = Row();

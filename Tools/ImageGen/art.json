@@ -74,11 +74,20 @@
     "mortar": "a short fat black iron siege mortar, a wide round barrel tilted up at 45 degrees, on a low square wooden block base, no wheels",
     "barrel": "a wooden powder barrel with a red band and a short burning fuse",
     "nails": "a wooden barrel bursting with iron nails and scrap, grey band",
-    "oil": "a tarry black oil cask leaking dark glossy oil"
+    "oil": "a tarry black oil cask leaking dark glossy oil",
+    "fireship": "a small wooden raft piled with blazing barrels and pitch, flames and black smoke rising",
+    "smoke": "a clay smoke pot belching thick billowing white-grey smoke"
   },
   "cards": {
     "guns": "a row of square gun ports on the side of a wooden warship with a big gold plus sign",
     "autobroadside": "a pirate gun crew silhouette loading a cannon, powder smoke",
+    "chainshot": "a coil of heavy iron anchor links with a black cannonball fixed at each end, lying on a wooden deck plank",
+    "carronade": "a short wide black iron naval cannon on a wooden slide mount",
+    "spartorpedo": "an iron explosive charge with a fuse mounted on the tip of a long wooden spar pole",
+    "fireship": "a small wooden raft piled with blazing barrels, sailing on the water, big flames",
+    "smokepots": "a clay smoke pot belching thick billowing white-grey smoke clouds",
+    "harpoon": "a brass whaling gun on a swivel post, loaded with a barbed iron spear, coiled rope beside it",
+    "rockets": "a wooden rack of three war rockets with red paper casings, one launching with fire and sparks",
     "autochase": "a bow-chaser cannon on a ship's bow firing a cannonball, muzzle flash",
     "autoswivel": "a brass swivel gun firing with a bright muzzle flash",
     "automortar": "a squat mortar firing a shell high into the air with smoke",

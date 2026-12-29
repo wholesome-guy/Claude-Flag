@@ -217,6 +217,48 @@ namespace Naval
             },
             new UpgradeCard
             {
+                id = "fireship", title = "Fire Ships", description = "Carry fire ships too: a blazing raft sails at the nearest enemy and explodes.",
+                minLevel = 3, weight = 1.1f,
+                canOffer = L => (L.barrelKinds & 8) == 0, apply = L => L.barrelKinds |= 8,
+            },
+            new UpgradeCard
+            {
+                id = "smokepots", title = "Smoke Pots", description = "Carry smoke barrels too: enemies can't fire through the cloud for 14 s.",
+                minLevel = 2, weight = 1f,
+                canOffer = L => (L.barrelKinds & 16) == 0, apply = L => L.barrelKinds |= 16,
+            },
+            // Weapons added 29 Dec.
+            new UpgradeCard
+            {
+                id = "chainshot", title = "Chain Shot", description = "Broadside hits slow ships by 35% for 4 s.", weight = 1.1f,
+                canOffer = L => !L.chainShot, apply = L => L.chainShot = true,
+            },
+            new UpgradeCard
+            {
+                id = "carronade", title = "Carronades", description = "Broadsides hit 70% harder, but reach 30% shorter and spread wider.",
+                minLevel = 3, weight = 0.9f,
+                canOffer = L => !L.carronade, apply = L => L.carronade = true,
+            },
+            new UpgradeCard
+            {
+                id = "spartorpedo", title = "Spar Torpedo", description = "Ramming a ship sets off a charge for heavy damage. Recharges in 10 s.",
+                minLevel = 2, weight = 1f,
+                canOffer = L => L.ram && L.sparTorpedo <= 0f, apply = L => L.sparTorpedo = 1f,
+            },
+            new UpgradeCard
+            {
+                id = "harpoon", title = "Harpoon Gun", description = "A bow harpoon spears a ship and reels it in for 5 s. Fires every 8 s.",
+                rebuild = true, minLevel = 3, weight = 1f,
+                canOffer = L => !L.harpoon, apply = L => { L.chase = true; L.harpoon = true; },
+            },
+            new UpgradeCard
+            {
+                id = "rockets", title = "Rocket Battery", description = "Swivel guns fire 3 wild rockets that burst and set ships burning.",
+                rebuild = true, minLevel = 4, weight = 1f,
+                canOffer = L => !L.rockets, apply = L => { L.swivels = true; L.rockets = true; },
+            },
+            new UpgradeCard
+            {
                 id = "powdermonkeys", title = "Powder Monkeys", description = "Barrels reload 30% faster and go over two at a time.", minLevel = 3,
                 canOffer = L => L.barrelsPerDrop < 2, apply = L => { L.barrelsPerDrop = 2; L.barrelReloadMul *= 0.7f; },
             },

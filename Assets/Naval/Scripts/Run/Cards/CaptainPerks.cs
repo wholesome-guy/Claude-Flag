@@ -109,11 +109,11 @@ namespace Naval
                 baseAutoBroadside = weapons.autoBroadsideRange; baseAutoChase = weapons.autoChaseRange;
             }
             weapons.swivelRange = baseSwivelRange * L.swivelRangeMul;
-            weapons.cannonSpeed = baseCannonSpeed * L.shotSpeedMul;
+            weapons.cannonSpeed = baseCannonSpeed * L.shotSpeedMul * (L.carronade ? Captain.CarronadeReach : 1f);
             weapons.chaseSpeed = baseChaseSpeed * L.shotSpeedMul;
             weapons.mortarRadius = baseMortarRadius * L.mortarRadiusMul;
             weapons.mortarShells = baseShells + Mathf.Clamp(L.extraShells, 0, 4);
-            weapons.autoBroadsideRange = baseAutoBroadside * L.autoRangeMul;
+            weapons.autoBroadsideRange = baseAutoBroadside * L.autoRangeMul * (L.carronade ? 0.7f : 1f);
             weapons.autoChaseRange = baseAutoChase * L.autoRangeMul;
             weapons.extraShotChance = Mathf.Min(L.doubleShot, 0.8f);
             weapons.barrelThrow = Mathf.Min(L.barrelThrow, 3f);
@@ -163,11 +163,32 @@ namespace Naval
             if (!captain || ship != captain.Ship || other == null) return;
             var L = captain.loadout;
             if (L.ramFire) Burning.Ignite(other, captain.Health);
+            if (L.sparTorpedo > 0f && Time.time >= sparReadyAt) SparTorpedo(other, L.sparTorpedo);
             if (L.ramReload && weapons)
             {
                 weapons.ReloadAll();
                 if (captain.IsLocal) RunLog.PostLocal("Ram and Reload: every gun loaded", new Color(0.6f, 0.9f, 1f));
             }
+        }
+
+        float sparReadyAt;
+        public const float SparRecharge = 10f;
+        /// <summary>Spar Torpedo: the charge on the ram goes off against the rammed ship: six broadside balls' worth
+        /// of damage (so it grows with the captain), then it takes <see cref="SparRecharge"/> s to fit a new one.</summary>
+        void SparTorpedo(Health other, float strength)
+        {
+            sparReadyAt = Time.time + SparRecharge;
+            // From the plain broadside ball: Carronades' bigger balls don't make the charge bigger.
+            float ball = weapons ? weapons.broadsideDamage / (captain.loadout.carronade ? Captain.CarronadeDamage : 1f) : 10f;
+            float dmg = ball * 6f * strength;
+            Vector3 at = other.transform.position + Vector3.up;
+            var hull = other.HullCollider;
+            if (hull) at = hull.ClosestPoint(transform.position);
+            FX.Explosion(at, 2.4f);
+            FX.Splash(at, 2.4f);
+            ShipCamera.Shake(at, 0.7f);
+            other.TakeDamage(dmg, at, captain.Health, "torpedo");
+            if (captain.IsLocal) RunLog.PostLocal("Spar Torpedo!", new Color(1f, 0.6f, 0.3f));
         }
 
         /// <summary>Dead Man's Chest: the sinking ship blows up. Everyone sees it; the host does the damage.</summary>
