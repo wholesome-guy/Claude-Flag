@@ -60,7 +60,7 @@ namespace Naval
         {
             nextRecord = -1f;
             if (instance == null) return;
-            if (Active && instance.ownsTime) UpgradeDirector.ApplyTimeScale(1f);
+            if (Active && instance.ownsTime) UpgradeDirector.ApplyTimeScale(UpgradeDirector.NormalScale);
             instance.shotStart = -1f;
             instance.focus = null;
             instance.restoreTime = false;
@@ -208,7 +208,7 @@ namespace Naval
                 if (restoreTime && !GameUI.Blocking && !PauseMenu.Open && Time.timeScale > 0f)
                 {
                     var up = UpgradeDirector.Instance;
-                    if (up == null || (!up.Choosing && !up.Warning)) UpgradeDirector.ApplyTimeScale(1f);
+                    if (up == null || (!up.Choosing && !up.Warning)) UpgradeDirector.ApplyTimeScale(UpgradeDirector.NormalScale);
                     restoreTime = false;
                 }
                 // A final blow that waited for the last shot to finish.
@@ -276,7 +276,7 @@ namespace Naval
             if (ownsTime && !GameUI.Blocking && !PauseMenu.Open)
             {
                 var up = UpgradeDirector.Instance;
-                if (up == null || (!up.CrewChoosing && !up.Warning)) UpgradeDirector.ApplyTimeScale(1f);
+                if (up == null || (!up.CrewChoosing && !up.Warning)) UpgradeDirector.ApplyTimeScale(UpgradeDirector.NormalScale);
                 restoreTime = false;
             }
         }

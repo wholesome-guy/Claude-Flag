@@ -137,8 +137,15 @@ namespace Naval
             }
             else if (!Net.Online)
             {
-                note = "back to the haven - this voyage's finds are lost";
-                if (Confirm(b, "abandon", "ABANDON VOYAGE", note)) { Close(); run.LocalRestart(); return; }
+                // The Playground goes back to the title screen with its panel open, ready for the next test.
+                bool pg = DebugPanel.Playground;
+                note = pg ? "back to the title screen and the Playground" : "back to the haven - this voyage's finds are lost";
+                if (Confirm(b, "abandon", "ABANDON VOYAGE", note))
+                {
+                    Close(); run.LocalRestart();
+                    if (pg) { RunHUD.ReturnToTitle(); DebugPanel.EnterPlayground(); }
+                    return;
+                }
             }
             else if (Net.IsClient)
             {

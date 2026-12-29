@@ -29,6 +29,32 @@ namespace Naval
 
         /// <summary>The ship that fired this (gets the kill credit). Never hit by its own shot.</summary>
         public Health Owner;
+        LineRenderer harpoonLine;
+
+        /// <summary>A harpoon in flight trails its rope back to the harpooner's bow (the Tether takes over if it strikes).</summary>
+        void DrawHarpoonLine()
+        {
+            if (Owner == null) return;
+            if (harpoonLine == null)
+            {
+                var go = new GameObject("Harpoon Line");
+                go.transform.SetParent(transform, false);
+                harpoonLine = go.AddComponent<LineRenderer>();
+                harpoonLine.useWorldSpace = true;
+                harpoonLine.sharedMaterial = FX.TrailMaterial;
+                harpoonLine.widthMultiplier = 0.16f;
+                harpoonLine.startColor = harpoonLine.endColor = new Color(0.42f, 0.3f, 0.17f);
+                harpoonLine.positionCount = 10;
+                harpoonLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            Vector3 a = Tether.BowOf(Owner), b = transform.position - transform.forward * 1.2f;
+            float sag = Mathf.Min(4f, Vector3.Distance(a, b) * 0.04f);   // paying out: a gentle droop
+            for (int i = 0; i < harpoonLine.positionCount; i++)
+            {
+                float t = i / (harpoonLine.positionCount - 1f);
+                harpoonLine.SetPosition(i, Vector3.Lerp(a, b, t) + Vector3.down * sag * 4f * t * (1f - t));
+            }
+        }
         /// <summary>Sets what it hits on fire.</summary>
         public bool Incendiary;
         /// <summary>Mortar shell (Shrapnel Shells card): bursts high over the target into a rain of fragments.</summary>
@@ -178,6 +204,7 @@ namespace Naval
 
         void Update()
         {
+            if (kind == Kind.Harpoon) DrawHarpoonLine();
             float dt = Time.deltaTime;
             age += dt;
             if (age > 15f) { Finish(); return; }

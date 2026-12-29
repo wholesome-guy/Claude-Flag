@@ -33,7 +33,7 @@ namespace Naval
 
         public static void Spawn(Projectile.Kind kind, Vector3 at, float damage, int team, Health owner, bool visualOnly)
         {
-            var go = BarrelModel.Create(kind, 1.4f, kind + " (floating)");
+            var go = kind == Projectile.Kind.BarrelFireShip ? FireShipModel.Create("Fire ship (floating)") : BarrelModel.Create(kind, 1.4f, kind + " (floating)");
             go.transform.position = at;
             go.transform.rotation = Quaternion.Euler(90f, Random.value * 360f, 0f);
             var b = go.AddComponent<FloatingBarrel>();
@@ -43,11 +43,9 @@ namespace Naval
             if (team != 0) b.ring = Telegraph.Disc(at, go.transform, BlastRadius(kind), Life + 1f);
             if (kind == Projectile.Kind.BarrelFireShip)
             {
-                // A blazing raft: the barrel stands upright and burns as it goes.
+                // A boat full of powder and dynamite, already burning (FireShipModel), sitting upright and steering itself.
                 b.fireShip = true;
-                go.transform.rotation = Quaternion.identity;
-                go.transform.localScale *= 1.3f;
-                FX.CreateFire(go.transform, Vector3.up * 0.6f, 0.45f);
+                go.transform.rotation = Quaternion.Euler(0f, Random.value * 360f, 0f);
             }
         }
 

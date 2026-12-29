@@ -26,6 +26,8 @@ namespace Naval
         public static bool DevMode;
         /// <summary>Playground: run the co-op upgrade timer (the stopwatch) even offline. On by default in the editor.</summary>
         public static bool CoopTimer;   // set in ResetStatics
+        /// <summary>Playground: the game speed picked in the panel, kept through level-ups and hit shots.</summary>
+        public static float Speed = 1f;
         /// <summary>When developer mode last changed, for the title screen's brief notice.</summary>
         public static float DevModeChangedAt = -99f;
         const string DevModeKey = "PirateRun.DevMode";
@@ -42,7 +44,7 @@ namespace Naval
         int pickEncounter = (int)Encounter.Treasure;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { God = false; OneShot = false; Playground = false; instance = null; DevMode = PlayerPrefs.GetInt(DevModeKey, 0) == 1; DevModeChangedAt = -99f; CoopTimer = Application.isEditor; }
+        static void ResetStatics() { God = false; OneShot = false; Playground = false; Speed = 1f; instance = null; DevMode = PlayerPrefs.GetInt(DevModeKey, 0) == 1; DevModeChangedAt = -99f; CoopTimer = Application.isEditor; }
 
         /// <summary>Turn the playground on and open the panel on its TARGETS tab.</summary>
         public static void EnterPlayground()
@@ -54,6 +56,13 @@ namespace Naval
         }
 
         public static void Close() { if (instance) instance.SetOpen(false); }
+
+        /// <summary>Leave the Playground and close its panel (another title button was pressed, or PLAYGROUND again).</summary>
+        public static void ExitPlayground()
+        {
+            if (instance) instance.LeavePlayground();
+            else Playground = false;
+        }
 
         /// <summary>The panel is showing (Esc closes it before anything else).</summary>
         public static bool IsOpen => instance != null && instance.open;
@@ -68,7 +77,7 @@ namespace Naval
 
         void LeavePlayground()
         {
-            Playground = false; God = false; OneShot = false;
+            Playground = false; God = false; OneShot = false; Speed = 1f;
             var run = RunDirector.Instance;
             if (run) { run.forcedEncounter = -1; run.forcedNavy = -1; }
             UpgradeDirector.ApplyTimeScale(1f);   // fixedDeltaTime too, or physics stays on the slow-motion step
@@ -293,8 +302,8 @@ namespace Naval
             row = Row();
             float[] speeds = { 0.25f, 1f, 2f, 4f };
             for (int i = 0; i < speeds.Length; i++)
-                if (UIKit.Button(Cell(row, i, 4), $"×{speeds[i]}", Mathf.Approximately(Time.timeScale, speeds[i])))
-                { UpgradeDirector.ApplyTimeScale(speeds[i]); Say($"Time ×{speeds[i]}"); }
+                if (UIKit.Button(Cell(row, i, 4), $"×{speeds[i]}", Mathf.Approximately(Speed, speeds[i])))
+                { Speed = speeds[i]; UpgradeDirector.ApplyTimeScale(speeds[i]); Say($"Time ×{speeds[i]}"); }
         }
 
         void DrawWeapons(Rect b, Captain me)

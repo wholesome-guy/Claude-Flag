@@ -506,6 +506,9 @@ namespace Naval
             var black = new Color(0f, 0f, 0f, a * 0.97f);
             UIKit.Box(new Rect(0, 0, lens.x + 1, H), black);
             UIKit.Box(new Rect(lens.xMax - 1, 0, W - lens.xMax + 1, H), black);
+            // The lens is a little shorter than the screen: close the strips above and below it too.
+            UIKit.Box(new Rect(lens.x, 0, size, lens.y + 1), black);
+            UIKit.Box(new Rect(lens.x, lens.yMax - 1, size, H - lens.yMax + 1), black);
             UIKit.Outline(new Rect(lens.x + size * 0.035f, lens.y + size * 0.035f, size * 0.93f, size * 0.93f), new Color(0.75f, 0.58f, 0.25f, 0.8f * a), 3f, size * 0.465f);
 
             // Fine crosshair and range read-out.
@@ -517,7 +520,7 @@ namespace Naval
             string info = $"{Mathf.RoundToInt(d2)} m" + (d2 >= weapons.mortarMaxRange - 1f ? "  ·  MAX RANGE" : d2 <= weapons.mortarMinRange + 1f ? "  ·  TOO CLOSE" : "");
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f, W, 22), info, 16, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f + 22, W, 18),
-                ready ? (weapons.clusterMortar ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
+                ready ? (weapons.ClusterOn ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") + (weapons.clusterMortar ? "   ·   R  SWITCH" : "") : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
         }
 
         enum Gun { None, Port, Starboard, Chase, Swivel, Mortar, Barrel }

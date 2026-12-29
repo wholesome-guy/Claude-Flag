@@ -48,7 +48,7 @@ namespace Naval
 
         // ---------- the reveal ----------
         // Cards come up face down. One at a time each glows in its rarity's colour (longer for rarer cards, so the
-        // hope builds), then flips; each flip a note higher. Now and then a card cracks after flipping and turns
+        // hope builds), then flips; each flip a note higher. Now and then a card's glow swells into the next rarity's colour before it flips, and it
         // into the next rarity up. A click, Space or Enter skips to the end.
 
         /// <summary>Each offered card's rarity (after any upgrade on reveal).</summary>
@@ -64,14 +64,15 @@ namespace Naval
         public float RevealClock => Time.unscaledTime - choiceStart;
         public bool Revealing => Choosing && RevealClock < RevealEnd;
         // Playtest: the old reveal (0.22 deal, 0.14 flip, 0.08 glow) was over before you could read it.
-        public const float DealTime = 0.55f, DealStagger = 0.12f, FlipTime = 0.38f, FlipGap = 0.18f, CrackDelay = 0.35f, CrackTime = 0.55f;
+        public const float DealTime = 0.55f, DealStagger = 0.12f, FlipTime = 0.38f, FlipGap = 0.18f, ShiftHold = 0.55f;
         public bool UpgradesOnReveal(int i) => i >= 0 && i < OfferRarity.Count && OfferRarity[i] != OfferShownRarity[i];
-        /// <summary>When card <paramref name="i"/> cracks into its new rarity.</summary>
-        public float UpgradeAt(int i) => FlipAt[i] + FlipTime + CrackDelay + CrackTime;
+        /// <summary>When card <paramref name="i"/>'s glow changes to its upgraded rarity (face down, before it flips).</summary>
+        public List<float> ShiftAt { get; } = new();
+        public float UpgradeAt(int i) => i < ShiftAt.Count ? ShiftAt[i] : FlipAt[i];
         /// <summary>The rarity card <paramref name="i"/> shows right now.</summary>
         public int RarityNow(int i) => UpgradesOnReveal(i) && RevealClock < UpgradeAt(i) ? OfferShownRarity[i] : OfferRarity[i];
         public int LastPickedRarity { get; private set; }
-        int flipsPlayed, cracksPlayed, upgradesPlayed;
+        int flipsPlayed, upgradesPlayed;
         /// <summary>The countdown is in its last seconds and someone will choose: the sea is slowing.</summary>
         public bool Warning { get; private set; }
         /// <summary>Names of the captains still choosing (everyone sees it; the HUD shows it to those done).</summary>
@@ -109,7 +110,7 @@ namespace Naval
         {
             if (Instance == this) Instance = null;
             if (Choosing) EndChoosing();
-            SetSlow(false);
+            SetScale(NormalScale);
         }
 
         void Update()
@@ -152,8 +153,8 @@ namespace Naval
             // A cinematic hit holds time for its moment; afterwards the scale is set afresh.
             if (HitCam.Active) appliedScale = -1f;
             else if (choosingNow) SetScale(slowTimeScale);
-            else if (Warning) SetScale(Mathf.Lerp(1f, slowTimeScale, Mathf.SmoothStep(0f, 1f, 1f - TimeToNext / Mathf.Max(0.01f, warnTime))));
-            else SetScale(1f);
+            else if (Warning) SetScale(Mathf.Lerp(NormalScale, slowTimeScale, Mathf.SmoothStep(0f, 1f, 1f - TimeToNext / Mathf.Max(0.01f, warnTime))));
+            else SetScale(NormalScale);
 
             if (!Running || choosingNow) return;
             // The warning counts down in real seconds, even as the sea slows.
@@ -167,8 +168,8 @@ namespace Naval
         /// <summary>Lay out the reveal for a new offer: rarities, glows and flips.</summary>
         void PlanReveal()
         {
-            OfferRarity.Clear(); OfferShownRarity.Clear(); GlowAt.Clear(); FlipAt.Clear();
-            flipsPlayed = cracksPlayed = upgradesPlayed = 0;
+            OfferRarity.Clear(); OfferShownRarity.Clear(); GlowAt.Clear(); FlipAt.Clear(); ShiftAt.Clear();
+            flipsPlayed = upgradesPlayed = 0;
             // Late in a run levels come every few seconds: commons flip at once there, and only rare or better get a glow.
             bool fast = Chooser && Chooser.Level >= 40;
             float t = DealTime + DealStagger * (Offer.Count - 1);   // every card is in place before the first glow
@@ -186,9 +187,16 @@ namespace Naval
                 };
                 GlowAt.Add(t);
                 t += glow;
+                if (final != shown)
+                {
+                    // An upgrade: the glow first reads as its own rarity, then swells into the next one up and holds there.
+                    if (glow < 0.45f) t += 0.45f - glow;
+                    ShiftAt.Add(t);
+                    t += ShiftHold + 0.4f * (final - UpgradeCards.Common);
+                }
+                else ShiftAt.Add(t);
                 FlipAt.Add(t);
                 t += FlipTime + (fast && shown == UpgradeCards.Common ? -0.2f : FlipGap);
-                if (final != shown) t += CrackDelay + CrackTime;
             }
             RevealEnd = t;
         }
@@ -206,7 +214,7 @@ namespace Naval
                 if (skip)
                 {
                     choiceStart = Time.unscaledTime - RevealEnd;
-                    flipsPlayed = cracksPlayed = upgradesPlayed = Offer.Count;
+                    flipsPlayed = upgradesPlayed = Offer.Count;
                     int best = 0;
                     foreach (var r in OfferRarity) best = Mathf.Max(best, r);
                     Sfx.Play(Sfx.Kind.CardFly, at, 0.6f);
@@ -218,16 +226,12 @@ namespace Naval
             {
                 int i = flipsPlayed++;
                 Sfx.Play(Sfx.Kind.CardFly, at, 0.65f, Sfx.Ladder("flip", 0.9f, 1.5f));
-                RarityBurst(OfferShownRarity[i], at, false);
+                RarityBurst(OfferRarity[i], at, UpgradesOnReveal(i));
             }
-            while (cracksPlayed < FlipAt.Count && (!UpgradesOnReveal(cracksPlayed) || clock >= FlipAt[cracksPlayed] + FlipTime + CrackDelay))
-            {
-                if (UpgradesOnReveal(cracksPlayed)) { Sfx.Play(Sfx.Kind.Wood, at, 0.7f, 1.3f); ShipCamera.Shake(at, 0.15f); }
-                cracksPlayed++;
-            }
+            // The glow changing colour: a rising shimmer and a nudge, the payoff saved for the flip.
             while (upgradesPlayed < FlipAt.Count && (!UpgradesOnReveal(upgradesPlayed) || clock >= UpgradeAt(upgradesPlayed)))
             {
-                if (UpgradesOnReveal(upgradesPlayed)) RarityBurst(OfferRarity[upgradesPlayed], at, true);
+                if (UpgradesOnReveal(upgradesPlayed)) { Sfx.Play(Sfx.Kind.Sparkle, at, 0.7f, 0.9f + 0.2f * OfferRarity[upgradesPlayed]); ShipCamera.Shake(at, 0.1f); }
                 upgradesPlayed++;
             }
         }
@@ -254,9 +258,9 @@ namespace Naval
             if (Choosing) { soloWait = 0f; SetScale(slowTimeScale); return; }
             // A cinematic hit has time for a moment: the cards wait until it's over.
             if (HitCam.Active) { soloWait = 0f; appliedScale = -1f; return; }
-            if (!Running || !AnyoneReady()) { soloWait = 0f; SetScale(1f); return; }
+            if (!Running || !AnyoneReady()) { soloWait = 0f; SetScale(NormalScale); return; }
             soloWait += Time.unscaledDeltaTime;
-            SetScale(Mathf.Lerp(1f, slowTimeScale, Mathf.SmoothStep(0f, 1f, soloWait / Mathf.Max(0.01f, soloDelay))));
+            SetScale(Mathf.Lerp(NormalScale, slowTimeScale, Mathf.SmoothStep(0f, 1f, soloWait / Mathf.Max(0.01f, soloDelay))));
             if (soloWait < soloDelay) return;
             soloWait = 0f;
             StartMoment();
@@ -379,7 +383,10 @@ namespace Naval
         }
 
         /// <summary>The host decides when the sea is slow; clients copy the host's time scale.</summary>
-        void SetSlow(bool slow) => SetScale(slow ? slowTimeScale : 1f);
+        void SetSlow(bool slow) => SetScale(slow ? slowTimeScale : NormalScale);
+
+        /// <summary>The sea's speed when nothing slows it: 1, or the speed picked in the Playground panel.</summary>
+        public static float NormalScale => DebugPanel.Playground ? DebugPanel.Speed : 1f;
 
         float appliedScale = 1f;
 

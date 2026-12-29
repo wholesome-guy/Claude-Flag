@@ -191,7 +191,7 @@ namespace Naval
             float v01 = Slider(3, new Rect(ctlX, y + 2, ctlW, 18), voice01, $"{VoiceChat.Volume * 100f:0}%");
             if (v01 != voice01) VoiceChat.Volume = v01 * VoiceChat.MaxVolume;   // only on a change: the setter writes the save
             y += 44;
-            Row(x, y, "Voice chat", VoiceChat.OpenMic ? "sends when you speak" : "hold V to talk");
+            Row(x, y, "Voice chat", VoiceChat.OpenMic ? null : "hold V to talk");
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
         }
@@ -199,7 +199,7 @@ namespace Naval
         static void DrawGraphics(Rect r)
         {
             float x = r.x, y = r.y, ctlX = x + LabelW;
-            Row(x, y, "Detail", "islands: from the next voyage");
+            Row(x, y, "Detail", null);
             const float bw = 96.67f;   // three across, as wide as the pairs of buttons below
             for (int i = 0; i < 3; i++)
             {
@@ -208,7 +208,7 @@ namespace Naval
                     ModelQuality.Saved = level;
             }
             y += 52;
-            Row(x, y, "FPS counter", "top left corner");
+            Row(x, y, "FPS counter", null);
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", ShowFps, 12)) ShowFps = true;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !ShowFps, 12)) ShowFps = false;
             y += 52;
@@ -227,7 +227,7 @@ namespace Naval
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PLANE", !AimLines, 12)) AimLines = false;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "LINES", AimLines, 12)) AimLines = true;
             y += 52;
-            Row(x, y, "Cinematic hits", "slow-mo shots of big hits (solo)");
+            Row(x, y, "Cinematic hits", null);
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", CinematicHits, 12)) CinematicHits = true;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !CinematicHits, 12)) CinematicHits = false;
         }
@@ -245,7 +245,7 @@ namespace Naval
             { "F", "hold: aim the swivel gun" },
             { "Q", "hold: aim the mortar" },
             { "LMB", "while looking back: drop a barrel" },
-            { "R", "switch barrel type" },
+            { "R", "switch the aimed gun's mode, or barrel type" },
             { "Space", "trim on the golden wind" },
             { "E", "use your ability" },
             { "Tab", "switch ability" },

@@ -393,6 +393,17 @@ namespace Naval
         /// Top centre: the countdown to the next upgrade moment. The objective only shows for a few seconds
         /// when it changes (the markers keep pointing the way); warnings show while they matter.
         /// </summary>
+        /// <summary>The small countdown box under the objective (a timed mission; the level-up's auto-pick uses it too).</summary>
+        static Rect TimerBox(float cx, float y, string label, string value, bool alarm)
+        {
+            float tw = Mathf.Max(120f, UIKit.TextWidth(label, 8, true) + 28f), th = 44f;
+            var tr = new Rect(cx - tw * 0.5f, y, tw, th);
+            UIKit.Panel(tr, null, 6f, UIKit.InkSoft);
+            UIKit.Text(new Rect(tr.x, tr.y + 7f, tr.width, 11f), label, 8, alarm ? UIKit.Red : UIKit.Gold, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(tr.x, tr.y + 19f, tr.width, 19f), value, 14, UIKit.Cream, true, TextAnchor.MiddleCenter);
+            return tr;
+        }
+
         void DrawObjective(RunDirector run, float W)
         {
             float y = 16f;
@@ -431,12 +442,7 @@ namespace Naval
             }
             if (steady)
             {
-                bool alarm = run.ObjectiveTimerLabel.EndsWith("!");
-                float tw = Mathf.Max(120f, UIKit.TextWidth(run.ObjectiveTimerLabel, 8, true) + 28f), th = 44f;
-                var tr = new Rect(W * 0.5f - tw * 0.5f, y + 32f, tw, th);
-                UIKit.Panel(tr, null, 6f, UIKit.InkSoft);
-                UIKit.Text(new Rect(tr.x, tr.y + 7f, tr.width, 11f), run.ObjectiveTimerLabel, 8, alarm ? UIKit.Red : UIKit.Gold, true, TextAnchor.MiddleCenter);
-                UIKit.Text(new Rect(tr.x, tr.y + 19f, tr.width, 19f), run.ObjectiveTimerValue, 14, UIKit.Cream, true, TextAnchor.MiddleCenter);
+                var tr = TimerBox(W * 0.5f, y + 32f, run.ObjectiveTimerLabel, run.ObjectiveTimerValue, run.ObjectiveTimerLabel.EndsWith("!"));
                 y = tr.yMax - 28f;   // TopCentreBottom adds the objective line's room below
             }
             TopCentreBottom = y + 32f;   // room for the objective line even when it's faded out
@@ -845,17 +851,19 @@ namespace Naval
             // The ship card goes under the tint, dimmed like the XP gauge; the stats panel may grow over it.
             if (NavalHUD.Instance != null) NavalHUD.Instance.DrawShipCardUnderMenu(size.y);
             UIKit.Dim(size, 0.6f);
-            int left = up.Chooser ? up.Chooser.PendingLevels : 0;
             int n = up.Offer.Count;
             CardLayout(n, size, out float cw, out float ch, out float gap, out float x0, out float y);
             UIKit.Text(new Rect(0, y - 132, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
             UIKit.Ornament(W * 0.5f, y - 76, 220f);
             UIKit.Text(new Rect(0, y - 66, W, 22), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
-            string keys = n > 3 ? "1 / 2 / 3 / 4" : "1 / 2 / 3";
             bool revealing = up.Revealing;
-            string sub = revealing ? "click or press Space to reveal them all"
-                : $"{left} to pick   ·   click or press {keys}   ·   auto-pick in {up.AutoPickRemaining:0}s";
-            UIKit.Text(new Rect(0, y - 40, W, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            if (revealing) UIKit.Text(new Rect(0, y - 40, W, 18), "click or press Space to reveal them all", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            // The auto-pick countdown in the mission timer's box and place, once the cards are all face up.
+            else
+            {
+                float ap = up.AutoPickRemaining;
+                TimerBox(W * 0.5f, 16f + 27f + 32f, "AUTO PICK IN", $"{Mathf.CeilToInt(ap)}s", ap <= 5f);
+            }
 
             // The ship's stats down the left; hovering a card previews what it would change (once they're all face up).
             int hovered = -1;
@@ -883,7 +891,7 @@ namespace Naval
         }
 
         /// <summary>One card of the reveal: dealt in face down, glowing in its rarity colour, flipping face up, and
-        /// (now and then) cracking and bursting into the next rarity up.</summary>
+        /// (now and then) its glow swelling into the next rarity up before it turns.</summary>
         void DrawRevealCard(UpgradeDirector up, int i, Rect r, bool hover, float clock, ShipLoadout L)
         {
             if (i >= up.FlipAt.Count) { DrawCardFace(r, up.Offer[i], i, hover); return; }
@@ -904,16 +912,24 @@ namespace Naval
                 float lift = 1f + 0.08f * Mathf.Sin(f * Mathf.PI);
                 GUI.matrix = saved * Matrix4x4.Translate(centre) * Matrix4x4.Scale(new Vector3(sx * lift, lift, 1f)) * Matrix4x4.Translate(-centre);
             }
-            Color rc = UpgradeCards.RarityColor(f < 0.5f ? shown : now);
+            Color rc = UpgradeCards.RarityColor(now);
             if (f < 0.5f)
             {
                 // Face down. While its turn comes, it glows in its rarity colour, swelling and pulsing faster.
                 float glowSpan = Mathf.Max(0.05f, up.FlipAt[i] - up.GlowAt[i]);
                 float g = clock >= up.GlowAt[i] ? Mathf.Clamp01((clock - up.GlowAt[i]) / glowSpan) : 0f;
+                // An upgrade: when the glow changes colour it surges out, then keeps the new rarity's size.
+                float surge = 0f;
+                if (up.UpgradesOnReveal(i) && clock >= up.UpgradeAt(i))
+                {
+                    float since = clock - up.UpgradeAt(i);
+                    surge = Mathf.Exp(-since * 5f);
+                    if (since < 0.25f) UIKit.Box(new Rect(r.x - 26, r.y - 26, r.width + 52, r.height + 52), UIKit.WithAlpha(rc, 0.6f * (1f - since / 0.25f)), 34f);
+                }
                 if (g > 0f || f > 0f)
                 {
                     float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * (10f + 18f * g));
-                    float spread = 6f + 18f * g * (1f + shown * 0.4f);
+                    float spread = 6f + 18f * g * (1f + now * 0.4f) + 16f * surge;
                     UIKit.Box(new Rect(r.x - spread, r.y - spread, r.width + spread * 2f, r.height + spread * 2f), UIKit.WithAlpha(rc, (0.18f + 0.4f * g) * pulse), 18f + spread);
                     UIKit.Box(new Rect(r.x - 4, r.y - 4, r.width + 8, r.height + 8), UIKit.WithAlpha(rc, 0.55f * g), 16f);
                 }
@@ -931,24 +947,15 @@ namespace Naval
                 }
                 DrawCardFace(r, up.Offer[i], i, hover, now, UpgradeCards.RarityNote(L, up.Offer[i], now));
                 float flash = 1f - Mathf.Clamp01((clock - up.FlipAt[i] - UpgradeDirector.FlipTime * 0.5f) / 0.35f);
-                if (flash > 0f) UIKit.Box(r, new Color(1f, 1f, 1f, 0.55f * flash * (0.4f + 0.2f * shown)), 14f);
+                if (flash > 0f) UIKit.Box(r, new Color(1f, 1f, 1f, 0.55f * flash * (0.4f + 0.2f * now)), 14f);
 
                 if (up.UpgradesOnReveal(i))
                 {
-                    // It cracks... then bursts into the next rarity up.
-                    float crackStart = up.FlipAt[i] + UpgradeDirector.FlipTime + UpgradeDirector.CrackDelay;
-                    float upAt = up.UpgradeAt(i);
-                    if (clock >= crackStart && clock < upAt)
+                    // It turns over already in the new rarity: a burst, and UPGRADED! over it.
+                    float since = clock - (up.FlipAt[i] + UpgradeDirector.FlipTime * 0.5f);
+                    if (since >= 0f && since < 1.6f)
                     {
-                        float k = Mathf.Clamp01((clock - crackStart) / UpgradeDirector.CrackTime);
-                        GUI.matrix = saved * Matrix4x4.Translate(new Vector3(Mathf.Sin(Time.unscaledTime * 90f) * 3f * k, 0f, 0f));
-                        DrawCracks(r, k, 7919 + i * 31);
-                        UIKit.Box(r, UIKit.WithAlpha(UpgradeCards.RarityColor(up.OfferRarity[i]), 0.25f * k), 14f);
-                    }
-                    float since = clock - upAt;
-                    if (since >= 0f && since < 1.4f)
-                    {
-                        float a = 1f - Mathf.Clamp01((since - 0.9f) / 0.5f);
+                        float a = 1f - Mathf.Clamp01((since - 1.1f) / 0.5f);
                         float burst = 1f - Mathf.Clamp01(since / 0.3f);
                         if (burst > 0f) UIKit.Box(new Rect(r.x - 20, r.y - 20, r.width + 40, r.height + 40), UIKit.WithAlpha(rc, 0.7f * burst), 30f);
                         float pop = 1f + 0.6f * Mathf.Exp(-since * 9f);
@@ -1098,6 +1105,7 @@ namespace Naval
         public static bool OnTitle => !titlePassed && !Net.Online;
         /// <summary>Leave the title screen for the haven (the playground's SAIL NOW does this).</summary>
         public static void PassTitle() => titlePassed = true;
+        public static void ReturnToTitle() => titlePassed = false;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { titlePassed = false; TutorialFromTitle = false; reopenPlayground = false; typingUntil = -1f; }
 
@@ -1162,15 +1170,22 @@ namespace Naval
             y += logoH + UIKit.Section * 1.5f;
 
             Rect Next() { var b = new Rect(cx - bw * 0.5f, y, bw, bh); y += bh + gap; return b; }
-            if (UIKit.Button(Next(), "SET OUT", true, font)) { NetSession.Ensure().SaveName(); titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
-            if (UIKit.Button(Next(), "TUTORIAL", false, font)) { NetSession.Ensure().SaveName(); titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
-            if (DebugPanel.DevMode && UIKit.Button(Next(), "PLAYGROUND", DebugPanel.Playground, font)) { titleSettings = false; DebugPanel.EnterPlayground(); }
+            // Any other title button leaves the Playground, so its cheats never carry into a voyage or the tutorial.
+            bool pgOpen = DebugPanel.Playground || DebugPanel.IsOpen;
+            if (UIKit.Button(Next(), "SET OUT", true, font)) { if (pgOpen) DebugPanel.ExitPlayground(); NetSession.Ensure().SaveName(); titlePassed = true; titleSettings = false; havenTab = HavenTab.Equipment; }
+            if (UIKit.Button(Next(), "TUTORIAL", false, font)) { if (pgOpen) DebugPanel.ExitPlayground(); NetSession.Ensure().SaveName(); titlePassed = true; titleSettings = false; TutorialFromTitle = true; Tutorial.Begin(run); }
+            if (DebugPanel.DevMode && UIKit.Button(Next(), "PLAYGROUND", DebugPanel.Playground, font))
+            {
+                // A second press closes it again.
+                titleSettings = false;
+                if (pgOpen) DebugPanel.ExitPlayground(); else DebugPanel.EnterPlayground();
+            }
             var setR = Next();
-            if (UIKit.Button(setR, "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings) DebugPanel.Close(); }
+            if (UIKit.Button(setR, "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings && pgOpen) DebugPanel.ExitPlayground(); }
             // Until a username has been typed once, a blinking diamond points to where it's set.
             if (GameSettings.NeedsName) GameSettings.HintDiamond(setR.xMax - 40f, setR.center.y, 15f);
 #if !UNITY_WEBGL
-            if (UIKit.Button(Next(), "QUIT", false, font)) Application.Quit();
+            if (UIKit.Button(Next(), "QUIT", false, font)) { if (pgOpen) DebugPanel.ExitPlayground(); Application.Quit(); }
 #endif
 
             float devAge = Time.unscaledTime - DebugPanel.DevModeChangedAt;
@@ -1203,9 +1218,18 @@ namespace Naval
 
             // Small corner buttons, the same size on both sides.
             const float cbw = 104f, cbh = 30f;
-            if (!Net.Online && UIKit.Button(new Rect(r.x + UIKit.Section, r.y + UIKit.Section, cbw, cbh), "TITLE", false, 11)) titlePassed = false;
-            var hsR = new Rect(r.xMax - UIKit.Section - cbw, r.y + UIKit.Section, cbw, cbh);
-            if (UIKit.Button(hsR, "SETTINGS", havenSettings, 11)) havenSettings = !havenSettings;
+            if (!Net.Online && UIKit.Button(new Rect(r.x + UIKit.Section, r.y + UIKit.Section, cbw, cbh), "BACK", false, 11)) titlePassed = false;
+            // Settings as a gear, square, in the right corner.
+            var hsR = new Rect(r.xMax - UIKit.Section - cbh - 8f, r.y + UIKit.Section, cbh + 8f, cbh);
+            if (UIKit.Button(hsR, "", havenSettings, 11)) havenSettings = !havenSettings;
+            var gear = TrinketIcons.Load("UI", "SettingsGear");
+            if (gear != null)
+            {
+                float gs = cbh - 10f;
+                var oc = GUI.color; GUI.color = havenSettings ? UIKit.Gold : UIKit.Cream;
+                GUI.DrawTexture(new Rect(hsR.center.x - gs * 0.5f, hsR.center.y - gs * 0.5f, gs, gs), gear, ScaleMode.ScaleToFit, true);
+                GUI.color = oc;
+            }
             if (GameSettings.NeedsName) GameSettings.HintDiamond(hsR.xMax - 8f, hsR.y + 4f, 9f);
 
             // Tabs: the open one is crimson.
@@ -1231,8 +1255,8 @@ namespace Naval
                 default: DrawCrewTab(content); break;
             }
 
-            // Footer, under an ornament: SET SAIL (the main action) in the middle, tutorial on the left,
-            // what's worn on the right. Everything sits on one centre line.
+            // Footer, under an ornament: SET SAIL (the main action) in the middle, what's worn on the right
+            // (the tutorial lives on the title screen). Everything sits on one centre line.
             float fy = r.yMax - UIKit.Pad - footer;
             UIKit.Ornament(r.center.x, fy + UIKit.Gap, body.width, 0.7f);
             float midY = fy + UIKit.Gap + (footer - UIKit.Gap) * 0.5f;
@@ -1242,9 +1266,6 @@ namespace Naval
                 UIKit.Text(sail, ns != null && ns.IsConnecting ? "Connecting..." : "Waiting for the host to set sail", 16, UIKit.Muted, true, TextAnchor.MiddleCenter);
             else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22)) run.SetSail();
 
-            var tut = new Rect(body.x, midY - 26, 160, 38);
-            if (UIKit.Button(tut, "TUTORIAL", false, 13, !Net.Online)) { TutorialFromTitle = false; Tutorial.Begin(run); }
-            UIKit.Text(new Rect(tut.x, tut.yMax + 4, tut.width, 14), Net.Online ? "single-player only" : "learn the controls", 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             int worn = Trinkets.Equipped.Count;
             UIKit.Text(new Rect(body.xMax - 160, midY - 12, 160, 24), $"WEARING {worn} / {Trinkets.Slots}", 12, worn > 0 ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleRight);
@@ -1692,9 +1713,9 @@ namespace Naval
             float ph = Mathf.Min(run.Haul != null ? 720f : 620f, H - UIKit.Section * 2f);
             var r = new Rect(W * 0.5f - 340, H * 0.5f - ph * 0.5f, 680, ph);
             string title = Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? (run.WarWon ? "VICTORY" : "ESCAPED") : "ALL HANDS LOST";
-            string line = won ? (run.WarWon ? "The nations are broken. You sail home a legend of the seas." : "You slipped into the haven with your loot.")
+            string line = won ? (run.WarWon ? "The nations are broken. You sail home a legend of the seas." : null)
                 : run.WarWon ? "You won the Great War, then went down in the endless war. Fleet Support is yours." : "Half the trinkets you found went down with the ship.";
-            if (Notoriety.Label != null && !Tutorial.Active) line += $"   ·   {Notoriety.Label}";
+            if (Notoriety.Label != null && !Tutorial.Active) line = line == null ? Notoriety.Label : line + $"   ·   {Notoriety.Label}";
             var body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
 
             // Stat tiles: each counts up in turn, lands with a note a step higher than the last, and a record

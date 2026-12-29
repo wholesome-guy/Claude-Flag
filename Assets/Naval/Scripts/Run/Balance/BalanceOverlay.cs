@@ -30,6 +30,25 @@ namespace Naval
         StreamWriter log;
         float nextLog;
         int lastCleared = -1;
+        string targetName = "";
+        int targetKills;
+        float targetStart;
+
+        static int TotalKills()
+        {
+            int n = 0;
+            foreach (var c in Captain.All) if (c != null) n += c.Kills;
+            return n;
+        }
+
+        /// <summary>Ships sunk this run, in all and by each captain.</summary>
+        static string KillsNote()
+        {
+            var sb = new StringBuilder($"sunk total {TotalKills()}");
+            foreach (var c in Captain.All)
+                if (c != null) sb.Append($" {c.displayName.Replace(' ', '_')}={c.Kills}");
+            return sb.ToString();
+        }
         RunDirector logRun;
         public static string LogPath { get; private set; }
         // Damage per (captain, what dealt it) and per (captain, who/what hurt them), this run.
@@ -175,7 +194,7 @@ namespace Naval
             bool ended = run != null && run == logRun && run.Phase is RunPhase.Won or RunPhase.Lost;
             if (log != null && (run != logRun || ended))
             {
-                Write(ended ? (run.Phase == RunPhase.Won ? "escaped" : "lost") : "end");
+                Write(ended ? (run.Phase == RunPhase.Won ? "escaped" : "lost") : "end", KillsNote());
                 Write("damage", DamageNote());
                 CloseLog();
             }
@@ -183,9 +202,17 @@ namespace Naval
             if (log == null && logRun != run) OpenLog(run);
             if (run.MissionsCompleted != lastCleared)
             {
-                if (lastCleared >= 0) { Write("target"); Write("damage", DamageNote()); }
+                if (lastCleared >= 0)
+                {
+                    // Which target it was (named the frame before, in case the next one is already chosen) and the ships sunk on it.
+                    int kills = TotalKills();
+                    Write("target", $"{targetName} in {run.Elapsed - targetStart:0}s / sunk on it {kills - targetKills} / {KillsNote()}");
+                    Write("damage", DamageNote());
+                    targetKills = kills; targetStart = run.Elapsed;
+                }
                 lastCleared = run.MissionsCompleted;
             }
+            targetName = run.EncounterName;
             if (Time.time >= nextLog) { nextLog = Time.time + 30f; Write("tick"); }
         }
 
@@ -201,6 +228,7 @@ namespace Naval
                 log.WriteLine("time,event,N,CV,G,Shape,phase,crewDn,crewHn,hullScale,dmgScale,targetsCleared,targetThreat,targetBudget,ambientThreat,ambientBudget,aliveShips,activeAttackers,captains(name:Pn:Dn:Hn:tokens:used:damageTaken:deaths),note");
                 logRun = run;
                 lastCleared = run.MissionsCompleted;
+                targetName = run.EncounterName; targetKills = TotalKills(); targetStart = run.Elapsed;
                 dealt.Clear(); taken.Clear(); captainOf.Clear(); labelOf.Clear();
                 nextLog = Time.time + 30f;
                 Debug.Log("[Balance] run log: " + LogPath);

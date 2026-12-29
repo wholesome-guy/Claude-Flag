@@ -206,6 +206,7 @@ namespace Naval
             Encounter.Kraken => "kraken",
             Encounter.Escort => "captured prize",
             Encounter.Tortuga => "Tortuga",
+            Encounter.GreatWar => "Great War",
             _ => Navies.Style(EnemyNavy).name + " fort",
         };
 

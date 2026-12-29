@@ -4,13 +4,14 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>
-    /// Harpoon Gun: a rope from the harpooner's bow to where the harpoon struck. For <see cref="Life"/> seconds the
-    /// struck ship is reeled in towards the harpooner. Every machine draws the rope; only the host pulls, since it
+    /// Harpoon Gun: a rope from the harpooner's bow to where the harpoon struck. The struck ship is yanked hard
+    /// towards the harpooner the moment the line goes taut, then reeled in slowly for <see cref="ReelTime"/> seconds. Every machine draws the rope; only the host pulls, since it
     /// runs the enemy ships. Snaps if either ship sinks or they drift too far apart.
     /// </summary>
     public class Tether : MonoBehaviour
     {
-        public const float Life = 5f, Snap = 280f, Slack = 28f, Pull = 9f;
+        public const float ReelTime = 3f, Life = ReelTime + 0.4f, Snap = 280f, Slack = 28f, Jerk = 16f, ReelSpeed = 6f;
+        bool jerked;
 
         Health from, to;
         Vector3 localHit;
@@ -24,7 +25,7 @@ namespace Naval
             if (from == null || to == null || from == to) return;
             // One rope per pair: a second harpoon just restarts the reel.
             foreach (var t in all)
-                if (t && t.from == from && t.to == to) { t.born = Time.time; t.localHit = to.transform.InverseTransformPoint(hitPoint); return; }
+                if (t && t.from == from && t.to == to) { t.born = Time.time; t.jerked = false; t.localHit = to.transform.InverseTransformPoint(hitPoint); return; }
             var go = new GameObject("Harpoon Rope");
             var r = go.AddComponent<Tether>();
             r.from = from; r.to = to; r.born = Time.time;
@@ -43,7 +44,10 @@ namespace Naval
 
         void OnDestroy() => all.Remove(this);
 
-        Vector3 Bow()
+        Vector3 Bow() => BowOf(from);
+
+        /// <summary>Where the rope leaves a harpooner: the tip of its bow, a little above the deck.</summary>
+        public static Vector3 BowOf(Health from)
         {
             var b = from.GetComponent<ShipBuilder>();
             float half = b ? b.length * 0.5f : 10f;
@@ -56,8 +60,8 @@ namespace Naval
             Vector3 a = Bow(), b = to.transform.TransformPoint(localHit);
             float d = Vector3.Distance(a, b);
             if (d > Snap) { Destroy(gameObject); return; }
-            // A rope that sags when slack and goes taut while it pulls.
-            float sag = Mathf.Lerp(6f, 0.4f, Mathf.InverseLerp(Slack * 0.6f, Slack * 2f, d));
+            // A rope that sags when slack and goes taut while it pulls (bar-tight for the yank).
+            float sag = Time.time - born < 0.5f ? 0.1f : Mathf.Lerp(6f, 0.4f, Mathf.InverseLerp(Slack * 0.6f, Slack * 2f, d));
             for (int i = 0; i < rope.positionCount; i++)
             {
                 float t = i / (rope.positionCount - 1f);
@@ -72,12 +76,22 @@ namespace Naval
             if (to.TryGetComponent(out ShipController sc)) sc.Slow(0.25f, 0.2f);
             Vector3 dir = Ballistics.FlatVec(from.transform.position - to.transform.position);
             float d = dir.magnitude;
-            if (d < Slack) return;
-            // Pulls harder the further it's dragged, the same for any size of ship (an acceleration, not a force),
-            // and brakes anything still running away from the line.
+            if (d < 0.1f) return;
             Vector3 n = dir / d;
-            float away = Mathf.Max(0f, -Vector3.Dot(body.linearVelocity, n));
-            body.AddForce(n * (Pull * Mathf.Clamp01((d - Slack) / 40f + 0.5f) + away * 2.5f), ForceMode.Acceleration);
+            float along = Vector3.Dot(body.linearVelocity, n);   // + coming in, - running away
+            if (!jerked)
+            {
+                // The yank: whatever it was doing, it's snatched towards the harpooner at once (any size of ship alike).
+                jerked = true;
+                body.AddForce(n * (Jerk - Mathf.Min(0f, along)), ForceMode.VelocityChange);
+                ShipCamera.Shake(to.transform.position, 0.35f);
+                Sfx.Play(Sfx.Kind.Wood, to.transform.position, 1f, 0.7f);
+                return;
+            }
+            if (d < Slack) return;
+            // Then a slow, steady reel: eases its speed along the line to ReelSpeed (the yank's speed bleeds off to it).
+            float want = ReelSpeed;
+            body.AddForce(n * Mathf.Clamp((want - along) * 2.5f, -6f, 14f), ForceMode.Acceleration);
         }
     }
 }

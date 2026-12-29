@@ -61,6 +61,33 @@ namespace Naval
         float nextHarpoon;
         public float HarpoonReady01 => Ready01(nextHarpoon, harpoonReload);
 
+        // ---------- weapon modes (R while that weapon is aimed) ----------
+        // A card that adds a harpoon, rockets or shrapnel shells adds a second mode to that gun rather than replacing
+        // the plain one. A new mode starts switched on, so the card is felt at once.
+        public bool harpoonMode = true, rocketMode = true, clusterMode = true;
+        public bool HarpoonOn => harpoon && harpoonMode;
+        public bool RocketsOn => rockets && rocketMode;
+        public bool ClusterOn => clusterMortar && clusterMode;
+        public string ChaseModeName => HarpoonOn ? "HARPOON" : "ROUND SHOT";
+        public string SwivelModeName => RocketsOn ? "ROCKETS" : "SWIVEL SHOT";
+        public string MortarModeName => ClusterOn ? "SHRAPNEL SHELLS" : "SHELLS";
+
+        /// <summary>R: switch the aimed weapon's mode if it has two; otherwise the next kind of barrel, as before.</summary>
+        void SwitchMode()
+        {
+            if (MortarAiming && clusterMortar) { clusterMode = !clusterMode; SayMode("Mortar", MortarModeName); return; }
+            if (SwivelAiming && rockets) { rocketMode = !rocketMode; SayMode("Swivels", SwivelModeName); return; }
+            if (!MortarAiming && !SwivelAiming && Zone == AimZone.Front && harpoon) { harpoonMode = !harpoonMode; SayMode("Chase guns", ChaseModeName); return; }
+            CycleBarrel();
+        }
+
+        void SayMode(string gun, string mode)
+        {
+            crewNote = $"{gun}: {mode}";
+            crewNoteUntil = Time.unscaledTime + 1.5f;
+            Sfx.Play(Sfx.Kind.Wood, transform.position, 0.5f, 1.4f);
+        }
+
         [Header("Auto-fire crews (upgrade cards)")]
         [Tooltip("Broadsides fire by themselves at enemies abeam.")]
         public bool autoBroadside;
@@ -254,7 +281,7 @@ namespace Naval
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 cam.spyglassFov = Mathf.Lerp(36f, 11f, Mathf.InverseLerp(mortarMinRange, mortarMaxRange, d));
             }
-            if (kb.rKey.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Other)) CycleBarrel();
+            if (kb.rKey.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Other)) SwitchMode();
             UpdateAimView();
             bool fire = canFire && mouse.leftButton.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Fire);
 
@@ -474,7 +501,7 @@ namespace Naval
         /// <summary>Harpoon Gun: is a harpoon loaded? Takes it if so (it reloads on its own, slower than the balls).</summary>
         bool TakeHarpoon()
         {
-            if (!harpoon || Time.time < nextHarpoon) return false;
+            if (!HarpoonOn || Time.time < nextHarpoon) return false;
             nextHarpoon = Time.time + harpoonReload;
             return true;
         }
@@ -526,7 +553,7 @@ namespace Naval
             var trb = target.Body;
             float t = Vector3.Distance(from, aim) / swivelSpeed;
             if (trb) aim += trb.linearVelocity * t;
-            if (rockets) { FireRockets(from, aim, target); return; }
+            if (RocketsOn) { FireRockets(from, aim, target); return; }
             Vector3 v = Ballistics.LaunchVelocity(from, aim, swivelSpeed);
             Shoot(from, v, swivelDamage, Projectile.Kind.Swivel, 0.4f, 0f, 0f);
         }
@@ -581,7 +608,7 @@ namespace Naval
                 Sfx.Play(Sfx.Kind.Mortar, from, 1f);
                 var shell = Projectile.Launch(from, v, mortarDamage * damageBoost, health.team, Projectile.Kind.Mortar, mortarRadius);
                 shell.Owner = health;
-                shell.Cluster = clusterMortar;
+                shell.Cluster = ClusterOn;
                 shell.Incendiary = fireShot;
                 if (ship.Body) ship.Body.AddForceAtPosition(Vector3.down * ship.Body.mass * 0.6f, from, ForceMode.Impulse);
                 yield return new WaitForSeconds(0.3f);
@@ -862,7 +889,7 @@ namespace Naval
                 // Through the glass the circle is far away: draw it thick enough to read.
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 ring.widthMultiplier = Mathf.Lerp(0.7f, 2.2f, d / Mathf.Max(1f, mortarMaxRange));
-                DrawCircle(ring, MortarPoint, clusterMortar ? mortarRadius * 1.8f : mortarRadius);
+                DrawCircle(ring, MortarPoint, ClusterOn ? mortarRadius * 1.8f : mortarRadius);
                 BeginGuide();
                 AddGuide(0, builder.Mortar.position, Ballistics.VelocityForTime(builder.Mortar.position, MortarPoint, MortarFlight(d)), false);
                 EndGuide();

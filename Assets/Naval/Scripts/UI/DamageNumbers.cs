@@ -95,6 +95,8 @@ namespace Naval
 
         void OnGUI()
         {
+            // Behind every other HUD layer (a higher depth draws first): the tutorial prompts, the level-up cards and the panels.
+            GUI.depth = 5;
             if (cam == null) cam = Camera.main;
             if (cam == null || pops.Count == 0) return;
             UIKit.Begin();
