@@ -32,7 +32,7 @@ namespace Naval
             new Trinket { id = "compass", title = "Lucky Compass", description = "Raid targets are 15% closer." },
             new Trinket { id = "earring", title = "Gunner's Earring", description = "Reload 10% faster.", apply = L => L.reloadMul *= 0.9f },
             new Trinket { id = "figurehead", title = "Carved Figurehead", description = "+15% hull strength.", apply = L => L.healthMul *= 1.15f },
-            new Trinket { id = "seaglass", title = "Sea Glass Charm", description = "+20 cargo space.", apply = L => L.cargoBonus += 20 },
+            new Trinket { id = "seaglass", title = "Sea Glass Charm", description = "+200 cargo space.", apply = L => L.cargoBonus += 20 },
             new Trinket { id = "feather", title = "Storm Feather", description = "+6% top speed.", apply = L => L.speedMul *= 1.06f },
             new Trinket { id = "bell", title = "Barnacled Bell", description = "Rocks deal half damage.", apply = L => L.rockDamageMul *= 0.5f },
             new Trinket { id = "rivets", title = "Iron Rivets", description = "Take 8% less damage.", apply = L => L.damageTakenMul *= 0.92f },

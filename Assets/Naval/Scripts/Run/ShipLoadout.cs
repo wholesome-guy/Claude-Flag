@@ -169,7 +169,9 @@ namespace Naval
         public bool HasSwivels => swivels || Spec.swivels;
         public bool HasMortar => mortar || Spec.mortar;
         public bool HasBarrels => barrelKinds != 0;
-        public int CargoCapacity => Spec.cargoCapacity + cargoBonus;
+        /// <summary>Holds are ten times the hull spec (29 Dec: holds should never be what stops a run's haul).</summary>
+        public const int HoldScale = 10;
+        public int CargoCapacity => (Spec.cargoCapacity + cargoBonus) * HoldScale;
 
         /// <summary>A copy to try a card on (the stats panel's preview). Every field is a value, so a shallow copy is a full one.</summary>
         public ShipLoadout Clone() => (ShipLoadout)MemberwiseClone();

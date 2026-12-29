@@ -141,7 +141,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "hold", title = "Deep Hold", description = "+40 cargo space.", weight = 0.6f,
+                id = "hold", title = "Deep Hold", description = "+400 cargo space.", weight = 0.6f,
                 apply = L => { L.cargoBonus += 40; },
             },
             new UpgradeCard

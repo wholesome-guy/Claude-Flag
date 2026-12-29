@@ -7,9 +7,9 @@ namespace Naval
     {
         public int amount = 1;
         [Tooltip("Hauled aboard within this distance of the hull.")]
-        public float pickupRadius = 6f;
+        public float pickupRadius = 8f;
         [Tooltip("Pulled toward a ship within this distance of its hull (times the captain's loot-pull upgrades).")]
-        public float pullRadius = 45f;
+        public float pullRadius = 85f;
         public float lifetime = 240f;
 
         float spawnTime, phase, pullSpeed;
@@ -114,7 +114,7 @@ namespace Naval
             var pup = best.Health.Puppet;
             Vector3 v = pup ? pup.Velocity : rb ? rb.linearVelocity : Vector3.zero;
             Vector3 shipV = new Vector3(v.x, 0f, v.z);
-            pullSpeed = Mathf.Min(pullSpeed + Time.deltaTime * 30f, 45f);
+            pullSpeed = Mathf.Min(pullSpeed + Time.deltaTime * 40f, 65f);
             Vector3 to = new Vector3(bestPoint.x - p.x, 0f, bestPoint.z - p.z).normalized;
             transform.position += (to * pullSpeed + shipV) * Time.deltaTime;
         }
