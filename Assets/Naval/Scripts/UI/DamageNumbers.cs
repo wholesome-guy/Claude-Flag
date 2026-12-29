@@ -13,7 +13,7 @@ namespace Naval
     public class DamageNumbers : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
-        void Awake() => useGUILayout = false;
+        void Awake() => useGUILayout = true;
 
         public Health player;
         [Tooltip("Damage taken within this many seconds merges into one number.")]
@@ -95,8 +95,11 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = 5;   // behind every other HUD layer: prompts, cards, panels and menus
+            if (Event.current.type == EventType.Layout) return;
             // Behind every other HUD layer (a higher depth draws first): the tutorial prompts, the level-up cards and the panels.
-            GUI.depth = 5;
             if (cam == null) cam = Camera.main;
             if (cam == null || pops.Count == 0) return;
             UIKit.Begin();

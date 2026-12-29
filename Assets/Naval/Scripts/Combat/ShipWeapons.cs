@@ -75,16 +75,23 @@ namespace Naval
         /// <summary>R: switch the aimed weapon's mode if it has two; otherwise the next kind of barrel, as before.</summary>
         void SwitchMode()
         {
-            if (MortarAiming && clusterMortar) { clusterMode = !clusterMode; SayMode("Mortar", MortarModeName); return; }
-            if (SwivelAiming && rockets) { rocketMode = !rocketMode; SayMode("Swivels", SwivelModeName); return; }
-            if (!MortarAiming && !SwivelAiming && Zone == AimZone.Front && harpoon) { harpoonMode = !harpoonMode; SayMode("Chase guns", ChaseModeName); return; }
+            // The gun you're aiming, whether you or the crew is firing it (the crew fires whatever is chosen).
+            if (wantMortar && clusterMortar) { clusterMode = !clusterMode; SayMode("Mortar", MortarModeName); return; }
+            if (wantSwivel && rockets) { rocketMode = !rocketMode; SayMode("Swivels", SwivelModeName); return; }
+            if (wantChase && harpoon) { harpoonMode = !harpoonMode; SayMode("Chase guns", ChaseModeName); return; }
+            int was = BarrelChoice;
             CycleBarrel();
+            if (BarrelChoice != was) SayMode("Barrels", BarrelNames[BarrelChoice]);
         }
 
+        bool wantMortar, wantSwivel, wantChase;
+        float modeNoteUntil = -1f;
+
+        /// <summary>The ammunition just chosen, in the note box at the top (it wins over "Crew will handle..." while it shows).</summary>
         void SayMode(string gun, string mode)
         {
             crewNote = $"{gun}: {mode}";
-            crewNoteUntil = Time.unscaledTime + 1.5f;
+            crewNoteUntil = modeNoteUntil = Time.unscaledTime + 1.5f;
             Sfx.Play(Sfx.Kind.Wood, transform.position, 0.5f, 1.4f);
         }
 
@@ -261,14 +268,17 @@ namespace Naval
             Aiming = wantAim && HasBattery(Zone);
             // A gun the crew mans is theirs while they have something to shoot at: you can't aim it then
             // (playtest 12). With nothing in their range, you can aim it as usual.
+            // What you're trying to aim, even if the crew has it: R switches that gun's ammunition either way.
+            wantChase = Aiming && Zone == AimZone.Front;
             if (Aiming && CrewBusy(Zone)) { Aiming = false; SayCrew(Zone); }
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
-            MortarAiming = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
+            MortarAiming = wantMortar = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
             if (MortarAiming && CrewBusyMortar()) { MortarAiming = false; SayCrew("mortar"); }
-            SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
+            SwivelAiming = wantSwivel = !wantMortar && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
             if (SwivelAiming && CrewBusySwivel()) { SwivelAiming = false; SayCrew("swivel gun"); }
+            if (wantMortar || wantSwivel) wantChase = false;
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
             SwivelInRange = SwivelTarget != null && SwivelDistance(SwivelTarget) <= swivelRange;
@@ -329,7 +339,11 @@ namespace Naval
         string crewNote = "";
         float crewNoteUntil = -1f;
 
-        void SayCrew(string gun) { crewNote = "Crew will handle the " + gun; crewNoteUntil = Time.unscaledTime + 1.5f; }
+        void SayCrew(string gun)
+        {
+            if (Time.unscaledTime < modeNoteUntil) return;   // the ammunition just chosen stays up
+            crewNote = "Crew will handle the " + gun; crewNoteUntil = Time.unscaledTime + 1.5f;
+        }
         void SayCrew(AimZone z) => SayCrew(z == AimZone.Front ? "chase guns" : "broadsides");
 
         /// <summary>The crew mans this battery and has an enemy in its arc and range (loaded or not).</summary>

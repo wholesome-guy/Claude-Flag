@@ -66,7 +66,7 @@ namespace Naval
 
         void Awake()
         {
-            useGUILayout = false;   // no GUILayout here: skip IMGUI's Layout pass
+            useGUILayout = true;   // for GUI.depth (OnGUI returns at once on Layout)
             captain = GetComponent<Captain>();
             summons = GetComponent<Summons>();
             rb = GetComponent<Rigidbody>();
@@ -206,6 +206,10 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = 1;   // with the ship card: under the level-up cards and every panel
+            if (Event.current.type == EventType.Layout) return;
             if (captain == null || !captain.IsLocal || !Has) return;
             var rdd = rd;
             if (rdd == null || rdd.Phase == RunPhase.Haven) return;

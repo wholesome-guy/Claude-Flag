@@ -247,7 +247,7 @@ namespace Naval
             },
             new UpgradeCard
             {
-                id = "harpoon", title = "Harpoon Gun", description = "A bow harpoon spears a ship and reels it in for 5 s. Fires every 8 s.",
+                id = "harpoon", title = "Harpoon Gun", description = "Aim ahead to fire a bow harpoon that reels a ship in for 3 s. Reloads in 8 s.",
                 rebuild = true, minLevel = 3, weight = 1f,
                 canOffer = L => !L.harpoon, apply = L => { L.chase = true; L.harpoon = true; },
             },

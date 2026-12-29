@@ -85,7 +85,7 @@ namespace Naval
             shown = 0; noticeLines.Clear(); noticeAt = -999f;
         }
 
-        void Awake() => useGUILayout = false;
+        void Awake() => useGUILayout = true;
 
         /// <summary>"1:19:04" or "12:05".</summary>
         public static string Clock(float seconds)
@@ -372,11 +372,14 @@ namespace Naval
         // after everything else, so it's always in front; this is only the fallback when no results are showing.
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = -15;   // the made-it banner, over the HUD
+            if (Event.current.type == EventType.Layout) return;
             var run = RunDirector.Instance;
             if (run != null && (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)) return;
             float age = Time.unscaledTime - noticeAt;
             if (age < 0f || age > NoticeTime) return;
-            GUI.depth = -15;
             DrawNotice(UIKit.Begin());
         }
 

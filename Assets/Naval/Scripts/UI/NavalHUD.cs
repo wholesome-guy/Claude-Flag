@@ -7,7 +7,7 @@ namespace Naval
     public class NavalHUD : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
-        void Awake() => useGUILayout = false;
+        void Awake() => useGUILayout = true;
 
         /// <summary>The local player's HUD (the level-up screen draws the ship card under its tint).</summary>
         public static NavalHUD Instance { get; private set; }
@@ -56,12 +56,15 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = 1;   // behind RunHUD: the ship card and markers stay under the level-up cards and panels
+            if (Event.current.type == EventType.Layout) return;
             if (player == null || health == null) return;
             // The haven and results screens have the screen to themselves.
             var run = RunDirector.Instance;
             if (run != null && (run.Phase == RunPhase.Haven || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)) return;
             // Behind RunHUD (a higher depth draws first): the ship card stays under the level-up cards and stats.
-            GUI.depth = 1;
             var size = UIKit.Begin();
             float W = size.x, H = size.y;
 
@@ -390,18 +393,11 @@ namespace Naval
             {
                 var r = At(0f, 0.06f);
                 MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0, 1f, BarrelIcons[Mathf.Clamp(weapons.BarrelChoice, 0, BarrelIcons.Length - 1)]);
-                UIKit.Text(new Rect(r.x - 40, r.yMax + 1, r.width + 80, 12), ShipWeapons.BarrelNames[weapons.BarrelChoice] + (CarriesSeveralBarrels() ? "  ·  R" : ""), 9,
-                    UIKit.WithAlpha(UIKit.Cream, 0.85f), true, TextAnchor.MiddleCenter);
+                // The barrel type shows in the note box at the top when R changes it (ShipWeapons.SayMode).
             }
         }
 
         static readonly string[] BarrelIcons = { "barrel", "nails", "oil", "fireship", "smoke" };
-
-        bool CarriesSeveralBarrels()
-        {
-            int k = weapons.barrelKinds;
-            return (k & (k - 1)) != 0;
-        }
 
         /// <summary>A round gun badge: dark while reloading (filling up from the bottom), bright when ready,
         /// ringed gold when it's the gun LMB would fire.</summary>

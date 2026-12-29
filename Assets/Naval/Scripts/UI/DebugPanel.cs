@@ -13,7 +13,7 @@ namespace Naval
     public class DebugPanel : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
-        void Awake() => useGUILayout = false;
+        void Awake() => useGUILayout = true;
 
         /// <summary>The local captain takes no damage (host or solo).</summary>
         public static bool God;
@@ -138,7 +138,10 @@ namespace Naval
 
         void OnGUI()
         {
-            GUI.depth = -100;
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = -100;   // the Playground panel, over everything but the FPS readout
+            if (Event.current.type == EventType.Layout) return;
             if (!Playground) return;
             UIKit.Begin();
             if (!open)

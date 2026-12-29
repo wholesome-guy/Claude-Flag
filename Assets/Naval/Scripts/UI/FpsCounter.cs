@@ -20,7 +20,7 @@ namespace Naval
             if (FindAnyObjectByType<ModelReview.ModelLibrary>()) return;   // it has its own buttons in this corner
             var go = new GameObject("FpsCounter");
             DontDestroyOnLoad(go);
-            go.AddComponent<FpsCounter>().useGUILayout = false;
+            go.AddComponent<FpsCounter>().useGUILayout = true;
         }
 
         void Update()
@@ -37,7 +37,10 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
             GUI.depth = -110;   // over every window
+            if (Event.current.type == EventType.Layout) return;
             if (text == null || Event.current.type != EventType.Repaint) return;
             UIKit.Begin();
             // Under the kill counter, so the top row is free for the kill streak beside it.

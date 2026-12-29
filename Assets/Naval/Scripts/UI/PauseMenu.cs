@@ -12,7 +12,7 @@ namespace Naval
     public class PauseMenu : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
-        void Awake() => useGUILayout = false;
+        void Awake() => useGUILayout = true;
 
         public static bool Open { get; private set; }
 
@@ -95,10 +95,13 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = -20;   // over the HUD and the tutorial
+            if (Event.current.type == EventType.Layout) return;
             if (!Open) return;
             var run = RunDirector.Instance;
             if (!AtSea(run)) return;
-            GUI.depth = -20;   // over the HUD and the tutorial
             DrawMenu(run);
             // Modal: a click that missed our buttons must not reach the card pick or HUD underneath.
             if (Open) UIKit.SwallowPointer();

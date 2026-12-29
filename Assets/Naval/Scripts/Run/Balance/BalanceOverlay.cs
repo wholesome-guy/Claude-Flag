@@ -18,7 +18,7 @@ namespace Naval
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
         void Awake()
         {
-            useGUILayout = false;
+            useGUILayout = true;
             Health.AnyDamaged += OnAnyDamaged;
         }
 
@@ -119,8 +119,11 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = -90;   // developer overlay
+            if (Event.current.type == EventType.Layout) return;
             if (!show || !DevBuild) return;
-            GUI.depth = -90;
             var cv = CrewValue.Instance;
             var run = RunDirector.Instance;
             var ad = AttackDirector.Instance;

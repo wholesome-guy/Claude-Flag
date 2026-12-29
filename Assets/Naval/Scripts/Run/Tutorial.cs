@@ -18,7 +18,7 @@ namespace Naval
     public class Tutorial : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
-        void Awake() => useGUILayout = false;
+        void Awake() => useGUILayout = true;
 
         public static bool Active { get; private set; }
 
@@ -413,10 +413,13 @@ namespace Naval
 
         void OnGUI()
         {
+            // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
+            // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
+            GUI.depth = -10;   // over the rest of the HUD (crosshair included)
+            if (Event.current.type == EventType.Layout) return;
             if (steps == null || index >= steps.Length) return;
             var run = RunDirector.Instance;
             if (run == null || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost) return;
-            GUI.depth = -10;   // over the rest of the HUD (crosshair included)
             var size = UIKit.Begin();
             DrawDummyTags();
             var s = steps[index];
