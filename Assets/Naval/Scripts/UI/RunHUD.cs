@@ -530,7 +530,9 @@ namespace Naval
                 UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
                 UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
-            DrawStreak(new Rect(k.xMax + UIKit.Gap, k.y, 200, k.height), repaint);
+            // Beside the kill counter, past the frame-rate readout when that's on (it sits right of the counter).
+            float sx = k.xMax + UIKit.Gap + (GameSettings.ShowFps ? UIKit.TextWidth("000 FPS  ·  00.0 ms", 13, true) + 20f + UIKit.Gap : 0f);
+            DrawStreak(new Rect(sx, k.y, 200, k.height), repaint);
         }
 
         int shownKills;
