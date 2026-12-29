@@ -295,8 +295,9 @@ namespace Naval
                 DrawNotice(W);
                 return;
             }
-            // Out of the haven there are no text boxes: drop any keyboard focus they left behind.
-            if (GUIUtility.keyboardControl != 0) GUIUtility.keyboardControl = 0;
+            // Out of the haven there are no text boxes (but the Esc menu's Settings has the username): drop any
+            // keyboard focus they left behind.
+            if (!PauseMenu.Open && GUIUtility.keyboardControl != 0) GUIUtility.keyboardControl = 0;
             if (run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost)
             {
                 if (resultsAt < 0f) { resultsAt = Time.unscaledTime; breaksSounded = 0; revealSig = -1; }
@@ -742,7 +743,9 @@ namespace Naval
             {
                 Vector2 c = new(W * 0.5f, (top + H - bottom) * 0.5f);
                 Vector2 d = p - c;
-                if (behind) d = -d;
+                // p is already mirrored back above, so d points the true way; flipping it again sent markers for
+                // things behind-right to the left edge. Behind you, keep them on the lower half.
+                if (behind) d.y = Mathf.Abs(d.y);
                 if (d.sqrMagnitude < 1f) d = Vector2.up;
                 d.Normalize();
                 float hx = W * 0.5f - m, hy = (H - bottom - top) * 0.5f;
@@ -1227,7 +1230,8 @@ namespace Naval
             float ph = Mathf.Min(760f, H - 32f);
             var r = new Rect(W * 0.5f - 400, H * 0.5f - ph * 0.5f, 800, ph);
             string havenLine = $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.";
-            if (Notoriety.Level > 0) havenLine = $"{Notoriety.Label}: the nations fear you. Every voyage is {Mathf.RoundToInt(BalanceConfig.I.notorietyStep * Notoriety.Level * 100f)}% harder.";
+            // A crewmate's sea is as hard as the host's notoriety, not their own: only the host is told a figure.
+            if (Notoriety.Level > 0 && !Net.IsClient) havenLine = $"{Notoriety.Label}: the nations fear you. Every voyage is {Mathf.RoundToInt(BalanceConfig.I.notorietyStep * Notoriety.Level * 100f)}% harder.";
             var body = UIKit.Window(r, "SAFE HAVEN", havenLine);
 
             // Small corner buttons, the same size on both sides.
@@ -1278,7 +1282,9 @@ namespace Naval
             var ns = NetSession.Instance;
             if (Net.IsClient)
                 UIKit.Text(sail, ns != null && ns.IsConnecting ? "Connecting..." : "Waiting for the host to set sail", 16, UIKit.Muted, true, TextAnchor.MiddleCenter);
-            else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22)) run.SetSail();
+            // Not while a room is being opened or joined: the solo voyage would start under the room.
+            else if (UIKit.Button(sail, Net.Online ? $"SET SAIL  ·  {ns.PlayerCount} CAPTAIN{(ns.PlayerCount == 1 ? "" : "S")}" : "SET SAIL", true, Net.Online ? 18 : 22,
+                         enabled: !(ns != null && ns.Busy))) run.SetSail();
 
 
             int worn = Trinkets.Equipped.Count;
@@ -1337,7 +1343,7 @@ namespace Naval
 
             float y = c.y + 76;
             UIKit.Heading(new Rect(c.x, y, c.width - 220, 14), "FOR TRADE");
-            UIKit.Text(new Rect(c.x, y - 3, c.width, 20), "new stock after every voyage", 11, UIKit.Muted, false, TextAnchor.MiddleRight);
+            UIKit.Text(new Rect(c.x, y - 3, c.width, 20), "new stock after every voyage home", 11, UIKit.Muted, false, TextAnchor.MiddleRight);
             y += 22;
             var stock = Hold.Stock;
             int cols = 3, rows = Mathf.CeilToInt(stock.Count / (float)cols);
@@ -1633,7 +1639,7 @@ namespace Naval
                     for (int side = -1; side <= 1; side += 2)
                     {
                         var half = new Rect(icon.x + (side > 0 ? icon.width * 0.5f : 0f) + side * 10f * q, icon.y + 14f * q * q, icon.width * 0.5f, icon.height);
-                        GUIUtility.RotateAroundPivot(side * 35f * q, half.center);
+                        UIKit.RotateAround(side * 35f * q, half.center);
                         GUI.DrawTextureWithTexCoords(half, tex, new Rect(side > 0 ? 0.5f : 0f, 0f, 0.5f, 1f));
                         GUI.matrix = m;
                     }
@@ -1676,7 +1682,7 @@ namespace Naval
             void Segment(Vector2 from, float ang, float len, float w)
             {
                 if (len <= 0.5f) return;
-                GUIUtility.RotateAroundPivot(ang, from);
+                UIKit.RotateAround(ang, from);
                 UIKit.Box(new Rect(from.x, from.y - w * 0.5f, len, w), new Color(0.05f, 0.02f, 0.02f, 0.95f), 0f);
                 UIKit.Box(new Rect(from.x, from.y + w * 0.5f, len, Mathf.Max(0.6f, w * 0.4f)), new Color(1f, 0.92f, 0.85f, 0.45f), 0f);
                 GUI.matrix = m;
@@ -1728,7 +1734,7 @@ namespace Naval
             var r = new Rect(W * 0.5f - 340, H * 0.5f - ph * 0.5f, 680, ph);
             string title = Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? (run.WarWon ? "VICTORY" : "ESCAPED") : "ALL HANDS LOST";
             string line = won ? (run.WarWon ? "The nations are broken. You sail home a legend of the seas." : null)
-                : run.WarWon ? "You won the Great War, then went down in the endless war. Fleet Support is yours." : "Half the trinkets you found went down with the ship.";
+                : run.WarWon ? "You won the Great War, then went down in the endless war. Fleet Support is yours." : "Some of the trinkets you found went down with the ship.";
             if (Notoriety.Label != null && !Tutorial.Active) line = line == null ? Notoriety.Label : line + $"   ·   {Notoriety.Label}";
             var body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
 

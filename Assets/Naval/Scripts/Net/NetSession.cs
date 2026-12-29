@@ -52,7 +52,7 @@ namespace Naval
         /// Bump whenever a message's layout changes. A crewmate on another build would misread the host's messages
         /// (and could be left in the haven when the host sails), so the host turns them away with a clear reason.
         /// </summary>
-        public const int Protocol = 25;   // Patch 25: card rarity byte, Great War state, chain-shot flag
+        public const int Protocol = 26;   // 26: pending levels in the upgrade moment, crew-only traffic, perk events reach clients
         const string Channel = "naval";
         const int SnapshotBatch = 24;
 
@@ -245,6 +245,7 @@ namespace Naval
                 var alloc = await RelayService.Instance.CreateAllocationAsync(MaxPlayers - 1);
                 string code = await RelayService.Instance.GetJoinCodeAsync(alloc.AllocationId);
                 if (Net.Online) return;
+                if (!StillInHaven()) { Status = ""; return; }   // set sail solo while Relay was answering
                 Transport.UseWebSockets = RelayProtocol == "wss";
                 Transport.SetRelayServerData(alloc.ToRelayServerData(RelayProtocol));
                 if (StartHosting($"Room code {code}: friends press JOIN and type it in."))
@@ -261,6 +262,8 @@ namespace Naval
             finally { Busy = false; }
         }
 
+        static bool StillInHaven() => RunDirector.Instance == null || RunDirector.Instance.Phase == RunPhase.Haven;
+
         /// <summary>Join a friend's room by its code.</summary>
         public async void JoinRoom(string code)
         {
@@ -276,6 +279,7 @@ namespace Naval
                 await SignIn();
                 var join = await RelayService.Instance.JoinAllocationAsync(code);
                 if (Net.Online) return;
+                if (!StillInHaven()) { Status = ""; return; }   // set sail solo while Relay was answering
                 Transport.UseWebSockets = RelayProtocol == "wss";
                 Transport.SetRelayServerData(join.ToRelayServerData(RelayProtocol));
                 address = code;
@@ -405,6 +409,7 @@ namespace Naval
                 var m = Roster.Find(x => x.client == client);
                 if (m == null) return;
                 Roster.Remove(m);
+                if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetChoosingDone(client);   // don't wait on a captain who left
                 if (copies.TryGetValue(client, out var cap) && cap) Destroy(cap.gameObject);
                 copies.Remove(client);
                 RunLog.Post($"{m.name} left the crew", new Color(1f, 0.7f, 0.5f));
@@ -572,9 +577,14 @@ namespace Naval
         void SendToClients(byte[] data, bool reliable = true, ulong except = ulong.MaxValue)
         {
             if (nm == null || !nm.IsListening || !nm.IsServer) return;
-            foreach (var id in nm.ConnectedClientsIds)
-                if (id != nm.LocalClientId && id != except) SendTo(id, data, reliable);
+            // The crew, not every connection: a refused player waiting out its disconnect, or one whose hello hasn't
+            // arrived, must not get the run's traffic (a RunState saying "at sea" would sail them off).
+            foreach (var m in Roster)
+                if (m.client != nm.LocalClientId && m.client != except) SendTo(m.client, data, reliable);
         }
+
+        /// <summary>Host: is this connection a crew member (said hello and was let in)?</summary>
+        public static bool InCrew(ulong client) => Instance != null && Instance.Roster.Exists(m => m.client == client);
 
         void SendToHost(byte[] data, bool reliable = true)
         {
@@ -778,7 +788,7 @@ namespace Naval
             ReloadScene();
         }
 
-        public void SendUpgradeMoment(ulong client) => SendTo(client, Pack(Msg.Moment, null));
+        public void SendUpgradeMoment(ulong client, int pending) => SendTo(client, Pack(Msg.Moment, w => w.Write((short)Mathf.Clamp(pending, 0, short.MaxValue))));
 
         public void SendChoosingDone() => SendToHost(Pack(Msg.ChoosingDone, null));
 
@@ -900,6 +910,7 @@ namespace Naval
                     if (c == null || card == null || c.OwnerClientId != sender) return;
                     UpgradeCards.Apply(c, card, null, rarity);
                     c.PendingLevels = Mathf.Max(0, c.PendingLevels - 1);
+                    if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetPicked(sender);
                     SendToClients(raw, true, sender);
                     break;
                 }
@@ -1087,7 +1098,10 @@ namespace Naval
                     break;
                 }
                 case Msg.Moment:
-                    if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetMoment();
+                {
+                    int pending = r.BaseStream.Position < r.BaseStream.Length ? r.ReadInt16() : 0;
+                    if (UpgradeDirector.Instance) UpgradeDirector.Instance.OnNetMoment(pending);
+                }
                     break;
                 case Msg.Restart:
                     ReloadScene();

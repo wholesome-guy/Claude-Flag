@@ -363,7 +363,7 @@ namespace Naval
                     // Each shard shrinks a little as it flies, like it's tumbling away.
                     float shrink = Mathf.Lerp(1f, 0.6f, since / ShardTime);
                     piece = Grow(piece, shrink);
-                    GUIUtility.RotateAroundPivot(spin * since, piece.center);
+                    UIKit.RotateAround(spin * since, piece.center);
                     GUI.DrawTextureWithTexCoords(piece, tex, new Rect(x0, 1f - y1, x1 - x0, y1 - y0));
                     GUI.matrix = m;
                 }
@@ -394,7 +394,7 @@ namespace Naval
             {
                 float ang = k * 36f + t * 25f;
                 float len = size * (k % 2 == 0 ? 0.95f : 0.75f);
-                GUIUtility.RotateAroundPivot(ang, c);
+                UIKit.RotateAround(ang, c);
                 UIKit.Box(new Rect(c.x, c.y - size * 0.06f, len, size * 0.12f), UIKit.WithAlpha(hue, 0.13f * a), size * 0.06f);
                 UIKit.Box(new Rect(c.x, c.y - size * 0.02f, len * 0.85f, size * 0.04f), UIKit.WithAlpha(Color.white, 0.12f * a), size * 0.02f);
                 GUI.matrix = m;
@@ -410,7 +410,7 @@ namespace Naval
             {
                 float ang = -90f + (k - 3) * 10f + Mathf.Sin(t * 0.8f + k * 1.7f) * 2.5f;
                 float len = reach * (0.75f + 0.25f * Mathf.Sin(k * 2.3f + 1f));
-                GUIUtility.RotateAroundPivot(ang, mouth);
+                UIKit.RotateAround(ang, mouth);
                 UIKit.Box(new Rect(mouth.x, mouth.y - 15f, len, 30f), new Color(1f, 0.8f, 0.35f, 0.07f * a), 15f);
                 UIKit.Box(new Rect(mouth.x, mouth.y - 6f, len * 0.9f, 12f), new Color(1f, 0.92f, 0.7f, 0.1f * a), 6f);
                 UIKit.Box(new Rect(mouth.x, mouth.y - 1.5f, len * 0.8f, 3f), new Color(1f, 1f, 1f, 0.18f * a), 1.5f);

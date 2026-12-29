@@ -41,6 +41,11 @@ namespace Naval
         /// <summary>The ship's own collider (the hull box on ships). Refreshed when a rebuild replaces it.</summary>
         public Collider HullCollider { get { if (!hullCol) hullCol = GetComponent<Collider>(); return hullCol; } }
         public Rigidbody Body { get { if (!body) body = GetComponent<Rigidbody>(); return body; } }
+        /// <summary>How fast this ship really moves, for leading shots and leaps. A co-op copy of another machine's
+        /// ship is kinematic, so its rigidbody reads zero: the copy's reported velocity is used instead.</summary>
+        public Vector3 Velocity => Puppet ? Puppet.Velocity : Body ? Body.linearVelocity : Vector3.zero;
+        public static Vector3 VelocityOf(Component c) => c && c.TryGetComponent(out Health h) ? h.Velocity
+            : c && c.TryGetComponent(out Rigidbody rb) ? rb.linearVelocity : Vector3.zero;
         public ShipController Ship { get { if (!shipCtl) shipCtl = GetComponent<ShipController>(); return shipCtl; } }
         /// <summary>The network puppet (another machine simulates this ship), or null.</summary>
         public NetPuppet Puppet { get { if (!puppet) puppet = GetComponent<NetPuppet>(); return puppet; } }

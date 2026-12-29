@@ -31,7 +31,9 @@ namespace Naval
             // Measured from the sea under it, not from zero: a hull in a deep storm or rogue-wave trough
             // isn't diving, and shouldn't turn immune.
             float y = h.transform.position.y - OceanWaves.HeightAt(h.transform.position);
-            return y < -5f || (y > 12f && h.GetComponent<ShipAbility>() != null);
+            // High up is the Kite Rig's flight. Every captain carries a ShipAbility, so a waterspout lifting a
+            // captain made them immune to its own damage (and its throw) from 12 m up: not inside a funnel.
+            return y < -5f || (y > 12f && h.GetComponent<ShipAbility>() != null && !Tornado.InFunnel(h.transform.position));
         }
 
         bool Has => captain && (captain.loadout.fly || captain.loadout.dive || AnySummon);

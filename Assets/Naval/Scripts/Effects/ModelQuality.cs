@@ -30,7 +30,13 @@ namespace Naval
         {
             get
             {
-                if (!loaded) { loaded = true; saved = (Level)Mathf.Clamp(PlayerPrefs.GetInt(Key, (int)Level.High), 0, 2); }
+                if (!loaded)
+                {
+                    loaded = true;
+                    // Never chosen: follow the Effects level the hardware got on the first launch (Potato draws Low models).
+                    int fallback = Mathf.Max(0, (int)EffectsQuality.Current - 1);
+                    saved = (Level)Mathf.Clamp(PlayerPrefs.GetInt(Key, fallback), 0, 2);
+                }
                 return saved;
             }
             set

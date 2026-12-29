@@ -336,7 +336,7 @@ namespace Naval
             var r = new Rect(0f, UIKit.Banner(UIKit.Lane.Cinematic, size.y * 0.16f, 104f), size.x, 60f);
             UIKit.Text(new Rect(r.x, r.y, r.width, 22), banner, 16, UIKit.WithAlpha(UIKit.Gold, a), true, TextAnchor.MiddleCenter);
             // A record shows the number big and who hit it; a final blow shows who landed it big.
-            string main = bannerAmount > 0f ? Num.Show(Mathf.Round(bannerAmount)) : bannerWho;
+            string main = bannerAmount > 0f ? Num.Show(bannerAmount)   /* rounded after the display scale, as the popup is */ : bannerWho;
             if (!string.IsNullOrEmpty(main))
                 UIKit.Text(new Rect(r.x, r.y + 22, r.width, 56), main, bannerAmount > 0f ? big : Mathf.RoundToInt(34f * punch), UIKit.WithAlpha(new Color(1f, 0.85f, 0.4f), a), true, TextAnchor.MiddleCenter);
             if (bannerAmount > 0f && !string.IsNullOrEmpty(bannerWho))

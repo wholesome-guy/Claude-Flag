@@ -386,6 +386,10 @@ namespace Naval
             Brake();
         }
 
+        /// <summary>The pointer is on the card's END TUTORIAL button (kept by OnGUI, in its own scaled coordinates):
+        /// a click there must quit, not count as "click to continue" (Update runs first and closed the card).</summary>
+        static bool overEndButton;
+
         static bool GoPressed(Step s)
         {
             var kb = Keyboard.current;
@@ -398,7 +402,7 @@ namespace Naval
                 // the pause menu.
                 if (s.go.Length == 0 && kb.anyKey.wasPressedThisFrame && !kb.escapeKey.wasPressedThisFrame) return true;
             }
-            if (mouse != null && s.go.Length == 0 && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)) return true;
+            if (mouse != null && s.go.Length == 0 && !overEndButton && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)) return true;
             return false;
         }
 
@@ -464,7 +468,9 @@ namespace Naval
             string prompt = s.go.Length > 0 ? "PRESS  " + KeyName(s.go[0]) + "  TO TRY IT"
                 : s.icon == Icon.Mouse ? "CLICK TO TRY IT" : "PRESS ANY BUTTON TO CONTINUE";
             UIKit.Text(new Rect(r.x, r.yMax - 72, r.width, 22), prompt, 14, UIKit.WithAlpha(UIKit.Gold, a), true, TextAnchor.MiddleCenter);
-            if (UIKit.Button(new Rect(r.xMax - UIKit.Pad - 132, r.yMax - UIKit.Pad - 28, 132, 28), "END TUTORIAL", false, 10)) Quit();
+            var endRect = new Rect(r.xMax - UIKit.Pad - 132, r.yMax - UIKit.Pad - 28, 132, 28);
+            if (Event.current.type == EventType.Repaint) overEndButton = endRect.Contains(Event.current.mousePosition);
+            if (UIKit.Button(endRect, "END TUTORIAL", false, 10)) Quit();
         }
 
         /// <summary>While the player does it: a small reminder under the top bar.</summary>

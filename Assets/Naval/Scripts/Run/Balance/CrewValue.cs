@@ -271,8 +271,9 @@ namespace Naval
                 var st = c.StatsFor(L);
                 if (st.broadside <= 0f) return Cfg.dpsRef;
                 float k = (1f + L.damagePerTrinket * L.trinketsWorn) * (1f + 2f * Mathf.Clamp01(L.critChance));
-                float bs = st.cannonsPerSide * st.broadside * k / Mathf.Max(0.2f, st.broadsideReload);
-                float mo = L.HasMortar ? c.BaseMortarShells * st.mortar * k / Mathf.Max(0.5f, st.mortarReload) * Cfg.mortarWeight : 0f;
+                // As CaptainPerks fits them on a real ship: Double Load's extra ball and Extra Shell's shells.
+                float bs = st.cannonsPerSide * st.broadside * k * (1f + Mathf.Min(L.doubleShot, 0.8f)) / Mathf.Max(0.2f, st.broadsideReload);
+                float mo = L.HasMortar ? (c.BaseMortarShells + Mathf.Clamp(L.extraShells, 0, 4)) * st.mortar * k / Mathf.Max(0.5f, st.mortarReload) * Cfg.mortarWeight : 0f;
                 return bs + mo;
             }
             int guns = c.Builder ? c.Builder.cannonsPerSide : 5;

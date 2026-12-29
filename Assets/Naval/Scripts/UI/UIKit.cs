@@ -90,6 +90,12 @@ namespace Naval
             return new Vector2(Screen.width / Scale, Screen.height / Scale);
         }
 
+        /// <summary>Turn what's drawn next by <paramref name="deg"/> about <paramref name="pivot"/> (UI units).
+        /// GUIUtility.RotateAroundPivot puts the pivot in unscaled screen space, so at any UI scale but 1 things
+        /// swung about the wrong point; this keeps the scale in GUI.matrix.</summary>
+        public static void RotateAround(float deg, Vector2 pivot) =>
+            GUI.matrix = GUI.matrix * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, deg), Vector3.one) * Matrix4x4.Translate(-pivot);
+
         /// <summary>A world point to UI coordinates. z is the camera depth (negative = behind).</summary>
         public static Vector3 WorldToUI(Camera cam, Vector3 world)
         {

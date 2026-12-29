@@ -425,7 +425,15 @@ namespace Naval.ModelReview
         {
             var n = Note;
             int added = 0;
-            foreach (var p in paths.Split(new[] { '\n', '\r', ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
+            // One path per line from the file picker; ';' and '|' only separate pasted lists ("a.png;b.png").
+            // A line that is itself a file is kept whole: ';' is legal in Windows file names.
+            var list = new List<string>();
+            foreach (var line in paths.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (System.IO.File.Exists(line.Trim())) list.Add(line.Trim());
+                else list.AddRange(line.Split(new[] { ';', '|' }, StringSplitOptions.RemoveEmptyEntries));
+            }
+            foreach (var p in list)
             {
                 if (string.IsNullOrWhiteSpace(p)) continue;
                 string err = store.AddImage(n, p);

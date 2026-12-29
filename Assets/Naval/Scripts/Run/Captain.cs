@@ -252,7 +252,7 @@ namespace Naval
                 takenMul = L.damageTakenMul,
                 speed = spec.fullSail * L.speedMul,
                 turn = spec.turnRate * L.turnMul,
-                broadside = baseBroadsideDamage * dmg, chase = baseChaseDamage * dmg,
+                broadside = baseBroadsideDamage * dmg * (L.carronade ? CarronadeDamage : 1f), chase = baseChaseDamage * dmg,
                 swivel = baseSwivelDamage * dmg, mortar = baseMortarDamage * dmg,
                 barrel = (Weapons ? Weapons.barrelDamage : 18f) * dmg * L.barrelMul,
                 broadsideReload = baseBroadsideReload * rl, chaseReload = baseChaseReload * rl,

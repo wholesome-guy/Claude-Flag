@@ -255,9 +255,11 @@ namespace Naval
             if (Phase != RunPhase.Haven || !Net.IsAuthority) return;
             GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             Haul = null;
+            sailNotoriety = Notoriety.Level;
 
             float distance = targetDistance;
-            if (Trinkets.IsEquipped("compass")) distance *= 0.85f;
+            // Any captain's Compass (each wears their own player's trinkets; this used to read only the host's save).
+            foreach (var c in Captain.All) if (c != null && NetSession.EquippedOf(c).Contains("compass")) { distance *= 0.85f; break; }
             Vector3 dir = Quaternion.Euler(0f, Random.Range(-bearingSpread, bearingSpread), 0f) * Vector3.forward;
 
             // Everyone starts together in a line abreast, whatever odd place the haven left them. Now and

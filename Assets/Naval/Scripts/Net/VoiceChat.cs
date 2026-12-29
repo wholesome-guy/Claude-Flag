@@ -391,6 +391,7 @@ namespace Naval
                 var nm = NetworkManager.Singleton;
                 if (nm != null && nm.IsServer)
                 {
+                    if (!NetSession.InCrew(sender)) return;   // refused, or not let in yet
                     // Trust the connection, not the packet, for who is speaking.
                     BitConverter.GetBytes(sender).CopyTo(buf, 1);
                     Relay(sender, buf);
@@ -408,7 +409,7 @@ namespace Naval
             if (speaker != nm.LocalClientId && InRange(from, NetSession.CaptainFor(nm.LocalClientId))) Receive(packet);
             foreach (var id in nm.ConnectedClientsIds)
             {
-                if (id == nm.LocalClientId || id == speaker) continue;
+                if (id == nm.LocalClientId || id == speaker || !NetSession.InCrew(id)) continue;
                 if (InRange(from, NetSession.CaptainFor(id))) Send(nm, id, packet);
             }
         }

@@ -137,7 +137,7 @@ namespace Naval
         public bool FightingOthers => siegeTarget != null && !PirateNear && siegeTarget.GetComponent<Tortuga>() == null;
         public bool PirateNear => target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, transform.position) < 130f;
         /// <summary>Mid-charge, mid-ram or showing a warning: never demoted now.</summary>
-        public bool Telegraphing => Charging || ramWarned || pounceUntil > Time.time || Time.time - lastWarnAt < ShipTelegraph.BroadsideWindup + 0.5f;
+        public bool Telegraphing => Charging || (ramWarned && Time.time - ramWarnAt < 6f) || pounceUntil > Time.time || Time.time - lastWarnAt < ShipTelegraph.BroadsideWindup + 0.5f;
         public bool Lancing => Time.time < lanceUntil;
         public float EngageRange => engageRange;
 
@@ -220,7 +220,7 @@ namespace Naval
         void OnDied(Health h)
         {
             deathTime = Time.time;
-            Sunk++;
+            if (health.team != 0) Sunk++;   // Tortuga, the escort prize and Fleet Support allies are on our side
             ship.controlsEnabled = false;
             if (buoyancy) buoyancy.Sink();
             FX.Explosion(transform.position + Vector3.up * 3f, 2.2f);
@@ -288,6 +288,7 @@ namespace Naval
             // Besiegers pound their target, turning on a pirate only when one comes close. Decided before
             // the pirate's guns are tried, so a volley never fires at the pirate but aims at the siege target.
             if (siegeTarget != null && siegeTarget.TryGetComponent(out Health sh) && sh.IsDead) siegeTarget = null;   // their foe is sunk
+            if (cutTarget != null && cutTarget.TryGetComponent(out Health ch) && ch.IsDead) cutTarget = null;   // the prize is sunk: stop shelling the wreck
             bool pirateNear = target != null && !target.IsSunk && !target.Escaped && Vector3.Distance(target.transform.position, pos) < 130f;
             // Ally hunters (Tortuga's besiegers, the prize's raiders) ignore pirates who only come close:
             // they turn on a pirate who shoots them. Rivals and ghost hunters still turn on anyone near.
@@ -436,7 +437,7 @@ namespace Naval
                 float bestD = 1400f;
                 foreach (var h in Health.All)
                 {
-                    if (h == null || h.IsDead || h.team == 0 || GhostVeil.Hidden(h)) continue;
+                    if (h == null || h.IsDead || h.team == 0) continue;   // not GhostVeil.Hidden: that is what this machine's camera sees
                     float d = Ballistics.FlatDistance(h.transform.position, pos);
                     // Lean towards ships near a captain: the allies come to the crew's aid first.
                     if (lead && Ballistics.FlatDistance(h.transform.position, lead.transform.position) < 350f) d *= 0.6f;
@@ -573,9 +574,8 @@ namespace Naval
                 return;
             }
             // Charge: aim where they'll be.
-            var rb = target.Ship ? target.Ship.Body : null;
             float closing = Mathf.Max(4f, ship.ForwardSpeed + 2f);
-            Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 6f) : Vector3.zero;
+            Vector3 lead = Health.VelocityOf(target) * Mathf.Min(dist / closing, 6f);
             desired = Ballistics.Flat(target.transform.position + lead - pos);
             // Close in: paint the ram run on the water (renewed while the charge lasts).
             if (tele && dist < 170f && (!ramWarned || Time.time - ramWarnAt > 5.5f))
@@ -604,6 +604,9 @@ namespace Naval
             // Circle closer and closer; once the prey is badly hurt, go in for the kill with a ram.
             ramming = target.Health && target.Health.Normalized < 0.5f;
             if (ramming) { Rhino(pos, dirP, dist, out desired, out sail); return; }
+            // The prey healed back over half: the ram run is off, take its warning down (a stale warning kept
+            // this ship "telegraphing", so the attack director never stood it down).
+            if (ramWarned) { ramWarned = false; if (tele) tele.Warn(ShipTelegraph.EvRamEnd, null); }
             float range = preferredRange + 70f * (0.5f + 0.5f * Mathf.Sin(Time.time * 0.21f + uid));
             desired = Circle(dirP, dist, right, range);
             sail = 2;
@@ -646,9 +649,8 @@ namespace Naval
             if (Time.time < lanceUntil)
             {
                 // Charging: aim where they'll be. A pass (or a hit) ends it.
-                var rb = target.Ship ? target.Ship.Body : null;
                 float closing = Mathf.Max(6f, ship.ForwardSpeed + 2f);
-                Vector3 lead = rb ? rb.linearVelocity * Mathf.Min(dist / closing, 5f) : Vector3.zero;
+                Vector3 lead = Health.VelocityOf(target) * Mathf.Min(dist / closing, 5f);
                 desired = Ballistics.Flat(target.transform.position + lead - pos);
                 if (dist < builder.length * 0.6f + 6f) lanceUntil = 0f;
                 return;
@@ -777,8 +779,7 @@ namespace Naval
             if (Smoked(target.transform.position)) return;
             float spread = inaccuracyDeg;
             Vector3 tPos = target.transform.position;
-            var trb = target.Ship ? target.Ship.Body : null;
-            Vector3 tVel = trb ? trb.linearVelocity : Vector3.zero;
+            Vector3 tVel = Health.VelocityOf(target);   // a client's ship is a kinematic copy here
 
             if (builder.Swivels.Count > 0 && Time.time >= nextSwivel && dist < swivelRange)
             {
@@ -847,8 +848,7 @@ namespace Naval
                 if (!m) continue;
                 if (health.IsDead || target == null || target.IsSunk || target.Escaped) yield break;
                 Vector3 aim = target.transform.position + Vector3.up * 1.5f;
-                var prb = target.Ship ? target.Ship.Body : null;
-                if (prb) aim += prb.linearVelocity * (Vector3.Distance(m.position, aim) / 90f) * Random.Range(0.6f, 1.1f);
+                aim += Health.VelocityOf(target) * (Vector3.Distance(m.position, aim) / 90f) * Random.Range(0.6f, 1.1f);
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, 95f);
                 v = Quaternion.Euler(Random.Range(-inaccuracyDeg, inaccuracyDeg) * 0.5f, Random.Range(-inaccuracyDeg, inaccuracyDeg), 0f) * v;
                 FX.MuzzleFlash(m.position, v.normalized, 1f);
@@ -875,8 +875,7 @@ namespace Naval
                 if (health.IsDead || aimAt == null) yield break;
                 Vector3 aim = aimAt.position + Vector3.up * (allyAim != null ? 3f : 1.5f) + volleyOffset;
                 float t = Vector3.Distance(m.position, aim) / (cannonSpeed * 0.9f);
-                var prb = aimAt.GetComponent<Rigidbody>();
-                if (prb) aim += prb.linearVelocity * t * leadFactor;
+                aim += Health.VelocityOf(aimAt) * t * leadFactor;
                 Vector3 v = Ballistics.LaunchVelocity(m.position, aim, cannonSpeed);
                 v = Quaternion.Euler(Random.Range(-spread, spread) * 0.5f, Random.Range(-spread, spread), 0f) * v;
                 FX.MuzzleFlash(m.position, v.normalized, 1f);

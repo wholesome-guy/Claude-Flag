@@ -57,7 +57,7 @@ namespace Naval
                 FindRest();
             }
             var me = Captain.Local;
-            float dist = me && !me.IsSunk ? Vector3.Distance(me.transform.position, transform.position) : 1e9f;
+            float dist = me && !me.IsSunk && !me.Escaped ? Vector3.Distance(me.transform.position, transform.position) : 1e9f;
             float h = health.Normalized;
             bool hurt = h < lastHealth - 0.005f;
 
@@ -166,7 +166,7 @@ namespace Naval
             // Hit: the fan flares and swivels fire at every pirate within reach.
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk || Vector3.Distance(c.transform.position, transform.position) > 110f * Power) continue;
+                if (c.IsSunk || c.Escaped || Vector3.Distance(c.transform.position, transform.position) > 110f * Power) continue;
                 for (int i = 0; i < 4; i++)
                 {
                     Vector3 from = transform.position + Vector3.up * 4f + Random.insideUnitSphere * 3f;

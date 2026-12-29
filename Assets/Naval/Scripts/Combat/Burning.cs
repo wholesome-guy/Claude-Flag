@@ -32,6 +32,8 @@ namespace Naval
         public static void Ignite(Health target, Health source)
         {
             if (target == null || target.IsDead) return;
+            // Dived, leaping or making an entrance: the hit was blocked, so is its fire.
+            if (!fromNetwork && (ShipAbility.Protected(target) || DramaticEntry.Protects(target))) return;   // the sender already checked
             // Every machine shows the fire; only the host's copy burns the hull.
             if (Net.Online && !fromNetwork) NetSession.SendIgnite(target, source);
             var b = target.GetComponent<Burning>();

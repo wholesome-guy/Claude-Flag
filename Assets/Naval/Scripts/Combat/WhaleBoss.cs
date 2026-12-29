@@ -572,7 +572,7 @@ namespace Naval
                 landedAt = Time.time;
                 // A rise already struck on the way up: its fall back is splash and shove only, not a second hit.
                 bool fromRise = Time.time - risesAt < 8f;
-                Slam(new Vector3(transform.position.x, sea, transform.position.z), !fromRise);
+                Slam(new Vector3(transform.position.x, sea, transform.position.z), !fromRise && !(health && health.IsDead));   // sunk mid-leap: splash, no hit
             }
             RestorePinned();
         }
@@ -592,7 +592,7 @@ namespace Naval
             // Only the machine that simulates that ship moves it: our own ship here, navy ships on the host.
             var me = Captain.Local;
             bool mine = me && me.Health == h;
-            bool hostShip = Net.IsAuthority && h.team != 0;
+            bool hostShip = Net.IsAuthority && !h.GetComponent<Captain>();   // navy, and our allies and the prize (team 0 too)
             if (!mine && !hostShip) return;
             if (other.isKinematic) return;
 
@@ -706,8 +706,7 @@ namespace Naval
             Vector3 p0 = rb.position;
             float dist = Ballistics.FlatDistance(prey.transform.position, p0);
             leapTime = Mathf.Clamp(dist / 48f, 2.6f, 3.8f);
-            var prb = prey.GetComponent<Rigidbody>();
-            Vector3 lead = prb ? Ballistics.FlatVec(prb.linearVelocity) * leapTime * 0.85f : Vector3.zero;
+            Vector3 lead = Ballistics.FlatVec(Health.VelocityOf(prey)) * leapTime * 0.85f;   // a client's ship: its copy's velocity
             Vector3 target = prey.transform.position + lead;
             target.y = sea;
             // p(t) = p0 + v0 t - g t^2 / 2 lands on the target at leapTime.

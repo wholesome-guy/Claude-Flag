@@ -541,9 +541,11 @@ namespace Naval
             var b = builder;
 
             // Shot holes on the hull sides, each in a scorch mark with splinters bursting out of it.
-            var rng = new System.Random(seed);
+            // Each hole, scorch, rail and mast draws from its own generator: with one shared generator, the number of
+            // holes at this stage (and the burning ones' extra draws) moved every later mark when the stage changed.
             for (int h = 0; h < HoleCount[st]; h++)
             {
+                var rng = new System.Random(seed + 7919 * (h + 1));
                 float side = h % 2 == 0 ? 1f : -1f;
                 if ((seed >> 3 & 1) == 1) side = -side;
                 // Spread along the side (a golden-ratio step), so the holes never bunch up and hide each other.
@@ -558,6 +560,7 @@ namespace Naval
             // Scorched planks on the open deck.
             for (int d = 0; d < DeckScorchCount[st]; d++)
             {
+                var rng = new System.Random(seed ^ (104729 * (d + 1)));
                 float zn = Mathf.Lerp(-0.45f, 0.4f, (float)rng.NextDouble());
                 float x = (float)(rng.NextDouble() - 0.5) * b.beam * 0.5f;
                 var c = new Vector3(x, b.DeckY(zn) + 0.06f, b.ZOf(zn));
@@ -570,6 +573,7 @@ namespace Naval
             for (int i = 0; i < nBoxes; i++)
             {
                 var bx = railBoxes[i];
+                var rng = new System.Random(seed + 15485863 * (i + 1));
                 for (int sIdx = 0; sIdx < 4; sIdx++)
                 {
                     float f = sIdx / 3f;
@@ -587,6 +591,7 @@ namespace Naval
             {
                 if (!MastSnapped(m, st)) continue;
                 var mi = b.Masts[m];
+                var rng = new System.Random(seed + 31 * (m + 1));
                 Vector3 axis = mi.lean * Vector3.up;
                 Vector3 stub = mi.basePos + axis * mi.breakAt;
                 for (int i = 0; i < 6; i++)

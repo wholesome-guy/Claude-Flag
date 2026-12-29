@@ -73,7 +73,7 @@ namespace Naval
         {
             if (!Net.IsAuthority || body == null || body.isKinematic || from == null || to == null) return;
             // Held on the line: its sails barely drive it, so the reel wins.
-            if (to.TryGetComponent(out ShipController sc)) sc.Slow(0.25f, 0.2f);
+            if (to.TryGetComponent(out ShipController sc)) sc.Hold(0.25f);
             Vector3 dir = Ballistics.FlatVec(from.transform.position - to.transform.position);
             float d = dir.magnitude;
             if (d < 0.1f) return;

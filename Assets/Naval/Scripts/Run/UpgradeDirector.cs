@@ -301,7 +301,7 @@ namespace Naval
                 else if (Net.IsServing)
                 {
                     remoteChoosers[c.OwnerClientId] = Time.unscaledTime;
-                    NetSession.Instance.SendUpgradeMoment(c.OwnerClientId);
+                    NetSession.Instance.SendUpgradeMoment(c.OwnerClientId, c.PendingLevels);
                 }
             }
             var me = Captain.Local;
@@ -309,10 +309,13 @@ namespace Naval
                 RunLog.PostLocal(anyone ? "Upgrade moment: the crew is choosing" : "Upgrade moment: no level ready yet", new Color(0.8f, 0.8f, 0.8f));
         }
 
-        /// <summary>Client: the host called an upgrade moment.</summary>
-        public void OnNetMoment()
+        /// <summary>Client: the host called an upgrade moment. <paramref name="hostPending"/> is the levels the host
+        /// counts for us: a level gained just before the moment may not have reached us yet (state goes out 4 times a second).</summary>
+        public void OnNetMoment(int hostPending = 0)
         {
+            if (Choosing) return;   // still picking from the last one: don't re-roll the open offer
             var c = Captain.Local;
+            if (c != null && hostPending > c.PendingLevels) c.PendingLevels = hostPending;
             if (c != null && !c.IsSunk && c.PendingLevels > 0) BeginChoosing(c);
             else NetSession.Instance.SendChoosingDone();
         }
@@ -321,6 +324,11 @@ namespace Naval
 
         /// <summary>Host: a client finished choosing.</summary>
         public void OnNetChoosingDone(ulong client) => remoteChoosers.Remove(client);
+
+        /// <summary>Host: a client picked a card. Each card has its own reveal and auto-pick clock, so the wait for
+        /// a stuck client restarts per card (it was per moment: two or more cards ran past it, and the sea sped up
+        /// under a client still choosing).</summary>
+        public void OnNetPicked(ulong client) { if (remoteChoosers.ContainsKey(client)) remoteChoosers[client] = Time.unscaledTime; }
 
         void BeginChoosing(Captain c)
         {

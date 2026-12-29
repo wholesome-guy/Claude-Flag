@@ -172,6 +172,9 @@ namespace Naval
         {
             if (kind >= EvBegin && kind < EvBegin + Count) Begin((Summon)(kind - EvBegin));
             else if (kind >= EvStrike && kind < EvStrike + Count) StartStrike((Summon)(kind - EvStrike), target, pos);
+            // Captain.Awake adds this before CaptainPerks, so on a client the perks' events (dodge, ward, Second
+            // Wind, crit) arrive here first: pass them on.
+            else if (kind < EvFirst || kind > EvLast) GetComponent<CaptainPerks>()?.OnBossEvent(kind, target, pos);
         }
 
         void Begin(Summon s)
@@ -586,7 +589,8 @@ namespace Naval
             {
                 start = Time.time;
                 this.life = life;
-                sideSign = Random.value < 0.5f ? 1f : -1f;
+                // The same side on every machine: the host's balls fly from its copy's muzzles.
+                sideSign = (NetId.IdOf(s) & 1) == 0 ? 1f : -1f;
                 var t = s.transform;
                 Vector3 at = t.position + t.right * sideSign * Off;
                 go = ShipFactory.CreateHullVisual(at + Vector3.down * 25f, Quaternion.Euler(0f, t.eulerAngles.y, 0f), Navy.Ghost, ShipSize.Large);

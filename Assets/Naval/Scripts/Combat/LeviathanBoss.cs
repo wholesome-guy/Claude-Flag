@@ -76,7 +76,7 @@ namespace Naval
                 // Each machine shoves its own ship: a player's ship is simulated by that player, so a
                 // shove from the host would be overwritten by the owner's next update.
                 var me = Captain.Local;
-                if (me && !me.IsSunk && Ballistics.HullDistance(me, at) <= ShoveRange)
+                if (me && !me.IsSunk && !me.Escaped && Ballistics.HullDistance(me, at) <= ShoveRange)
                 {
                     var mrb = me.GetComponent<Rigidbody>();
                     Vector3 away = Ballistics.Flat(me.transform.position - at);
@@ -112,6 +112,17 @@ namespace Naval
             // used to land on empty water where the hull was (29 Dec run).
             foreach (var col in GetComponentsInChildren<Collider>(true))
                 if (!col.transform.IsChildOf(rig)) col.gameObject.layer = 2;   // Ignore Raycast
+        }
+
+        /// <summary>Where crew volleys and the swivel aim: the thick front of the body (shots go through the hidden hull).</summary>
+        public bool TryAimPoint(out Vector3 p)
+        {
+            p = default;
+            if (!hidden || segments == null || segments.Count == 0) return false;
+            var s = segments[Mathf.Min(segments.Count - 1, segments.Count / 5)];
+            if (!s) return false;
+            p = s.position;
+            return true;
         }
 
         /// <summary>A sphere on every body segment, sized to the body, standing in for this Health.</summary>
@@ -208,7 +219,7 @@ namespace Naval
             // used to bite ships the head never came near).
             foreach (var c in Captain.All)
             {
-                if (c.IsSunk || Ballistics.HullDistance(c, head) > BiteRange) continue;
+                if (c.IsSunk || c.Escaped || Ballistics.HullDistance(c, head) > BiteRange) continue;   // safe in the haven
                 Health.TelegraphedHit = true;
                 try { c.Health.TakeDamage(BiteDamage, c.transform.position + Vector3.up * 2f, health); } finally { Health.TelegraphedHit = false; }   // the shove is local, on breach
             }

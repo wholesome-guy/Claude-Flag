@@ -68,7 +68,7 @@ namespace Naval
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.maxParticles = 700;
             var em = ps.emission;
-            em.rateOverTime = 140f;
+            em.rateOverTime = 140f * EffectsQuality.By(0.4f, 0.6f, 0.85f, 1f);
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Circle;
             shape.radius = 5f;
@@ -115,7 +115,7 @@ namespace Naval
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.maxParticles = 400;
             var em = ps.emission;
-            em.rateOverTime = 90f;
+            em.rateOverTime = 90f * EffectsQuality.By(0.4f, 0.6f, 0.85f, 1f);
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 55f;
@@ -154,7 +154,7 @@ namespace Naval
             float s = Strength;
             transform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, s);
             var em = column.emission;
-            em.rateOverTime = 140f * Mathf.Max(0.15f, s);
+            em.rateOverTime = 140f * Mathf.Max(0.15f, s) * EffectsQuality.By(0.4f, 0.6f, 0.85f, 1f);
         }
 
         // Ships the funnel has caught: spun up the column for a few seconds, then thrown.
@@ -254,6 +254,15 @@ namespace Naval
                     airborne.RemoveAt(i);
                 }
             }
+        }
+
+        /// <summary>Inside a funnel, where ships are caught and carried (by distance, so it also holds for the
+        /// host's copy of a crewmate's ship, which the funnel doesn't carry itself).</summary>
+        public static bool InFunnel(Vector3 p)
+        {
+            foreach (var t in all)
+                if (t && Ballistics.FlatDistance(p, t.transform.position) < t.coreRadius * 1.5f) return true;
+            return false;
         }
 
         /// <summary>0..1: how hard any tornado is pulling at this spot (for the HUD warning).</summary>

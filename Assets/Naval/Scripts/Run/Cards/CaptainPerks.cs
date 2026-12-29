@@ -119,8 +119,9 @@ namespace Naval
             weapons.barrelThrow = Mathf.Min(L.barrelThrow, 3f);
 
             // A perfect trim (a x2 boost starting) reloads the broadsides; any trim boost can add damage.
-            // 1.9 sits above a good trim (x1.5, ~x1.87 even with four Sail Masters) and below a perfect one.
-            bool boosted = captain.BoostMultiplier >= 1.9f;
+            // Halfway between a good trim's boost and a perfect one's, as Sail Masters scale both (a fixed 1.9 let
+            // good trims through from five Sail Masters on).
+            bool boosted = captain.BoostMultiplier >= 1f + 0.75f * L.boostMul;
             if (boosted && !wasBoosted && L.trimReload && captain.IsLocal)
             {
                 weapons.ReloadBroadsides();
@@ -215,6 +216,9 @@ namespace Naval
 
         // ---------- damage (host) ----------
 
+        /// <summary>True while thorns send a blow back (see <see cref="ModifyDamage"/>).</summary>
+        static bool Reflecting;
+
         /// <summary>
         /// Host: every hit passes through here before armour. Hits dealt by a captain get that captain's
         /// conditional bonuses; hits taken by a captain get its dodges, wards, thorns and Second Wind.
@@ -224,7 +228,8 @@ namespace Naval
             if (victim == null || amount <= 0f) return amount;
 
             var sp = source != null && source != victim && source.team != victim.team ? source.GetComponent<CaptainPerks>() : null;
-            if (sp != null && sp.captain != null) amount *= sp.OutgoingMul(victim, source);
+            // Reflected thorns are the attacker's own blow coming back, not a shot of ours: no crits or damage perks.
+            if (sp != null && sp.captain != null && !Reflecting) amount *= sp.OutgoingMul(victim, source);
 
             var vp = victim.GetComponent<CaptainPerks>();
             if (vp == null || vp.captain == null) return amount;
@@ -249,7 +254,11 @@ namespace Naval
             if (vp.captain.Chased) amount *= L.chasedTakenMul;
 
             if (attack && L.thorns > 0f && !source.IsDead)
-                source.TakeDamage(amount * L.thorns, source.transform.position + Vector3.up * 3f, victim, "thorns");
+            {
+                Reflecting = true;
+                try { source.TakeDamage(amount * L.thorns, source.transform.position + Vector3.up * 3f, victim, "thorns"); }
+                finally { Reflecting = false; }
+            }
 
             // Second Wind: once a voyage, a blow that would sink us leaves some hull instead.
             if (L.secondWind > 0f && !vp.secondWindUsed && victim.CapHit(amount * victim.damageTakenMul, source) >= victim.Current)
@@ -276,7 +285,7 @@ namespace Naval
                 case EvSecondWind: FX.LevelUp(transform, 6f, false); break;
                 case EvCrit: FX.Sparkle(pos, 2f); break;
                 default:
-                    // The host's summon moves arrive here (the first boss-event receiver on a captain's ship).
+                    // Summon moves, should this ever be the first boss-event receiver on a captain's ship (Summons passes ours on).
                     if (kind >= Summons.EvFirst && kind <= Summons.EvLast) GetComponent<Summons>()?.OnBossEvent(kind, target, pos);
                     break;
             }

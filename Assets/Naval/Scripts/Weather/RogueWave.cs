@@ -60,7 +60,7 @@ namespace Naval
             OceanWaves.RogueA.Add(Vector4.zero);
             OceanWaves.RogueB.Add(Vector4.zero);
             All.Add(this);
-            RunLog.Post("ROGUE WAVE! Turn your bow into it!", new Color(1f, 0.5f, 0.35f));
+            RunLog.PostLocal("ROGUE WAVE! Turn your bow into it!", new Color(1f, 0.5f, 0.35f));   // every machine builds the wave, so each says it once
             Sfx.Play(Sfx.Kind.WaveRoar, Camera.main ? Camera.main.transform.position : origin, 0.8f);
             spray = MakeSpray();
         }

@@ -220,6 +220,10 @@ namespace Naval
                 yaw = targetYaw = q.eulerAngles.y;
                 pitch = targetPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, q.eulerAngles.x), minPitch, maxPitch);
                 focus = p + q * Vector3.forward * currentDistance;
+                // This branch skips the aim and spyglass easing below: drop them, or a spyglass held while
+                // escaping stays drawn (with its 6 m near clip) over the crewmate's view all voyage.
+                spyBlend = viewBlend = aimBlend = 0f;
+                if (baseNear >= 0f) cam.nearClipPlane = baseNear;
                 return;
             }
             float dt = Time.deltaTime;

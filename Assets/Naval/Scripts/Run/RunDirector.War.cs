@@ -23,8 +23,12 @@ namespace Naval
 
         /// <summary>Everything that makes the sea harder: the host's Notoriety and, after the war, the endless tier.
         /// Multiplies enemy hull, damage and the threat budgets.</summary>
-        public float HardMul => (1f + Cfg.notorietyStep * Notoriety.Level + (WarWon ? Cfg.endlessStep * EndlessTier : 0f))
+        public float HardMul => (1f + Cfg.notorietyStep * (sailNotoriety >= 0 ? sailNotoriety : Notoriety.Level) + (WarWon ? Cfg.endlessStep * EndlessTier : 0f))
                                 * (warStarted && !WarWon ? Cfg.warHardMul : 1f);
+
+        /// <summary>Notoriety as it was when this voyage set sail: winning the war raises it for the next voyage, not
+        /// for the rest of this one (-1 until the host sets sail).</summary>
+        int sailNotoriety = -1;
 
         readonly List<Navy> warQueue = new();
         readonly List<Health> warFlagships = new();
@@ -173,7 +177,7 @@ namespace Naval
             foreach (var c in Captain.All)
             {
                 if (c == null || c.IsSunk) continue;
-                c.AddXP(600f * Mathf.Pow(DmgScale, Cfg.xpExp), "The Great War won");
+                c.AddXP(600f * Mathf.Pow(XpScale, Cfg.xpExp), "The Great War won");   // on G like every other reward
                 c.Health.Heal(c.Health.maxHealth);
             }
             // The Brotherhood sails home with the news.

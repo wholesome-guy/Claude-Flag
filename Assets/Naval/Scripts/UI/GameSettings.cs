@@ -208,6 +208,24 @@ namespace Naval
                     ModelQuality.Saved = level;
             }
             y += 52;
+            Row(x, y, "Effects", null);
+            const float qw = 70f;   // four across in the same width
+            for (int i = 0; i < 4; i++)
+            {
+                var level = (EffectsQuality.Level)i;
+                if (UIKit.Choice(new Rect(ctlX + i * (qw + 10f), y, qw, 30), level.ToString().ToUpperInvariant(), EffectsQuality.Current == level, 11))
+                    EffectsQuality.Current = level;
+            }
+            y += 52;
+            Row(x, y, "Frame limit", null);
+            string[] limits = { "VSYNC", "30", "60", "NONE" };
+            for (int i = 0; i < 4; i++)
+            {
+                var lim = (EffectsQuality.FrameLimit)i;
+                if (UIKit.Choice(new Rect(ctlX + i * (qw + 10f), y, qw, 30), limits[i], EffectsQuality.Limit == lim, 12))
+                    EffectsQuality.Limit = lim;
+            }
+            y += 52;
             Row(x, y, "FPS counter", null);
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "ON", ShowFps, 12)) ShowFps = true;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OFF", !ShowFps, 12)) ShowFps = false;
@@ -215,8 +233,13 @@ namespace Naval
 #if !UNITY_WEBGL
             Row(x, y, "Window", null);
             bool full = Screen.fullScreen;
-            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "WINDOWED", !full, 12) && full) Screen.fullScreen = false;
-            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "FULLSCREEN", full, 12) && !full) Screen.fullScreen = true;
+            // Windowed keeps the full-screen size unless told otherwise: on a 1366x768 laptop the title bar and the
+            // taskbar would then hide the bottom of the HUD. Four fifths of the display fits with room to spare.
+            int dw = Display.main.systemWidth, dh = Display.main.systemHeight;
+            if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "WINDOWED", !full, 12) && full)
+                Screen.SetResolution(Mathf.RoundToInt(dw * 0.8f), Mathf.RoundToInt(dh * 0.8f), FullScreenMode.Windowed);
+            if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "FULLSCREEN", full, 12) && !full)
+                Screen.SetResolution(dw, dh, FullScreenMode.FullScreenWindow);
 #endif
         }
 
@@ -245,7 +268,7 @@ namespace Naval
             { "F", "hold: aim the swivel gun" },
             { "Q", "hold: aim the mortar" },
             { "LMB", "while looking back: drop a barrel" },
-            { "R", "switch the aimed gun's mode, or barrel type" },
+            { "R", "switch the aimed weapon's ammo" },
             { "Space", "trim on the golden wind" },
             { "E", "use your ability" },
             { "Tab", "switch ability" },

@@ -38,6 +38,10 @@ namespace Naval
             builtRes = -1;
         }
 
+        /// <summary>The grid's size in play: the Effects setting thins it (Potato draws about a fifth of the vertices,
+        /// and every one of them runs the wave maths twice a frame, once for the depth-normals pass).</summary>
+        int Res => Application.isPlaying ? Mathf.Min(resolution, EffectsQuality.By(180, 260, 330, 600)) : resolution;
+
         float Map(float u) => halfSize * u * (centerDensity + (1f - centerDensity) * u * u * u * u);
 
         void Rebuild()
@@ -48,7 +52,7 @@ namespace Naval
             }
             mesh.Clear();
 
-            int n = resolution;
+            int n = Res;
             var verts = new Vector3[(n + 1) * (n + 1)];
             var coords = new float[n + 1];
             for (int i = 0; i <= n; i++) coords[i] = Map(i / (float)n * 2f - 1f);
@@ -82,12 +86,12 @@ namespace Naval
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = true;
 
-            builtRes = resolution; builtSize = halfSize; builtDensity = centerDensity;
+            builtRes = Res; builtSize = halfSize; builtDensity = centerDensity;
         }
 
         void LateUpdate()
         {
-            if (mesh == null || builtRes != resolution || !Mathf.Approximately(builtSize, halfSize) || !Mathf.Approximately(builtDensity, centerDensity))
+            if (mesh == null || builtRes != Res || !Mathf.Approximately(builtSize, halfSize) || !Mathf.Approximately(builtDensity, centerDensity))
                 Rebuild();
 
             if (!Application.isPlaying) return;

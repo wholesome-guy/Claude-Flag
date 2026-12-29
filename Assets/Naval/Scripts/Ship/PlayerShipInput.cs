@@ -44,6 +44,9 @@ namespace Naval
         {
             var kb = Keyboard.current;
             if (kb == null || !ship.controlsEnabled) return;
+            // Typing a name, or the solo Esc menu (the game is paused): the keys aren't for the ship.
+            // Not GameUI.Blocking: co-op crews keep sailing while they pick cards.
+            if (RunHUD.Typing || (PauseMenu.Open && !Net.Online)) { ship.steerInput = 0f; return; }
 
             // Tap W/S to step the sails; hold to keep stepping until full sail / furled.
             // The tutorial lets through only the keys its current step teaches.

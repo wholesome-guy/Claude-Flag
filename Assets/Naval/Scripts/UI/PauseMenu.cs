@@ -51,9 +51,12 @@ namespace Naval
             else Close();
         }
 
+        RunDirector openedIn;   // the run the menu was opened in: a scene reload resets the menu count without us
+
         void Show()
         {
             Open = true;
+            openedIn = RunDirector.Instance;
             settings = false;
             confirming = null;
             GameUI.OpenMenus++;
@@ -70,7 +73,8 @@ namespace Naval
             if (!Open) return;
             Open = false;
             settings = false;
-            GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            if (RunDirector.Instance == openedIn) GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
+            openedIn = null;
             if (froze)
             {
                 froze = false;

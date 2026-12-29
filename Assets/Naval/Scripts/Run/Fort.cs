@@ -106,8 +106,7 @@ namespace Naval
             // Lead the target, badly: the red ring on the water gives time to dodge. Spread follows the fort's
             // accuracy, which the difficulty already tunes.
             Vector3 tPos = target.transform.position;
-            var rb = target.GetComponent<Rigidbody>();
-            if (rb) tPos += Ballistics.FlatVec(rb.linearVelocity) * flight * Random.Range(0.5f, 1.1f);
+            tPos += Ballistics.FlatVec(VelocityOf(target)) * flight * Random.Range(0.5f, 1.1f);
             Vector2 off = Random.insideUnitCircle * inaccuracyDeg * 2.6f;
             Vector3 p = new Vector3(tPos.x + off.x, OceanWaves.SeaLevel, tPos.z + off.y);
             Vector3 from = muzzle.position;
@@ -143,14 +142,17 @@ namespace Naval
             return best;
         }
 
+        /// <summary>How fast the target sails. A co-op client's ship is a kinematic copy on the host: its rigidbody
+        /// reads zero, the copy knows the real speed.</summary>
+        static Vector3 VelocityOf(Captain target) => Health.VelocityOf(target);
+
         void Fire(Transform gun, Captain target)
         {
             Vector3 aim = target.transform.position + Vector3.up * 1.5f;
             float t = Vector3.Distance(gun.position, aim) / (shotSpeed * 0.9f);
-            var rb = target.GetComponent<Rigidbody>();
             bool wild = Random.value < wildShotChance;
             float spread = inaccuracyDeg * (wild ? 3f : 1f);
-            if (rb) aim += rb.linearVelocity * t * (wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.7f, 1.1f));
+            aim += VelocityOf(target) * t * (wild ? Random.Range(0.2f, 1.4f) : Random.Range(0.7f, 1.1f));
             if (wild) aim += Random.insideUnitSphere * 12f;
             Vector3 v = Ballistics.LaunchVelocity(gun.position, aim, shotSpeed);
             v = Quaternion.Euler(Random.Range(-spread, spread) * 0.5f, Random.Range(-spread, spread), 0f) * v;

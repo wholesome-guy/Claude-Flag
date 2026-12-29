@@ -549,6 +549,8 @@ namespace Naval
 
         public static Vector3 TargetCenter(Health h)
         {
+            // The Leviathan's hull is hidden and shots pass through it: aim at its body.
+            if (h.TryGetComponent(out LeviathanBoss lv) && lv.TryAimPoint(out var body)) return body + Vector3.up * 1.2f;
             var col = h.HullCollider;
             return col ? col.bounds.center + Vector3.up * 1.2f : h.transform.position + Vector3.up * 2f;
         }
@@ -564,9 +566,8 @@ namespace Naval
                 if (d < bestD) { bestD = d; best = s; }
             }
             Vector3 from = best ? best.position : transform.position + Vector3.up * 4f;
-            var trb = target.Body;
             float t = Vector3.Distance(from, aim) / swivelSpeed;
-            if (trb) aim += trb.linearVelocity * t;
+            aim += target.Velocity * t;   // enemies are kinematic copies on a co-op client
             if (RocketsOn) { FireRockets(from, aim, target); return; }
             Vector3 v = Ballistics.LaunchVelocity(from, aim, swivelSpeed);
             Shoot(from, v, swivelDamage, Projectile.Kind.Swivel, 0.4f, 0f, 0f);
@@ -677,8 +678,7 @@ namespace Naval
                 if (t)
                 {
                     Vector3 p = t.transform.position;
-                    var trb = t.Body;
-                    if (trb) p += Ballistics.FlatVec(trb.linearVelocity) * MortarFlight(Ballistics.FlatDistance(p, transform.position)) * 0.9f;
+                    p += Ballistics.FlatVec(t.Velocity) * MortarFlight(Ballistics.FlatDistance(p, transform.position)) * 0.9f;
                     p.y = OceanWaves.HeightAt(p);
                     StartCoroutine(FireMortar(p));
                 }
@@ -817,9 +817,9 @@ namespace Naval
                 if (muzzle == null) continue;
                 Vector3 aim = TargetCenter(target) - Vector3.up * 1.2f;
                 Vector3 shipV = ShipFlatVelocity();
-                var trb = target.Body;
+                Vector3 tv = target.Velocity;
                 float t = Vector3.Distance(muzzle.position, aim) / speed;
-                if (trb) aim += (new Vector3(trb.linearVelocity.x, 0f, trb.linearVelocity.z) - shipV) * t;
+                aim += (new Vector3(tv.x, 0f, tv.z) - shipV) * t;
                 Vector3 v = Ballistics.LaunchVelocity(muzzle.position, aim, speed);
                 // Crews aren't perfect.
                 v = Quaternion.Euler(Random.Range(-0.8f, 0.8f) * aimError, Random.Range(-1.5f, 1.5f) * aimError, 0f) * v;

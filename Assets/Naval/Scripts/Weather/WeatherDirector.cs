@@ -84,7 +84,7 @@ namespace Naval
         ParticleSystem rain;
         Transform camT;
 
-        void Awake() => Instance = this;
+        void Awake() { Instance = this; WarRed = 0f; }   // a lost war mustn't paint the next haven red
         void OnEnable() => Instance = this;
         void OnDestroy()
         {
@@ -336,7 +336,7 @@ namespace Naval
             {
                 sun.intensity = sunBase * day * cur.sun;
                 sun.shadowStrength = Mathf.Lerp(0.3f, 1f, cur.sun);
-                sun.shadows = sunShadowsBase;
+                sun.shadows = sunShadowsBase == LightShadows.None ? LightShadows.None : EffectsQuality.Current >= EffectsQuality.Level.Medium ? LightShadows.Soft : LightShadows.Hard;   // the Effects level can change mid-voyage
             }
             SunShine = sun ? day * cur.sun * (1f - cur.gloom * 0.85f) * Mathf.InverseLerp(-2f, 6f, sunElev) : 0f;
             if (moon) moon.intensity = (1f - day) * Mathf.Lerp(0.3f, 0.75f, cur.sun);
@@ -467,7 +467,7 @@ namespace Naval
             if (camT == null && Camera.main) camT = Camera.main.transform;
             if (camT) rain.transform.position = camT.position + Vector3.up * 32f + Ballistics.Flat(camT.forward) * 25f;
             var em = rain.emission;
-            em.rateOverTime = cur.rain * 4500f;
+            em.rateOverTime = cur.rain * 4500f * EffectsQuality.By(0.25f, 0.5f, 0.8f, 1f);   // stretched see-through streaks: heavy overdraw on weak GPUs
             // Wind slants the rain.
             var vel = rain.velocityOverLifetime;
             float slant = cur.wind * 9f;
@@ -484,7 +484,7 @@ namespace Naval
             if (!Net.IsAuthority) return;
 
             Transform near = null;
-            foreach (var c in Captain.All) if (!c.IsSunk) { near = c.transform; break; }
+            foreach (var c in Captain.All) if (!c.IsSunk && !c.Escaped) { near = c.transform; break; }
             if (near == null) return;
             // Off to one side and ahead, so you see it coming.
             Vector3 fwd = Ballistics.Flat(near.forward);
@@ -503,7 +503,7 @@ namespace Naval
             nextTornado = Time.time + Random.Range(0.7f, 1.3f) * 60f / Mathf.Max(0.1f, cur.tornadoes);
             if (!Net.IsAuthority || RunDirector.Instance == null || (RunDirector.Instance.Phase != RunPhase.Outbound && RunDirector.Instance.Phase != RunPhase.Raid)) return;
             Transform near = null;
-            foreach (var c in Captain.All) if (!c.IsSunk) { near = c.transform; break; }
+            foreach (var c in Captain.All) if (!c.IsSunk && !c.Escaped) { near = c.transform; break; }
             if (near == null) return;
             // Starts well off to one side and crosses ahead of the crew, so it can be seen and dodged.
             Vector3 fwd = Ballistics.Flat(near.forward);
@@ -525,7 +525,7 @@ namespace Naval
             if (RogueWave.All.Count >= 3) return;
 
             var targets = new System.Collections.Generic.List<Captain>();
-            foreach (var c in Captain.All) if (!c.IsSunk) targets.Add(c);
+            foreach (var c in Captain.All) if (!c.IsSunk && !c.Escaped) targets.Add(c);
             if (targets.Count == 0) return;
             Transform near = targets[Random.Range(0, targets.Count)].transform;
 

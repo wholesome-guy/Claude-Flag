@@ -41,7 +41,7 @@ namespace Naval
             new Trinket { id = "anchor", title = "Brass Anchor", description = "Turn 10% faster.", apply = L => L.turnMul *= 1.1f },
             // Rare
             new Trinket { id = "powder", title = "Powder Horn", tier = TrinketTier.Rare, description = "+10% gun damage.", apply = L => L.damageMul *= 1.1f },
-            new Trinket { id = "rum", title = "Rum Flask", tier = TrinketTier.Rare, description = "+25 hull repaired per second.", apply = L => L.regen += 2.5f },
+            new Trinket { id = "rum", title = "Rum Flask", tier = TrinketTier.Rare, description = "+25 hull repaired per second out of combat.", apply = L => L.regen += 2.5f },
             new Trinket { id = "sextant", title = "Weathered Sextant", tier = TrinketTier.Rare, description = "+25% XP from sailing skill.", apply = L => L.skillXpMul *= 1.25f },
             new Trinket { id = "hook", title = "Old Hook", tier = TrinketTier.Rare, description = "Start every run with a ram fitted.", apply = L => L.ram = true },
             new Trinket { id = "scale", title = "Mermaid's Scale", tier = TrinketTier.Rare, description = "+10 luck and +5% top speed.", apply = L => { L.luck += 10f; L.speedMul *= 1.05f; } },
@@ -56,7 +56,7 @@ namespace Naval
             new Trinket { id = "parrot", title = "Gold-Beaked Parrot", tier = TrinketTier.Epic, description = "+40% XP from sinking ships.", apply = L => L.killXpMul *= 1.4f },
             // Legendary
             new Trinket { id = "trident", title = "Poseidon's Trident", tier = TrinketTier.Legendary, description = "+25% gun damage and reload 10% faster.", apply = L => { L.damageMul *= 1.25f; L.reloadMul *= 0.9f; } },
-            new Trinket { id = "heart", title = "Davy Jones' Heart", tier = TrinketTier.Legendary, description = "+25% hull strength and +30 hull repaired per second.", apply = L => { L.healthMul *= 1.25f; L.regen += 3f; } },
+            new Trinket { id = "heart", title = "Davy Jones' Heart", tier = TrinketTier.Legendary, description = "+25% hull strength and +30 hull repaired per second out of combat.", apply = L => { L.healthMul *= 1.25f; L.regen += 3f; } },
             new Trinket { id = "crown", title = "Pirate King's Crown", tier = TrinketTier.Legendary, description = "+40% XP from everything and +20 luck.", apply = L => { L.xpMul *= 1.4f; L.luck += 20f; } },
 
             // ---- patch 6 ----

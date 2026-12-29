@@ -777,7 +777,12 @@ namespace Naval
                 {
                     float a = (float)f.GetValue(before), b = (float)f.GetValue(L);
                     if (Mathf.Approximately(a, b)) continue;
-                    float v = f.Name.EndsWith("Mul") && a > 0f && b > 0f ? a * Mathf.Pow(b / a, m) : a + (b - a) * m;
+                    float v;
+                    if (f.Name.EndsWith("Interval") && b > 0f)
+                        // Seconds between: shorter is better, so a rarer card shortens it more and never past zero
+                        // (adding more of a negative change took the ward to -3 s at Legendary and switched it off).
+                        v = Mathf.Max(5f, a > 0f ? a * Mathf.Pow(b / a, m) : b / m);
+                    else v = f.Name.EndsWith("Mul") && a > 0f && b > 0f ? a * Mathf.Pow(b / a, m) : a + (b - a) * m;
                     f.SetValue(L, v);
                     scaled = true;
                 }

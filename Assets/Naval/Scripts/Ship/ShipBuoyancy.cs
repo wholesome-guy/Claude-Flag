@@ -24,6 +24,8 @@ namespace Naval
         public float BuoyancyScale { get; private set; } = 1f;
         public float SubmergedFraction { get; private set; }
 
+        const float FarSq = 250f * 250f;
+
         Rigidbody rb;
         bool sinking;
         float sinkTime;
@@ -54,6 +56,9 @@ namespace Naval
 
         public void Sink()
         {
+            // A boss that switches its buoyancy off to dive or leap and dies meanwhile never switches it back on:
+            // it dropped like a stone instead of sinking. (Kinematic copies still skip it in FixedUpdate.)
+            enabled = true;
             sinking = true;
             sinkTime = 0f;
         }
@@ -67,6 +72,9 @@ namespace Naval
         void FixedUpdate()
         {
             if (rb == null || floatPoints == null || floatPoints.Length == 0) return;
+            // A kinematic body takes no forces: co-op copies of other machines' ships (every enemy on a client),
+            // diving or scripted ships. Sampling the sea for them was 60 wave sums a step each, for nothing.
+            if (rb.isKinematic) return;
 
             if (sinking)
             {
@@ -80,11 +88,17 @@ namespace Naval
             float perPointMass = rb.mass / n;
             float k = rb.mass * -Physics.gravity.y / (n * restDepth) * BuoyancyScale;
             int submerged = 0;
+            var ocean = OceanWaves.Instance;
+            // Three passes find the water under a point to under a centimetre; one to a few centimetres, at a
+            // third of the cost. Far ships, and every ship at the two lowest Effects levels, take the cheap one.
+            Vector3 pos = rb.position;
+            float fx = pos.x - OceanWaves.ViewPoint.x, fz = pos.z - OceanWaves.ViewPoint.z;
+            int passes = EffectsQuality.Current <= EffectsQuality.Level.Low || fx * fx + fz * fz > FarSq ? 1 : 3;
 
             for (int i = 0; i < n; i++)
             {
                 Vector3 p = transform.TransformPoint(floatPoints[i]);
-                float water = OceanWaves.HeightAt(p);
+                float water = ocean ? ocean.GetHeight(p, passes) : 0f;
                 float depth = water - p.y;
                 if (depth <= 0f) continue;
                 submerged++;

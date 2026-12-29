@@ -92,6 +92,11 @@ namespace Naval
             slowUntil = Mathf.Max(slowUntil, Time.time + seconds);
         }
 
+        // Held on a harpoon line: its own timer, so the line's hard slow ends with the line. Shared with chain shot,
+        // the 20% took the chain's 4 s end, and every broadside pushed that end out again.
+        float holdUntil = -1f;
+        public void Hold(float seconds) => holdUntil = Mathf.Max(holdUntil, Time.time + seconds);
+
         void Start()
         {
             rb = GetComponent<Rigidbody>();
@@ -216,7 +221,9 @@ namespace Naval
             Vector3 vel = rb.linearVelocity;
 
             float topSpeed = controlsEnabled ? sailSpeeds[Mathf.Clamp(sailLevel, 0, MaxSailLevel)] * speedMultiplier : 0f;
-            if (Slowed) { topSpeed *= slowMul; targetSpeed = Mathf.Min(targetSpeed, topSpeed); }   // the hit bites at once
+            // The strongest of the chain-shot slow and the harpoon hold; the hit bites at once.
+            float slow = Mathf.Min(Slowed ? slowMul : 1f, Time.time < holdUntil ? 0.2f : 1f);
+            if (slow < 1f) { topSpeed *= slow; targetSpeed = Mathf.Min(targetSpeed, topSpeed); }
             bool aground = Aground;
             if (aground)
             {
@@ -297,7 +304,7 @@ namespace Naval
             if (transform.InverseTransformPoint(point).z < builder.length * 0.3f) return;
 
             Vector3 fwd = Ballistics.Flat(transform.forward);
-            Vector3 otherVel = c.rigidbody ? c.rigidbody.linearVelocity : Vector3.zero;
+            Vector3 otherVel = Health.VelocityOf(other);   // a co-op copy's rigidbody reads zero
             float closing = recentSpeed - Vector3.Dot(otherVel, fwd);
             if (closing < minRamSpeed) return;
 
