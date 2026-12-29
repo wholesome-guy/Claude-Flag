@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Naval
 {
@@ -550,9 +551,21 @@ namespace Naval
             // running the x64 build under emulation). A multisampled render target is the riskiest thing in this
             // scene for a weak or emulated driver, so only GPUs with real memory of their own get MSAA, and only
             // as much as they say they support.
+            // 29 Dec, same laptop on Patch 29: it reports 7,989 MB (memory shared with the system), so it passed that
+            // test, and URP failed to make the camera's multisampled depth and colour copies, frame after frame, until
+            // the game died. Qualcomm GPUs now get no MSAA, and this camera asks URP for no extra textures at all.
             var desc = new RenderTextureDescriptor(680, 544, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
-            int aa = SystemInfo.graphicsMemorySize >= 1024 ? SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc) : 1;
+            bool weakDriver = SystemInfo.graphicsMemorySize < 1024
+                || SystemInfo.graphicsDeviceVendor.IndexOf("qualcomm", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || SystemInfo.graphicsDeviceName.IndexOf("adreno", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            int aa = weakDriver ? 1 : SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc);
             desc.msaaSamples = Mathf.Clamp(aa, 1, 4);
+            var extra = s.cam.GetUniversalAdditionalCameraData();
+            extra.requiresDepthTexture = false;
+            extra.requiresColorTexture = false;
+            extra.renderPostProcessing = false;
+            extra.renderShadows = false;
+            extra.antialiasing = AntialiasingMode.None;
             s.rt = new RenderTexture(desc) { name = "Results Crate" };
             if (!s.rt.Create()) Debug.LogWarning($"[Results] crate render texture failed ({desc.msaaSamples}x MSAA)");
             s.cam.targetTexture = s.rt;
