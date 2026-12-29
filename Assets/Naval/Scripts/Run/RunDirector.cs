@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Naval
 {
     public enum RunPhase { Haven, Outbound, Raid, Won, Lost }
-    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken, Escort, Tortuga }
+    public enum Encounter { Convoy, Fleet, Fort, Treasure, Cove, Ghost, Leviathan, GiantWhale, Kraken, Escort, Tortuga, GreatWar }
 
     /// <summary>
     /// Runs one voyage: pick trinkets at the start, then sail from target to target (merchant convoy,
@@ -15,7 +15,7 @@ namespace Naval
     /// half the trinkets found this run are lost with the ships.
     /// Game rules only run on the authority (the host, in multiplayer).
     /// </summary>
-    public class RunDirector : MonoBehaviour
+    public partial class RunDirector : MonoBehaviour
     {
         public static RunDirector Instance { get; private set; }
 
@@ -136,8 +136,8 @@ namespace Naval
         int siegeWavesLeft;
         public float AmbientThreat => Sum(ambientShips);
         public float TargetThreat => Sum(targetShips);
-        public float AmbientBudget => Crew ? Crew.AmbientBudget : 99f;
-        public float TargetBudget => Crew ? Crew.TargetBudget : 99f;
+        public float AmbientBudget => (Crew ? Crew.AmbientBudget : 99f) * HardMul;
+        public float TargetBudget => (Crew ? Crew.TargetBudget : 99f) * HardMul;
         static float Sum(Dictionary<Health, float> d)
         {
             float t = 0f;
@@ -409,7 +409,8 @@ namespace Naval
         {
             lastTargetFrom = from;
             TargetPoint = from + dir * distance;
-            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : PickEncounter();
+            EncounterType = forcedEncounter >= 0 ? (Encounter)forcedEncounter : WarDue() ? Encounter.GreatWar : PickEncounter();
+            if (WarWon) EndlessTier++;   // endless mode: every target after the war is harder
             recentEncounters.Add(EncounterType);
             EnemyNavy = forcedNavy >= 0 ? (Navy)forcedNavy : Threat.PickNavy();
             encounterShips.Clear();
@@ -621,8 +622,9 @@ namespace Naval
             }
             if (EncounterType == Encounter.Escort && UpdateEscort()) return;
             if (EncounterType == Encounter.Tortuga && UpdateTortuga()) return;
+            if (EncounterType == Encounter.GreatWar && UpdateWar()) return;
             // No spoilers: until someone is in range it's just "the target"; the real job shows on arrival.
-            string what = Phase != RunPhase.Raid ? "Sail to the target" : EncounterType switch
+            string what = Phase != RunPhase.Raid ? (EncounterType == Encounter.GreatWar ? "The Great War: sail to the battle" : "Sail to the target") : EncounterType switch
             {
                 Encounter.Convoy => "Sink the merchant ships and grab their cargo",
                 Encounter.Fleet => "Defeat the fleet and take its pay chests",
@@ -663,6 +665,8 @@ namespace Naval
             var roll = TrinketBreak.Roll(ids, escaped, sunk, crew, MissionsCompleted, () => Random.value,
                 id => Trinkets.Get(id)?.tier ?? TrinketTier.Common, Cfg.effortPerTarget, Cfg.effortFloor);
             foreach (var id in roll.kept) { TrinketsFound.Add(id); Trinkets.Add(id); }
+            // The war's prize never breaks and is kept even if the crew went down later in endless mode.
+            if (WarWon && !Tutorial.Active) { TrinketsFound.Add(Trinkets.FleetSupportId); Trinkets.Add(Trinkets.FleetSupportId); }
             TrinketsBroken.AddRange(roll.broken);
             BreakChanceApplied = roll.chance;
             EffortSaving = 1f - roll.effort;
@@ -879,6 +883,9 @@ namespace Naval
                     rendezvous = t + Quaternion.Euler(0f, Random.Range(-40f, 40f), 0f) * on * RendezvousDistance;
                     break;
                 }
+                case Encounter.GreatWar:
+                    PrepareWar();
+                    break;
                 case Encounter.Tortuga:
                 {
                     // The old turtle and its castle, with the first of the navies already closing in.
@@ -963,6 +970,8 @@ namespace Naval
         {
             if (PlaygroundCalm) return true;
             if (encounterCleared || lead == null) return false;
+            // The war brings its own nations: no packs or pursuers piling in (and over the ship cap) mid-battle.
+            if (EncounterType == Encounter.GreatWar && Phase == RunPhase.Raid) return true;
             if (EncounterType is not (Encounter.Ghost or Encounter.Leviathan or Encounter.GiantWhale or Encounter.Kraken)) return false;
             return Ballistics.FlatDistance(lead.transform.position, TargetPoint) < 700f;
         }
@@ -1037,8 +1046,8 @@ namespace Naval
             if (Threat.IsMonster(navy)) hp *= BalanceConfig.ByCrew(Cfg.bossCrew, CrewN);
             float gentleMul = gentle ? 0.6f : 1f;
             if (gentle) { ai.inaccuracyDeg *= 1.8f; ai.broadsideReload *= 1.5f; }
-            h.SetMaxHealth(h.maxHealth * hp * gentleMul, true);
-            h.outgoingDamageMul = DmgScale;
+            h.SetMaxHealth(h.maxHealth * hp * gentleMul * HardMul, true);
+            h.outgoingDamageMul = DmgScale * HardMul;
             float cost = Threat.Cost(navy, size);
             ai.ThreatCost = cost;
             ai.Ambient = ambient;
@@ -1179,6 +1188,7 @@ namespace Naval
             // An escort is only over when the prize is delivered or lost, not when its guards are sunk.
             if (EncounterType == Encounter.Escort && !prizeDelivered && !treasureLost) return;
             if (EncounterType == Encounter.Tortuga && !tortugaSafe && !treasureLost) return;
+            if (EncounterType == Encounter.GreatWar && !WarFinished) return;
             foreach (var h in encounterShips) if (h != null && !h.IsDead) return;
             encounterCleared = true;
             MissionsCompleted++;
@@ -1190,6 +1200,7 @@ namespace Naval
             }
             nextMissionAt = ChainDone ? -1f : Time.time + nextMissionDelay;
             pursuitAt = PlaygroundCalm ? -1f : Time.time + pursuitDelay;
+            if (EncounterType == Encounter.GreatWar) { OnWarWon(); pursuitAt = -1f; nextMissionAt = Time.time + 20f; }   // no avengers: the nations are broken
             RunLog.Post(treasureLost ? (EncounterType == Encounter.Escort ? $"The prize is lost. Mission {Mission} over." : EncounterType == Encounter.Tortuga ? $"Tortuga is lost. Mission {Mission} over." : $"The galleon got away. Mission {Mission} over.") : $"The {EncounterName} is beaten! Mission {Mission} complete.", treasureLost ? new Color(1f, 0.4f, 0.38f) : new Color(0.5f, 1f, 0.6f));
 
             // The next target lies further on, turning up to 75 degrees either way.
@@ -1410,6 +1421,7 @@ namespace Naval
             w.Write((short)PursuersLeft); w.Write(PursuerName ?? ""); w.Write(NetId.IdOf(NearestPursuer));
             w.Write((short)ShipsSunk); w.Write(Elapsed); w.Write(BetweenMissions); w.Write((short)CaptainsTotal);
             w.Write(ObjectiveTimerLabel ?? ""); w.Write(ObjectiveTimerValue ?? ""); w.Write(MissionFailed); w.Write(MissionFailedReason ?? "");
+            w.Write(WarWon); w.Write((short)EndlessTier);
         }
 
         /// <summary>Client: take the host's view of the run.</summary>
@@ -1424,6 +1436,8 @@ namespace Naval
             ShipsSunk = r.ReadInt16(); netElapsed = r.ReadSingle(); netBetween = r.ReadBoolean(); CaptainsTotal = r.ReadInt16();
             SetObjective(objective, objPoint, hasPoint);
             ObjectiveTimerLabel = r.ReadString(); ObjectiveTimerValue = r.ReadString(); MissionFailed = r.ReadBoolean(); MissionFailedReason = r.ReadString();
+            bool warWon = r.ReadBoolean(); EndlessTier = r.ReadInt16();
+            if (warWon && !WarWon) ClientWarWon();
             var np = NetId.Get(netNearestPursuer);
             NearestPursuer = np ? np.transform : null;
 

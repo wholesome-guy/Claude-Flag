@@ -125,7 +125,7 @@ namespace Naval
             Data.sold.Clear();
             void Pick(Predicate<Trinket> ok)
             {
-                var pool = Trinkets.Catalog.FindAll(t => ok(t) && !Data.shop.Contains(t.id));
+                var pool = Trinkets.Catalog.FindAll(t => ok(t) && !t.special && !Data.shop.Contains(t.id));
                 if (pool.Count > 0) Data.shop.Add(pool[UnityEngine.Random.Range(0, pool.Count)].id);
             }
             Pick(t => t.tier >= TrinketTier.Epic);

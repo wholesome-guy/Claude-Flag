@@ -81,6 +81,26 @@ namespace Naval
         [Range(0f, 1f)] public float soloFlagshipChance = 0.5f;
         [Range(0.5f, 1f)] public float soloLeadShare = 0.75f;
 
+        [Header("The Great War (final mission) and endless mode")]
+        [Tooltip("The war is the next target once the curve reaches its plateau, the haven has opened and at least this many minutes have passed.")]
+        public float warMinMinutes = 20f;
+        [Tooltip("Nations in the war solo, and how many more for each extra captain.")]
+        public int warNations = 10, warNationsPerCaptain = 2;
+        [Tooltip("Seconds between nations joining the war (a nation comes sooner when fewer than warLowShips enemies are left).")]
+        public float warWaveInterval = 28f;
+        public int warLowShips = 4;
+        [Tooltip("Share of the target budget each nation's escorts get (its flagship is extra).")]
+        public float warEscortShare = 0.6f;
+        [Tooltip("Most enemy ships afloat at once in the war, by detail level (frame rate).")]
+        public int warCapLow = 14, warCap = 24;
+        [Tooltip("Pirate allies at the start of the war: this many plus one per captain. Their hull and guns, times the crew's scaling.")]
+        public int warAllies = 3;
+        public float allyHull = 1.6f, allyDamage = 1f;
+        [Tooltip("Endless mode: each target after the war adds this to enemy hull, damage and budgets.")]
+        public float endlessStep = 0.2f;
+        [Tooltip("Notoriety (saved, +1 per war won): each level adds this to enemy hull, damage and budgets.")]
+        public float notorietyStep = 0.15f;
+
         [Header("Record hits (HitCam, solo)")]
         [Tooltip("The first damage number that gets the slow-mo camera shot; each later record needs this much more.")]
         public float recordHitFirst = 1000f, recordHitStep = 1000f;

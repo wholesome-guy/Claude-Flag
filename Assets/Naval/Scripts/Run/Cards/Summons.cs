@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Naval
 {
     /// <summary>The one-time summons a card or trinket can give (press E; see <see cref="Summons"/>).</summary>
-    public enum Summon : byte { Leviathan, Fury, Whale, Kraken, Ghost, Zeus }
+    public enum Summon : byte { Leviathan, Fury, Whale, Kraken, Ghost, Zeus, Fleet }
 
     /// <summary>
     /// One-time summons for when you're in a deep mess: the Leviathan (and its enraged form), Moby Dick, the
@@ -16,7 +16,7 @@ namespace Naval
     /// </summary>
     public class Summons : MonoBehaviour, IBossEvents
     {
-        public const int Count = 6;
+        public const int Count = 7;
         // Boss-event kinds on a captain's ship: begin 170-175, strike 180-185 (clear of the prize 200s,
         // Tortuga 210s, telegraphs 220s and perks 230s).
         public const byte EvBegin = 170, EvStrike = 180, EvFirst = 170, EvLast = 189;
@@ -43,6 +43,8 @@ namespace Naval
                 strikes = 6, first = 2f, interval = 1.4f, damage = 0.6f, reach = 200f, color = new Color(0.35f, 0.75f, 1f) },
             Summon.Ghost => new Spec { name = "Ghost Ship", shout = "The dead sail with you!", cue = Sfx.Kind.GhostWhispers,
                 strikes = 6, first = 3f, interval = 2.6f, damage = 0.13f, reach = 200f, color = new Color(0.5f, 1f, 0.7f) },
+            Summon.Fleet => new Spec { name = "Fleet Support", shout = "The Brotherhood answers! Pirate ships sail to your aid!", cue = Sfx.Kind.WarHorn,
+                strikes = 0, first = 0f, interval = 1f, damage = 0f, reach = 0f, color = new Color(0.95f, 0.3f, 0.25f) },
             _ => new Spec { name = "Zeus's Prayer", shout = "Zeus hears your prayer!", cue = Sfx.Kind.Thunder,
                 strikes = 6, first = 0.8f, interval = 0.45f, damage = 0.75f, reach = 220f, color = new Color(0.75f, 0.85f, 1f) },
         };
@@ -50,7 +52,7 @@ namespace Naval
         public static int Charges(ShipLoadout L, Summon s) => s switch
         {
             Summon.Leviathan => L.sumLeviathan, Summon.Fury => L.sumFury, Summon.Whale => L.sumWhale,
-            Summon.Kraken => L.sumKraken, Summon.Ghost => L.sumGhost, _ => L.sumZeus,
+            Summon.Kraken => L.sumKraken, Summon.Ghost => L.sumGhost, Summon.Fleet => L.sumFleet, _ => L.sumZeus,
         };
 
         public static void AddCharges(ShipLoadout L, Summon s, int n)
@@ -62,6 +64,7 @@ namespace Naval
                 case Summon.Whale: L.sumWhale = Mathf.Max(0, L.sumWhale + n); break;
                 case Summon.Kraken: L.sumKraken = Mathf.Max(0, L.sumKraken + n); break;
                 case Summon.Ghost: L.sumGhost = Mathf.Max(0, L.sumGhost + n); break;
+                case Summon.Fleet: L.sumFleet = Mathf.Max(0, L.sumFleet + n); break;
                 default: L.sumZeus = Mathf.Max(0, L.sumZeus + n); break;
             }
         }
@@ -102,6 +105,8 @@ namespace Naval
             var spec = Of(s);
             BossEvents.Send(this, captain.Health, (byte)(EvBegin + (byte)s), null, transform.position);
             BalanceOverlay.Note("summon", $"{captain.displayName}:{s}");
+            // Fleet Support is real ships, not strikes: the run director sends them.
+            if (s == Summon.Fleet) { RunDirector.Instance?.SpawnFleetSupport(captain); return; }
             active.Add(new Active { kind = s, next = Time.time + spec.first, left = spec.strikes });
         }
 

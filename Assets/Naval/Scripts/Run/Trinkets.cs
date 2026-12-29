@@ -12,6 +12,8 @@ namespace Naval
         public TrinketTier tier = TrinketTier.Common;
         /// <summary>Extra trinket slots while this one is worn (it takes a slot itself).</summary>
         public int slots;
+        /// <summary>Only won, never found in crates or sold in the shop (Fleet Support, from the Great War).</summary>
+        public bool special;
         public Action<ShipLoadout> apply = _ => { };
     }
 
@@ -100,6 +102,9 @@ namespace Naval
             new Trinket { id = "leviathanpearl", title = "Leviathan Pearl", tier = TrinketTier.Legendary, description = "Your sea serpent strikes 50% more often. If you have none, a young one joins you.", apply = L => { L.leviathanRate = Mathf.Max(L.leviathanRate, 1.5f); L.leviathan = Mathf.Max(L.leviathan, 0.5f); } },
             new Trinket { id = "leviathanhorn", title = "Leviathan's Horn", tier = TrinketTier.Legendary, description = "Once a voyage (E): an enraged serpent strikes 8 times. Extra copies add nothing.", apply = L => L.sumFury = Mathf.Max(L.sumFury, 1) },
             new Trinket { id = "blackbeard", title = "Blackbeard's Fuse", tier = TrinketTier.Legendary, description = "Barrels deal 40% more damage, fly twice as far and reload 30% faster.", apply = L => { L.barrelMul *= 1.4f; L.barrelThrow *= 2f; L.barrelReloadMul *= 0.7f; } },
+            new Trinket { id = FleetSupportId, title = "Fleet Support", tier = TrinketTier.Legendary, special = true,
+                description = "Won in the Great War. Once a voyage (E): pirate ships sail to your aid for 60 s. Each extra copy brings more, stronger ships.",
+                apply = L => { L.fleetSupport++; L.sumFleet = Mathf.Max(L.sumFleet, 1); } },
             new Trinket { id = "chronometer", title = "Golden Chronometer", tier = TrinketTier.Legendary, description = "Reload 15% faster. After a kill, reload 30% faster for 8 s.", apply = L => { L.reloadMul *= 0.85f; L.frenzyTime = Mathf.Max(L.frenzyTime, 8f); L.frenzyReloadMul *= 0.7f; } },
         };
 
@@ -132,6 +137,8 @@ namespace Naval
         };
 
         public static Trinket Get(string id) => Catalog.Find(t => t.id == id);
+        /// <summary>The Great War's prize.</summary>
+        public const string FleetSupportId = "fleetsupport";
 
         static readonly List<Trinket> byTier = new();
         /// <summary>The catalog for display: Common first, Legendary last, catalog order within a tier.</summary>
@@ -224,8 +231,8 @@ namespace Naval
                 r -= TierWeight(t);
                 if (r <= 0f) { tier = t; break; }
             }
-            var pool = Catalog.FindAll(x => x.tier == tier);
-            if (pool.Count == 0) pool = Catalog;
+            var pool = Catalog.FindAll(x => x.tier == tier && !x.special);
+            if (pool.Count == 0) pool = Catalog.FindAll(x => !x.special);
             return pool[UnityEngine.Random.Range(0, pool.Count)].id;
         }
 

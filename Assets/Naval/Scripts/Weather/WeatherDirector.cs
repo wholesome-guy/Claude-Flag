@@ -216,6 +216,7 @@ namespace Naval
 
             UpdateClock();
             UpdateLightning();
+            UpdateWarSky();
             Apply();
             UpdateRain();
             if (!hazards) return;
@@ -312,6 +313,19 @@ namespace Naval
 
         // ---------- apply ----------
 
+        // ---------- the Great War's red sky ----------
+
+        // 0..1: eases in while the crew fights the Great War and out once the nations fall.
+        // Every machine works it out from synced run state, so co-op skies match.
+        public static float WarRed { get; private set; }
+
+        void UpdateWarSky()
+        {
+            var run = RunDirector.Instance;
+            bool war = run && run.EncounterType == Encounter.GreatWar && run.Phase == RunPhase.Raid && !run.WarWon;
+            WarRed = Mathf.MoveTowards(WarRed, war ? 1f : 0f, Time.deltaTime / (war ? 6f : 10f));
+        }
+
         void Apply()
         {
             var waves = OceanWaves.Instance;
@@ -352,6 +366,17 @@ namespace Naval
             horizon = Color.Lerp(horizon, stormHor, gl * 0.85f);
             Color flashCol = new Color(0.55f, 0.6f, 0.75f) * flash;
 
+            float red = Mathf.SmoothStep(0f, 1f, WarRed);
+            if (red > 0f)
+            {
+                float lightLvl = Mathf.Lerp(0.55f, 1f, day);
+                zenith = Color.Lerp(zenith, new Color(0.32f, 0.04f, 0.04f) * lightLvl, red);
+                horizon = Color.Lerp(horizon, new Color(0.85f, 0.22f, 0.12f) * lightLvl, red);
+                skyAmb = Color.Lerp(skyAmb, new Color(0.6f, 0.25f, 0.2f) * lightLvl, red * 0.8f);
+                eqAmb = Color.Lerp(eqAmb, new Color(0.5f, 0.22f, 0.17f) * lightLvl, red * 0.8f);
+                if (sun) { sun.color = Color.Lerp(sun.color, new Color(1f, 0.45f, 0.3f), red * 0.7f); SunTint = sun.color; }
+            }
+
             RenderSettings.ambientSkyColor = skyAmb + flashAmb;
             RenderSettings.ambientEquatorColor = eqAmb + flashAmb * 0.7f;
             RenderSettings.ambientGroundColor = groundAmb;
@@ -379,6 +404,8 @@ namespace Naval
                 // Moonlit clouds: cool blue-grey at night.
                 lit = Color.Lerp(new Color(0.3f, 0.36f, 0.52f), lit, day);
                 shade = Color.Lerp(new Color(0.13f, 0.16f, 0.26f), shade, day);
+                lit = Color.Lerp(lit, new Color(1f, 0.5f, 0.38f), red * 0.8f);
+                shade = Color.Lerp(shade, new Color(0.45f, 0.12f, 0.1f), red * 0.8f);
                 sky.SetColor("_CloudLit", lit + flashCol);
                 sky.SetColor("_CloudShade", shade + flashCol * 0.6f);
                 sky.SetFloat("_Exposure", 1f);
@@ -388,6 +415,7 @@ namespace Naval
                 Color stormy = new Color(0.06f, 0.12f, 0.15f);
                 Color deep = deepBase;
                 Color scatter = scatterBase;
+                deep = Color.Lerp(deep, new Color(0.14f, 0.05f, 0.05f), red * 0.5f);
                 oceanMat.SetColor("_DeepColor", Color.Lerp(deep, stormy, gl * 0.7f));
                 oceanMat.SetColor("_ScatterColor", Color.Lerp(scatter, new Color(0.12f, 0.2f, 0.2f), gl * 0.7f));
                 oceanMat.SetColor("_HorizonColor", horizon);

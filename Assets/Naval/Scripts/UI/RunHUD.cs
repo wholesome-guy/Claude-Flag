@@ -323,6 +323,7 @@ namespace Naval
             }
             DrawFeed(W);
             DrawVoice(W, H);
+            DrawWarBanners(run, W, H);
             DrawXpPops();
             if (me != null) gauge.DrawOverlay();
             if (me != null) DrawSpectate(W, H);
@@ -334,6 +335,55 @@ namespace Naval
         }
 
         // ---------- in-run ----------
+
+        // ---------- the Great War ----------
+        int warSeenMission = -1;
+        bool warWonSeen;
+        float warBannerAt = -99f, victoryAt = -99f;
+
+        /// <summary>The Great War's two big moments, on every machine: the war is marked (a war horn and a crimson
+        /// banner), and the war is won (fanfare, a gold banner and the choice: the haven, or endless war).</summary>
+        void DrawWarBanners(RunDirector run, float W, float H)
+        {
+            float now = Time.unscaledTime;
+            var ear = Camera.main ? Camera.main.transform.position : Vector3.zero;
+            // Level-up cards come first (the war's XP often opens them): the banners wait, then play in the clear.
+            var up = UpgradeDirector.Instance;
+            if (up && up.Choosing)
+            {
+                if (now - warBannerAt < 5.5f) warBannerAt = Mathf.Min(now, warBannerAt + Time.unscaledDeltaTime);
+                if (now - victoryAt < 7.5f) victoryAt = Mathf.Min(now, victoryAt + Time.unscaledDeltaTime);
+                return;
+            }
+            if (run.EncounterType == Encounter.GreatWar && run.Mission != warSeenMission && !run.WarWon)
+            {
+                warSeenMission = run.Mission;
+                warBannerAt = now;
+                Sfx.Play(Sfx.Kind.WarHorn, ear, 0.9f);
+                Sfx.Play(Sfx.Kind.DeepImpact, ear, 0.5f);
+            }
+            if (run.WarWon && !warWonSeen)
+            {
+                warWonSeen = true;
+                victoryAt = now;
+                Sfx.Play(Sfx.Kind.Fanfare, ear, 0.8f);
+                Sfx.Play(Sfx.Kind.DeepImpact, ear, 0.5f);
+                if (me) ShipCamera.Shake(me.transform.position, 0.6f);
+            }
+            WarBanner(now - warBannerAt, 5.5f, "THE GREAT WAR", "Every nation sails against the pirates. Sail to the battle!", new Color(0.95f, 0.3f, 0.22f), W, H);
+            WarBanner(now - victoryAt, 7.5f, "THE NATIONS ARE BROKEN", "VICTORY!  Sail into the haven to end in glory, or sail on into endless war", UIKit.Gold, W, H);
+        }
+
+        static void WarBanner(float t, float life, string title, string line, Color c, float W, float H)
+        {
+            if (t < 0f || t > life) return;
+            float a = Mathf.Clamp01(t / 0.25f) * Mathf.Clamp01((life - t) / 0.6f);
+            float slam = 1f + 0.8f * Mathf.Exp(-t * 7f);
+            float y = H * 0.24f;
+            UIKit.Box(new Rect(0, y - 46f, W, 100f), new Color(0.05f, 0.01f, 0.015f, 0.55f * a));
+            UIKit.Juicy(new Vector2(W * 0.5f, y), title, 58f * slam, c, a);
+            UIKit.Text(new Rect(0, y + 30f, W, 22f), line, 16, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
+        }
 
         static readonly Color FailRed = new(0.92f, 0.17f, 0.19f);   // crimson, bright enough to read on ink
         string lastObjective = "";
@@ -615,6 +665,9 @@ namespace Naval
             string haven = run.HavenOpen ? (run.HavenLocked ? "HAVEN LOCKED" : "HAVEN OPEN") : $"HAVEN IN {left} TARGET{(left == 1 ? "" : "S")}";
             Color hc = run.HavenOpen ? (run.HavenLocked ? UIKit.Red : UIKit.Green) : UIKit.Muted;
             UIKit.Text(new Rect(r.x - 60, r.yMax + 4, r.width + 60, 16), haven, 11, hc, true, TextAnchor.MiddleRight);
+            if (run.WarWon)
+                UIKit.Text(new Rect(r.x - 120, r.yMax + 20, r.width + 120, 16), run.EndlessTier > 0 ? $"ENDLESS WAR  ·  TIER {run.EndlessTier}" : "THE WAR IS WON",
+                    11, UIKit.Gold, true, TextAnchor.MiddleRight);
         }
 
         /// <summary>The target (gold) and, once it's open, the haven (green).</summary>
@@ -1134,7 +1187,9 @@ namespace Naval
             UIKit.Dim(new Vector2(W, H), 0.35f);
             float ph = Mathf.Min(760f, H - 32f);
             var r = new Rect(W * 0.5f - 400, H * 0.5f - ph * 0.5f, 800, ph);
-            var body = UIKit.Window(r, "SAFE HAVEN", $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.");
+            string havenLine = $"Beat {run.havenOpensAfter} targets, then escape into a haven to keep every trinket you find.";
+            if (Notoriety.Level > 0) havenLine = $"{Notoriety.Label}: the nations fear you. Every voyage is {Mathf.RoundToInt(BalanceConfig.I.notorietyStep * Notoriety.Level * 100f)}% harder.";
+            var body = UIKit.Window(r, "SAFE HAVEN", havenLine);
 
             // Small corner buttons, the same size on both sides.
             const float cbw = 104f, cbh = 30f;
@@ -1620,8 +1675,10 @@ namespace Naval
             // Taller with a hold to open (the crates row), so the trinket list still fits.
             float ph = Mathf.Min(run.Haul != null ? 720f : 620f, H - UIKit.Section * 2f);
             var r = new Rect(W * 0.5f - 340, H * 0.5f - ph * 0.5f, 680, ph);
-            string title = Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? "ESCAPED" : "ALL HANDS LOST";
-            string line = won ? "You slipped into the haven with your loot." : "Half the trinkets you found went down with the ship.";
+            string title = Tutorial.Active ? (won ? "TUTORIAL COMPLETE" : "SUNK - TRY AGAIN") : won ? (run.WarWon ? "VICTORY" : "ESCAPED") : "ALL HANDS LOST";
+            string line = won ? (run.WarWon ? "The nations are broken. You sail home a legend of the seas." : "You slipped into the haven with your loot.")
+                : run.WarWon ? "You won the Great War, then went down in the endless war. Fleet Support is yours." : "Half the trinkets you found went down with the ship.";
+            if (Notoriety.Label != null && !Tutorial.Active) line += $"   ·   {Notoriety.Label}";
             var body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
 
             // Stat tiles: each counts up in turn, lands with a note a step higher than the last, and a record
