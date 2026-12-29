@@ -849,6 +849,8 @@ namespace Naval
             if (x0 + total > right) x0 = Mathf.Max(UIKit.Pad, right - total);
         }
 
+        static bool statsFaultLogged;
+
         void DrawCards(UpgradeDirector up, Vector2 size)
         {
             float W = size.x;
@@ -877,8 +879,16 @@ namespace Naval
             // Always: solo, crew (host and client) and the tutorial. It used to be skipped whenever the cards came
             // within its width, which on a 16:10 screen was every time. The chooser is the local captain.
             var chooser = up.Chooser ? up.Chooser : me;
-            StatsPanel.Draw(chooser, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad,
-                hovered >= 0 && hovered < up.OfferRarity.Count ? up.OfferRarity[hovered] : 0);
+            // A fault in the stats must never hide the cards (29 Dec: one bad index blanked the host's picker).
+            try
+            {
+                StatsPanel.Draw(chooser, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad,
+                    hovered >= 0 && hovered < up.OfferRarity.Count ? up.OfferRarity[hovered] : 0);
+            }
+            catch (System.Exception e)
+            {
+                if (!statsFaultLogged) { statsFaultLogged = true; Debug.LogException(e); }
+            }
 
             // The blessing (the roll leaning on the captain's situation) is never shown. Rarity is: each card comes
             // up face down, glows in its rarity's colour, then flips.

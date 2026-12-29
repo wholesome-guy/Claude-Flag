@@ -249,11 +249,14 @@ namespace Naval
             var list = new List<Line>();
             if (L.fly) list.Add(new Line { folder = "CardIcons", icon = "fly", label = "Kite Rig (leap)", value = "1 use" });
             if (L.dive) list.Add(new Line { folder = "CardIcons", icon = "dive", label = "Diving Bell", value = "1 use" });
-            string[] icons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus" };
+            // One icon per Summon, in enum order. Fleet Support (the war's summon) was added without one, and holding
+            // it threw here every frame, so the card picker stopped drawing after its title (host, 29 Dec co-op test).
+            string[] icons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus", "privateer" };
             for (int i = 0; i < Summons.Count; i++)
             {
                 int n = Summons.Charges(L, (Summon)i);
-                if (n > 0) list.Add(new Line { folder = "CardIcons", icon = icons[i], label = Summons.Of((Summon)i).name, value = n == 1 ? "1 use" : $"{n} uses" });
+                string icon = i < icons.Length ? icons[i] : "privateer";
+                if (n > 0) list.Add(new Line { folder = "CardIcons", icon = icon, label = Summons.Of((Summon)i).name, value = n == 1 ? "1 use" : $"{n} uses" });
             }
             return list;
         }
