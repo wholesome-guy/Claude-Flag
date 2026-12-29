@@ -30,14 +30,16 @@ Features first, then one balance pass over everything, then performance. Co-op p
 
 ## Overnight 29-30 Dec: addiction pass and the ending (design in `GameDesign.md`)
 
-- [ ] Loot pulls from further away; cargo holds x10
-- [ ] Pickup sounds that climb in pitch
-- [ ] Stacking damage numbers (one number per ship that keeps climbing)
-- [ ] Kill streak counter with a capped XP and goods multiplier
-- [ ] Card rarity (x1 / x1.3 / x1.7 / x2.2) and cards revealed one by one, with the 5% upgrade on the spot
-- [ ] End-of-run screen: count-up, NEW BEST stamps, nearest leaderboard rank
-- [ ] The Great War: pirates vs the nations at the plateau, then sail home or endless; Notoriety saved between voyages
-- [ ] Fleet Support trinket: only from winning the war, once per voyage, stronger with copies, never breaks
+- [x] Loot pulls from further away; cargo holds x10
+- [x] Pickup sounds that climb in pitch
+- [x] Stacking damage numbers (one number per ship that keeps climbing)
+- [x] Kill streak counter with a capped XP and goods multiplier
+- [x] Card rarity (x1 / x1.3 / x1.7 / x2.2) and cards revealed one by one, with the 5% upgrade on the spot
+- [x] End-of-run screen: count-up, NEW BEST stamps, nearest leaderboard rank
+- [x] The Great War: pirates vs the nations at the plateau, then sail home or endless; Notoriety saved between voyages
+- [x] Fleet Support trinket: only from winning the war, once per voyage, stronger with copies, never breaks
+- [x] Red sky during the Great War battle
+- [ ] Not yet played: the war start to finish by hand, co-op war, pickup pitch and stacking numbers seen in a real fight
 
 ## Rebalance from the 28 Dec solo run log (`run_20261228_154911.csv`)
 
