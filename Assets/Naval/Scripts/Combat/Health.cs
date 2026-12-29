@@ -196,6 +196,8 @@ namespace Naval
             if (owner == this) return false;
             // Pirates' friendly fire is for captains only: Tortuga (team 0) can't be hurt by the crew it fights beside.
             if (team == 0 && attackerTeam == 0 && !IsCaptain) return false;
+            // ...and the pirates' NPC ships never hurt a captain (friendly fire is between players only).
+            if (team == 0 && attackerTeam == 0 && owner != null && !owner.IsCaptain) return false;
             return attackerTeam != team || team == 0;
         }
     }

@@ -70,6 +70,8 @@ namespace Naval
         Kraken,
         /// <summary>Not a nation and not a foe: the giant turtle with a castle on its back (an escort target).</summary>
         Tortuga,
+        /// <summary>The pirates' own: NPC pirate ships that fight beside the captains (the Great War, Fleet Support).</summary>
+        Pirate,
     }
 
     /// <summary>How a navy fights (see EnemyShipAI).</summary>
@@ -189,6 +191,8 @@ namespace Naval
                 new Color(0.95f, 0.75f, 0.15f), "Skull", new Color(0.95f, 0.75f, 0.15f), hp: 4f, speed: 0.6f, turn: 0.9f, swivel: 0f, mortar: 0f, chase: 0f, barrel: 0f, length: 0.55f, beam: 1.6f),
             Navy.Tortuga => Make("Tortuga", Tactic.Flee, new Color(0.27f, 0.29f, 0.19f), new Color(0.63f, 0.6f, 0.54f), new Color(0.27f, 0.29f, 0.19f),
                 new Color(0.55f, 0.2f, 0.15f), "Skull", new Color(0.55f, 0.2f, 0.15f), hp: 8f, speed: 0.5f, turn: 0.5f, swivel: 0f, mortar: 0f, chase: 0f, barrel: 0f, length: 0.9f, beam: 2.2f),
+            Navy.Pirate => Make("Pirate Brotherhood", Tactic.Duel, new Color(0.09f, 0.08f, 0.08f), new Color(0.72f, 0.14f, 0.12f), new Color(0.13f, 0.12f, 0.12f),
+                new Color(0.08f, 0.08f, 0.08f), "Skull", new Color(0.95f, 0.93f, 0.88f), hp: 1.3f, speed: 1.05f, turn: 1.05f, swivel: 0.6f, mortar: 0.3f, chase: 0.5f, barrel: 0.2f),
             Navy.Eagle => new NavyStyle
             {
                 name = "Eagle Navy",

@@ -155,7 +155,7 @@ namespace Naval
         {
             int n = 0;
             foreach (var ai in EnemyShipAI.All)
-                if (ai && ai.Hull && !ai.Hull.IsDead && ai.navy != Navy.Tortuga && !ai.towed && !ai.dummy) n++;
+                if (ai && ai.Hull && !ai.Hull.IsDead && ai.navy != Navy.Tortuga && !ai.PirateAlly && !ai.towed && !ai.dummy) n++;
             return n;
         }
         bool RoomUnderCap => AliveEnemies() < Cfg.maxEnemiesAlive;

@@ -90,6 +90,7 @@ namespace Naval
             Navy.Sabertooth => D("Sabertooth", bow: 2.8f, stern: 0.4f, sheer: 1.1f, kick: 1.2f, castle: 1.1f, fore: 1f, rake: 3f, sails: SailCut.Tattered, sailW: 1.05f),
             Navy.Octopus => D("Octopus", bow: 3.8f, stern: 0.25f, sheer: 0.9f, castle: 1.3f, fore: 0.6f, masts: 2, rake: -3f, sails: SailCut.Wing, sailW: 1f),
             Navy.Ghost => D("Ghost", bow: 2.6f, stern: 0.3f, sheer: 1.5f, kick: 1.3f, castle: 1.5f, fore: 1.1f, masts: 3, rake: -2f, sails: SailCut.Tattered, sailW: 1.05f, sailH: 1.1f),
+            Navy.Pirate => D("Pirate", bow: 2.4f, stern: 0.4f, sheer: 1.3f, kick: 1.2f, castle: 1.3f, fore: 1f, masts: 3, rake: 2f, sails: SailCut.Tattered, sailW: 1.05f, sailH: 1.05f),
             Navy.Pufferfish => D("Pufferfish", bow: 5.2f, stern: 0.2f, sheer: 0.9f, kick: 0.6f, castle: 0.7f, fore: 0.7f, masts: 1, sails: SailCut.Feather, sailW: 1.05f),
             _ => ShipDesign.Default,
         };

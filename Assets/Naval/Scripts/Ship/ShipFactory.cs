@@ -169,7 +169,8 @@ namespace Naval
             if (merchant) hp *= 0.75f;
             var h = go.AddComponent<Health>();
             // Sea monsters and the ghost fleet are nobody's allies: team 2, so they and the navies hurt each other.
-            h.team = navy is Navy.Ghost or Navy.Leviathan or Navy.GiantWhale or Navy.Kraken ? 2 : 1;
+            // Pirate ships (the Great War, Fleet Support) are on the captains' side: team 0.
+            h.team = navy is Navy.Ghost or Navy.Leviathan or Navy.GiantWhale or Navy.Kraken ? 2 : navy == Navy.Pirate ? 0 : 1;
             h.maxHealth = hp;
             h.ResetHealth();
 

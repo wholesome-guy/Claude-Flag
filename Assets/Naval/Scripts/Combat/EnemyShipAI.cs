@@ -112,7 +112,13 @@ namespace Naval
 
         /// <summary>The director never manages these: merchants run, bosses always fight, Tortuga and the
         /// prize are on the pirates' side, and the tutorial dummy sits still.</summary>
-        public bool Exempt => navy is Navy.Merchant or Navy.Tortuga || Threat.IsMonster(navy) || towed || dummy;
+        public bool Exempt => navy is Navy.Merchant or Navy.Tortuga or Navy.Pirate || Threat.IsMonster(navy) || towed || dummy;
+        /// <summary>One of the pirates' own NPC ships: hunts the nearest enemy ship, never a captain.</summary>
+        public bool PirateAlly => navy == Navy.Pirate;
+        /// <summary>Fleet Support: when this ally's time is up (Time.time; below 0 = stays). It then sails off and is gone.</summary>
+        [System.NonSerialized] public float leaveAt = -1f;
+        float nextAllyScan;
+        int stationSlot = -1;
         public bool IsBoss => Threat.IsMonster(navy);
         public bool Managed => AttackDirector.Instance != null && AttackDirector.Instance.isActiveAndEnabled && !Exempt;
         /// <summary>The captain this ship would fight (nearest in range, sticky once committed).</summary>
@@ -230,6 +236,7 @@ namespace Naval
 
         Captain FindTarget()
         {
+            if (PirateAlly) return null;   // pirates never turn on a captain
             Captain best = null;
             float bestD = engageRange;
             // Sharks smell blood: they go for the most damaged pirate in range, not the nearest.
@@ -258,6 +265,7 @@ namespace Naval
             if (!Net.IsAuthority) return;
             if (dummy) { ship.sailLevel = 0; ship.steerInput = 0f; return; }
             if (towed) return;
+            if (PirateAlly && AllyTick()) return;
 
             if (Time.time >= nextRetarget || (target && (target.IsSunk || target.Escaped)))
             {
@@ -390,6 +398,68 @@ namespace Naval
 
             // Sprints: the narwhal's charge and the sabertooth's pounce.
             ship.speedMultiplier = (Time.time < lanceUntil ? 1.45f : Time.time < pounceUntil ? 1.35f : 1f) * speedBoost;
+            desired = Avoid(pos, fwd, desired);
+            float ang = Vector3.SignedAngle(fwd, desired, Vector3.up);
+            ship.steerInput = Mathf.Clamp(ang / 25f, -1f, 1f);
+            ship.sailLevel = Mathf.Min(sail, ship.MaxSailLevel);
+        }
+
+        // ---------- pirate allies ----------
+
+        /// <summary>A pirate ally picks the nearest enemy ship to lay into (as a siege target); with none about it keeps
+        /// station off the nearest captain. Fleet Support ships sail off when their time is up. Returns true when it has
+        /// steered this frame itself.</summary>
+        bool AllyTick()
+        {
+            Vector3 pos = transform.position;
+            Captain lead = null;
+            float leadD = float.MaxValue;
+            foreach (var c in Captain.All)
+            {
+                if (c == null || c.IsSunk || c.Escaped) continue;
+                float d = Ballistics.FlatDistance(c.transform.position, pos);
+                if (d < leadD) { leadD = d; lead = c; }
+            }
+            if (leaveAt > 0f && Time.time >= leaveAt)
+            {
+                // Time's up: away from the crew at full sail, and gone once out of sight (or after half a minute).
+                siegeTarget = null;
+                Vector3 away = lead ? Ballistics.Flat(pos - lead.transform.position) : Ballistics.Flat(transform.forward);
+                Steer(pos, away, 2);
+                if (Time.time - leaveAt > 30f || leadD > 700f) Destroy(gameObject);
+                return true;
+            }
+            if (Time.time >= nextAllyScan || (siegeTarget != null && siegeTarget.TryGetComponent(out Health dead) && dead.IsDead))
+            {
+                nextAllyScan = Time.time + 1.5f;
+                Health best = null;
+                float bestD = 1400f;
+                foreach (var h in Health.All)
+                {
+                    if (h == null || h.IsDead || h.team == 0 || GhostVeil.Hidden(h)) continue;
+                    float d = Ballistics.FlatDistance(h.transform.position, pos);
+                    // Lean towards ships near a captain: the allies come to the crew's aid first.
+                    if (lead && Ballistics.FlatDistance(h.transform.position, lead.transform.position) < 350f) d *= 0.6f;
+                    if (d < bestD) { bestD = d; best = h; }
+                }
+                siegeTarget = best ? best.transform : null;
+            }
+            if (siegeTarget != null) return false;   // the usual siege: circle it and fire
+            // Nothing to fight: keep station off the nearest captain's quarter.
+            if (lead == null) { Steer(pos, Ballistics.Flat(transform.forward), 0); return true; }
+            Vector3 lp = lead.transform.position, lf = Ballistics.Flat(lead.transform.forward);
+            if (stationSlot < 0) stationSlot = Random.Range(0, 10);
+            float side = (stationSlot & 1) == 0 ? 1f : -1f;
+            Vector3 spot = lp - lf * 60f + Vector3.Cross(Vector3.up, lf) * side * (70f + (stationSlot / 2) * 22f);
+            Vector3 to = Ballistics.FlatVec(spot - pos);
+            Steer(pos, to.magnitude > 25f ? to.normalized : lf, to.magnitude > 120f ? 2 : 1);
+            return true;
+        }
+
+        void Steer(Vector3 pos, Vector3 desired, int sail)
+        {
+            Vector3 fwd = Ballistics.Flat(transform.forward);
+            ship.speedMultiplier = speedBoost;
             desired = Avoid(pos, fwd, desired);
             float ang = Vector3.SignedAngle(fwd, desired, Vector3.up);
             ship.steerInput = Mathf.Clamp(ang / 25f, -1f, 1f);
