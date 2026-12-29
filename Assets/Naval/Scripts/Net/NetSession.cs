@@ -52,7 +52,7 @@ namespace Naval
         /// Bump whenever a message's layout changes. A crewmate on another build would misread the host's messages
         /// (and could be left in the haven when the host sails), so the host turns them away with a clear reason.
         /// </summary>
-        public const int Protocol = 22;
+        public const int Protocol = 25;   // Patch 25: card rarity byte, Great War state, chain-shot flag
         const string Channel = "naval";
         const int SnapshotBatch = 24;
 
