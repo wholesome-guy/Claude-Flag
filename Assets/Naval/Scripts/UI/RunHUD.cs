@@ -1016,7 +1016,9 @@ namespace Naval
             float ty = r.y + top + (card.rebuild ? 86 : 66);
             UIKit.Text(new Rect(r.x + 18 + pad, ty, r.width - 36 - pad * 2f, 50), card.title, 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
             UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
-            UIKit.Text(new Rect(r.x + 22 + pad, ty + 68, r.width - 44 - pad * 2f, r.yMax - ty - 84 - pad), card.description, 14, UIKit.Cream, false, TextAnchor.UpperCenter, true);
+            var descR = new Rect(r.x + 22 + pad, ty + 68, r.width - 44 - pad * 2f, r.yMax - ty - 84 - pad);
+            if (!string.IsNullOrEmpty(rarityNote)) descR.height -= 20f;   // keep clear of the rarity line at the bottom
+            UIKit.Text(descR, card.description, UIKit.FitSize(card.description, 14, descR.width, descR.height, false, 10), UIKit.Cream, false, TextAnchor.UpperCenter, true);
         }
 
         static void DrawCardBack(Rect r)
@@ -1310,8 +1312,9 @@ namespace Naval
                 TrinketIcons.Draw(new Rect(cr.x + 10, cr.y + 10, 40, 40), t, sold);
                 UIKit.Text(new Rect(cr.x + 58, cr.y + 8, cw - 66, 18), t.title, 14, sold ? UIKit.Muted : tier, true);
                 UIKit.Text(new Rect(cr.x + 58, cr.y + 26, cw - 66, 14), Trinkets.TierName(t.tier).ToUpperInvariant(), 9, UIKit.WithAlpha(tier, 0.8f), true);
-                float descH = Mathf.Min(UIKit.TextHeight(t.description, 11, cw - 20), ch - 96f);
-                UIKit.Text(new Rect(cr.x + 10, cr.y + 54, cw - 20, descH + 2), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                int descSize = UIKit.FitSize(t.description, 11, cw - 20, ch - 92f);
+                float descH = Mathf.Min(UIKit.TextHeight(t.description, descSize, cw - 20), ch - 92f);
+                UIKit.Text(new Rect(cr.x + 10, cr.y + 54, cw - 20, descH + 2), t.description, descSize, UIKit.Cream, false, TextAnchor.UpperLeft, true);
 
                 // Price chips, then the buy button.
                 float px = cr.x + 10, py = cr.yMax - 34;
@@ -1359,11 +1362,12 @@ namespace Naval
                 TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + (slotH - iconS) * 0.5f, iconS, iconS), t);
                 // Name and effect as one block, centred on the slot's height beside the icon.
                 float tx = sr.x + iconS + 20f, tw = sw - iconS - 30f;
-                float descH = Mathf.Min(UIKit.TextHeight(t.description, 11, tw), slotH - 38f);
+                int descSize = UIKit.FitSize(t.description, 11, tw, slotH - 30f);
+                float descH = Mathf.Min(UIKit.TextHeight(t.description, descSize, tw), slotH - 30f);
                 float blockH = 18f + 2f + descH;
-                float by = sr.y + (sr.height - blockH) * 0.5f;
+                float by = sr.y + Mathf.Max(2f, (sr.height - blockH) * 0.5f);
                 UIKit.Text(new Rect(tx, by, tw, 18), t.title, 14, UIKit.Gold, true);
-                UIKit.Text(new Rect(tx, by + 20, tw, descH + 2), t.description, 11, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                UIKit.Text(new Rect(tx, by + 20, tw, descH + 2), t.description, descSize, UIKit.Cream, false, TextAnchor.UpperLeft, true);
                 if (GUI.Button(sr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
             }
 
@@ -1434,14 +1438,16 @@ namespace Naval
                 string name = have ? t.title : "Undiscovered";
                 float tw = cw - 16f;
                 float nameH = Mathf.Min(UIKit.TextHeight(name, 12, tw, true), 34f);
-                float descH = have ? Mathf.Min(UIKit.TextHeight(t.description, 10, tw), 40f) : 0f;
-                float block = 14f + nameH + (have ? 3f + descH : 0f);
                 float top = cr.y + icon + 14f, bottom = cr.yMax - 22f;
+                float descRoom = Mathf.Max(20f, bottom - top - 17f - nameH);
+                int descSize = have ? UIKit.FitSize(t.description, 10, tw, descRoom) : 10;
+                float descH = have ? Mathf.Min(UIKit.TextHeight(t.description, descSize, tw), descRoom) : 0f;
+                float block = 14f + nameH + (have ? 3f + descH : 0f);
                 float ty = top + Mathf.Max(0f, (bottom - top - block) * 0.5f);
                 UIKit.Text(new Rect(cr.x + 8, ty, tw, 12), Trinkets.TierName(t.tier), 9, have ? tier : UIKit.WithAlpha(tier, 0.5f), true, TextAnchor.MiddleCenter);
                 ty += 14f;
                 UIKit.Text(new Rect(cr.x + 8, ty, tw, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
-                if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), t.description, 10, UIKit.Muted, false, TextAnchor.UpperCenter, true);
+                if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), t.description, descSize, UIKit.Muted, false, TextAnchor.UpperCenter, true);
                 string state = !have ? "" : on ? (copies > 1 ? $"WORN ×{Mathf.Min(copies, Trinkets.MaxStack)}" : "WORN") : full && (t.slots == 0 || equipped.Count >= Trinkets.MaxSlots) ? "slots full" : hover ? "CLICK TO WEAR" : "";
                 if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 20, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
                 if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
@@ -1610,7 +1616,9 @@ namespace Naval
             UIKit.Text(new Rect(tx, row.y + 3, tw + 4f, 20), UIKit.Fit(title, 14, tw + 1f, true), 14, titleColor, true);
             float nx = Mathf.Max(row.x + 196f, tx + tw + 16f);
             float nw = row.xMax - nx;
-            if (nw > 30f) UIKit.Text(new Rect(nx, row.y + 3, nw, 20), UIKit.Fit(note, 12, nw, noteBold), 12, noteColor, noteBold);
+            if (nw <= 30f) return;
+            int ns = UIKit.FitSizeLine(note, 12, nw, noteBold, 10);   // shrink a little before cutting with "..."
+            UIKit.Text(new Rect(nx, row.y + 3, nw, 20), UIKit.Fit(note, ns, nw, noteBold), ns, noteColor, noteBold);
         }
 
         /// <summary>Dark cracks spreading from a point on the icon; <paramref name="k"/> 0-1 is how far they've run. Same pattern at any size.</summary>

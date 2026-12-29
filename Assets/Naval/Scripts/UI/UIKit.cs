@@ -483,6 +483,24 @@ namespace Naval
             return scratch.CalcHeight(Measure(text), width * k) / k;
         }
 
+        /// <summary>The largest font size, from <paramref name="size"/> down to <paramref name="min"/>, at which
+        /// <paramref name="text"/> wrapped to <paramref name="width"/> fits in <paramref name="height"/>. Labels don't
+        /// clip, so a description that is too long for its box runs into whatever is below it without this.</summary>
+        public static int FitSize(string text, int size, float width, float height, bool bold = false, int min = 8)
+        {
+            if (string.IsNullOrEmpty(text)) return size;
+            while (size > min && TextHeight(text, size, width, bold) > height) size--;
+            return size;
+        }
+
+        /// <summary>The largest font size down to <paramref name="min"/> at which one line of text fits <paramref name="width"/>.</summary>
+        public static int FitSizeLine(string text, int size, float width, bool bold = false, int min = 9)
+        {
+            if (string.IsNullOrEmpty(text)) return size;
+            while (size > min && TextWidth(text, size, bold) > width) size--;
+            return size;
+        }
+
         /// <summary>
         /// <paramref name="text"/> cut down with "..." to fit <paramref name="width"/> on one line, measured at the
         /// size it's drawn at. Labels overflow their rect (no clipping), so anything that could run into a
