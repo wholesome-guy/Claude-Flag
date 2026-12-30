@@ -542,8 +542,8 @@ namespace Naval
             Cinematic,
             /// <summary>NavalHUD: whirlpool and waterspout warnings.</summary>
             Hazard,
-            /// <summary>NavalHUD: the ammunition just loaded from the wheel.</summary>
-            Ammo,
+            /// <summary>NavalHUD: the ammunition just loaded, or whether the captain or the crew has the gun.</summary>
+            Note,
             /// <summary>RunHUD: who the crew is still waiting for in the upgrade moment.</summary>
             Waiting,
             /// <summary>NavalHUD: YOUR SHIP IS GOING DOWN.</summary>

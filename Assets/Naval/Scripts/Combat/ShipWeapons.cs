@@ -161,16 +161,30 @@ namespace Naval
 
         void OnDisable() => CloseWheel(false);
 
-        /// <summary>"MORTAR: SHRAPNEL SHELLS" for a moment after you load something else; empty otherwise.</summary>
-        public string AmmoNote => Time.unscaledTime < ammoNoteUntil ? ammoNote : "";
-        string ammoNote = "";
-        float ammoNoteUntil = -1f;
+        /// <summary>For the note box at the top, a moment at a time: the ammunition just loaded, or who has the gun now.</summary>
+        public string Note => Time.unscaledTime < noteUntil ? note : "";
+        string note = "";
+        float noteUntil = -1f;
+
+        void Say(string text) { note = text; noteUntil = Time.unscaledTime + 1.5f; }
+
+        bool tookGun;
+
+        /// <summary>Say so when you take a gun from the crew by aiming it, and when you give it back.</summary>
+        void SayWhoFires()
+        {
+            if (Submerged) return;
+            bool mine = Tutorial.Allows(Tutorial.Control.CrewGuns)
+                && (MortarAiming ? autoMortar : SwivelAiming ? autoSwivel : Aiming && (Zone == AimZone.Front ? autoChase : Zone != AimZone.Rear && autoBroadside));
+            if (mine == tookGun) return;
+            tookGun = mine;
+            Say(mine ? "CAPTAIN FREE AIM" : "CREW AUTO FIRE");
+        }
 
         /// <summary>The ammunition just chosen, in the note box at the top.</summary>
         void SayMode(string gun, string mode)
         {
-            ammoNote = $"{gun}: {mode}";
-            ammoNoteUntil = Time.unscaledTime + 1.5f;
+            Say($"{gun}: {mode}");
             Sfx.Play(Sfx.Kind.Wood, transform.position, 0.5f, 1.4f);
         }
 
@@ -328,7 +342,7 @@ namespace Naval
             if (mouse == null || kb == null || cam == null || health.IsDead || GameUI.Blocking)
             {
                 CloseWheel(false);
-                Aiming = MortarAiming = SwivelAiming = false;
+                Aiming = MortarAiming = SwivelAiming = tookGun = false;
                 SwivelTarget = null;
                 SwivelInRange = false;
                 if (cam) { cam.aiming = false; cam.spyglass = false; cam.ClearAimView(); cam.ClearYawLimit(); }
@@ -349,6 +363,7 @@ namespace Naval
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
             MortarAiming = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
             SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
+            SayWhoFires();
             AutoFire();   // after the aiming, so the crew leaves the gun you've just taken
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;

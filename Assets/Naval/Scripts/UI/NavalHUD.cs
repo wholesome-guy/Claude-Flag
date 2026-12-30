@@ -85,13 +85,13 @@ namespace Naval
             // The whirlpool and waterspout warnings were removed: the hazards read well enough on their own.
             if (!health.IsDead)
             {
-                // The ammunition just loaded: said up here with the warnings, in the stack under them.
-                string note = weapons && !AmmoWheel.IsOpen ? weapons.AmmoNote : "";   // the wheel has the middle of the screen
+                // The ammunition just loaded, or who has the gun (captain or crew): said up here with the warnings, in the stack under them.
+                string note = weapons && !AmmoWheel.IsOpen ? weapons.Note : "";   // the wheel has the middle of the screen
                 if (note.Length > 0)
                 {
                     string text = note.ToUpperInvariant();
                     float w = UIKit.TextWidth(text, 15, true) + 40f;
-                    float cy = UIKit.Banner(UIKit.Lane.Ammo, H * 0.2f, 40f) + 3f;
+                    float cy = UIKit.Banner(UIKit.Lane.Note, H * 0.2f, 40f) + 3f;
                     var r = new Rect(W * 0.5f - w * 0.5f, cy, w, 34f);
                     // Plain wine box with a brass edge: news, not danger, so no crimson.
                     UIKit.PlainPanel(r);

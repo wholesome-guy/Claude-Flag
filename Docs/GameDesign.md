@@ -235,7 +235,7 @@ Known gaps:
   Kraken Tooth, Iron Rivets), up to 3 worn, saved in PlayerPrefs. 1 per target beaten; escaping adds 1, plus
   1 per 40 cargo brought in. On escape each breaks with chance 1 - escaped/total captains. If every
   captain sinks, half (rounded up) are lost. Worn trinkets are never lost.
-- Aiming a crewed gun takes it over: the crew leaves that gun to you until you stop aiming, and keeps firing the others.
+- Aiming a crewed gun takes it over: the crew leaves that gun to you until you stop aiming, and keeps firing the others. A note says who has it: CAPTAIN FREE AIM, then CREW AUTO FIRE.
 - Upgrade cards include auto-fire crews and a Spotter (aim at a ship to mark it for the crews).
 - Floating damage numbers for damage dealt and taken.
 - Water effects: every hull throws spray off both sides of the bow, a sheet of water when the bow

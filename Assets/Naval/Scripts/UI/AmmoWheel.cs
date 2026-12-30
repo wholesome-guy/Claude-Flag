@@ -35,6 +35,8 @@ namespace Naval
         ShipWeapons weapons;
         Vector2 pointer;   // y down, like the UI
         int hovered = -1;
+        readonly List<float> swell = new();   // per slice: 0 at rest, 1 pointed at
+        float iconSize;
         float openedAt;
 
         // ---------- open, steer, close ----------
@@ -50,6 +52,17 @@ namespace Naval
             hovered = 0;
             for (int i = 0; i < slices.Count; i++)
                 if (slices[i].gun == gun && slices[i].ammo == w.LoadedAmmo(gun)) hovered = i;
+            // Every picture the same size: what fits the narrowest slice.
+            iconSize = 92f;
+            swell.Clear();
+            foreach (var s in slices)
+            {
+                swell.Add(0f);
+                iconSize = Mathf.Min(iconSize, 1.8f * IconAt * Mathf.Sin(Mathf.Min(s.half, 90f) * Mathf.Deg2Rad));
+                var (folder, id) = ShipWeapons.AmmoIcon(s.gun, s.ammo);
+                var art = TrinketIcons.Load(folder, id);
+                if (art != null) Ink(art);
+            }
             current = this;
         }
 
@@ -57,6 +70,9 @@ namespace Naval
         /// up into a pointer on a short leash: a flick the other way crosses the wheel at once.</summary>
         public void Steer(Vector2 delta)
         {
+            // With only one thing aboard there's nothing to pick out.
+            for (int i = 0; i < swell.Count; i++)
+                swell[i] = Mathf.MoveTowards(swell[i], i == hovered && slices.Count > 1 ? 1f : 0f, Time.unscaledDeltaTime / SwellTime);
             delta *= GameSettings.MouseScale;
             pointer = Vector2.ClampMagnitude(pointer + new Vector2(delta.x, -delta.y), Reach);
             if (pointer.magnitude < DeadZone) return;
@@ -140,7 +156,9 @@ namespace Naval
         // ---------- drawing ----------
 
         const float Outer = 290f, Inner = 116f, Hub = 100f;
-        const float IconAt = (Outer + Inner) * 0.5f;
+        const float IconAt = 208f;
+        /// <summary>How much the slice pointed at grows, and its picture on top of that, over this many seconds.</summary>
+        const float SliceSwell = 1.12f, IconSwell = 1.3f, SwellTime = 0.09f;
 
         /// <summary>Draw the wheel mid-screen if it's up (inside UIKit.Begin's matrix, W by H).</summary>
         public static void Draw(float W, float H) => current?.DrawSelf(new Vector2(W * 0.5f, H * 0.5f));
@@ -150,39 +168,12 @@ namespace Naval
             if (weapons == null || Event.current.type != EventType.Repaint) return;
             float a = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - openedAt) / FadeTime);
             float k = Mathf.Lerp(0.88f, 1f, a);
-            var old = GUI.matrix;
 
-            // See-through black, darker where there's a slice; the one pointed at glows yellow.
+            // See-through black, darker where there's a slice. The one pointed at glows yellow and swells out of the
+            // wheel, picture and all; it's drawn last so it lies over its neighbours.
             Ring(c, Outer * k, Wedge(180f), new Color(0f, 0f, 0f, 0.4f * a));
-            for (int i = 0; i < slices.Count; i++)
-            {
-                var s = slices[i];
-                var wedge = Wedge(s.half);
-                float grow = i == hovered && slices.Count > 1 ? 1.04f : 1f;
-                float r = Outer * k * grow;
-                UIKit.RotateAround(s.mid, c);
-                Ring(c, r, wedge, new Color(0f, 0f, 0f, 0.6f * a));
-                // With only one thing aboard there's nothing to pick out.
-                if (i == hovered && slices.Count > 1) Ring(c, r, wedge, UIKit.WithAlpha(UIKit.Gold, 0.35f * a));
-                GUI.matrix = old;
-            }
-
-            for (int i = 0; i < slices.Count; i++)
-            {
-                var s = slices[i];
-                float rad = s.mid * Mathf.Deg2Rad;
-                var dir = new Vector2(Mathf.Sin(rad), -Mathf.Cos(rad));
-                // As large as the slice has room for.
-                float size = Mathf.Min(124f, 2f * IconAt * Mathf.Sin(Mathf.Min(s.half, 90f) * Mathf.Deg2Rad) * 1.25f) * k * (i == hovered ? 1.15f : 1f);
-                Icon(c + dir * IconAt * k, size, s, i == hovered ? a : 0.9f * a);
-                // A green dot on the rim: what that weapon has loaded now.
-                if (weapons.LoadedAmmo(s.gun) == s.ammo)
-                {
-                    var p = c + dir * (Outer - 13f) * k;
-                    UIKit.Box(new Rect(p.x - 6f, p.y - 6f, 12f, 12f), new Color(0f, 0f, 0f, 0.6f * a), 6f);
-                    UIKit.Box(new Rect(p.x - 4f, p.y - 4f, 8f, 8f), UIKit.WithAlpha(UIKit.Green, a), 4f);
-                }
-            }
+            for (int i = 0; i < slices.Count; i++) if (i != hovered) DrawSlice(c, i, k, a);
+            if (hovered >= 0 && hovered < slices.Count) DrawSlice(c, hovered, k, a);
 
             // The hub: a yellow ring round the ammunition you'd get by letting go now.
             float h = Hub * k;
@@ -198,7 +189,7 @@ namespace Naval
             var pick = slices[hovered];
             bool loaded = weapons.LoadedAmmo(pick.gun) == pick.ammo;
             UIKit.Text(new Rect(c.x - h, c.y - 70f * k, h * 2f, 16f), ShipWeapons.GunName(pick.gun), 11, UIKit.WithAlpha(UIKit.Muted, a), true, TextAnchor.MiddleCenter);
-            Icon(new Vector2(c.x, c.y - 6f * k), 100f * k, pick, a);
+            Icon(new Vector2(c.x, c.y - 6f * k), 74f * k, pick, a);
             UIKit.Text(new Rect(c.x - h, c.y + 42f * k, h * 2f, 18f), ShipWeapons.AmmoName(pick.gun, pick.ammo), 14, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             if (loaded) UIKit.Text(new Rect(c.x - h, c.y + 60f * k, h * 2f, 14f), "LOADED", 10, UIKit.WithAlpha(UIKit.Green, a), true, TextAnchor.MiddleCenter);
         }
@@ -206,12 +197,71 @@ namespace Naval
         static void Ring(Vector2 c, float r, Texture2D tex, Color color) =>
             GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2f, r * 2f), tex, ScaleMode.StretchToFill, true, 0f, color, 0f, 0f);
 
+        void DrawSlice(Vector2 c, int i, float k, float a)
+        {
+            var s = slices[i];
+            float up = Mathf.SmoothStep(0f, 1f, swell[i]);
+            float r = Outer * k * Mathf.Lerp(1f, SliceSwell, up);
+            var wedge = Wedge(s.half);
+            var old = GUI.matrix;
+            UIKit.RotateAround(s.mid, c);
+            Ring(c, r, wedge, new Color(0f, 0f, 0f, 0.6f * a));
+            if (up > 0f) Ring(c, r, wedge, UIKit.WithAlpha(UIKit.Gold, 0.35f * up * a));
+            GUI.matrix = old;
+
+            float rad = s.mid * Mathf.Deg2Rad;
+            var dir = new Vector2(Mathf.Sin(rad), -Mathf.Cos(rad));
+            Icon(c + dir * (IconAt / Outer * r), iconSize * k * Mathf.Lerp(1f, IconSwell, up), s, Mathf.Lerp(0.9f, 1f, up) * a);
+            // A green dot on the rim: what that weapon has loaded now.
+            if (weapons.LoadedAmmo(s.gun) == s.ammo)
+            {
+                var p = c + dir * (r - 13f * k);
+                UIKit.Box(new Rect(p.x - 6f, p.y - 6f, 12f, 12f), new Color(0f, 0f, 0f, 0.6f * a), 6f);
+                UIKit.Box(new Rect(p.x - 4f, p.y - 4f, 8f, 8f), UIKit.WithAlpha(UIKit.Green, a), 4f);
+            }
+        }
+
+        /// <summary>The ammunition's picture centred on <paramref name="at"/>, <paramref name="size"/> across as the eye
+        /// sees it: the empty space round the art differs from card to card, so it goes by what's painted.</summary>
         static void Icon(Vector2 at, float size, in Slice s, float alpha)
         {
             var (folder, id) = ShipWeapons.AmmoIcon(s.gun, s.ammo);
             var art = TrinketIcons.Load(folder, id);
             if (art == null) return;
-            GUI.DrawTexture(new Rect(at.x - size * 0.5f, at.y - size * 0.5f, size, size), art, ScaleMode.ScaleToFit, true, 0f, new Color(1f, 1f, 1f, alpha), 0f, 0f);
+            var ink = Ink(art);
+            float side = size / Mathf.Sqrt(ink.width * ink.height);
+            GUI.DrawTexture(new Rect(at.x - ink.center.x * side, at.y - ink.center.y * side, side, side), art, ScaleMode.StretchToFill, true, 0f, new Color(1f, 1f, 1f, alpha), 0f, 0f);
+        }
+
+        static readonly Dictionary<Texture2D, Rect> inks = new();
+
+        /// <summary>The part of a picture that's painted (0..1, y down). The icons aren't readable from script, so a
+        /// small copy is drawn and read back, once each (from Open, not in the middle of drawing the HUD).</summary>
+        static Rect Ink(Texture2D art)
+        {
+            if (inks.TryGetValue(art, out var ink)) return ink;
+            const int n = 128;
+            var rt = RenderTexture.GetTemporary(n, n, 0, RenderTextureFormat.ARGB32);
+            var was = RenderTexture.active;
+            Graphics.Blit(art, rt);
+            RenderTexture.active = rt;
+            var copy = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(0, 0, n, n), 0, 0);
+            RenderTexture.active = was;
+            RenderTexture.ReleaseTemporary(rt);
+            var px = copy.GetPixels32();
+            Object.Destroy(copy);
+            int x0 = n, x1 = -1, y0 = n, y1 = -1;
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    if (px[y * n + x].a < 90) continue;
+                    x0 = Mathf.Min(x0, x); x1 = Mathf.Max(x1, x);
+                    y0 = Mathf.Min(y0, y); y1 = Mathf.Max(y1, y);
+                }
+            ink = x1 < 0 ? new Rect(0f, 0f, 1f, 1f) : new Rect(x0 / (float)n, (n - 1 - y1) / (float)n, (x1 - x0 + 1) / (float)n, (y1 - y0 + 1) / (float)n);
+            inks[art] = ink;
+            return ink;
         }
 
         // One white wedge per slice width, pointing up and turned into place. Few widths ever come up in a run.
