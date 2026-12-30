@@ -10,16 +10,39 @@ namespace Naval.EditorTools
     /// The itch.io web build: solo only (the Crew tab and voice chat are left out under UNITY_WEBGL).
     /// Gzip with the decompression fallback, because itch.io doesn't send the Content-Encoding headers
     /// Unity's compressed files need; the loader then unpacks them in the browser.
-    /// Batch mode: Unity.exe -batchmode -quit -projectPath . -executeMethod Naval.EditorTools.WebBuild.Build
+    /// Batch mode: Unity.exe -batchmode -quit -projectPath . -buildTarget WebGL -executeMethod Naval.EditorTools.WebBuild.Build
     /// </summary>
     public static class WebBuild
     {
         const string OutDir = "Builds/Web";
         const string ZipPath = "Builds/Jackdaw-Web.zip";
 
+        const string PendingKey = "Naval.WebBuild.Pending";
+
         [MenuItem("Naval/Build/Web (itch.io)")]
         public static void Build()
         {
+            // URP strips shader variants for the editor's ACTIVE target, not the one being built. Built from the
+            // Windows target it keeps only the PC asset's variants, and every ship is invisible on the web.
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            {
+                if (Application.isBatchMode)
+                {
+                    Debug.LogError("[WebBuild] Failed: start batch mode with -buildTarget WebGL");
+                    EditorApplication.Exit(1);
+                    return;
+                }
+                SessionState.SetBool(PendingKey, true);
+                if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+                {
+                    SessionState.EraseBool(PendingKey);
+                    Debug.LogError("[WebBuild] Failed: could not switch the editor to the Web target");
+                    return;
+                }
+                ResumeAfterSwitch();
+                return;
+            }
+
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
@@ -53,6 +76,25 @@ namespace Naval.EditorTools
             if (File.Exists(ZipPath)) File.Delete(ZipPath);
             ZipFile.CreateFromDirectory(OutDir, ZipPath, System.IO.Compression.CompressionLevel.Optimal, false);
             Debug.Log($"[WebBuild] Zipped to {Path.GetFullPath(ZipPath)} ({new FileInfo(ZipPath).Length / (1024f * 1024f):0.0} MB)");
+        }
+
+        /// <summary>Switching target recompiles the scripts, so the build carries on once that has settled.</summary>
+        [InitializeOnLoadMethod]
+        static void ResumeAfterSwitch()
+        {
+            if (!SessionState.GetBool(PendingKey, false)) return;
+            EditorApplication.update -= BuildWhenReady;
+            EditorApplication.update += BuildWhenReady;
+        }
+
+        static void BuildWhenReady()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            EditorApplication.update -= BuildWhenReady;
+            if (!SessionState.GetBool(PendingKey, false)) return;
+            SessionState.EraseBool(PendingKey);
+            if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL) Build();
+            else Debug.LogError("[WebBuild] Failed: the editor is not on the Web target");
         }
 
         /// <summary>

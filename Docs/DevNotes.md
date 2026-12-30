@@ -158,6 +158,10 @@ What went wrong: my first red kraken shot filmed its back, which looked like a s
 
 After you watched it, two changes. The big flat moon behind the kraken looked wrong, so the night art and the trailer's last frame now have a smaller moon, high on the right, painted by script with craters, dark seas and round shading. And the staged ghost ships from the first trailer are back at 0:28 in place of the clip from your run, because you liked them more.
 
+### 30 Dec, afternoon: the web build with the red kraken, and Patch 31
+
+You asked for the web build again with the red kraken, and a Windows patch to match. My first web build reported success with 0 errors, and every ship was invisible: only its shadow showed on the water. I found that by playing it in a browser, not from the log. Unity's render pipeline throws away the shader versions it thinks a build won't need, and it decides that from the platform the editor is *set* to, not the one being built. The editor was set to Windows, so it kept the PC versions and removed the web ones. The night build had worked only because I had started Unity on the web platform. The build menu now switches the platform first and waits for the scripts to recompile, so it can't happen again. In the rebuilt version I used the Playground to sail into a kraken: it's red, it grabs the ship, and there are no errors. The Windows patch was built with the right platform set, and I checked its title screen as well as its log.
+
 ### 30 Dec, afternoon: the ammunition wheel (branch `ammo-wheel`)
 
 A playtester found switching ammo clunky: you had to aim a gun before R would change it. You asked for a wheel on hold-R, with a fixed place for each weapon and your card icons, on its own branch. Hold R, point, let go. You chose to show every weapon aboard, even with one kind of ammo.
