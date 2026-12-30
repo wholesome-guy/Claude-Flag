@@ -111,26 +111,28 @@ namespace Naval
         // ---------- the model ----------
 
         const string DetailName = "Kraken Detail";
+        /// <summary>The kraken's red, shared with the arms Kraken's Pact calls up.</summary>
+        public static readonly Color SkinRed = new(0.66f, 0.075f, 0.065f);
 
         /// <summary>
-        /// A dark, armoured deep-sea horror: a teal-black hood plated with overlapping scutes and bristling with
-        /// spines, a crown of spikes at its tip, a heavy V of brow over clusters of burning orange eyes, a hooked
-        /// bone beak with fangs and a beard of small face tentacles, faint blue light running in streaks over its
+        /// A blood-red, armoured deep-sea horror (red so it stands out from the sea and the dark hulls): a crimson hood plated with overlapping scutes and bristling with
+        /// spines, a crown of spikes at its tip, a heavy V of brow over clusters of burning yellow eyes, a hooked
+        /// bone beak with fangs and a beard of small face tentacles, faint ember light running in streaks over its
         /// skin, and thick arms with rows of suckers and spines. The hood's details are merged into one mesh on
         /// the head; each arm segment carries its own (turned along the arm in LateUpdate).
         /// </summary>
         void BuildKraken()
         {
-            skin = ShipMaterials.Lit(new Color(0.05f, 0.15f, 0.18f), 0.55f);
-            belly = ShipMaterials.Lit(new Color(0.11f, 0.23f, 0.25f), 0.4f);
-            sucker = ShipMaterials.Lit(new Color(0.36f, 0.46f, 0.47f), 0.35f);
-            armour = ShipMaterials.Lit(new Color(0.075f, 0.19f, 0.22f), 0.6f);
-            bone = ShipMaterials.Lit(new Color(0.2f, 0.29f, 0.3f), 0.3f);
-            glow = ShipMaterials.Emissive(new Color(0.12f, 0.55f, 1f), 2.2f);
-            dark = ShipMaterials.Lit(new Color(0.02f, 0.03f, 0.03f), 0.7f);
-            var eyeGlow = ShipMaterials.Emissive(new Color(1f, 0.16f, 0.02f), 2.4f);
-            var beak = ShipMaterials.Lit(new Color(0.6f, 0.56f, 0.46f), 0.5f);
-            var face = ShipMaterials.Lit(new Color(0.2f, 0.19f, 0.29f), 0.45f);
+            skin = ShipMaterials.Lit(SkinRed, 0.55f);
+            belly = ShipMaterials.Lit(new Color(0.86f, 0.4f, 0.29f), 0.4f);
+            sucker = ShipMaterials.Lit(new Color(0.96f, 0.76f, 0.62f), 0.35f);
+            armour = ShipMaterials.Lit(new Color(0.42f, 0.045f, 0.06f), 0.6f);
+            bone = ShipMaterials.Lit(new Color(0.9f, 0.78f, 0.6f), 0.3f);
+            glow = ShipMaterials.Emissive(new Color(1f, 0.5f, 0.12f), 1.6f);
+            dark = ShipMaterials.Lit(new Color(0.05f, 0.015f, 0.02f), 0.7f);
+            var eyeGlow = ShipMaterials.Emissive(new Color(1f, 0.72f, 0.1f), 2.6f);
+            var beak = ShipMaterials.Lit(new Color(0.2f, 0.15f, 0.14f), 0.6f);
+            var face = ShipMaterials.Lit(new Color(0.74f, 0.17f, 0.14f), 0.45f);
 
             rig = new GameObject("Kraken").transform;
             head = BossEvents.Empty(rig, "Head", Vector3.zero);
@@ -207,7 +209,7 @@ namespace Naval
                     var p = Hood(t, Mirror(i % 2 == 0 ? 8f : 335f, s), -0.2f, out var n, out var ax);
                     k.Cone(bone, p, p + n * (3.4f - i * 0.4f) + ax * 2.2f, 0.65f - i * 0.06f);
                 }
-            // Faint blue light in broken streaks over the skin.
+            // Faint ember light in broken streaks over the skin.
             for (int i = 0; i < 16; i++)
             {
                 float t0 = Rr(0.5f, 4.6f), deg = Rr(150f, 390f);
@@ -302,7 +304,7 @@ namespace Naval
                         if (hero) k.Tube(dark, new[] { p + n * r * 0.16f, p + n * r * 0.23f }, rs * 0.38f, rs * 0.38f, 5);
                     }
                 }
-            // A broken streak of blue light along the top, another down the outer flank.
+            // A broken streak of ember light along the top, another down the outer flank.
             if (seg < count - 1)
             {
                 float x = (seg % 2 == 0 ? 0.2f : -0.25f) * r;

@@ -464,7 +464,7 @@ namespace Naval
                 Vector3 r = target ? target.transform.right : Vector3.right;
                 side = Random.value < 0.5f ? r : -r;
                 root = pos + side * 9f; root.y = OceanWaves.SeaLevel - 2f;
-                if (skin == null) skin = ShipMaterials.Lit(new Color(0.07f, 0.2f, 0.24f), 0.55f);
+                if (skin == null) skin = ShipMaterials.Lit(KrakenBoss.SkinRed, 0.55f);
                 var go = new GameObject("Kraken Arm");
                 rig = go.transform;
                 mf = go.AddComponent<MeshFilter>();
