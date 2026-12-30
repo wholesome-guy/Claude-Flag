@@ -99,7 +99,8 @@ namespace Naval
                 }
             }
 
-            if (!menu) AmmoWheel.Draw(W, H);
+            // On a voyage RunHUD draws the ammunition wheel, over its own markers.
+            if (run == null && !menu) AmmoWheel.Draw(W, H);
 
             if (health.IsDead && ShipCamera.Spectating == null)
             {

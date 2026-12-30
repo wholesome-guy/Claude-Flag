@@ -332,6 +332,8 @@ namespace Naval
             DrawXpPops();
             if (me != null) gauge.DrawOverlay();
             if (me != null) DrawSpectate(W, H);
+            // Over everything on the HUD (the target marker used to cover it), under the cards and the Esc menu.
+            if (!GameUI.Blocking) AmmoWheel.Draw(W, H);
 
             var up = UpgradeDirector.Instance;
             if (up != null && up.Choosing) DrawCards(up, size);

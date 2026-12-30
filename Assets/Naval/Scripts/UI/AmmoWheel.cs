@@ -7,7 +7,7 @@ namespace Naval
     /// The ammunition wheel: hold R, point the mouse, let go. Every weapon the ship carries has its own place
     /// (chase guns on top, mortar right, barrels at the bottom, swivels left) and one slice per kind of ammunition,
     /// so any gun can be switched without aiming it first. Weapons and ammunition you don't have aren't drawn.
-    /// ShipWeapons opens, steers and closes it; NavalHUD draws it. Solo, the sea slows while it's open (UpgradeDirector).
+    /// ShipWeapons opens, steers and closes it; RunHUD draws it. Solo, the sea slows while it's open (UpgradeDirector).
     /// </summary>
     public class AmmoWheel
     {

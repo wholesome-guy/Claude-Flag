@@ -17,7 +17,9 @@ namespace Naval
             HeavySplash, DeepImpact,
             FlyLaunch, DiveSubmerge, CreatureRoar, CreatureSurface, GhostMoan, TurtleGroan,
             /// <summary>Summon cues: a blown horn (Leviathan), a whale's moan, an eldritch horn (kraken), ghostly whispers.</summary>
-            WarHorn, WhaleMoan, EldritchHorn, GhostWhispers }
+            WarHorn, WhaleMoan, EldritchHorn, GhostWhispers,
+            /// <summary>Other ammunition loaded from the wheel (Resources/Audio/Sfx/AmmoSwitch).</summary>
+            AmmoSwitch }
 
         /// <summary>Looping sounds that things hold on to (fire on a burning ship, water along the hull).</summary>
         public enum Loop { Fire, Wash }
@@ -30,7 +32,7 @@ namespace Naval
         }
 
         /// <summary>Kinds heard the same wherever the camera is (interface and big events).</summary>
-        static bool Flat(Kind k) => k is Kind.WarHorn or Kind.WhaleMoan or Kind.EldritchHorn or Kind.GhostWhispers or Kind.DeepImpact or Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.Fanfare or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill;
+        static bool Flat(Kind k) => k is Kind.WarHorn or Kind.WhaleMoan or Kind.EldritchHorn or Kind.GhostWhispers or Kind.DeepImpact or Kind.Thunder or Kind.Gust or Kind.LevelUp or Kind.Fanfare or Kind.CardPick or Kind.CardFly or Kind.WaveRoar or Kind.SailFill or Kind.AmmoSwitch;
 
         static readonly Dictionary<Kind, AudioClip[]> clips = new();
         const int Rate = 44100;

@@ -198,7 +198,7 @@ namespace Naval
         void SayMode(string gun, string mode)
         {
             Say($"{gun}: {mode}");
-            Sfx.Play(Sfx.Kind.Wood, transform.position, 0.5f, 1.4f);
+            Sfx.Play(Sfx.Kind.AmmoSwitch, transform.position, 0.9f, 1f);
         }
 
         [Header("Auto-fire crews (upgrade cards)")]

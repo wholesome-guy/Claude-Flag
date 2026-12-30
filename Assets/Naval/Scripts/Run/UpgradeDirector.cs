@@ -410,7 +410,8 @@ namespace Naval
         void SetScale(float scale)
         {
             slowed = scale < 0.999f;
-            if (Mathf.Abs(scale - appliedScale) < 0.005f) return;
+            // Steps too small to see are skipped, but never the last one back to normal: the sea would stay a touch slow.
+            if (scale == appliedScale || (Mathf.Abs(scale - appliedScale) < 0.005f && scale != NormalScale)) return;
             appliedScale = scale;
             ApplyTimeScale(scale);
         }
