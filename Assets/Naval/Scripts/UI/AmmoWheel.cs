@@ -32,6 +32,7 @@ namespace Naval
         const float FadeTime = 0.1f;
 
         readonly List<Slice> slices = new();
+        readonly List<(float mid, float half)> gaps = new();
         ShipWeapons weapons;
         Vector2 pointer;   // y down, like the UI
         int hovered = -1;
@@ -135,6 +136,15 @@ namespace Naval
                     n++;
                 }
             }
+
+            // What's left of the ring: from each slice's end to the nearest start after it.
+            gaps.Clear();
+            foreach (var s in slices)
+            {
+                float end = s.mid + s.half, room = 360f;
+                foreach (var o in slices) room = Mathf.Min(room, Mathf.Repeat(o.mid - o.half - end + 0.05f, 360f) - 0.05f);
+                if (room > 0.5f) gaps.Add((end + room * 0.5f, room * 0.5f));
+            }
         }
 
         /// <summary>Degrees gun <paramref name="g"/> gets on one side, up to its border with the next gun that way.
@@ -169,9 +179,10 @@ namespace Naval
             float a = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - openedAt) / FadeTime);
             float k = Mathf.Lerp(0.88f, 1f, a);
 
-            // See-through black, darker where there's a slice. The one pointed at glows yellow and swells out of the
-            // wheel, picture and all; it's drawn last so it lies over its neighbours.
-            Ring(c, Outer * k, Wedge(180f), new Color(0f, 0f, 0f, 0.4f * a));
+            // See-through black slices, fainter where a missing weapon leaves room. The one pointed at turns yellow and
+            // swells out of the wheel, picture and all; it's drawn last so it lies over its neighbours. Nothing is drawn
+            // behind the slices: a black one left under the yellow showed round its edges.
+            foreach (var (mid, half) in gaps) Turned(c, Outer * k, mid, half, new Color(0f, 0f, 0f, 0.4f * a));
             for (int i = 0; i < slices.Count; i++) if (i != hovered) DrawSlice(c, i, k, a);
             if (hovered >= 0 && hovered < slices.Count) DrawSlice(c, hovered, k, a);
 
@@ -194,20 +205,23 @@ namespace Naval
             if (loaded) UIKit.Text(new Rect(c.x - h, c.y + 60f * k, h * 2f, 14f), "LOADED", 10, UIKit.WithAlpha(UIKit.Green, a), true, TextAnchor.MiddleCenter);
         }
 
-        static void Ring(Vector2 c, float r, Texture2D tex, Color color) =>
-            GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2f, r * 2f), tex, ScaleMode.StretchToFill, true, 0f, color, 0f, 0f);
+        /// <summary>One piece of the ring, turned to <paramref name="mid"/>.</summary>
+        static void Turned(Vector2 c, float r, float mid, float half, Color color)
+        {
+            var old = GUI.matrix;
+            UIKit.RotateAround(mid, c);
+            GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2f, r * 2f), Wedge(half), ScaleMode.StretchToFill, true, 0f, color, 0f, 0f);
+            GUI.matrix = old;
+        }
 
         void DrawSlice(Vector2 c, int i, float k, float a)
         {
             var s = slices[i];
             float up = Mathf.SmoothStep(0f, 1f, swell[i]);
             float r = Outer * k * Mathf.Lerp(1f, SliceSwell, up);
-            var wedge = Wedge(s.half);
-            var old = GUI.matrix;
-            UIKit.RotateAround(s.mid, c);
-            Ring(c, r, wedge, new Color(0f, 0f, 0f, 0.6f * a));
-            if (up > 0f) Ring(c, r, wedge, UIKit.WithAlpha(UIKit.Gold, 0.35f * up * a));
-            GUI.matrix = old;
+            var tint = Color.Lerp(new Color(0f, 0f, 0f, 0.75f), UIKit.WithAlpha(UIKit.Gold, 0.7f), up);
+            tint.a *= a;
+            Turned(c, r, s.mid, s.half, tint);
 
             float rad = s.mid * Mathf.Deg2Rad;
             var dir = new Vector2(Mathf.Sin(rad), -Mathf.Cos(rad));

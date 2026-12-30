@@ -168,17 +168,30 @@ namespace Naval
 
         void Say(string text) { note = text; noteUntil = Time.unscaledTime + 1.5f; }
 
-        bool tookGun;
+        string tookGun;   // the crewed gun you're aiming, or null
 
-        /// <summary>Say so when you take a gun from the crew by aiming it, and when you give it back.</summary>
+        /// <summary>Say so, by name, when you take a gun from the crew by aiming it and when you give it back.</summary>
         void SayWhoFires()
         {
             if (Submerged) return;
-            bool mine = Tutorial.Allows(Tutorial.Control.CrewGuns)
-                && (MortarAiming ? autoMortar : SwivelAiming ? autoSwivel : Aiming && (Zone == AimZone.Front ? autoChase : Zone != AimZone.Rear && autoBroadside));
-            if (mine == tookGun) return;
-            tookGun = mine;
-            Say(mine ? "CAPTAIN FREE AIM" : "CREW AUTO FIRE");
+            string gun = Tutorial.Allows(Tutorial.Control.CrewGuns) ? CrewedGunAimed() : null;
+            if (gun == tookGun) return;
+            Say(gun != null ? gun + ": CAPTAIN FREE AIM" : tookGun + ": CREW AUTO FIRE");
+            tookGun = gun;
+        }
+
+        string CrewedGunAimed()
+        {
+            if (MortarAiming) return autoMortar ? GunName(AmmoGun.Mortar) : null;
+            if (SwivelAiming) return autoSwivel ? GunName(AmmoGun.Swivel) : null;
+            if (!Aiming) return null;
+            return Zone switch
+            {
+                AimZone.Front => autoChase ? GunName(AmmoGun.Chase) : null,
+                AimZone.Left => autoBroadside ? "LEFT BROADSIDE" : null,
+                AimZone.Right => autoBroadside ? "RIGHT BROADSIDE" : null,
+                _ => null,   // the barrels have no crew
+            };
         }
 
         /// <summary>The ammunition just chosen, in the note box at the top.</summary>
@@ -342,7 +355,8 @@ namespace Naval
             if (mouse == null || kb == null || cam == null || health.IsDead || GameUI.Blocking)
             {
                 CloseWheel(false);
-                Aiming = MortarAiming = SwivelAiming = tookGun = false;
+                Aiming = MortarAiming = SwivelAiming = false;
+                tookGun = null;
                 SwivelTarget = null;
                 SwivelInRange = false;
                 if (cam) { cam.aiming = false; cam.spyglass = false; cam.ClearAimView(); cam.ClearYawLimit(); }
