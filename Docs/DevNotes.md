@@ -177,3 +177,5 @@ You spotted that the selected slice still had a black one behind it. There were 
 The target marker used to draw over the wheel, so the wheel now draws last on the HUD, under the cards and the pause menu. Switching ammo plays the sound you supplied; I made the game's copy about five times louder, because the original peaked at 17% and the guns would have buried it. Testing this turned up a small bug of mine: after the wheel closed, the game could stay at 99.5% speed. It now always returns to exactly full speed (20 out of 20 tries).
 
 You didn't like how the supplied sound worked in the game, so it's out again. The wood knock you hear while choosing was pitched badly by me: a fixed 1.9 times normal speed. Choosing and loading now share the same knock at its natural pitch, varying by only 5% either way.
+
+You then asked for both final builds, to stand until the co-op feedback comes in, and for the branch to be merged. Patch 33 and a new web build both have the wheel, and I opened the wheel in a browser to be sure. Real two-player co-op with the wheel is still untested.
