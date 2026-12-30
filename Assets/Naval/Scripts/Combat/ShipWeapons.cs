@@ -10,7 +10,8 @@ namespace Naval
     ///   look left/right -> broadside on that side, look forward -> chase cannons.
     /// Hold RMB to aim (shows white trajectory arcs); the battery locks until RMB is released. LMB always fires.
     /// Hold Q to aim the mortar through a spyglass or hold F to aim the swivel gun; LMB fires them while held.
-    /// Look astern and LMB drops a barrel over the transom; R picks the kind of barrel.
+    /// Look astern and LMB drops a barrel over the transom.
+    /// Hold R for the ammunition wheel (<see cref="AmmoWheel"/>): point at a kind for any weapon and let go.
     /// The ram is a passive bow attachment (see ShipController).
     /// </summary>
     [RequireComponent(typeof(ShipBuilder), typeof(ShipController), typeof(Health))]
@@ -61,28 +62,104 @@ namespace Naval
         float nextHarpoon;
         public float HarpoonReady01 => Ready01(nextHarpoon, harpoonReload);
 
-        // ---------- weapon modes (R while that weapon is aimed) ----------
-        // A card that adds a harpoon, rockets or shrapnel shells adds a second mode to that gun rather than replacing
-        // the plain one. A new mode starts switched on, so the card is felt at once.
+        // ---------- ammunition (hold R: the AmmoWheel) ----------
+        // A card that adds a harpoon, rockets or shrapnel shells adds a second kind to that gun rather than replacing
+        // the plain one. A new kind starts loaded, so the card is felt at once.
         public bool harpoonMode = true, rocketMode = true, clusterMode = true;
         public bool HarpoonOn => harpoon && harpoonMode;
         public bool RocketsOn => rockets && rocketMode;
         public bool ClusterOn => clusterMortar && clusterMode;
-        public string ChaseModeName => HarpoonOn ? "HARPOON" : "ROUND SHOT";
-        public string SwivelModeName => RocketsOn ? "ROCKETS" : "SWIVEL SHOT";
-        public string MortarModeName => ClusterOn ? "SHRAPNEL SHELLS" : "SHELLS";
 
-        /// <summary>R: switch the aimed weapon's mode if it has two; otherwise the next kind of barrel, as before.</summary>
-        void SwitchMode()
+        /// <summary>The weapons with ammunition to choose, clockwise from the top of the wheel.</summary>
+        public enum AmmoGun { Chase, Mortar, Barrel, Swivel }
+
+        // Above AmmoNames, which reads it: static fields are filled in from the top.
+        public static readonly string[] BarrelNames = { "FIRE", "FRAGMENT", "OIL", "FIRE SHIP", "SMOKE" };
+        static readonly string[] GunNames = { "CHASE GUNS", "MORTAR", "BARRELS", "SWIVELS" };
+        static readonly string[][] AmmoNames =
         {
-            // The gun you're aiming, whether you or the crew is firing it (the crew fires whatever is chosen).
-            if (wantMortar && clusterMortar) { clusterMode = !clusterMode; SayMode("Mortar", MortarModeName); return; }
-            if (wantSwivel && rockets) { rocketMode = !rocketMode; SayMode("Swivels", SwivelModeName); return; }
-            if (wantChase && harpoon) { harpoonMode = !harpoonMode; SayMode("Chase guns", ChaseModeName); return; }
-            int was = BarrelChoice;
-            CycleBarrel();
-            if (BarrelChoice != was) SayMode("Barrels", BarrelNames[BarrelChoice]);
+            new[] { "ROUND SHOT", "HARPOON" }, new[] { "SHELLS", "SHRAPNEL SHELLS" }, BarrelNames, new[] { "SWIVEL SHOT", "ROCKETS" },
+        };
+        // The upgrade cards' pictures. The fire barrel comes with the ship, so it has no card: the HUD's barrel stands in.
+        static readonly (string folder, string id)[][] AmmoIcons =
+        {
+            new[] { ("CardIcons", "chase"), ("CardIcons", "harpoon") },
+            new[] { ("CardIcons", "mortar"), ("CardIcons", "shrapnel") },
+            new[] { ("GunIcons", "barrel"), ("CardIcons", "fragkegs"), ("CardIcons", "oilcasks"), ("CardIcons", "fireship"), ("CardIcons", "smokepots") },
+            new[] { ("CardIcons", "swivel"), ("CardIcons", "rockets") },
+        };
+        public static string GunName(AmmoGun g) => GunNames[(int)g];
+        public static string AmmoName(AmmoGun g, int ammo) => AmmoNames[(int)g][ammo];
+        public static (string folder, string id) AmmoIcon(AmmoGun g, int ammo) => AmmoIcons[(int)g][ammo];
+        /// <summary>How many kinds this weapon could ever have.</summary>
+        public static int AmmoKinds(AmmoGun g) => AmmoNames[(int)g].Length;
+
+        /// <summary>Is the weapon aboard, and do we carry this kind for it? (0 is its plain shot.)</summary>
+        public bool HasAmmo(AmmoGun g, int ammo) => g switch
+        {
+            AmmoGun.Chase => builder.ChaseCannons.Count > 0 && (ammo == 0 || harpoon),
+            AmmoGun.Mortar => builder.Mortar != null && (ammo == 0 || clusterMortar),
+            AmmoGun.Swivel => builder.Swivels.Count > 0 && (ammo == 0 || rockets),
+            _ => HasBarrelRack && Carries(ammo),
+        };
+
+        /// <summary>Kinds aboard for this weapon now; 0 if we don't have the weapon.</summary>
+        public int AmmoCount(AmmoGun g)
+        {
+            int n = 0;
+            for (int i = 0; i < AmmoKinds(g); i++) if (HasAmmo(g, i)) n++;
+            return n;
         }
+
+        public int LoadedAmmo(AmmoGun g) => g switch
+        {
+            AmmoGun.Chase => HarpoonOn ? 1 : 0,
+            AmmoGun.Mortar => ClusterOn ? 1 : 0,
+            AmmoGun.Swivel => RocketsOn ? 1 : 0,
+            _ => BarrelChoice,
+        };
+
+        /// <summary>Load this kind (the crew fires whatever is loaded, too).</summary>
+        public void LoadAmmo(AmmoGun g, int ammo)
+        {
+            if (!HasAmmo(g, ammo) || LoadedAmmo(g) == ammo) return;
+            switch (g)
+            {
+                case AmmoGun.Chase: harpoonMode = ammo == 1; break;
+                case AmmoGun.Mortar: clusterMode = ammo == 1; break;
+                case AmmoGun.Swivel: rocketMode = ammo == 1; break;
+                default: BarrelChoice = ammo; break;
+            }
+            SayMode(GunName(g), AmmoName(g, ammo));
+        }
+
+        readonly AmmoWheel wheel = new();
+        bool wheelUp;
+
+        /// <summary>R held: the wheel is up and the mouse points at it. Let go: load what it points at.</summary>
+        void UpdateWheel(Keyboard kb, Mouse mouse)
+        {
+            if (!wheelUp)
+            {
+                if (!kb.rKey.wasPressedThisFrame || !Tutorial.Allows(Tutorial.Control.Other)) return;
+                if (!Carries(BarrelChoice)) NextBarrel();
+                // It starts on the gun you're aiming, even if the crew has it.
+                wheel.Open(this, wantMortar ? AmmoGun.Mortar : wantSwivel ? AmmoGun.Swivel : wantChase ? AmmoGun.Chase : AmmoGun.Barrel);
+                wheelUp = AmmoWheel.IsOpen;
+                return;
+            }
+            wheel.Steer(mouse.delta.ReadValue());
+            if (!kb.rKey.isPressed) CloseWheel(true);
+        }
+
+        void CloseWheel(bool take)
+        {
+            if (!wheelUp) return;
+            wheelUp = false;
+            wheel.Close(take);
+        }
+
+        void OnDisable() => CloseWheel(false);
 
         bool wantMortar, wantSwivel, wantChase;
         float modeNoteUntil = -1f;
@@ -140,7 +217,6 @@ namespace Naval
         public int BarrelChoice { get; private set; }
         public float BarrelReady01 => Ready01(nextBarrel, barrelReload);
         public bool HasBarrelRack => hasBarrels && builder != null && builder.BarrelDrop != null;
-        public static readonly string[] BarrelNames = { "FIRE", "FRAGMENT", "OIL", "FIRE SHIP", "SMOKE" };
         public const int BarrelKindCount = 5;
 
         public AimZone Zone { get; private set; }
@@ -249,6 +325,7 @@ namespace Naval
 
             if (mouse == null || kb == null || cam == null || health.IsDead || GameUI.Blocking)
             {
+                CloseWheel(false);
                 Aiming = MortarAiming = SwivelAiming = false;
                 SwivelTarget = null;
                 SwivelInRange = false;
@@ -268,7 +345,7 @@ namespace Naval
             Aiming = wantAim && HasBattery(Zone);
             // A gun the crew mans is theirs while they have something to shoot at: you can't aim it then
             // (playtest 12). With nothing in their range, you can aim it as usual.
-            // What you're trying to aim, even if the crew has it: R switches that gun's ammunition either way.
+            // What you're trying to aim, even if the crew has it: the ammunition wheel opens on that gun either way.
             wantChase = Aiming && Zone == AimZone.Front;
             if (Aiming && CrewBusy(Zone)) { Aiming = false; SayCrew(Zone); }
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
@@ -291,9 +368,9 @@ namespace Naval
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 cam.spyglassFov = Mathf.Lerp(36f, 11f, Mathf.InverseLerp(mortarMinRange, mortarMaxRange, d));
             }
-            if (kb.rKey.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Other)) SwitchMode();
+            UpdateWheel(kb, mouse);
             UpdateAimView();
-            bool fire = canFire && mouse.leftButton.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Fire);
+            bool fire = canFire && !wheelUp && mouse.leftButton.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Fire);
 
             if (fire && MortarAiming)
             {
@@ -384,8 +461,8 @@ namespace Naval
 
         bool Carries(int choice) => (barrelKinds & (1 << choice)) != 0;
 
-        /// <summary>R: the next kind of barrel you carry.</summary>
-        void CycleBarrel()
+        /// <summary>The next kind of barrel you carry, for when the chosen one is gone.</summary>
+        void NextBarrel()
         {
             for (int i = 1; i <= BarrelKindCount; i++)
             {
@@ -396,7 +473,7 @@ namespace Naval
 
         IEnumerator DropBarrels()
         {
-            if (!Carries(BarrelChoice)) CycleBarrel();
+            if (!Carries(BarrelChoice)) NextBarrel();
             var kind = (Projectile.Kind)((int)Projectile.Kind.BarrelFire + BarrelChoice);
             for (int i = 0; i < Mathf.Max(1, barrelsPerDrop); i++)
             {

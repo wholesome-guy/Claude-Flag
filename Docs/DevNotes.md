@@ -157,3 +157,9 @@ The trailer now has four clips from your own runs: the whale coming down on the 
 What went wrong: my first red kraken shot filmed its back, which looked like a strawberry. A monster roar I added turned out to build for three seconds, so it swelled up in the middle of the Great War; I found that by measuring the loudness, not by hearing it. The itch GIFs first lost their colours (the serpent went blue and the epic cards grey) until I gave bright details a bigger share of the palette. I still can't hear the mix, and there is still no real co-op footage.
 
 After you watched it, two changes. The big flat moon behind the kraken looked wrong, so the night art and the trailer's last frame now have a smaller moon, high on the right, painted by script with craters, dark seas and round shading. And the staged ghost ships from the first trailer are back at 0:28 in place of the clip from your run, because you liked them more.
+
+### 30 Dec, afternoon: the ammunition wheel (branch `ammo-wheel`)
+
+A playtester found switching ammo clunky: you had to aim a gun before R would change it. You asked for a wheel on hold-R, with a fixed place for each weapon and your card icons, on its own branch. Hold R, point, let go. You chose to show every weapon aboard, even with one kind of ammo.
+
+I tested it in Play mode with scripted key and mouse input: all 11 kinds load from their own slice, the camera holds still, a click doesn't fire, and a level-up waits until you let go. What went wrong: my first layout left ragged gaps in the full ring and the slices were too faint over the ship, which I only saw in the screenshots. My first "clicking doesn't fire" check proved nothing, because the guns were still reloading; I ran it again with them loaded. Co-op was only checked by switching the online flag on in a solo game, not with two players, and nobody has tried the feel by hand yet.

@@ -205,7 +205,7 @@ namespace Naval
             // Barrels.
             new UpgradeCard
             {
-                id = "fragkegs", title = "Nail Kegs", description = "Carry fragment barrels too: a huge blast of nails. Look astern, LMB to drop, R to switch.",
+                id = "fragkegs", title = "Nail Kegs", description = "Carry fragment barrels too: a huge blast of nails. Look astern, LMB to drop, hold R to switch.",
                 weight = 1.1f,
                 canOffer = L => (L.barrelKinds & 2) == 0, apply = L => L.barrelKinds |= 2,
             },

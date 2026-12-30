@@ -161,6 +161,7 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 - [ ] Final build and zip, tested on a clean PC
 - [ ] **Web build for itch.io, solo only** (30 Dec): `Naval/Build/Web (itch.io)` makes `Builds/Jackdaw-Web.zip` (gzip with decompression fallback, since itch.io sends no compression headers). The web build has no Crew tab, no voice settings or V/B keys, no microphone code, and starts on Low effects or below. Co-op stays in the download: a browser pauses a hidden tab, so a host switching tabs would freeze the crew, and the web has no mic or direct IP. Built (113 MB, 1280x720) and checked in a browser: title, Haven, settings, leaderboard sign-in and a voyage. Upload to itch.io is yours (Kind: HTML, viewport 1280x720, fullscreen button on)
 - [x] ~~README for testers~~: not needed (you, 27 Dec)
+- [ ] **Ammunition wheel** (branch `ammo-wheel`, 30 Dec): hold R to pick ammo for any weapon without aiming it. Built and checked with scripted input; still to do: try it by hand, one co-op check, then merge
 
 ## Earlier "should have" items
 

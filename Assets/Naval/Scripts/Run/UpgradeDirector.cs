@@ -24,6 +24,8 @@ namespace Naval
         public float firstMomentAfter = 30f;
         [Tooltip("Game speed while choosing.")]
         public float slowTimeScale = 0.15f;
+        [Tooltip("Playing alone: game speed while the ammunition wheel is up (hold R).")]
+        public float wheelTimeScale = 0.25f;
         [Tooltip("Real seconds before a card is picked for you.")]
         public float autoPickAfter = 25f;
         [Tooltip("Real seconds before a moment that the sea starts slowing down, as a warning.")]
@@ -146,6 +148,8 @@ namespace Naval
             UpdateWaitingFor();
             // Something else has the game frozen (the Esc menu, a tutorial card): leave time alone.
             if (Time.timeScale <= 0f) return;
+            // Offline the sea slows under the ammunition wheel; a crew keeps sailing at full speed.
+            wheelBlend = Mathf.MoveTowards(wheelBlend, AmmoWheel.IsOpen && !Net.Online ? 1f : 0f, Time.unscaledDeltaTime / 0.12f);
             if (Solo) { UpdateSolo(); return; }
             bool choosingNow = Choosing || remoteChoosers.Count > 0;
             // The warning: in the last seconds, if anyone has a level to spend, ease into slow motion.
@@ -153,8 +157,8 @@ namespace Naval
             // A cinematic hit holds time for its moment; afterwards the scale is set afresh.
             if (HitCam.Active) appliedScale = -1f;
             else if (choosingNow) SetScale(slowTimeScale);
-            else if (Warning) SetScale(Mathf.Lerp(NormalScale, slowTimeScale, Mathf.SmoothStep(0f, 1f, 1f - TimeToNext / Mathf.Max(0.01f, warnTime))));
-            else SetScale(NormalScale);
+            else if (Warning) SetScale(Mathf.Lerp(SailingScale, slowTimeScale, Mathf.SmoothStep(0f, 1f, 1f - TimeToNext / Mathf.Max(0.01f, warnTime))));
+            else SetScale(SailingScale);
 
             if (!Running || choosingNow) return;
             // The warning counts down in real seconds, even as the sea slows.
@@ -258,9 +262,10 @@ namespace Naval
             if (Choosing) { soloWait = 0f; SetScale(slowTimeScale); return; }
             // A cinematic hit has time for a moment: the cards wait until it's over.
             if (HitCam.Active) { soloWait = 0f; appliedScale = -1f; return; }
-            if (!Running || !AnyoneReady()) { soloWait = 0f; SetScale(NormalScale); return; }
+            // So do they while the ammunition wheel is up, rather than snatch the mouse from it.
+            if (!Running || !AnyoneReady() || AmmoWheel.IsOpen) { soloWait = 0f; SetScale(SailingScale); return; }
             soloWait += Time.unscaledDeltaTime;
-            SetScale(Mathf.Lerp(NormalScale, slowTimeScale, Mathf.SmoothStep(0f, 1f, soloWait / Mathf.Max(0.01f, soloDelay))));
+            SetScale(Mathf.Lerp(SailingScale, slowTimeScale, Mathf.SmoothStep(0f, 1f, soloWait / Mathf.Max(0.01f, soloDelay))));
             if (soloWait < soloDelay) return;
             soloWait = 0f;
             StartMoment();
@@ -395,6 +400,10 @@ namespace Naval
 
         /// <summary>The sea's speed when nothing slows it: 1, or the speed picked in the Playground panel.</summary>
         public static float NormalScale => DebugPanel.Playground ? DebugPanel.Speed : 1f;
+
+        /// <summary>The sea's speed with no cards about: normal, or slowed under the ammunition wheel.</summary>
+        float SailingScale => Mathf.Lerp(NormalScale, NormalScale * wheelTimeScale, wheelBlend);
+        float wheelBlend;
 
         float appliedScale = 1f;
 

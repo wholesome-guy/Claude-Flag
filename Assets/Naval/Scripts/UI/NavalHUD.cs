@@ -72,7 +72,7 @@ namespace Naval
             bool menu = GameUI.Blocking || PauseMenu.Open;
             if (cam && !menu) { DrawEnemyBars(); DrawSwivelLock(); DrawMark(); }
             if (weapons) DrawSpyglass(W, H);
-            if (weapons && !(weapons.MortarAiming) && !menu) DrawCrosshair(W, H);
+            if (weapons && !(weapons.MortarAiming) && !menu && !AmmoWheel.IsOpen) DrawCrosshair(W, H);
             // While a level-up is open the cards screen draws the ship card itself, under its dark tint (like the
             // XP gauge), so the card never sits bright on top of the stats panel.
             var up = UpgradeDirector.Instance;
@@ -86,7 +86,7 @@ namespace Naval
             if (!health.IsDead)
             {
                 // Aiming or firing a gun the crew is busy with: said up here with the warnings, in the stack under them.
-                string crew = weapons ? weapons.CrewNote : "";
+                string crew = weapons && !AmmoWheel.IsOpen ? weapons.CrewNote : "";   // the wheel has the middle of the screen
                 if (crew.Length > 0)
                 {
                     string text = crew.ToUpperInvariant();
@@ -98,6 +98,8 @@ namespace Naval
                     UIKit.Text(r, text, 15, UIKit.Cream, true, TextAnchor.MiddleCenter);
                 }
             }
+
+            if (!menu) AmmoWheel.Draw(W, H);
 
             if (health.IsDead && ShipCamera.Spectating == null)
             {
@@ -393,7 +395,7 @@ namespace Naval
             {
                 var r = At(0f, 0.06f);
                 MiniGun(r, Gun.Barrel, weapons.BarrelReady01, current == Gun.Barrel, 0, 1f, BarrelIcons[Mathf.Clamp(weapons.BarrelChoice, 0, BarrelIcons.Length - 1)]);
-                // The barrel type shows in the note box at the top when R changes it (ShipWeapons.SayMode).
+                // The barrel type shows in the note box at the top when the ammunition wheel changes it (ShipWeapons.SayMode).
             }
         }
 
@@ -516,7 +518,7 @@ namespace Naval
             string info = $"{Mathf.RoundToInt(d2)} m" + (d2 >= weapons.mortarMaxRange - 1f ? "  ·  MAX RANGE" : d2 <= weapons.mortarMinRange + 1f ? "  ·  TOO CLOSE" : "");
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f, W, 22), info, 16, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f + 22, W, 18),
-                ready ? (weapons.ClusterOn ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") + (weapons.clusterMortar ? "   ·   R  SWITCH" : "") : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
+                ready ? (weapons.ClusterOn ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") + (weapons.clusterMortar ? "   ·   HOLD R  AMMO" : "") : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
         }
 
         enum Gun { None, Port, Starboard, Chase, Swivel, Mortar, Barrel }

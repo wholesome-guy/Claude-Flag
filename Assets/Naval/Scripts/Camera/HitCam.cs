@@ -134,9 +134,9 @@ namespace Naval
             else if (dead && run != null && run.IsLastTargetShip(victim))
             {
                 if (HostCanStart()) Trigger(KindLastHit, victim, 0f, by);
-                else if (Active || Time.unscaledTime - lastEnd < Cooldown)
+                else if (Active || AmmoWheel.IsOpen || Time.unscaledTime - lastEnd < Cooldown)
                 {
-                    // Another shot has the camera: play this one when it's done, if the wreck is still there.
+                    // Another shot has the camera (or the ammunition wheel is up): play this one when it's done, if the wreck is still there.
                     pendingTarget = victim; pendingBy = by; pendingAt = Time.unscaledTime;
                 }
             }

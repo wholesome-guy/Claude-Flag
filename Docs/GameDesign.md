@@ -260,7 +260,8 @@ A second, realistic look for the ships, sea and sky existed, chosen per player i
 Feedback history is in `PlaytestFeedback.md`.
 
 - **Ship card** (bottom left): a top-down hull silhouette filled red by hull health, with gun badges where the guns sit. Each badge shows its own reload, and the current weapon has a gold ring.
-- **Barrels**: look astern and press LMB; R switches type. Fire (standard), fragment (Nail Kegs) and oil (Oil Casks). Barrels float as mines for 25 s. Oil slicks cut a ship's grip and turning and make it spin; fire lights slicks.
+- **Ammunition wheel**: hold R, point the mouse, let go. Chase guns on top, mortar right, barrels at the bottom, swivels left; one slice per kind you carry, and weapons you don't have aren't shown. Nothing needs to be aimed first. Playing alone the sea slows to a quarter speed while it's up; in co-op it doesn't.
+- **Barrels**: look astern and press LMB; the ammunition wheel picks the type. Fire (standard), fragment (Nail Kegs) and oil (Oil Casks). Barrels float as mines for 25 s. Oil slicks cut a ship's grip and turning and make it spin; fire lights slicks.
 - **Mortar**: 380 m range with high arcs. Aiming zooms into a spyglass view. Shrapnel Shells burst in the air.
 - **Sails and turning**: furled sails turn up to 1.9× faster.
 - **Weather**: whirlpools drag ships in a downward spiral. Waterspouts (tornadoes) wander across the route and pull, lift and fling ships. Rogue waves are about twice as common.

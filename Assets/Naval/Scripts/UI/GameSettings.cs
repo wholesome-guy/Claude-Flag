@@ -274,7 +274,7 @@ namespace Naval
             { "F", "hold: aim the swivel gun" },
             { "Q", "hold: aim the mortar" },
             { "LMB", "while looking back: drop a barrel" },
-            { "R", "switch the aimed weapon's ammo" },
+            { "R", "hold: ammo wheel, point and let go" },
             { "Space", "trim on the golden wind" },
             { "E", "use your ability" },
             { "Tab", "switch ability" },

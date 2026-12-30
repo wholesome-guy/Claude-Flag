@@ -229,6 +229,7 @@ namespace Naval
             float dt = Time.deltaTime;
             var mouse = Mouse.current;
 
+            // While the ammunition wheel is up the mouse points at that instead of turning the view.
             // While a cinematic hit has the camera the mouse doesn't steer the view hidden underneath it.
             // The tutorial's first steps keep the view behind the ship: the mouse isn't taught yet.
             bool lookLocked = !Tutorial.Allows(Tutorial.Control.Look) && target != null;
@@ -237,7 +238,7 @@ namespace Naval
                 targetYaw = Mathf.MoveTowardsAngle(targetYaw, target.eulerAngles.y, 120f * dt);
                 targetPitch = Mathf.MoveTowards(targetPitch, 12f, 30f * dt);
             }
-            else if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView) && !HitCam.Active)
+            else if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView) && !HitCam.Active && !AmmoWheel.IsOpen)
             {
                 Vector2 d = mouse.delta.ReadValue();
                 float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
