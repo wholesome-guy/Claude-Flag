@@ -202,6 +202,7 @@ Five helper agents in parallel, each on its own files; I did the mission ladder,
 - [x] Co-op bug found in your logs: the host rated a client's damage as a fresh sloop all run (remote copies have no guns), which kept co-op in the easy phase. Fixed
 - [x] Missions: target 1 convoy or fleet; 2 cove, treasure, fort or ghost; 3 Tortuga, a sea monster, treasure or escort; then random, never XX or XYX
 - [x] Crew-manned guns: you can't aim (or hand-fire) a gun your crew mans while it has an enemy in range; "Crew will handle the broadsides" (chase guns, mortar, swivel gun) shows at the top centre with the hazard warnings (stacked under them). With nothing in the crew's range you aim as usual. Checked in Play mode
+- [x] Crew-manned guns, changed 30 Dec (replaces the line above): aiming a crewed gun makes it yours, the crew works the rest and takes it back when you let go. The "Crew will handle" warning is gone (branch `ammo-wheel`)
 - [x] `Docs/Glossary.pdf`: dark picture glossary of the screens and objects and their names (`Tools/Glossary`)
 - [x] Patch 12 playtest zip built (`Builds/Jackdaw_Playtest_Patch12.zip`, 123 MB, from commit 099bd53): release build, launches cleanly (15 s, no errors in the log)
 - [x] Patch 13 fixes: stats panel text was missing below the guns at 1080p (a layout-unit clip hid screen-resolution text); tutorial mortar step needs a real hand-fired shell, and the next card waits until you leave the spyglass

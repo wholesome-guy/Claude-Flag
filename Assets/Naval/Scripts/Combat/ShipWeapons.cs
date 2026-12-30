@@ -143,8 +143,8 @@ namespace Naval
             {
                 if (!kb.rKey.wasPressedThisFrame || !Tutorial.Allows(Tutorial.Control.Other)) return;
                 if (!Carries(BarrelChoice)) NextBarrel();
-                // It starts on the gun you're aiming, even if the crew has it.
-                wheel.Open(this, wantMortar ? AmmoGun.Mortar : wantSwivel ? AmmoGun.Swivel : wantChase ? AmmoGun.Chase : AmmoGun.Barrel);
+                // It starts on the gun you're aiming.
+                wheel.Open(this, MortarAiming ? AmmoGun.Mortar : SwivelAiming ? AmmoGun.Swivel : Aiming && Zone == AimZone.Front ? AmmoGun.Chase : AmmoGun.Barrel);
                 wheelUp = AmmoWheel.IsOpen;
                 return;
             }
@@ -161,14 +161,16 @@ namespace Naval
 
         void OnDisable() => CloseWheel(false);
 
-        bool wantMortar, wantSwivel, wantChase;
-        float modeNoteUntil = -1f;
+        /// <summary>"MORTAR: SHRAPNEL SHELLS" for a moment after you load something else; empty otherwise.</summary>
+        public string AmmoNote => Time.unscaledTime < ammoNoteUntil ? ammoNote : "";
+        string ammoNote = "";
+        float ammoNoteUntil = -1f;
 
-        /// <summary>The ammunition just chosen, in the note box at the top (it wins over "Crew will handle..." while it shows).</summary>
+        /// <summary>The ammunition just chosen, in the note box at the top.</summary>
         void SayMode(string gun, string mode)
         {
-            crewNote = $"{gun}: {mode}";
-            crewNoteUntil = modeNoteUntil = Time.unscaledTime + 1.5f;
+            ammoNote = $"{gun}: {mode}";
+            ammoNoteUntil = Time.unscaledTime + 1.5f;
             Sfx.Play(Sfx.Kind.Wood, transform.position, 0.5f, 1.4f);
         }
 
@@ -335,7 +337,6 @@ namespace Naval
             }
 
             UpdateMark(mouse.rightButton.isPressed);
-            AutoFire();
 
             // The battery is picked when you start aiming and stays locked until you let go of RMB,
             // so swinging the camera while aiming never switches guns.
@@ -343,19 +344,12 @@ namespace Naval
             bool wantAim = (mouse.rightButton.isPressed && Tutorial.Allows(Tutorial.Control.Aim)) || debugAlwaysAim;
             if (!wantAim || !Aiming) Zone = ComputeZone();
             Aiming = wantAim && HasBattery(Zone);
-            // A gun the crew mans is theirs while they have something to shoot at: you can't aim it then
-            // (playtest 12). With nothing in their range, you can aim it as usual.
-            // What you're trying to aim, even if the crew has it: the ammunition wheel opens on that gun either way.
-            wantChase = Aiming && Zone == AimZone.Front;
-            if (Aiming && CrewBusy(Zone)) { Aiming = false; SayCrew(Zone); }
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
-            MortarAiming = wantMortar = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
-            if (MortarAiming && CrewBusyMortar()) { MortarAiming = false; SayCrew("mortar"); }
-            SwivelAiming = wantSwivel = !wantMortar && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
-            if (SwivelAiming && CrewBusySwivel()) { SwivelAiming = false; SayCrew("swivel gun"); }
-            if (wantMortar || wantSwivel) wantChase = false;
+            MortarAiming = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
+            SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
+            AutoFire();   // after the aiming, so the crew leaves the gun you've just taken
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
             SwivelTarget = SwivelAiming ? FindSwivelTarget() : null;
             SwivelInRange = SwivelTarget != null && SwivelDistance(SwivelTarget) <= swivelRange;
@@ -385,7 +379,6 @@ namespace Naval
                     FireSwivel(SwivelTarget);
                 }
             }
-            else if (fire && CrewBusy(Zone)) SayCrew(Zone);
             else if (fire)
             {
                 switch (Zone)
@@ -407,45 +400,6 @@ namespace Naval
 
 
             UpdatePreviews();
-        }
-
-        // ---------- guns the crew mans ----------
-
-        /// <summary>"Crew will handle the ..." while you try to aim or fire a gun your crew is busy with; empty otherwise.</summary>
-        public string CrewNote => Time.unscaledTime < crewNoteUntil ? crewNote : "";
-        string crewNote = "";
-        float crewNoteUntil = -1f;
-
-        void SayCrew(string gun)
-        {
-            if (Time.unscaledTime < modeNoteUntil) return;   // the ammunition just chosen stays up
-            crewNote = "Crew will handle the " + gun; crewNoteUntil = Time.unscaledTime + 1.5f;
-        }
-        void SayCrew(AimZone z) => SayCrew(z == AimZone.Front ? "chase guns" : "broadsides");
-
-        /// <summary>The crew mans this battery and has an enemy in its arc and range (loaded or not).</summary>
-        public bool CrewBusy(AimZone z)
-        {
-            if (Submerged) return false;
-            Vector3 pos = transform.position;
-            switch (z)
-            {
-                case AimZone.Left: return autoBroadside && builder.LeftCannons.Count > 0 && NearestEnemy(pos, autoBroadsideRange, -transform.right, maxBroadsideYaw);
-                case AimZone.Right: return autoBroadside && builder.RightCannons.Count > 0 && NearestEnemy(pos, autoBroadsideRange, transform.right, maxBroadsideYaw);
-                case AimZone.Front: return autoChase && builder.ChaseCannons.Count > 0 && NearestEnemy(pos, autoChaseRange, Ballistics.Flat(transform.forward), chaseMaxYaw);
-                default: return false;   // nobody drops the barrels for you
-            }
-        }
-
-        bool CrewBusyMortar() => autoMortar && !Submerged && builder.Mortar != null
-            && NearestEnemy(transform.position, mortarMaxRange, Vector3.zero, 180f, mortarMinRange);
-
-        bool CrewBusySwivel()
-        {
-            if (!autoSwivel || Submerged || builder.Swivels.Count == 0) return false;
-            foreach (var h in Health.All)
-                if (IsFoe(h) && SwivelDistance(h) < swivelRange) return true;
-            return false;
         }
 
         /// <summary>Does the ship carry guns that fire into this zone?</summary>
@@ -710,33 +664,37 @@ namespace Naval
         // ---------- auto-fire crews ----------
 
         /// <summary>Crews fire any gun they man as soon as it's loaded and an enemy is in its arc.
-        /// They share the reload with your own shots.</summary>
+        /// They share the reload with your own shots. The gun you're aiming is yours: they leave it alone until you
+        /// stop aiming, and keep firing the others.</summary>
         void AutoFire()
         {
             if (!(autoBroadside || autoChase || autoSwivel || autoMortar) || Submerged) return;
             if (!Tutorial.Allows(Tutorial.Control.CrewGuns)) return;   // the gun lessons are the player's own
             Vector3 pos = transform.position;
             Vector3 fwd = Ballistics.Flat(transform.forward);
+            // What LMB would fire: Q and F come before the battery RMB aims.
+            bool battery = Aiming && !MortarAiming && !SwivelAiming;
+            bool Mine(AimZone z) => battery && Zone == z;
 
             if (autoBroadside)
             {
-                if (Time.time >= nextLeft && builder.LeftCannons.Count > 0)
+                if (!Mine(AimZone.Left) && Time.time >= nextLeft && builder.LeftCannons.Count > 0)
                 {
                     var t = Prefer(NearestEnemy(pos, autoBroadsideRange, -transform.right, maxBroadsideYaw), autoBroadsideRange, -transform.right, maxBroadsideYaw);
                     if (t) { nextLeft = Time.time + broadsideReload; StartCoroutine(AutoVolley(builder.LeftCannons, t, cannonSpeed, broadsideDamage, 0.06f)); }
                 }
-                if (Time.time >= nextRight && builder.RightCannons.Count > 0)
+                if (!Mine(AimZone.Right) && Time.time >= nextRight && builder.RightCannons.Count > 0)
                 {
                     var t = Prefer(NearestEnemy(pos, autoBroadsideRange, transform.right, maxBroadsideYaw), autoBroadsideRange, transform.right, maxBroadsideYaw);
                     if (t) { nextRight = Time.time + broadsideReload; StartCoroutine(AutoVolley(builder.RightCannons, t, cannonSpeed, broadsideDamage, 0.06f)); }
                 }
             }
-            if (autoChase && Time.time >= nextChase && builder.ChaseCannons.Count > 0)
+            if (autoChase && !Mine(AimZone.Front) && Time.time >= nextChase && builder.ChaseCannons.Count > 0)
             {
                 var t = Prefer(NearestEnemy(pos, autoChaseRange, fwd, chaseMaxYaw), autoChaseRange, fwd, chaseMaxYaw);
                 if (t) { nextChase = Time.time + chaseReload; StartCoroutine(AutoVolley(builder.ChaseCannons, t, chaseSpeed, chaseDamage, 0.04f)); }
             }
-            if (autoSwivel && Time.time >= nextSwivel && builder.Swivels.Count > 0)
+            if (autoSwivel && !SwivelAiming && Time.time >= nextSwivel && builder.Swivels.Count > 0)
             {
                 Health best = null;
                 float bestD = swivelRange;
@@ -749,7 +707,7 @@ namespace Naval
                 if (MarkedTarget != null && IsFoe(MarkedTarget) && SwivelDistance(MarkedTarget) <= swivelRange) best = MarkedTarget;
                 if (best) { nextSwivel = Time.time + swivelReload; FireSwivel(best); }
             }
-            if (autoMortar && Time.time >= nextMortar && builder.Mortar != null)
+            if (autoMortar && !MortarAiming && Time.time >= nextMortar && builder.Mortar != null)
             {
                 var t = Prefer(NearestEnemy(pos, mortarMaxRange, Vector3.zero, 180f, mortarMinRange), mortarMaxRange, Vector3.zero, 180f, mortarMinRange);
                 if (t)
