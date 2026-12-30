@@ -1251,16 +1251,23 @@ namespace Naval
             if (GameSettings.NeedsName) GameSettings.HintDiamond(hsR.xMax - 8f, hsR.y + 4f, 9f);
 
             // Tabs: the open one is crimson.
-            string[] tabs = { "EQUIPMENT", "SHOP", "CREW", "LEADERBOARD" };
+            // The web build is solo only: no CREW tab (rooms and voice chat).
+#if UNITY_WEBGL
+            HavenTab[] tabIds = { HavenTab.Equipment, HavenTab.Shop, HavenTab.Leaderboard };
+            if (havenTab == HavenTab.Crew) havenTab = HavenTab.Equipment;
+#else
+            HavenTab[] tabIds = { HavenTab.Equipment, HavenTab.Shop, HavenTab.Crew, HavenTab.Leaderboard };
+#endif
             const float tw = 160f, th = 36f;
-            float tx = r.center.x - (tabs.Length * tw + (tabs.Length - 1) * UIKit.Gap) * 0.5f, ty = body.y;
-            for (int i = 0; i < tabs.Length; i++)
+            float tx = r.center.x - (tabIds.Length * tw + (tabIds.Length - 1) * UIKit.Gap) * 0.5f, ty = body.y;
+            for (int i = 0; i < tabIds.Length; i++)
             {
                 var tr = new Rect(tx + i * (tw + UIKit.Gap), ty, tw, th);
-                bool on = (int)havenTab == i;
-                string label = tabs[i];
-                if (i == 2 && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
-                if (UIKit.Button(tr, label, on, 13)) { havenTab = (HavenTab)i; havenRow = 0; }
+                var id = tabIds[i];
+                bool on = havenTab == id;
+                string label = id.ToString().ToUpperInvariant();
+                if (id == HavenTab.Crew && Net.Online && NetSession.Instance != null) label += $"  {NetSession.Instance.PlayerCount}";
+                if (UIKit.Button(tr, label, on, 13)) { havenTab = id; havenRow = 0; }
             }
 
             const float footer = 96f;

@@ -89,6 +89,16 @@ namespace Naval
         /// Low. A small discrete card: Medium.</summary>
         public static Level Detect()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // In a browser the game runs slower and the browser often hides the real GPU's name: start no higher
+            // than Low. The player can still raise it in Settings.
+            var native = DetectNative();
+            return native < Level.Low ? native : Level.Low;
+        }
+
+        static Level DetectNative()
+        {
+#endif
             string name = SystemInfo.graphicsDeviceName ?? "", vendor = SystemInfo.graphicsDeviceVendor ?? "";
             int vram = SystemInfo.graphicsMemorySize, ram = SystemInfo.systemMemorySize, cores = SystemInfo.processorCount;
             if (Has(name, "basic render") || Has(name, "llvmpipe") || Has(name, "swiftshader")) return Level.Potato;

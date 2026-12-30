@@ -184,6 +184,12 @@ namespace Naval
 
         void StartMic()
         {
+#if UNITY_WEBGL
+            // Unity has no microphone in web builds (and the web build is solo only).
+            MicMissing = true;
+            holdUntil = 0f;
+            return;
+#else
             if (Microphone.devices.Length == 0)
             {
                 if (!MicMissing) Note("No microphone found");
@@ -203,11 +209,14 @@ namespace Naval
             aaRate = 0;
             encoder = default;
             lastUse = Time.unscaledTime;
+#endif
         }
 
         void StopMic()
         {
+#if !UNITY_WEBGL
             if (mic != null && device != null && Microphone.IsRecording(device)) Microphone.End(device);
+#endif
             if (mic) Destroy(mic);
             mic = null;
         }

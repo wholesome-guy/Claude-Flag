@@ -154,7 +154,11 @@ namespace Naval
         static void DrawUser(Rect r)
         {
             float x = r.x, y = r.y, ctlX = x + LabelW;
+#if UNITY_WEBGL
+            Row(x, y, "Username", "the leaderboard");
+#else
             Row(x, y, "Username", "rooms and the leaderboard");
+#endif
             if (NeedsName) HintDiamond(x + UIKit.TextWidth("Username", 14, true) + 14f, y + 10f, 9f);
             var ns = NetSession.Ensure();
             bool canRename = !Net.Online;   // the crew list already carries the name
@@ -185,6 +189,7 @@ namespace Naval
             y += 44;
             Row(x, y, "Music", null);
             MusicVolume = Slider(1, new Rect(ctlX, y + 2, ctlW, 18), MusicVolume, $"{MusicVolume * 100f:0}%");
+#if !UNITY_WEBGL   // the web build is solo: no crew to hear or talk to
             y += 44;
             Row(x, y, "Crew voices", null);
             float voice01 = VoiceChat.Volume / VoiceChat.MaxVolume;
@@ -194,6 +199,7 @@ namespace Naval
             Row(x, y, "Voice chat", VoiceChat.OpenMic ? null : "hold V to talk");
             if (UIKit.Choice(new Rect(ctlX, y, 150, 30), "PUSH TO TALK", !VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = false;
             if (UIKit.Choice(new Rect(ctlX + 160, y, 150, 30), "OPEN MIC", VoiceChat.OpenMic, 12)) VoiceChat.OpenMic = true;
+#endif
         }
 
         static void DrawGraphics(Rect r)
@@ -273,8 +279,10 @@ namespace Naval
             { "E", "use your ability" },
             { "Tab", "switch ability" },
             { "1 2 3", "pick an upgrade card" },
+#if !UNITY_WEBGL
             { "V", "hold to talk (voice chat)" },
             { "B", "change your pirate voice" },
+#endif
             { "Esc", "menu; in menus, back" },
         };
 
