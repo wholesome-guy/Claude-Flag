@@ -171,3 +171,5 @@ After lunch you said both felt good and asked for three touches. The slice you p
 You spotted that the selected slice still had a black one behind it. There were two: a dark ring under the whole wheel, and the slice's own black under its yellow. Each slice is now one piece that turns from black to yellow as it grows, with nothing behind it. The crew messages also name the gun now, left or right for the broadsides.
 
 The target marker used to draw over the wheel, so the wheel now draws last on the HUD, under the cards and the pause menu. Switching ammo plays the sound you supplied; I made the game's copy about five times louder, because the original peaked at 17% and the guns would have buried it. Testing this turned up a small bug of mine: after the wheel closed, the game could stay at 99.5% speed. It now always returns to exactly full speed (20 out of 20 tries).
+
+You didn't like how the supplied sound worked in the game, so it's out again. The wood knock you hear while choosing was pitched badly by me: a fixed 1.9 times normal speed. Choosing and loading now share the same knock at its natural pitch, varying by only 5% either way.

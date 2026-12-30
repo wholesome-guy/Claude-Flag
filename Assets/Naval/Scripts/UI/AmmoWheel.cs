@@ -30,6 +30,9 @@ namespace Naval
         /// <summary>How far (px of mouse travel) the pointer reaches, and how far it must go to count as pointing.</summary>
         const float Reach = 70f, DeadZone = 22f;
         const float FadeTime = 0.1f;
+        /// <summary>The wood knock for pointing at a slice and for loading it: near its natural pitch, barely varied,
+        /// because it is heard many times in a row.</summary>
+        internal static float KnockPitch => Random.Range(0.95f, 1.05f);
 
         readonly List<Slice> slices = new();
         readonly List<(float mid, float half)> gaps = new();
@@ -80,7 +83,7 @@ namespace Naval
             int over = At(PointerAngle);
             if (over == hovered) return;
             hovered = over;
-            Sfx.Play(Sfx.Kind.Wood, weapons.transform.position, 0.2f, 1.9f);
+            Sfx.Play(Sfx.Kind.Wood, weapons.transform.position, 0.2f, KnockPitch);
         }
 
         /// <summary>Put the wheel away, loading the slice pointed at if <paramref name="take"/>.</summary>
