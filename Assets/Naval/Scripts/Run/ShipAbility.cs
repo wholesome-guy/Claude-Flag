@@ -206,6 +206,74 @@ namespace Naval
             }
         }
 
+        // ---------- the phone's queue: by the ship card, tap one to use it ----------
+
+        public const float ChipH = 50f;
+        /// <summary>Top of the phone's ability row, along the bottom of the screen.</summary>
+        public static float RowY(float H) => H - UIKit.SafeB - 6f - ChipH;
+        /// <summary>The local captain holds an ability, so the queue is on screen.</summary>
+        public static bool QueueShown => Time.frameCount - queueFrame <= 2;
+        static int queueFrame = -9;
+        readonly System.Collections.Generic.List<(Rect r, int which)> chips = new();
+
+        /// <summary>A finger came down at <paramref name="p"/> (sea HUD units): use the ability there.</summary>
+        public bool TouchAt(Vector2 p)
+        {
+            if (!QueueShown || captain == null || captain.IsSunk || DramaticEntry.Active) return false;
+            foreach (var (r, which) in chips)
+            {
+                if (!r.Contains(p)) continue;
+                if (Tutorial.Allows(Tutorial.Control.Other)) { picked = which; Use(which); }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>One chip per ability, its picture and name: a column beside the ship card (a second one when it's
+        /// full), or a row under it (Settings > Controls). A long row drops the names.</summary>
+        void DrawQueue(Vector2 size, System.Collections.Generic.List<int> list)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            queueFrame = Time.frameCount;
+            chips.Clear();
+            var card = NavalHUD.ShipCardRect(size.x, size.y);
+            const float gap = 6f;
+            bool under = GameSettings.AbilitiesUnder;
+            int n = list.Count, perColumn = Mathf.Max(1, Mathf.FloorToInt((card.height + gap) / (ChipH + gap)));
+            float left0 = TouchControls.StickReach, right0 = size.x - TouchControls.ButtonsReach;   // between the joystick and AIM
+            bool names = !under || n * (150f + gap) <= right0 - left0;
+            float cw = names ? 150f : ChipH + 6f;
+            float x0 = size.x * 0.5f - (n * (cw + gap) - gap) * 0.5f;
+            x0 = Mathf.Clamp(x0, left0, Mathf.Max(left0, right0 - (n * (cw + gap) - gap)));
+            for (int i = 0; i < n; i++)
+            {
+                int a = list[i];
+                var r = under ? new Rect(x0 + i * (cw + gap), RowY(size.y), cw, ChipH)
+                    : new Rect(card.xMax + 8f + (i / perColumn) * (cw + gap), card.y + (i % perColumn) * (ChipH + gap), cw, ChipH);
+                chips.Add((r, a));
+                bool busy = a < 2 && state != State.Ready;
+                int left = a >= 2 ? Summons.Charges(captain.loadout, (Summon)(a - 2)) : 1;
+                UIKit.Panel(r, UIKit.WithAlpha(UIKit.Gold, busy ? 0.25f : 0.8f), 10f, UIKit.WithAlpha(UIKit.CrimsonDeep, busy ? 0.5f : 0.9f));
+                var tex = TrinketIcons.Load("CardIcons", a == 0 ? "fly" : a == 1 ? "dive" : StatsPanel.SummonIcon(a - 2));
+                const float isz = 36f;
+                if (tex != null) GUI.DrawTexture(new Rect(r.x + 6f, r.center.y - isz * 0.5f, isz, isz), tex, ScaleMode.ScaleToFit, true);
+                if (names)
+                {
+                    float tw = r.width - isz - 16f;
+                    string label = Label(a);
+                    int fs = UIKit.FitSize(label, 12, tw, r.height - 6f, true, 11);
+                    UIKit.Text(new Rect(r.x + isz + 11f, r.y, tw, r.height), label, fs, busy ? UIKit.Muted : UIKit.Cream, true, TextAnchor.MiddleLeft, true);
+                }
+                if (left > 1)
+                {
+                    // On the picture's corner, clear of the name.
+                    var b = new Rect(r.x + 26f, r.yMax - 19f, 22f, 16f);
+                    UIKit.Box(b, UIKit.InkDeep, 5f);
+                    UIKit.Text(b, $"×{left}", 12, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                }
+            }
+        }
+
         void OnGUI()
         {
             // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
@@ -219,6 +287,13 @@ namespace Naval
             var list = Held();
             if (list.Count == 0) return;
             if (!list.Contains(picked)) picked = list[0];
+            if (TouchControls.On)
+            {
+                // Stays put behind the cards screen, which draws the ship card away: so does this.
+                var up = UpgradeDirector.Instance;
+                if (up == null || !up.Choosing) DrawQueue(size, list);
+                return;
+            }
             // The bar along the bottom: the picked ability in crimson ("E"), the others dark; Tab to switch.
             string hint = list.Count > 1 ? "TAB" : "";
             float total = 0f;

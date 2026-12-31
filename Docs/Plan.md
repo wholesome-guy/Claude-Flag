@@ -163,6 +163,33 @@ The damaged look (`ShipDamageVisuals.cs`: 4 stages at 25/50/75/90% hull lost, wi
 - [x] Patch 31 playtest zip (`Builds/Jackdaw_Playtest_Patch31.zip`, 147 MB, from commit 818d91a: red kraken and Kraken's Pact arms): release build, launches cleanly (15 s, no errors in the log)
 - [x] Patch 33 zip (`Builds/Jackdaw_Playtest_Patch33.zip`, 147 MB, from commit b04e46c: ammunition wheel, aiming takes a gun from its crew): release build, launches cleanly (18 s, no game errors in the log). Final candidate until the co-op feedback is in. Co-op protocol still 26
 - [x] ~~README for testers~~: not needed (you, 27 Dec)
+- [ ] **Launch plan (you, 30 Dec):** a video about making the game; the solo web build free on itch.io. If the video reaches 5k views and the itch page gets decent plays, co-op goes on Steam at 3 or 5 euros with a full AI disclaimer. If not, co-op goes on itch.io for 1 euro
+- [x] Final speech for the video (`Docs/FinalSpeech.md`), and a video of it (`Builds/Speech/Jackdaw_Final_Thoughts.mp4`; voice: Draco, your pick, by `Tools/Speech/speak_cf.py`, video by `Tools/Speech/make_speech_video.py`)
+- [x] One-shot prompt that asks Claude Code to rebuild the whole game (`Docs/OneShotPrompt.md`). Not tried yet
+- [ ] **Android build, solo** (after the co-op run and the final builds; not bound by the deadline; on its own branch `android`). Unity's Android tools are already installed. Steps:
+  - [x] Touch controls (`TouchControls.cs`), tested in Unity with simulated fingers, not on a phone yet
+  - [x] HUD, cards, haven and settings sized for a phone, clear of the notch; text readable at arm's length; tutorial pictures show touch instead of keys (all its touch lessons played through with simulated fingers)
+  - [x] Solo only, like the web build (no Crew tab, voice or microphone); effects start on Potato; app name, icon and package id (`com.wholesomeguy.jackdaw`; it can't change once the game is on a store)
+  - [x] `Naval/Build/Android (APK)` menu item that switches the editor to Android first (shader stripping, as with the web build)
+  - [ ] Test on your phone (OnePlus Nord 5): frame rate, heat, touch feel, saves. Installed 30 Dec; steady 60 fps on HIGH over a minute of play, no errors, phone cool. Still open: big fights, a long session's heat, touch feel, saves; frame limit NONE still gives 60
+  - [x] **Your touch layout (30 Dec):** joystick bottom left; drag anywhere else on the screen to turn the camera; shoot button bottom right; aim button at its top left, with a setting for HOLD or LOCK (press once to keep aiming, again to stop; the button is highlighted while locked); ammunition button right below the aim button; broadsides, chase guns and barrels picked by where the camera looks, as on Windows; the mortar and swivel icons on the ship health card are the buttons for those two guns; cards picked by touch; double tap to trim; tap an ability to use it. Push the stick up or down for the sails. To pick after trying them on the phone (Settings > Controls): the ammunition button as HOLD WHEEL or TAP WHEEL, aim as LOCK or HOLD
+  - [x] **Your mobile HUD (30 Dec):** ship health card to the centre; XP gauge top right; cargo count below the kill count; message feed stays where it is; abilities beside the health card in a vertical queue, or in a horizontal queue under it: screenshots of both, then you pick. Built. **You picked the row under the card (30 Dec)**, now the default; beside it is still in Settings > Controls. Shots: `Docs/Screenshots/Android_Abilities_Under.png` and `Android_Abilities_Beside.png`. The feed now sits under the XP gauge, which took its corner, and there is a menu button beside the gauge
+  - [x] **Your phone feedback, round 1 (30 Dec):**
+    - [x] All menus bigger, with phone layouts of their own: settings, haven, shop, leaderboard, pause, level-up cards and results. The ship's stats moved from the card screen to YOUR SHIP in the pause menu, since a phone has no room for both
+    - [x] Username: typing works and the name is kept after closing the game (checked on your phone, 31 Dec)
+    - [x] Health card top left; kill count beside the XP gauge; cargo under the kill count, as a whole percentage; streak below it; haven line and messages under the gauge
+    - [x] AIM on HOLD: no FIRE button; hold to aim, let go to fire
+    - [x] Setting to turn the message feed off (Gameplay; on Windows too)
+    - [x] Trinkets, shop and leaderboard scroll with the finger and glide on
+  - [x] **Your phone feedback, round 2 (31 Dec):**
+    - [x] Pinch to zoom; the view starts twice as far back, and the phone remembers the distance you choose
+    - [x] New defaults: AIM on HOLD, AMMO on HOLD WHEEL, message feed off (on Windows the feed stays on)
+    - [x] AIM moved in from the corner, left of where AMMO was, with AMMO above it and a bit to the left; joystick a little to the right
+    - [x] Ship card, XP gauge and their boxes about a sixth smaller, so the sea gets more of the screen
+- [ ] **Ads in the Android build, for some revenue** (your idea, 30 Dec; after the build plays well on your phone). Both are optional rewarded videos: the player chooses to watch, and nothing interrupts play
+  - [ ] **Save the run:** when your ship sinks, offer an ad to carry on with the same run. To decide: how many times a run (suggestion: once), how much hull you come back with, and whether saved runs count on the leaderboard
+  - [ ] **The parrot:** once in a while a parrot sits on top of the shop and offers an ad for one trinket from it. To decide: the reward (a trinket or something else), how often it comes, and which rarities it can give
+  - [ ] Needs from you: an ad network account (AdMob, Unity LevelPlay or similar) and its ids. Needs building: the consent prompt for players in the EU, a fallback when no ad is available or the phone is offline, and test ads until release
 - [ ] **Ammunition wheel** (30 Dec, merged into `main`): hold R to pick ammo for any weapon without aiming it. Built, checked with scripted input, and it feels good by hand (you, 30 Dec); merged the same evening, your call; still to do: one co-op check
 
 ## Earlier "should have" items

@@ -115,7 +115,7 @@ namespace Naval
             UpdateGust();
 
             var kb = Keyboard.current;
-            if (kb != null && kb.spaceKey.wasPressedThisFrame && CanTrim && !GameUI.Blocking && Tutorial.Allows(Tutorial.Control.Trim))
+            if ((TouchControls.On ? TouchControls.TrimPressed : kb != null && kb.spaceKey.wasPressedThisFrame) && CanTrim && !GameUI.Blocking && Tutorial.Allows(Tutorial.Control.Trim))
                 Trim();
 
             captain.BoostMultiplier = Time.time < boostEnd ? boostValue : 1f;

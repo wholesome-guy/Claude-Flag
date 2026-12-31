@@ -43,7 +43,8 @@ namespace Naval
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb == null || !ship.controlsEnabled) return;
+            bool touch = TouchControls.On;
+            if ((kb == null && !touch) || !ship.controlsEnabled) return;
             // Typing a name, or the solo Esc menu (the game is paused): the keys aren't for the ship.
             // Not GameUI.Blocking: co-op crews keep sailing while they pick cards.
             if (RunHUD.Typing || (PauseMenu.Open && !Net.Online)) { ship.steerInput = 0f; return; }
@@ -51,13 +52,21 @@ namespace Naval
             // Tap W/S to step the sails; hold to keep stepping until full sail / furled.
             // The tutorial lets through only the keys its current step teaches.
             bool canUp = Tutorial.Allows(Tutorial.Control.SailUp), canDown = Tutorial.Allows(Tutorial.Control.SailDown);
-            bool up = canUp && (kb.wKey.isPressed || kb.upArrowKey.isPressed);
-            bool down = canDown && (kb.sKey.isPressed || kb.downArrowKey.isPressed);
-            if (canUp && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame)) { StepSail(1); nextRepeat = Time.time + sailRepeatDelay; }
-            else if (canDown && (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame)) { StepSail(-1); nextRepeat = Time.time + sailRepeatDelay; }
+            // By touch the joystick is the keys: up is W, down is S.
+            bool up = canUp && (touch ? TouchControls.SailUp : kb.wKey.isPressed || kb.upArrowKey.isPressed);
+            bool down = canDown && (touch ? TouchControls.SailDown : kb.sKey.isPressed || kb.downArrowKey.isPressed);
+            if (canUp && (touch ? TouchControls.SailUpPressed : kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame)) { StepSail(1); nextRepeat = Time.time + sailRepeatDelay; }
+            else if (canDown && (touch ? TouchControls.SailDownPressed : kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame)) { StepSail(-1); nextRepeat = Time.time + sailRepeatDelay; }
             else if ((up ^ down) && Time.time >= nextRepeat) { StepSail(up ? 1 : -1); nextRepeat = Time.time + sailRepeatDelay; }
 
             float steer = 0f;
+            if (touch)
+            {
+                steer = TouchControls.Stick.x;
+                if (!Tutorial.Allows(steer < 0f ? Tutorial.Control.SteerLeft : Tutorial.Control.SteerRight)) steer = 0f;
+                ship.steerInput = steer;
+                return;
+            }
             if ((kb.aKey.isPressed || kb.leftArrowKey.isPressed) && Tutorial.Allows(Tutorial.Control.SteerLeft)) steer -= 1f;
             if ((kb.dKey.isPressed || kb.rightArrowKey.isPressed) && Tutorial.Allows(Tutorial.Control.SteerRight)) steer += 1f;
             ship.steerInput = steer;

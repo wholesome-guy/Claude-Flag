@@ -200,6 +200,7 @@ namespace Naval
             float fade = Fade(t);
 
             var crateRect = new Rect(win.center.x - 170f, win.y + win.height * 0.5f - 10f, 340f, 272f);
+            if (TouchControls.On) crateRect = new Rect(win.center.x - 138f, win.yMax - 226f, 276f, 221f);   // less height on a phone
             Vector2 mouth = stage.MouthIn(crateRect);
             Vector2 show = new Vector2(win.center.x, crateRect.y - 30f);
 
@@ -227,7 +228,7 @@ namespace Naval
             float hint = Mathf.Clamp01((t - 0.6f) / 0.4f) * fade;
             if (hint > 0f)
                 // Under the SAIL AGAIN button (it ends 26 above the window's foot), not on it.
-                UIKit.Text(new Rect(win.x, win.yMax - 22f, win.width, 16f), "click to skip", 11, UIKit.WithAlpha(UIKit.Muted, hint), false, TextAnchor.MiddleCenter);
+                UIKit.Text(TouchControls.On ? new Rect(win.xMax - 176f, win.y + 14f, 160f, 20f) : new Rect(win.x, win.yMax - 22f, win.width, 16f), TouchControls.On ? "tap to skip" : "click to skip", 11, UIKit.WithAlpha(UIKit.Muted, hint), false, TextAnchor.MiddleCenter);
         }
 
         void DrawItem(int i, float t, Vector2 mouth, Vector2 show, Rect win)

@@ -36,11 +36,11 @@ namespace Naval
             // above the ship card it carries on over the dimmed card instead of jumping to a new spot (playtest
             // 28 Dec: it used to re-centre and slide down as cards were picked). A ship with more traits than the
             // whole height holds is drawn smaller (down to 75%) rather than cut off; past that the bottom is clipped.
-            float lo = NavalHUD.UnderTopRow + (GameSettings.ShowFps ? 22f : 0f), hi = bottom;   // below the FPS readout when it's on
+            float lo = TouchControls.On ? UIKit.Pad : NavalHUD.UnderTopRow + (GameSettings.ShowFps ? 22f : 0f), hi = bottom;   // below the FPS readout when it's on
             float s = 1f;
             if (h > hi - lo) s = Mathf.Max(0.75f, (hi - lo) / h);
             float hu = Mathf.Min(h, (hi - lo) / s);   // panel height before the shrink
-            var r = new Rect(UIKit.Pad, lo, Width, hu);
+            var r = new Rect(UIKit.SafeL + UIKit.Pad, lo, Width, hu);
             var m = GUI.matrix;
             if (s < 1f)
                 GUI.matrix = m * Matrix4x4.Translate(new Vector3(r.x, r.y, 0f)) * Matrix4x4.Scale(new Vector3(s, s, 1f)) * Matrix4x4.Translate(new Vector3(-r.x, -r.y, 0f));
@@ -52,6 +52,24 @@ namespace Naval
             limit = r.yMax - Pad * 0.5f;
             Body(c, L, P);
             GUI.matrix = m;
+        }
+
+        /// <summary>The same stats as a page to scroll (the phone's pause menu), in bigger text.</summary>
+        public static void DrawPage(Captain c, Rect view, UIKit.Scroller scroll)
+        {
+            if (c == null) return;
+            UIKit.Boost = 3;
+            w = view.width - 14f;
+            draw = false; y = 0f; x0 = view.x;
+            Body(c, c.loadout, null);
+            float h = y + 8f;
+            scroll.Update(view, h);
+            UIKit.BeginClip(view);
+            draw = true; y = view.y - scroll.Pos; limit = float.MaxValue;
+            Body(c, c.loadout, null);
+            UIKit.EndClip();
+            scroll.Bar(new Rect(view.xMax - 6f, view.y, 6f, view.height), view.height, h);
+            UIKit.Boost = 0;
         }
 
         static void Body(Captain c, ShipLoadout L, ShipLoadout P)
@@ -108,7 +126,7 @@ namespace Naval
             var b = pv ? Specials(P) : a;
             if (a.Count > 0 || b.Count > 0)
             {
-                Head("SPECIALS  (E)");
+                Head(TouchControls.On ? "SPECIALS" : "SPECIALS  (E)");
                 Merge(a, b);
             }
 
@@ -244,6 +262,10 @@ namespace Naval
             return m.Success && float.TryParse(m.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0f;
         }
 
+        static readonly string[] SummonIcons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus", "privateer" };
+        /// <summary>The card picture for a <see cref="Summon"/> by its number.</summary>
+        public static string SummonIcon(int i) => i >= 0 && i < SummonIcons.Length ? SummonIcons[i] : "privateer";
+
         static List<Line> Specials(ShipLoadout L)
         {
             var list = new List<Line>();
@@ -251,12 +273,10 @@ namespace Naval
             if (L.dive) list.Add(new Line { folder = "CardIcons", icon = "dive", label = "Diving Bell", value = "1 use" });
             // One icon per Summon, in enum order. Fleet Support (the war's summon) was added without one, and holding
             // it threw here every frame, so the card picker stopped drawing after its title (host, 29 Dec co-op test).
-            string[] icons = { "leviathan", "leviathanhunger", "mobydick", "krakenpact", "ghostship", "zeus", "privateer" };
             for (int i = 0; i < Summons.Count; i++)
             {
                 int n = Summons.Charges(L, (Summon)i);
-                string icon = i < icons.Length ? icons[i] : "privateer";
-                if (n > 0) list.Add(new Line { folder = "CardIcons", icon = icon, label = Summons.Of((Summon)i).name, value = n == 1 ? "1 use" : $"{n} uses" });
+                if (n > 0) list.Add(new Line { folder = "CardIcons", icon = SummonIcon(i), label = Summons.Of((Summon)i).name, value = n == 1 ? "1 use" : $"{n} uses" });
             }
             return list;
         }

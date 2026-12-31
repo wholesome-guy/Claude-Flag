@@ -86,6 +86,18 @@ namespace Naval
             Sfx.Play(Sfx.Kind.Wood, weapons.transform.position, 0.2f, KnockPitch);
         }
 
+        /// <summary>A finger on the wheel at <paramref name="at"/> (from its middle, y down). False off the ring.</summary>
+        public bool Point(Vector2 at)
+        {
+            at /= Size;
+            float d = at.magnitude;
+            if (d < Inner * 0.8f || d > Outer * 1.12f) return false;
+            pointer = at.normalized * Reach;
+            int over = At(PointerAngle);
+            if (over != hovered) { hovered = over; Sfx.Play(Sfx.Kind.Wood, weapons.transform.position, 0.2f, KnockPitch); }
+            return true;
+        }
+
         /// <summary>Put the wheel away, loading the slice pointed at if <paramref name="take"/>.</summary>
         public void Close(bool take)
         {
@@ -170,6 +182,8 @@ namespace Naval
 
         const float Outer = 290f, Inner = 116f, Hub = 100f;
         const float IconAt = 208f;
+        /// <summary>The phone's sea HUD is only 560 units tall: the wheel is drawn smaller to fit it.</summary>
+        static float Size => TouchControls.On ? 0.86f : 1f;
         /// <summary>How much the slice pointed at grows, and its picture on top of that, over this many seconds.</summary>
         const float SliceSwell = 1.12f, IconSwell = 1.3f, SwellTime = 0.09f;
 
@@ -180,7 +194,7 @@ namespace Naval
         {
             if (weapons == null || Event.current.type != EventType.Repaint) return;
             float a = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - openedAt) / FadeTime);
-            float k = Mathf.Lerp(0.88f, 1f, a);
+            float k = Mathf.Lerp(0.88f, 1f, a) * Size;
 
             // See-through black slices, fainter where a missing weapon leaves room. The one pointed at turns yellow and
             // swells out of the wheel, picture and all; it's drawn last so it lies over its neighbours. Nothing is drawn

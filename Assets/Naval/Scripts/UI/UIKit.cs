@@ -66,17 +66,234 @@ namespace Naval
         public static void SwallowPointer(Rect? within = null)
         {
             var e = Event.current;
-            if (e == null) return;
+            if (e == null || TouchControls.On) return;   // touch: a panel's Dim is what stops taps (see Tap)
             var t = e.type;
             if (t != EventType.MouseDown && t != EventType.MouseUp && t != EventType.MouseDrag && t != EventType.ScrollWheel) return;
             if (within.HasValue && !within.Value.Contains(e.mousePosition)) return;
             e.Use();
         }
 
-        /// <summary>Set the scaled matrix and return the virtual screen size to lay out in.</summary>
-        public static Vector2 Begin()
+        // ---------- touch ----------
+
+        /// <summary>UI height of the phone's sea HUD and of its menus: far fewer units than the 900 of a monitor, so
+        /// everything is drawn bigger on the small screen. A phone is about 70 mm tall, so in a menu size 14 text comes
+        /// out 2 mm high. The menus have layouts of their own for this (RunHUDTouch, GameSettings.TouchOverlay).</summary>
+        const float TouchHudH = 560f, TouchMenuH = 480f;
+
+        /// <summary>The phone's UI scale (narrow screens shrink it further, so the controls never meet in the middle).</summary>
+        public static float TouchScale(bool menu) =>
+            menu ? Mathf.Min(Screen.height / TouchMenuH, Screen.width / 860f) : Mathf.Min(Screen.height / TouchHudH, Screen.width / 1100f);
+
+        static Rect Safe => UnityEngine.Device.Screen.safeArea;
+        /// <summary>How far the camera hole and the gesture bar reach in from each side (UI units; 0 off a phone).</summary>
+        public static float SafeL => TouchControls.On ? Safe.xMin / Scale : 0f;
+        public static float SafeR => TouchControls.On ? Mathf.Max(0f, Screen.width - Safe.xMax) / Scale : 0f;
+        public static float SafeB => TouchControls.On ? Safe.yMin / Scale : 0f;
+
+        /// <summary>A phone menu's window: the whole screen but a thin rim, clear of the camera hole.</summary>
+        public static Rect FullPanel(Vector2 size)
         {
-            Scale = Mathf.Clamp(Screen.height / 900f, 0.7f, 2f);
+            const float rim = 10f;
+            float l = Mathf.Max(rim, SafeL), r = Mathf.Max(rim, SafeR), b = Mathf.Max(rim, SafeB);
+            var p = new Rect(l, rim, size.x - l - r, size.y - rim - b);
+            Panel(p, null, 16f, InkDeep);
+            return p;
+        }
+
+        // ---------- clipping (lists that scroll smoothly) ----------
+
+        static Rect? clip;
+
+        /// <summary>Cut everything drawn until <see cref="EndClip"/> to <paramref name="r"/>. Positions stay those of the
+        /// screen. A GUI scroll view can't be used here: <see cref="CrispLabel"/> undoes the matrix scale for text, and the
+        /// clip goes through that same matrix, so the labels were cut in the wrong place. It swaps the clip too.</summary>
+        public static void BeginClip(Rect r) { clip = r; PushClip(r); }
+        public static void EndClip() { GUI.EndClip(); clip = null; }
+        static void PushClip(Rect r) => GUI.BeginClip(r, -r.position, Vector2.zero, false);
+
+        static Rect Within(Rect r)
+        {
+            if (clip is not Rect c) return r;
+            return Rect.MinMaxRect(Mathf.Max(r.xMin, c.xMin), Mathf.Max(r.yMin, c.yMin), Mathf.Min(r.xMax, c.xMax), Mathf.Min(r.yMax, c.yMax));
+        }
+
+        struct Hot { public Rect px; public bool wall; }
+        static System.Collections.Generic.List<Hot> hots = new(), hotsBefore = new();
+        static int hotFrame = -1, tapFrame = -9;
+        static Rect tapped;
+
+        /// <summary>A UI rect in screen pixels (y down), under whatever matrix is set now.</summary>
+        static Rect ToPixels(Rect r)
+        {
+            Vector2 a = GUI.matrix.MultiplyPoint3x4(r.min), b = GUI.matrix.MultiplyPoint3x4(r.max);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        static void AddHot(Rect r, bool wall)
+        {
+            if (hotFrame != Time.frameCount) { hotFrame = Time.frameCount; (hots, hotsBefore) = (hotsBefore, hots); hots.Clear(); }
+            hots.Add(new Hot { px = ToPixels(r), wall = wall });
+        }
+
+        /// <summary>
+        /// An invisible button. With a mouse it's GUI.Button. By touch IMGUI gets no events, so each one drawn is
+        /// remembered, and when a finger lifts, the last one drawn under it (the topmost) wins, unless a
+        /// <see cref="Dim"/> was drawn over it. True once, on the next repaint.
+        /// </summary>
+        public static bool Tap(Rect r)
+        {
+            if (!TouchControls.On) return GUI.Button(r, GUIContent.none, GUIStyle.none);
+            if (Event.current.type != EventType.Repaint) return false;
+            r = Within(r);   // only the part of a scrolled button that shows
+            if (r.width <= 0f || r.height <= 0f) return false;
+            AddHot(r, false);
+            if (tapFrame != Time.frameCount) return false;
+            var px = ToPixels(r);
+            if ((px.min - tapped.min).sqrMagnitude > 9f || (px.max - tapped.max).sqrMagnitude > 9f) return false;
+            tapFrame = -9;
+            return true;
+        }
+
+        /// <summary>A finger went down at <paramref name="from"/> and up at <paramref name="to"/> (pixels, y down).</summary>
+        public static void ResolveTap(Vector2 from, Vector2 to)
+        {
+            // Called before this frame draws: the list is still the last frame's.
+            for (int i = hots.Count - 1; i >= 0; i--)
+            {
+                var h = hots[i];
+                if (!h.px.Contains(from)) continue;
+                if (h.wall) break;
+                if (!h.px.Contains(to)) return;
+                tapped = h.px;
+                tapFrame = Time.frameCount;
+                return;
+            }
+            // Missed them all: a small button (the gear, BACK, TRADE) catches a thumb that lands just beside it. The
+            // nearest within reach, but never one behind an open window.
+            float least = ThumbSize * TouchScale(true), best = float.MaxValue;
+            for (int i = hots.Count - 1; i >= 0 && !hots[i].wall; i--)
+            {
+                var px = hots[i].px;
+                float gx = Mathf.Max(0f, least - px.width) * 0.5f, gy = Mathf.Max(0f, least - px.height) * 0.5f;
+                var wide = Rect.MinMaxRect(px.xMin - gx, px.yMin - gy, px.xMax + gx, px.yMax + gy);
+                float d = (px.center - from).sqrMagnitude;
+                if (d >= best || !wide.Contains(from) || !wide.Contains(to)) continue;
+                best = d;
+                tapped = px;
+                tapFrame = Time.frameCount;
+            }
+        }
+
+        /// <summary>The least a button takes a finger over, however small it's drawn (menu units; about 7 mm).</summary>
+        const float ThumbSize = 46f;
+
+        /// <summary>The mouse is over <paramref name="r"/>, or the finger is holding it down.</summary>
+        public static bool Over(Rect r)
+        {
+            if (!TouchControls.On) return r.Contains(Event.current.mousePosition);
+            if (!TouchControls.PointerDown || TouchControls.PointerDragged) return false;
+            var px = ToPixels(Within(r));
+            return px.Contains(TouchControls.PointerPos) && px.Contains(TouchControls.PointerStart);
+        }
+
+        /// <summary>
+        /// A list a finger scrolls: it follows the finger exactly, glides on when let go, stops under the next touch and
+        /// gives a little past its ends. Call <see cref="Update"/> each frame, then draw the rows <see cref="Pos"/> higher
+        /// inside a <see cref="BeginClip"/>.
+        /// </summary>
+        public class Scroller
+        {
+            /// <summary>How far down the list is scrolled (UI units).</summary>
+            public float Pos { get; private set; }
+            float speed, travel, fingerY;
+            bool held, dragging;
+
+            /// <summary>Finger travel before a touch is a scroll and no longer a tap.</summary>
+            const float Slop = 9f;
+
+            public void Reset() { Pos = speed = travel = 0f; held = dragging = false; }
+
+            public void Update(Rect view, float content, bool live = true)
+            {
+                if (Event.current.type != EventType.Repaint) return;
+                float max = Mathf.Max(0f, content - view.height), dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f);
+                if (live && TouchControls.PointerDown && ToPixels(view).Contains(TouchControls.PointerStart))
+                {
+                    if (!held)
+                    {
+                        held = true;
+                        travel = 0f;
+                        fingerY = TouchControls.PointerStart.y;
+                        dragging = Mathf.Abs(speed) > 60f;   // catching a gliding list only stops it: no tap
+                        if (dragging) TouchControls.PointerDragged = true;
+                        speed = 0f;
+                    }
+                    // From where the finger is, not from how far it moved this frame: nothing gets lost between frames.
+                    float d = (fingerY - TouchControls.PointerPos.y) / Scale;
+                    fingerY = TouchControls.PointerPos.y;
+                    travel += d;
+                    if (!dragging && Mathf.Abs(travel) > Slop) { dragging = true; TouchControls.PointerDragged = true; }
+                    if (!dragging) return;
+                    speed = Mathf.Lerp(speed, d / dt, 1f - Mathf.Exp(-dt * 25f));
+                    if ((Pos < 0f && d < 0f) || (Pos > max && d > 0f)) d *= 0.4f;
+                    Pos += d;
+                    return;
+                }
+                held = dragging = false;
+                Pos += speed * dt;
+                bool past = Pos < 0f || Pos > max;
+                speed *= Mathf.Exp(-dt * (past ? 18f : 2f));
+                if (Mathf.Abs(speed) < 8f) speed = 0f;
+                if (!past) return;
+                float end = Mathf.Clamp(Pos, 0f, max);
+                Pos = Mathf.Lerp(Pos, end, 1f - Mathf.Exp(-dt * 14f));
+                if (Mathf.Abs(Pos - end) < 0.4f && speed == 0f) Pos = end;
+            }
+
+            /// <summary>A thin bar showing where in the list you are.</summary>
+            public void Bar(Rect track, float view, float content)
+            {
+                if (content <= view + 1f) return;
+                UIKit.Box(track, WithAlpha(Color.black, 0.3f), track.width * 0.5f);
+                float h = Mathf.Max(28f, track.height * view / content);
+                float y = track.y + (track.height - h) * Mathf.Clamp01(Pos / (content - view));
+                UIKit.Box(new Rect(track.x, y, track.width, h), WithAlpha(Gold, 0.65f), track.width * 0.5f);
+            }
+        }
+
+        /// <summary>The smallest text on a phone: anything under this can't be read at arm's length.</summary>
+        static int Readable(int size) => TouchControls.On ? Mathf.Max(size + Boost, 13) : size;
+
+        /// <summary>Added to every text size on a phone while it's set (the YOUR SHIP page, laid out for a monitor's
+        /// narrow side panel). Set it back to 0 after.</summary>
+        public static int Boost;
+
+        static readonly System.Collections.Generic.Dictionary<(string, int, int, int), string> blocks = new();
+
+        /// <summary><paramref name="text"/> cut at a word, with "...", so that wrapped to <paramref name="width"/> it is no
+        /// taller than <paramref name="height"/>: on a phone text can't be shrunk to fit.</summary>
+        public static string FitBlock(string text, int size, float width, float height, bool bold = false)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            var key = (text, bold ? -size : size, Mathf.RoundToInt(width), Mathf.RoundToInt(height));
+            if (blocks.TryGetValue(key, out var done)) return done;   // asked every frame
+            string cut = text;
+            while (cut.Length > 4 && TextHeight(cut, size, width, bold) > height + 1f)
+            {
+                string bare = cut.EndsWith("...") ? cut.Substring(0, cut.Length - 3) : cut;
+                int space = bare.LastIndexOf(' ');
+                if (space <= 0) break;
+                cut = bare.Substring(0, space).TrimEnd(' ', ',', '.', ';', ':') + "...";
+            }
+            if (blocks.Count > 400) blocks.Clear();
+            return blocks[key] = cut;
+        }
+
+        /// <summary>Set the scaled matrix and return the virtual screen size to lay out in.
+        /// <paramref name="menu"/>: a full-screen menu (only a phone scales those apart from the sea HUD).</summary>
+        public static Vector2 Begin(bool menu = false)
+        {
+            Scale = TouchControls.On ? TouchScale(menu) : Mathf.Clamp(Screen.height / 900f, 0.7f, 2f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
             if (white == null) white = Texture2D.whiteTexture;
             if (baseStyle == null)
@@ -392,15 +609,20 @@ namespace Naval
         /// </summary>
         static void CrispLabel(Rect r, string text, GUIStyle st, Color c)
         {
+            if (clip is Rect cut && (r.yMax < cut.yMin || r.yMin > cut.yMax)) return;
             SetColor(st, c);
             float k = Scale;
             if (Mathf.Approximately(k, 1f)) { GUI.Label(r, text, st); return; }
             int size = st.fontSize;
             st.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * k));
             var m = GUI.matrix;
+            if (clip.HasValue) GUI.EndClip();
             GUI.matrix = m * Matrix4x4.Scale(new Vector3(1f / k, 1f / k, 1f));
+            if (clip is Rect q) PushClip(new Rect(q.x * k, q.y * k, q.width * k, q.height * k));
             GUI.Label(new Rect(r.x * k, r.y * k, r.width * k, r.height * k), text, st);
+            if (clip.HasValue) GUI.EndClip();
             GUI.matrix = m;
+            if (clip is Rect back) PushClip(back);
             st.fontSize = size;
         }
 
@@ -434,12 +656,15 @@ namespace Naval
         public static void Text(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
         {
             if (string.IsNullOrEmpty(text)) return;
+            size = Readable(size);
             scratch ??= new GUIStyle(baseStyle);
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             scratch.alignment = anchor;
             scratch.wordWrap = wrap;
-            CrispLabel(new Rect(r.x + 1, r.y + 1.5f, r.width, r.height), text, scratch, new Color(0f, 0f, 0f, color.a * 0.75f));
+            // Dark text on a light button gets no dark shadow: at the phone's size it doubles the letters.
+            if (!TouchControls.On || color.maxColorComponent > 0.35f)
+                CrispLabel(new Rect(r.x + 1, r.y + 1.5f, r.width, r.height), text, scratch, new Color(0f, 0f, 0f, color.a * 0.75f));
             CrispLabel(r, text, scratch, color);
         }
 
@@ -468,6 +693,7 @@ namespace Naval
 
         public static float TextWidth(string text, int size, bool bold = false)
         {
+            size = Readable(size);
             scratch ??= new GUIStyle(baseStyle);
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
@@ -480,6 +706,7 @@ namespace Naval
 
         public static float TextHeight(string text, int size, float width, bool bold = false)
         {
+            size = Readable(size);
             scratch ??= new GUIStyle(baseStyle);
             scratch.fontSize = size;
             scratch.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
@@ -640,9 +867,9 @@ namespace Naval
         /// </summary>
         public static bool Button(Rect r, string text, bool primary = false, int size = 16, bool enabled = true)
         {
-            bool hover = enabled && r.Contains(Event.current.mousePosition);
+            bool hover = enabled && Over(r);
             float t = enabled ? HoverAnim(r, text, hover) : 0f;
-            bool pressed = hover && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+            bool pressed = TouchControls.On ? hover : hover && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
             float grow = pressed ? -0.02f : 0.03f * t;
             var d = new Rect(r.x - r.width * grow * 0.5f, r.y - r.height * grow * 0.5f, r.width * (1f + grow), r.height * (1f + grow));
             float radius = Mathf.Min(8f, d.height * 0.5f);
@@ -659,7 +886,7 @@ namespace Naval
                 BrassPlate(d, face, ring);
                 Color stc = !enabled ? Muted : primary ? Color.Lerp(Cream, Color.white, t) : Color.Lerp(Cream, Gold, t);
                 Text(d, text, Mathf.RoundToInt(size * (1f + grow * 0.6f)), stc, true, TextAnchor.MiddleCenter);
-                return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
+                return enabled && Tap(r);
             }
             Color fill, edge, tc;
             if (!enabled) { fill = new Color(0.1f, 0.06f, 0.06f, 0.7f); edge = new Color(GoldDeep.r, GoldDeep.g, GoldDeep.b, 0.3f); tc = WithAlpha(Muted, 0.7f); }
@@ -680,7 +907,7 @@ namespace Naval
             // A hairline highlight just inside the top edge.
             if (enabled) Box(new Rect(d.x + radius * 0.6f, d.y + 2f, d.width - radius * 1.2f, 1f), new Color(1f, 0.9f, 0.75f, primary ? 0.28f : 0.1f));
             Text(d, text, Mathf.RoundToInt(size * (1f + grow * 0.6f)), tc, true, TextAnchor.MiddleCenter);
-            return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
+            return enabled && Tap(r);
         }
 
         static readonly System.Collections.Generic.Dictionary<int, float> hoverAnims = new();
@@ -735,7 +962,12 @@ namespace Naval
         }
 
         /// <summary>Darken the whole screen behind a menu.</summary>
-        public static void Dim(Vector2 size, float alpha = 0.55f) => Box(new Rect(0, 0, size.x, size.y), new Color(0.03f, 0.012f, 0.015f, alpha));
+        public static void Dim(Vector2 size, float alpha = 0.55f)
+        {
+            var all = new Rect(0, 0, size.x, size.y);
+            Box(all, new Color(0.03f, 0.012f, 0.015f, alpha));
+            if (TouchControls.On && Event.current.type == EventType.Repaint) AddHot(all, true);   // taps don't go through to what's behind
+        }
 
         public static string Clock(float seconds)
         {

@@ -184,8 +184,9 @@ namespace Naval
 
         void StartMic()
         {
-#if UNITY_WEBGL
-            // Unity has no microphone in web builds (and the web build is solo only).
+#if UNITY_WEBGL || UNITY_ANDROID
+            // Unity has no microphone in web builds, and the web and phone builds are solo only: with no Microphone
+            // call left in it, the phone app never asks for the recording permission.
             MicMissing = true;
             holdUntil = 0f;
             return;
@@ -214,7 +215,7 @@ namespace Naval
 
         void StopMic()
         {
-#if !UNITY_WEBGL
+#if !UNITY_WEBGL && !UNITY_ANDROID
             if (mic != null && device != null && Microphone.IsRecording(device)) Microphone.End(device);
 #endif
             if (mic) Destroy(mic);
@@ -223,7 +224,11 @@ namespace Naval
 
         void Capture(bool open, bool held)
         {
+#if UNITY_ANDROID
+            int pos = -1;
+#else
             int pos = Microphone.GetPosition(device);
+#endif
             if (pos < 0 || pos == micPos) return;
             int len = mic.samples;
             int count = (pos - micPos + len) % len;

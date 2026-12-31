@@ -75,6 +75,10 @@ namespace Naval
         Camera cam;
         float yaw, pitch = 12f, targetYaw, targetPitch = 12f;
         float zoom, currentDistance, aimBlend;
+        /// <summary>A phone's own distance: further back, since the picture is small. Pinched to taste and kept.</summary>
+        const float TouchDistance = 30f;
+        const string TouchZoomKey = "Naval.TouchZoom";
+        float savedZoom;
         Vector3 focus, focusVel;
         Transform follow;
         bool hasAimView;
@@ -114,7 +118,7 @@ namespace Naval
         void Start()
         {
             cam = GetComponent<Camera>();
-            zoom = currentDistance = distance;
+            zoom = currentDistance = savedZoom = TouchControls.On ? Mathf.Clamp(PlayerPrefs.GetFloat(TouchZoomKey, TouchDistance), minDistance, maxDistance) : distance;
             if (target)
             {
                 var b = builder = target.GetComponent<ShipBuilder>();
@@ -126,12 +130,14 @@ namespace Naval
                 yaw = targetYaw = target.eulerAngles.y;
                 focus = FollowTarget.position + Vector3.up * height;
             }
+            if (TouchControls.On) return;   // a finger has no cursor to lock
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
 
         void Update()
         {
+            if (TouchControls.On) return;
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             // Menus (card picks, haven, results) need the mouse: free it while one is open,
@@ -238,14 +244,21 @@ namespace Naval
                 targetYaw = Mathf.MoveTowardsAngle(targetYaw, target.eulerAngles.y, 120f * dt);
                 targetPitch = Mathf.MoveTowards(targetPitch, 12f, 30f * dt);
             }
-            else if (mouse != null && Cursor.lockState == CursorLockMode.Locked && !(spectating && spectating.HasView) && !HitCam.Active && !AmmoWheel.IsOpen)
+            else if ((TouchControls.On || (mouse != null && Cursor.lockState == CursorLockMode.Locked)) && !(spectating && spectating.HasView) && !HitCam.Active && !AmmoWheel.IsOpen)
             {
-                Vector2 d = mouse.delta.ReadValue();
+                // A drag on the phone comes in degrees; the settings and aiming below scale both alike.
+                Vector2 d = TouchControls.On ? TouchControls.Look / mouseSensitivity : mouse.delta.ReadValue();
                 float sens = mouseSensitivity * GameSettings.MouseScale * (aiming ? aimSensitivityScale : 1f);
                 sens *= Mathf.Lerp(1f, Mathf.Clamp01(cam.fieldOfView / normalFov) * 1.2f, Spyglass01);
                 targetYaw += d.x * sens;
                 targetPitch = Mathf.Clamp(targetPitch - d.y * sens, minPitch, maxPitch);
-                float scroll = mouse.scroll.ReadValue().y;
+                float scroll = TouchControls.On ? 0f : mouse.scroll.ReadValue().y;
+                if (TouchControls.Pinch != 1f) zoom = Mathf.Clamp(zoom * TouchControls.Pinch, minDistance, maxDistance);
+                else if (TouchControls.On && zoom != savedZoom && !TouchControls.Pinching)
+                {
+                    PlayerPrefs.SetFloat(TouchZoomKey, savedZoom = zoom);
+                    PlayerPrefs.Save();
+                }
                 if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom - Mathf.Sign(scroll) * 3f, minDistance, maxDistance);
             }
 

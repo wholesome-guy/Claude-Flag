@@ -42,9 +42,10 @@ namespace Naval
             GUI.depth = -110;   // over every window
             if (Event.current.type == EventType.Layout) return;
             if (text == null || Event.current.type != EventType.Repaint) return;
-            UIKit.Begin();
+            float H = UIKit.Begin().y;
             // Under the kill counter, so the top row is free for the kill streak beside it.
-            var r = new Rect(UIKit.Pad, NavalHUD.UnderTopRow, UIKit.TextWidth(text, 11, true) + 16f, 18f);
+            // On a phone the cargo count is there: it goes in the bottom left corner, under the joystick and clear of every window.
+            var r = new Rect(TouchControls.On ? UIKit.SafeL + UIKit.Pad : UIKit.Pad, TouchControls.On ? H - UIKit.SafeB - 24f : NavalHUD.UnderTopRow, UIKit.TextWidth(text, 11, true) + 16f, 18f);
             UIKit.Box(r, UIKit.WithAlpha(UIKit.Ink, 0.7f), 4f);   // reads over bright sky too
             UIKit.Text(r, text, 11, UIKit.Cream, true, TextAnchor.MiddleCenter);
         }

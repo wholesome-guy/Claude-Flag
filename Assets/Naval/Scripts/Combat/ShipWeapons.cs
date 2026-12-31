@@ -152,6 +152,52 @@ namespace Naval
             if (!kb.rKey.isPressed) CloseWheel(true);
         }
 
+        /// <summary>The gun the AMMO button is about: the one you're aiming or looking down, else the barrels.</summary>
+        public AmmoGun GunInHand => MortarAiming ? AmmoGun.Mortar : SwivelAiming ? AmmoGun.Swivel
+            : Zone == AimZone.Front && builder != null && builder.ChaseCannons.Count > 0 ? AmmoGun.Chase : AmmoGun.Barrel;
+
+        /// <summary>The phone's AMMO button, both styles (Settings > Controls). HOLD: the wheel is up while it's held and
+        /// the thumb's slide points at it; a quick tap loads the next kind for the gun in hand. TAP: a tap brings the
+        /// wheel up, and a tap on a slice loads it.</summary>
+        void UpdateTouchWheel()
+        {
+            bool tapStyle = GameSettings.AmmoTapWheel;
+            if (!wheelUp)
+            {
+                if (!Tutorial.Allows(Tutorial.Control.Other)) return;
+                if (!Carries(BarrelChoice)) NextBarrel();
+                if (TouchControls.AmmoTapped && !tapStyle)
+                {
+                    var g = GunInHand;
+                    int kinds = AmmoKinds(g);
+                    for (int i = 1; i < kinds; i++)
+                    {
+                        int next = (LoadedAmmo(g) + i) % kinds;
+                        if (HasAmmo(g, next)) { LoadAmmo(g, next); break; }
+                    }
+                }
+                else if (tapStyle ? TouchControls.AmmoTapped : TouchControls.AmmoHeld)
+                {
+                    wheel.Open(this, GunInHand);
+                    wheelUp = AmmoWheel.IsOpen;
+                }
+                return;
+            }
+            if (!tapStyle)
+            {
+                // Letting go keeps what it points at; the slide is turned into the mouse travel the wheel expects.
+                wheel.Steer(TouchControls.AmmoDelta * 1.4f);
+                if (!TouchControls.AmmoHeld) CloseWheel(true);
+                return;
+            }
+            if (TouchControls.AmmoTapped) { CloseWheel(false); return; }
+            bool onSlice = false;
+            if (TouchControls.WheelPoint is Vector2 at) onSlice = wheel.Point(at);
+            wheel.Steer(Vector2.zero);
+            // Off the ring (or on its hub): put it away as it was.
+            if (TouchControls.WheelReleased) CloseWheel(onSlice);
+        }
+
         void CloseWheel(bool take)
         {
             if (!wheelUp) return;
@@ -347,12 +393,13 @@ namespace Naval
         {
             var mouse = Mouse.current;
             var kb = Keyboard.current;
-            bool locked = Cursor.lockState == CursorLockMode.Locked;
+            bool touch = TouchControls.On;
+            bool locked = touch || Cursor.lockState == CursorLockMode.Locked;
             // Not while dived under (the shot would burst on the surface right above us).
             bool canFire = locked && wasLocked && !health.IsDead && cam != null && !Submerged;
             wasLocked = locked;
 
-            if (mouse == null || kb == null || cam == null || health.IsDead || GameUI.Blocking)
+            if ((!touch && (mouse == null || kb == null)) || cam == null || health.IsDead || GameUI.Blocking)
             {
                 CloseWheel(false);
                 Aiming = MortarAiming = SwivelAiming = false;
@@ -364,19 +411,21 @@ namespace Naval
                 return;
             }
 
-            UpdateMark(mouse.rightButton.isPressed);
+            bool aimHeld = touch ? TouchControls.Aim : mouse.rightButton.isPressed;
+            UpdateMark(aimHeld);
 
             // The battery is picked when you start aiming and stays locked until you let go of RMB,
             // so swinging the camera while aiming never switches guns.
             // You can only aim a battery the ship actually has (no chase guns = nothing to aim forward).
-            bool wantAim = (mouse.rightButton.isPressed && Tutorial.Allows(Tutorial.Control.Aim)) || debugAlwaysAim;
+            bool wantAim = (aimHeld && Tutorial.Allows(Tutorial.Control.Aim)) || debugAlwaysAim;
             if (!wantAim || !Aiming) Zone = ComputeZone();
             Aiming = wantAim && HasBattery(Zone);
             ElevationDeg = Mathf.Lerp(maxElevation, minElevation, Mathf.InverseLerp(-12f, 28f, cam.Pitch));
 
             // Hold Q = aim the mortar, hold F = aim the swivel gun. LMB fires whatever is being aimed.
-            MortarAiming = kb.qKey.isPressed && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
-            SwivelAiming = !MortarAiming && kb.fKey.isPressed && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
+            // On a phone a tap on the ship card picks either, until it's tapped again.
+            MortarAiming = (touch ? TouchControls.Mode == TouchControls.GunMode.Mortar : kb.qKey.isPressed) && builder.Mortar != null && Tutorial.Allows(Tutorial.Control.Mortar);
+            SwivelAiming = !MortarAiming && (touch ? TouchControls.Mode == TouchControls.GunMode.Swivel : kb.fKey.isPressed) && builder.Swivels.Count > 0 && Tutorial.Allows(Tutorial.Control.Swivel);
             SayWhoFires();
             AutoFire();   // after the aiming, so the crew leaves the gun you've just taken
             if (MortarAiming) MortarPoint = ComputeMortarPoint();
@@ -391,9 +440,9 @@ namespace Naval
                 float d = Ballistics.FlatDistance(MortarPoint, transform.position);
                 cam.spyglassFov = Mathf.Lerp(36f, 11f, Mathf.InverseLerp(mortarMinRange, mortarMaxRange, d));
             }
-            UpdateWheel(kb, mouse);
+            if (touch) UpdateTouchWheel(); else UpdateWheel(kb, mouse);
             UpdateAimView();
-            bool fire = canFire && !wheelUp && mouse.leftButton.wasPressedThisFrame && Tutorial.Allows(Tutorial.Control.Fire);
+            bool fire = canFire && !wheelUp && (touch ? TouchControls.FirePressed : mouse.leftButton.wasPressedThisFrame) && Tutorial.Allows(Tutorial.Control.Fire);
 
             if (fire && MortarAiming)
             {

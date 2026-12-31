@@ -213,7 +213,7 @@ namespace Naval
             if (clock < RevealEnd)
             {
                 var kb = Keyboard.current; var mouse = Mouse.current;
-                bool skip = !PauseMenu.Open && ((mouse != null && mouse.leftButton.wasPressedThisFrame && clock > DealTime + 0.1f)
+                bool skip = !PauseMenu.Open && ((TouchControls.On && TouchControls.AnyTap && clock > DealTime + 0.1f) || (mouse != null && mouse.leftButton.wasPressedThisFrame && clock > DealTime + 0.1f)
                     || (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)));
                 if (skip)
                 {

@@ -58,7 +58,9 @@ namespace Naval
         {
             // Draw order between scripts (a lower depth draws on top and sees clicks first). Unity only sorts by it
             // when the script takes the Layout pass, so every HUD script takes it and returns at once: no GUILayout here.
-            GUI.depth = 1;   // behind RunHUD: the ship card and markers stay under the level-up cards and panels
+            // Behind RunHUD: the ship card and markers stay under the level-up cards and panels. On a phone also behind the
+            // ability buttons beside the card, so the mortar's spyglass doesn't black them out.
+            GUI.depth = TouchControls.On ? 2 : 1;
             if (Event.current.type == EventType.Layout) return;
             if (player == null || health == null) return;
             // The haven and results screens have the screen to themselves.
@@ -76,7 +78,8 @@ namespace Naval
             // While a level-up is open the cards screen draws the ship card itself, under its dark tint (like the
             // XP gauge), so the card never sits bright on top of the stats panel.
             var up = UpgradeDirector.Instance;
-            if (up == null || !up.Choosing) DrawShipCard(H);
+            if (up == null || !up.Choosing) DrawShipCard(W, H);
+            if (TouchControls.On) TouchControls.Draw(W, H, weapons);
 
             if (run == null)
                 UIKit.Pill(W - 16, 16, $"Ships sunk: {EnemyShipAI.Sunk}", UIKit.Ink, UIKit.Cream, 14, true);
@@ -142,7 +145,9 @@ namespace Naval
             UIKit.Box(new Rect(-9, -9, 18, 18), new Color(0f, 0f, 0f, 0.55f), 3f);
             UIKit.Box(new Rect(-6.5f, -6.5f, 13, 13), UIKit.Gold, 2f);
             GUI.matrix = old;
-            if (p.z < 900f) UIKit.Text(new Rect(p.x - 40, y - 26 * s, 80, 14), "TARGET", Mathf.RoundToInt(11 * s), UIKit.Gold, true, TextAnchor.MiddleCenter);
+            // On a phone the word is left out where the edge would cut it: the marker is enough.
+            bool cut = TouchControls.On && (p.x < 40f || p.x > Screen.width / UIKit.Scale - 40f);
+            if (p.z < 900f && !cut) UIKit.Text(new Rect(p.x - 40, y - 26 * s, 80, 14), "TARGET", Mathf.RoundToInt(11 * s), UIKit.Gold, true, TextAnchor.MiddleCenter);
         }
 
         readonly System.Collections.Generic.Dictionary<Health, float> barHeights = new();
@@ -193,7 +198,7 @@ namespace Naval
             UIKit.Box(new Rect(r.xMax - k, r.y, k, t), c); UIKit.Box(new Rect(r.xMax - t, r.y, t, k), c);
             UIKit.Box(new Rect(r.x, r.yMax - t, k, t), c); UIKit.Box(new Rect(r.x, r.yMax - k, t, k), c);
             UIKit.Box(new Rect(r.xMax - k, r.yMax - t, k, t), c); UIKit.Box(new Rect(r.xMax - t, r.yMax - k, t, k), c);
-            UIKit.Text(new Rect(r.x - 60, r.yMax + 2, s + 120, 18), weapons.SwivelInRange ? "LMB  SWIVEL" : "OUT OF RANGE", 11, c, true, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(r.x - 60, r.yMax + 2, s + 120, 18), weapons.SwivelInRange ? (TouchControls.On ? "SWIVEL" : "LMB  SWIVEL") : "OUT OF RANGE", 11, c, true, TextAnchor.MiddleCenter);
         }
 
         void DrawCrosshair(float W, float H)
@@ -293,16 +298,62 @@ namespace Naval
         /// <summary>The level-up screen: the ship card, drawn before (so under) its tint and stats panel.</summary>
         public void DrawShipCardUnderMenu(float H)
         {
-            if (player != null && health != null) DrawShipCard(H);
+            // On a phone the upgrade cards take the whole width: leave it out.
+            if (player != null && health != null && !TouchControls.On) DrawShipCard(0f, H);
         }
 
-        void DrawShipCard(float H)
+        /// <summary>Where the ship card goes: bottom left, or on a phone the middle of the bottom edge, between the
+        /// thumbs (raised when the abilities queue under it).</summary>
+        public static Rect ShipCardRect(float W, float H)
+        {
+            if (!TouchControls.On) return new Rect(UIKit.Pad, H - UIKit.Pad - ShipCardH, ShipCardW, ShipCardH);
+            return new Rect(UIKit.SafeL + UIKit.Pad, UIKit.Pad, TouchCardW, TouchCardH);   // a phone: top left
+        }
+
+        /// <summary>The phone's card: a little shorter, with a wider hull so the guns are big enough to tap.</summary>
+        const float TouchCardW = 150f, TouchCardH = 194f;
+
+        // Where the two guns picked by touch were last drawn (UI units).
+        readonly System.Collections.Generic.List<(Vector2 at, TouchControls.GunMode gun)> gunSpots = new();
+        int gunSpotsFrame = -9;
+
+        /// <summary>The mortar or swivel on the ship card under a finger, the nearest within reach.</summary>
+        public TouchControls.GunMode GunAt(Vector2 p)
+        {
+            var best = TouchControls.GunMode.None;
+            if (Time.frameCount - gunSpotsFrame > 2) return best;
+            float least = 34f;
+            foreach (var (at, gun) in gunSpots)
+            {
+                float d = (p - at).magnitude;
+                if (d < least) { least = d; best = gun; }
+            }
+            return best;
+        }
+
+        /// <summary>The picture of the gun that would fire now (null: none) and how far it has reloaded.</summary>
+        public string CurrentGunIcon(out float ready)
+        {
+            ready = 0f;
+            if (weapons == null) return null;
+            return CurrentGun(out ready) switch
+            {
+                Gun.Port or Gun.Starboard => "broadside",
+                Gun.Chase => "chase",
+                Gun.Swivel => "swivel",
+                Gun.Mortar => "mortar",
+                Gun.Barrel => BarrelIcons[Mathf.Clamp(weapons.BarrelChoice, 0, BarrelIcons.Length - 1)],
+                _ => null,
+            };
+        }
+
+        void DrawShipCard(float W, float H)
         {
             EnsureHullTextures();
             var lib = AssetLibrary.I;
-            if (lib != null && lib.uiCardFrame != null) { DrawSteamCard(H, lib); return; }
-            const float sw = 76f, sh = 176f, pw = 176f, ph = 262f;   // room under the hull for the barrel label, then the hull points
-            var panel = new Rect(UIKit.Pad, H - UIKit.Pad - ph, pw, ph);
+            if (lib != null && lib.uiCardFrame != null) { DrawSteamCard(ShipCardRect(W, H), lib); return; }
+            const float sw = 76f, sh = 176f;   // room under the hull for the barrel label, then the hull points
+            var panel = ShipCardRect(W, H);
             UIKit.Panel(panel, null, 10f, UIKit.InkSoft);
             var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 18, sw, sh);
 
@@ -326,15 +377,15 @@ namespace Naval
         /// The ship card dressed in the Steampunk UI pack: a riveted copper frame on dark rust, the black hull
         /// (red rising from the stern as it's damaged) with its guns, and the hull points below.
         /// </summary>
-        void DrawSteamCard(float H, AssetLibrary lib)
+        void DrawSteamCard(Rect panel, AssetLibrary lib)
         {
-            const float pw = 180f, sw = 72f, sh = 168f, ph = 262f;
-            var panel = new Rect(UIKit.Pad, H - UIKit.Pad - ph, pw, ph);
+            bool touch = TouchControls.On;
+            float pw = panel.width, ph = panel.height, sw = touch ? 78f : 72f, sh = touch ? 132f : 168f;
             UIKit.Box(new Rect(panel.x + 4, panel.y + 6, panel.width, panel.height), new Color(0f, 0f, 0f, 0.3f), 18f);
             if (lib.uiCardBacking != null) UIKit.Sprite(new Rect(panel.x + 10, panel.y + 10, pw - 20, ph - 20), lib.uiCardBacking, new Color(1f, 0.62f, 0.58f, 0.9f));
             UIKit.Sprite(panel, lib.uiCardFrame);
 
-            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + 26, sw, sh);
+            var ship = new Rect(panel.center.x - sw * 0.5f, panel.y + (touch ? 20f : 26f), sw, sh);
             GUI.DrawTexture(ship, hullTex, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.75f), 0f, 0f);
             float n = health.Normalized;
             // Damage fills up from the stern: the settled loss, then a brighter band for the hit just taken.
@@ -345,7 +396,7 @@ namespace Naval
             if (weapons) DrawShipGuns(ship);
 
             // No bar: the red rising through the hull already shows the damage.
-            UIKit.Text(new Rect(panel.x, ship.yMax + 22, pw, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 13,
+            UIKit.Text(new Rect(panel.x, ship.yMax + (touch ? 11f : 22f), pw, 18), $"{Num.Show(Mathf.Ceil(health.Current))} / {Num.Show(health.maxHealth)}", 13,
                 n <= 0.25f ? UIKit.Red : UIKit.Cream, true, TextAnchor.MiddleCenter);
         }
 
@@ -378,19 +429,32 @@ namespace Naval
             var b = player.GetComponent<ShipBuilder>();
             if (b == null) return;
             Gun current = CurrentGun(out _);
-            const float s = 26f;
+            bool touch = TouchControls.On;
+            float s = touch ? 29f : 26f;   // the mortar and swivels are buttons on a phone
             float cx = ship.center.x;
+            if (Event.current.type == EventType.Repaint) { gunSpots.Clear(); gunSpotsFrame = Time.frameCount; }
             Rect At(float x01, float t) => new Rect(cx + x01 * ship.width * 0.5f - s * 0.5f, ship.yMax - t * ship.height - s * 0.5f, s, s);
 
             if (b.LeftCannons.Count > 0) MiniGun(At(-0.98f, 0.45f), Gun.Port, weapons.LeftReady01, current == Gun.Port, b.LeftCannons.Count, 1f, "broadside");
             if (b.RightCannons.Count > 0) MiniGun(At(0.98f, 0.45f), Gun.Starboard, weapons.RightReady01, current == Gun.Starboard, b.RightCannons.Count, 1f, "broadside");
             if (b.ChaseCannons.Count > 0) MiniGun(At(0f, 0.9f), Gun.Chase, weapons.ChaseReady01, current == Gun.Chase, 0, 1f, "chase");
-            if (b.Mortar != null) MiniGun(At(0f, 0.5f), Gun.Mortar, weapons.MortarReady01, current == Gun.Mortar, 0, 1f, "mortar");
+            if (b.Mortar != null)
+            {
+                var r = At(0f, 0.5f);
+                MiniGun(r, Gun.Mortar, weapons.MortarReady01, current == Gun.Mortar, 0, touch ? 1.35f : 1f, "mortar");
+                gunSpots.Add((r.center, TouchControls.GunMode.Mortar));
+                if (TouchControls.Hint == TouchControls.Part.Mortar) TouchControls.Pulse(r.center, 22f);
+            }
             if (b.Swivels.Count > 0)
             {
                 bool on = current == Gun.Swivel;
                 foreach (var (x, t) in new[] { (-0.62f, 0.76f), (0.62f, 0.76f), (-0.7f, 0.14f), (0.7f, 0.14f) })
-                    MiniGun(At(x, t), Gun.Swivel, weapons.SwivelReady01, on, 0, 0.8f, "swivel");
+                {
+                    var r = At(x, t);
+                    MiniGun(r, Gun.Swivel, weapons.SwivelReady01, on, 0, touch ? 1f : 0.8f, "swivel");
+                    gunSpots.Add((r.center, TouchControls.GunMode.Swivel));
+                    if (TouchControls.Hint == TouchControls.Part.Swivel) TouchControls.Pulse(r.center, 16f);
+                }
             }
             if (weapons.HasBarrelRack)
             {
@@ -423,7 +487,8 @@ namespace Naval
             if (art != null)
             {
                 // Generated gun picture, a little larger than the badge so it reads; grey while reloading.
-                float g = r.width * 1.15f;
+                // The swivel is thin: on a phone it needs the extra size to read as a button.
+                float g = r.width * (gun == Gun.Swivel && TouchControls.On ? 1.6f : 1.15f);
                 var old = GUI.color;
                 GUI.color = up ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.85f);
                 GUI.DrawTexture(new Rect(cx - g * 0.5f, cy - g * 0.5f, g, g), art, ScaleMode.ScaleToFit, true);
@@ -519,7 +584,7 @@ namespace Naval
             string info = $"{Mathf.RoundToInt(d2)} m" + (d2 >= weapons.mortarMaxRange - 1f ? "  ·  MAX RANGE" : d2 <= weapons.mortarMinRange + 1f ? "  ·  TOO CLOSE" : "");
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f, W, 22), info, 16, UIKit.WithAlpha(UIKit.Cream, a), true, TextAnchor.MiddleCenter);
             UIKit.Text(new Rect(0, H * 0.5f + size * 0.33f + 22, W, 18),
-                ready ? (weapons.ClusterOn ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") + (weapons.clusterMortar ? "   ·   HOLD R  AMMO" : "") : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
+                ready ? (TouchControls.On ? (weapons.ClusterOn ? "SHRAPNEL SHELLS READY" : "READY") : (weapons.ClusterOn ? "LMB  FIRE SHRAPNEL SHELLS" : "LMB  FIRE") + (weapons.clusterMortar ? "   ·   HOLD R  AMMO" : "")) : "RELOADING", 12, UIKit.WithAlpha(ready ? UIKit.Gold : UIKit.Muted, a), true, TextAnchor.MiddleCenter);
         }
 
         enum Gun { None, Port, Starboard, Chase, Swivel, Mortar, Barrel }

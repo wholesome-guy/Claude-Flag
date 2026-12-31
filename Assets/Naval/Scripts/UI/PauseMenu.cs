@@ -17,6 +17,8 @@ namespace Naval
         public static bool Open { get; private set; }
 
         bool settings;
+        bool ship;   // the phone's YOUR SHIP page
+        readonly UIKit.Scroller shipScroll = new();
         bool froze;
         float savedScale = 1f;
         string confirming;
@@ -41,12 +43,15 @@ namespace Naval
             var run = RunDirector.Instance;
             if (!AtSea(run)) { if (Open) Close(); return; }
             var kb = Keyboard.current;
-            if (kb == null || !kb.escapeKey.wasPressedThisFrame) return;
+            // Android's back gesture arrives as Esc.
+            bool back = kb != null && kb.escapeKey.wasPressedThisFrame;
+            if (!back && !TouchControls.PausePressed) return;
             // Esc steps back one level: the playground panel, then settings, then an armed "click again" button,
             // then the menu itself.
             if (DebugPanel.IsOpen) { DebugPanel.Close(); return; }
             if (!Open) Show();
             else if (settings) settings = false;
+            else if (ship) ship = false;
             else if (confirming != null && Time.unscaledTime < confirmUntil) confirming = null;
             else Close();
         }
@@ -57,7 +62,7 @@ namespace Naval
         {
             Open = true;
             openedIn = RunDirector.Instance;
-            settings = false;
+            settings = ship = false;
             confirming = null;
             GameUI.OpenMenus++;
             if (!Net.Online)
@@ -72,7 +77,7 @@ namespace Naval
         {
             if (!Open) return;
             Open = false;
-            settings = false;
+            settings = ship = false;
             if (RunDirector.Instance == openedIn) GameUI.OpenMenus = Mathf.Max(0, GameUI.OpenMenus - 1);
             openedIn = null;
             if (froze)
@@ -90,7 +95,7 @@ namespace Naval
         bool Confirm(Rect r, string id, string label, string hint)
         {
             bool armed = confirming == id && Time.unscaledTime < confirmUntil;
-            if (!UIKit.Button(r, armed ? "CLICK AGAIN TO CONFIRM" : label, false, armed ? 13 : 15)) return false;
+            if (!UIKit.Button(r, armed ? (TouchControls.On ? "TAP AGAIN TO CONFIRM" : "CLICK AGAIN TO CONFIRM") : label, false, TouchControls.On ? 17 : armed ? 13 : 15)) return false;
             if (armed) return true;
             confirming = id;
             confirmUntil = Time.unscaledTime + 3f;
@@ -111,9 +116,18 @@ namespace Naval
             if (Open) UIKit.SwallowPointer();
         }
 
+        void DrawShipPage(Vector2 size)
+        {
+            var p = UIKit.FullPanel(size);
+            const float bw = 130f, bh = 50f;
+            if (UIKit.Button(new Rect(p.x + UIKit.Pad, p.y + 10f, bw, bh), "BACK", true, 17)) ship = false;
+            float w = Mathf.Min(560f, p.width - (bw + UIKit.Pad * 2f) * 2f), top = p.y + UIKit.Pad;
+            StatsPanel.DrawPage(Captain.Local, new Rect(p.center.x - w * 0.5f, top, w, p.yMax - UIKit.Pad - top), shipScroll);
+        }
+
         void DrawMenu(RunDirector run)
         {
-            var size = UIKit.Begin();
+            var size = UIKit.Begin(true);
             if (settings)
             {
                 if (GameSettings.Overlay(size)) settings = false;
@@ -121,18 +135,26 @@ namespace Naval
             }
 
             UIKit.Dim(size, 0.55f);
-            const float w = 400f, bh = 44f;
+            bool touch = TouchControls.On;
+            if (ship) { DrawShipPage(size); return; }
+            float w = touch ? 460f : 400f, bh = touch ? 56f : 44f;
             float gap = UIKit.Gap * 1.5f;
-            float h = 404f;
+            float h = touch ? 430f : 404f;
             var r = new Rect(size.x * 0.5f - w * 0.5f, size.y * 0.5f - h * 0.5f, w, h);
-            var body = UIKit.Window(r, Net.Online ? "MENU" : "PAUSED", Net.Online ? "the sea doesn't stop for you in a crew" : "Esc to resume");
+            var body = UIKit.Window(r, Net.Online ? "MENU" : "PAUSED", Net.Online ? "the sea doesn't stop for you in a crew" : touch ? "the sea waits for you" : "Esc to resume", null, null, touch ? 26 : 32);
 
             float bx = body.x + 12f, bw = body.width - 24f, y = body.y;
-            if (UIKit.Button(new Rect(bx, y, bw, bh + 4), "RESUME", true, 18)) { Close(); return; }
+            if (UIKit.Button(new Rect(bx, y, bw, bh + 4), "RESUME", true, touch ? 22 : 18)) { Close(); return; }
             y += bh + 4 + gap;
-            if (UIKit.Button(new Rect(bx, y, bw, bh), "SETTINGS", false, 15)) settings = true;
+            if (touch)
+            {
+                // The ship's stats: a monitor has them beside the upgrade cards, a phone has no room for both.
+                if (UIKit.Button(new Rect(bx, y, bw, bh), "YOUR SHIP", false, 17)) { ship = true; shipScroll.Reset(); }
+                y += bh + gap;
+            }
+            if (UIKit.Button(new Rect(bx, y, bw, bh), "SETTINGS", false, touch ? 17 : 15)) settings = true;
             if (GameSettings.NeedsName) GameSettings.HintDiamond(bx + bw - 18f, y + 12f, 10f);
-            y += bh + UIKit.Section;
+            y += bh + (touch ? gap : UIKit.Section);
 
             // Leaving the voyage.
             var b = new Rect(bx, y, bw, bh);
@@ -164,10 +186,10 @@ namespace Naval
                 note = "you're the host: everyone is sent home";
                 if (Confirm(b, "endall", "END GAME FOR EVERYONE", note)) { Close(); NetSession.Instance?.Leave(); return; }
             }
-            UIKit.Text(new Rect(bx, b.yMax + 4, bw, 14), note, 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(bx, b.yMax + 4, bw, touch ? 18 : 14), note, 10, UIKit.Muted, false, TextAnchor.MiddleCenter);
             y += bh + 4 + 14 + gap;
 
-#if !UNITY_WEBGL
+#if !UNITY_WEBGL && !UNITY_ANDROID   // a phone app is left with the home gesture
             if (Confirm(new Rect(bx + 40, y, bw - 80, bh - 6), "quit", "QUIT GAME", null))
             {
                 if (Net.Online) NetSession.Instance?.Leave();

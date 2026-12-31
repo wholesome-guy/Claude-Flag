@@ -61,11 +61,18 @@ namespace Naval
             }
         }
 
+        // A phone's screen can run at 144 Hz, which would only heat it up and drain it: 60 until the player says otherwise.
+#if UNITY_ANDROID && !UNITY_EDITOR
+        const FrameLimit DefaultLimit = FrameLimit.Fps60;
+#else
+        const FrameLimit DefaultLimit = FrameLimit.VSync;
+#endif
+
         public static FrameLimit Limit
         {
             get
             {
-                if (!limitLoaded) { limitLoaded = true; limit = (FrameLimit)Mathf.Clamp(PlayerPrefs.GetInt(LimitKey, 0), 0, 3); }
+                if (!limitLoaded) { limitLoaded = true; limit = (FrameLimit)Mathf.Clamp(PlayerPrefs.GetInt(LimitKey, (int)DefaultLimit), 0, 3); }
                 return limit;
             }
             set
@@ -96,6 +103,17 @@ namespace Naval
             return native < Level.Low ? native : Level.Low;
         }
 
+        static Level DetectNative()
+        {
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // The rules below are for computers, where an Adreno means a weak laptop. An Adreno 735 (OnePlus Nord 5)
+            // holds 60 fps on High; start it on Medium, which leaves room for big fights and heat.
+            if (SystemInfo.systemMemorySize < 4500 || SystemInfo.processorCount <= 4) return Level.Potato;
+            var model = System.Text.RegularExpressions.Regex.Match(SystemInfo.graphicsDeviceName ?? "", @"Adreno.*?(\d{3})");
+            return model.Success && int.Parse(model.Groups[1].Value) >= 730 ? Level.Medium : Level.Low;
+        }
+
+        // Not used on a phone.
         static Level DetectNative()
         {
 #endif
@@ -191,6 +209,16 @@ namespace Naval
         {
             QualitySettings.vSyncCount = Limit == FrameLimit.VSync ? 1 : 0;
             Application.targetFrameRate = Limit switch { FrameLimit.Fps30 => 30, FrameLimit.Fps60 => 60, _ => -1 };
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Android ignores vSyncCount, and -1 means 30 there: ask for the screen's fastest rate instead (not its
+            // current one: the phone drops the screen to 60 Hz while the game runs at 60).
+            if (Limit is FrameLimit.VSync or FrameLimit.Off)
+            {
+                double fastest = Screen.currentResolution.refreshRateRatio.value;
+                foreach (var mode in Screen.resolutions) fastest = System.Math.Max(fastest, mode.refreshRateRatio.value);
+                Application.targetFrameRate = Mathf.RoundToInt((float)fastest);
+            }
+#endif
         }
 
         static void Restore()

@@ -179,3 +179,47 @@ The target marker used to draw over the wheel, so the wheel now draws last on th
 You didn't like how the supplied sound worked in the game, so it's out again. The wood knock you hear while choosing was pitched badly by me: a fixed 1.9 times normal speed. Choosing and loading now share the same knock at its natural pitch, varying by only 5% either way.
 
 You then asked for both final builds, to stand until the co-op feedback comes in, and for the branch to be merged. Patch 33 and a new web build both have the wheel, and I opened the wheel in a browser to be sure. Real two-player co-op with the wheel is still untested.
+
+### 30 Dec, evening: the Android version (branch `android`)
+
+You gave me a full thumb layout and a mobile HUD, and asked for the solo game on your phone. I asked four things first (sails, where the health card goes, the ammunition button, the tutorial). You chose push up / pull down on the stick, bottom centre, both ammunition styles as a setting so you can try them, and a tutorial rewritten for touch.
+
+The surprise was the menus. The game's whole UI is drawn with Unity's old immediate-mode system, and that gets no touches at all on Android with the input package this project uses. Every button would have been dead on the phone while working perfectly in the editor with a mouse. I found it by reading the package's documentation, before building, and wrote a small touch pointer that every button now goes through. Windows keeps its old path.
+
+I tested with simulated fingers at your phone's resolution, logging what the ship did as well as taking screenshots. The best catch: pushing the stick up lowered the sails and pulling down raised them. It was my own sign mistake, and it showed in the log of the ship's sail level; the screenshot I had taken of the stick missed it. The screenshots caught other things: the mortar's spyglass blacked out half the ability buttons, the auto-pick timer sat on top of "LEVEL UP", and small buttons like the gear were too small for a thumb, so they now catch a tap that lands just beside them. I also checked Windows afterwards with scripted keys: same HUD, same controls.
+
+You picked the row of abilities under the health card, so that's the default now. Then I wrote a small script that plays the tutorial with simulated fingers: it turned to each target, aimed, fired all the guns and trimmed on the golden wind, and every touch lesson passed. It got stuck three times first, and each time it was my script and not the game.
+
+The first APK built without errors, but it would have shown Unity's logo on your phone: Android doesn't fall back on the game's own icon, and nothing warns you. I found that by opening the finished APK and looking inside.
+
+What I can't know from here: whether it feels good under two thumbs, the frame rate and the heat on the phone. The ads (save the run, the parrot) are in the plan only.
+
+Then you plugged the phone in. It ran first time, at a steady 60 fps, but the picture was jagged and had no toon outlines. My fault: the code that picks the starting graphics treats every Adreno chip as a weak laptop, so your phone got POTATO. With the game paused in open sea, even HIGH held 60 fps. Phones now have their own rule, and yours should start on MEDIUM. I also moved the target marker, which could slide under the front camera. Then you played on the new build with Effects on HIGH, and for the minute I measured it held 60 fps, with no errors and the battery at 30 °C.
+
+One fix did not work: with the frame limit on NONE the phone still shows 60. I thought asking for the screen's fastest rate would do it. It didn't, and I don't know yet whether the game or the phone holds it there.
+
+The rebuild failed once, with "insufficient system resources". The PC was out of memory, not the code: two idle Unity import workers held 3.2 GB. With those closed, the same build went through.
+
+### 30 Dec, night: your first phone feedback
+
+You played it and sent a list: menus too small to read, the username box does nothing, a new HUD layout, firing by letting go of AIM, a switch for the messages, and trinkets that don't scroll like a list.
+
+The username bug was mine. The box opened the phone's keyboard and forgot about it in the same moment, so nothing you typed was ever read. The editor on a PC has no such keyboard, so my tests could not have shown it; I should have typed a name on your phone when it was plugged in.
+
+"Bigger" did not mean turning up one number. At a size you can read, the menus no longer fit their PC layouts, so the phone now has its own: settings with tabs down the side, a haven with your trinkets on the left and the list on the right, results across the whole screen. Text is about one and a half times as big as before. The cost is the ship's stats beside the level-up cards: there is no room for both, so they are now under YOUR SHIP in the pause menu.
+
+The trinket list used to jump a whole row at a time. It now follows the finger exactly and glides on when you let go. Whole-row jumps were an old workaround, because text inside a scrolling area was cut off in the wrong place; that is now fixed for the phone's lists. On HOLD, the FIRE button is gone: hold AIM, let go, and the side you aimed fires. The aim stays on for a moment after, because the guns go off one after another and each one follows the camera.
+
+Screenshots of every screen caught the small things: prices running under TRADE, the target's distance cut off at the screen edge, a reload fill that spilled out of its round button. Windows looks as it did, plus the message switch.
+
+This time I tested it on your phone. A name typed with the on-screen keys is still there after closing the game. A 400 pixel drag moves the list exactly 400 pixels. Letting go of AIM fires the side you aimed. Twenty seconds at sea, without a fight, held 60 frames a second. The phone also showed one thing the PC had not: the word TARGET over a ship was cut in half at the screen edge, so the word is now left out there.
+
+One trap when building: Unity said "Switching to AndroidPlayer is disabled" and nothing was built. Unity Hub had closed, and the editor loses the right to build for Android without the licence Hub signs in. Opening Hub and refreshing the licence fixed it; if that isn't enough, restart the editor from Hub.
+
+### 31 Dec: your second phone feedback
+
+The view was too close, so the ship and the HUD filled the small screen. The camera now starts twice as far back, two fingers zoom it, and the phone remembers where you leave it. I also made the ship card and the gauge about a sixth smaller. Their text stays the same size, because small text was your first complaint.
+
+AIM sat in the corner, where a thumb has to curl to reach it. It is now further in, left of where AMMO was, with AMMO above it and a bit to the left, and the joystick moved in too. HOLD, HOLD WHEEL and no messages are the phone's defaults.
+
+One cost: with the messages off, the warnings about storms, whirlpools and waterspouts are hidden too. Two-finger zoom was tested with simulated fingers in the editor, because the cable can only send one finger to the phone. Everything else was tried on the phone, at a steady 60 frames a second in calm water.

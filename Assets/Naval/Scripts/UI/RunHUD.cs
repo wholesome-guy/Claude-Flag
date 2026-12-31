@@ -8,7 +8,7 @@ namespace Naval
     /// The roguelike run's UI: objective card and markers, captain (level/XP) and cargo cards, message feed,
     /// sail-trim meter, upgrade card pick, the haven (trinkets) screen and the results screen.
     /// </summary>
-    public class RunHUD : MonoBehaviour
+    public partial class RunHUD : MonoBehaviour
     {
         // No script here uses GUILayout: skip IMGUI's extra Layout pass every frame.
         void Awake() => useGUILayout = true;
@@ -275,7 +275,8 @@ namespace Naval
             var run = RunDirector.Instance;
             if (run == null) return;
             FindMe();
-            var size = UIKit.Begin();
+            // A phone draws the full-screen menus a little smaller than the sea HUD.
+            var size = UIKit.Begin(run.Phase == RunPhase.Haven || run.Phase == RunPhase.Won || run.Phase == RunPhase.Lost);
             float W = size.x, H = size.y;
 
             if (run.Phase == RunPhase.Haven)
@@ -336,8 +337,10 @@ namespace Naval
             if (!GameUI.Blocking) AmmoWheel.Draw(W, H);
 
             var up = UpgradeDirector.Instance;
+            if (TouchControls.On) size = UIKit.Begin(true);   // the cards are a menu
             if (up != null && up.Choosing) DrawCards(up, size);
             if (up != null) DrawPickedCard(up, size);
+            if (TouchControls.On) UIKit.Begin();
             if (up != null && !up.Choosing) DrawWaitingFor(up, W, H);
         }
 
@@ -456,6 +459,10 @@ namespace Naval
             UIKit.Banner(UIKit.Lane.Top, 16f, TopCentreBottom - 16f);
         }
 
+        /// <summary>Width of the kill count, which a phone has left of the XP gauge with the menu button beyond it.</summary>
+        public static float KillBox => TouchControls.On ? 74f : 84f;
+        static float KillH => TouchControls.On ? 44f : NavalHUD.TopRowH;
+
         const float ClockBox = 106f;
         static Texture2D stopwatch;
         static bool stopwatchLoaded;
@@ -538,13 +545,15 @@ namespace Naval
         /// <summary>Where the top-centre stack ends, so other overlays (the tutorial) sit below it.</summary>
         public static float TopCentreBottom { get; private set; } = 74f;
 
-        const float GaugeBox = 150f;
+        public static float GaugeBox => TouchControls.On ? 124f : 150f;
 
         /// <summary>Bottom right: the XP gauge in its own square box, with the level in the dial and banked
         /// levels as face-down cards in the corner. The kill counter sits top left, beside the sail card.</summary>
         void DrawCaptain(float W, float H)
         {
             var r = new Rect(W - UIKit.Pad - GaugeBox, H - UIKit.Pad - GaugeBox, GaugeBox, GaugeBox);
+            // A phone has FIRE down there: the gauge goes top right.
+            if (TouchControls.On) r = new Rect(W - UIKit.SafeR - UIKit.Pad - GaugeBox, UIKit.Pad, GaugeBox, GaugeBox);
             // The same riveted card frame and wine backing as the ship health card (bottom left).
             var lib = AssetLibrary.I;
             bool steam = lib != null && lib.uiCardFrame != null;
@@ -559,11 +568,11 @@ namespace Naval
                 // the top keeps the bolt plate whole, the bottom keeps both corner pieces.
                 var f = lib.uiCardFrame;
                 UIKit.NineSlice(r, f.texture, f.textureRect, new Vector4(120f, 112f, 80f, 100f), r.width / f.rect.width, false, Color.white);
-                inset = 17f;
+                inset = TouchControls.On ? 14f : 17f;
             }
             else UIKit.Panel(r, null, 10f, UIKit.InkSoft);
             bool repaint = Event.current.type == EventType.Repaint;   // timers advance once a frame, not per GUI event
-            const float dial = 108f;   // clear of the box's frame
+            float dial = GaugeBox - 42f;   // clear of the box's frame
             var inner = new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f);   // the dark inside, not the frame
             gauge.DrawDial(new Rect(r.center.x - dial * 0.5f, r.center.y - dial * 0.5f, dial, dial), inner);
             var up = UpgradeDirector.Instance;
@@ -576,7 +585,8 @@ namespace Naval
             // Kill counter: ships you sank yourself; it pops when it goes up.
             if (me.Kills != shownKills) { if (me.Kills > shownKills) killPop = 1f; shownKills = me.Kills; }
             if (repaint) killPop = Mathf.Max(0f, killPop - Time.unscaledDeltaTime * 2.5f);
-            var k = new Rect(UIKit.Pad, UIKit.Pad, 84, NavalHUD.TopRowH);   // top left
+            var k = new Rect(UIKit.Pad, UIKit.Pad, KillBox, KillH);   // top left
+            if (TouchControls.On) k.x = r.x - UIKit.Gap - KillBox;   // the ship card has that corner: beside the gauge
             UIKit.Panel(k, killPop > 0f ? UIKit.WithAlpha(UIKit.Gold, killPop) : null, 10f, UIKit.InkSoft);
             var skull = TrinketIcons.Load("HudIcons", "skull");
             int killSize = Mathf.RoundToInt(20f + 8f * killPop);
@@ -593,7 +603,7 @@ namespace Naval
                 UIKit.Text(new Rect(k.x, ky + 6, k.width, 12), "KILLS", 9, UIKit.Muted, true, TextAnchor.MiddleCenter);
                 UIKit.Text(new Rect(k.x, ky + 18, k.width, 24), me.Kills.ToString(), killSize - 2, UIKit.Gold, true, TextAnchor.MiddleCenter);
             }
-            DrawStreak(new Rect(k.xMax + UIKit.Gap, k.y, 264, NavalHUD.StreakH), repaint);
+            DrawStreak(TouchControls.On ? new Rect(k.xMax - 264f, TouchCargoY + CargoH + UIKit.Gap, 264, NavalHUD.StreakH) : new Rect(k.xMax + UIKit.Gap, k.y, 264, NavalHUD.StreakH), repaint);
         }
 
         int shownKills;
@@ -655,15 +665,19 @@ namespace Naval
             UIKit.Bar(new Rect(rr.x + tx, rr.yMax - 15f, rr.width - tx - 14f, 5f), left, left < 0.3f ? UIKit.Red : heat);
         }
 
-        /// <summary>Top right: cargo as a fraction.</summary>
+        /// <summary>Top right: cargo as a fraction; on a phone as a percentage (a smaller box), under the kill count.</summary>
         void DrawCargo(RunDirector run, float W)
         {
             var crate = TrinketIcons.Load("HudIcons", "crate");
             string text = crate != null ? $"{me.Cargo} / {me.Capacity}" : $"CARGO  {me.Cargo} / {me.Capacity}";
             bool full = me.Cargo >= me.Capacity;
+            bool touch = TouchControls.On;
+            // Rounded down: 100% only when it's full.
+            if (touch) text = $"{(me.Capacity > 0 ? Mathf.FloorToInt(100f * me.Cargo / me.Capacity) : 0)}%";
             const float icon = 28f;
             float w = UIKit.TextWidth(text, crate != null ? 16 : 14, true) + 36f + (crate != null ? icon + 6f : 0f);
             var r = new Rect(W - 16 - w, 16, w, 40);
+            if (touch) r = new Rect(W - UIKit.SafeR - UIKit.Pad - GaugeBox - UIKit.Gap - w, TouchCargoY, w, CargoH);
             UIKit.Panel(r, full ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : null, 10f, UIKit.InkSoft);
             if (crate != null)
             {
@@ -677,11 +691,18 @@ namespace Naval
             int left = run.TargetsToHaven;
             string haven = run.HavenOpen ? (run.HavenLocked ? "HAVEN LOCKED" : "HAVEN OPEN") : $"HAVEN IN {left} TARGET{(left == 1 ? "" : "S")}";
             Color hc = run.HavenOpen ? (run.HavenLocked ? UIKit.Red : UIKit.Green) : UIKit.Muted;
-            UIKit.Text(new Rect(r.x - 60, r.yMax + 4, r.width + 60, 16), haven, 11, hc, true, TextAnchor.MiddleRight);
+            const TextAnchor side = TextAnchor.MiddleRight;
+            float hx = W - UIKit.SafeR - UIKit.Pad - 240f, hy = UIKit.Pad + GaugeBox + 4f;   // a phone: under the gauge
+            UIKit.Text(touch ? new Rect(hx, hy, 240, 18) : new Rect(r.x - 60, r.yMax + 4, r.width + 60, 16), haven, 11, hc, true, side);
             if (run.WarWon)
-                UIKit.Text(new Rect(r.x - 120, r.yMax + 20, r.width + 120, 16), run.EndlessTier > 0 ? $"ENDLESS WAR  ·  TIER {run.EndlessTier}" : "THE WAR IS WON",
-                    11, UIKit.Gold, true, TextAnchor.MiddleRight);
+                UIKit.Text(touch ? new Rect(hx, hy + 18f, 240, 18) : new Rect(r.x - 120, r.yMax + 20, r.width + 120, 16), run.EndlessTier > 0 ? $"ENDLESS WAR  ·  TIER {run.EndlessTier}" : "THE WAR IS WON",
+                    11, UIKit.Gold, true, side);
         }
+
+        const float CargoH = 34f;
+        static float TouchCargoY => UIKit.Pad + KillH + UIKit.Gap;
+        /// <summary>Where the phone's column down the right (gauge, haven line) ends and the messages start.</summary>
+        static float TouchColumnEnd => UIKit.Pad + GaugeBox + 4f + (RunDirector.Instance != null && RunDirector.Instance.WarWon ? 42f : 24f);
 
         /// <summary>The target (gold) and, once it's open, the haven (green).</summary>
         void DrawMarkers(RunDirector run, float W, float H)
@@ -734,10 +755,10 @@ namespace Naval
             bool behind = sp.z < 0f;
             Vector2 p = new(sp.x, sp.y);
             if (behind) p = new Vector2(W - p.x, H - p.y);
-            const float m = 48f;
+            float left = 48f + UIKit.SafeL, right = W - 48f - UIKit.SafeR;   // clear of a phone's camera hole
             // Edge markers keep under the top-centre stack (timer, hunters pill, objective), not on it.
             float top = Mathf.Max(120f, TopCentreBottom + 24f), bottom = 190f;
-            bool off = behind || p.x < m || p.x > W - m || p.y < top || p.y > H - bottom;
+            bool off = behind || p.x < left || p.x > right || p.y < top || p.y > H - bottom;
             float alpha = primary ? 1f : 0.8f;
             float s = primary ? 1f : 0.8f;
 
@@ -750,9 +771,19 @@ namespace Naval
                 if (behind) d.y = Mathf.Abs(d.y);
                 if (d.sqrMagnitude < 1f) d = Vector2.up;
                 d.Normalize();
-                float hx = W * 0.5f - m, hy = (H - bottom - top) * 0.5f;
+                float hx = d.x < 0f ? c.x - left : right - c.x, hy = (H - bottom - top) * 0.5f;
                 float t = Mathf.Min(hx / Mathf.Max(0.001f, Mathf.Abs(d.x)), hy / Mathf.Max(0.001f, Mathf.Abs(d.y)));
                 p = c + d * t;
+                if (TouchControls.On)
+                {
+                    // A phone has the ship card and the gauge's column up in the corners: past them, not on them.
+                    var card = NavalHUD.ShipCardRect(W, H);
+                    float clearL = card.xMax + 44f, clearR = W - UIKit.SafeR - UIKit.Pad - GaugeBox - 44f;
+                    // (Left of the gauge are the cargo and, now and then, the streak.)
+                    if (p.y < (me.Streak >= 2 ? 220f : 145f)) clearR -= me.Streak >= 2 ? 272f : 125f;
+                    if (p.y < card.yMax + 30f && p.x < clearL) p.x = clearL;
+                    else if (p.y < TouchColumnEnd + 24f && p.x > clearR) p.x = clearR;
+                }
                 // Pointer: a diamond just outside the badge, pointing the way.
                 Vector2 tip = p + d * 20f * s;
                 var old = GUI.matrix;
@@ -772,18 +803,23 @@ namespace Naval
             string label = $"{name}  {UIKit.Distance(dist)}";
             float lw = UIKit.TextWidth(label, 11, true) + 14f;
             var lr = new Rect(p.x - lw * 0.5f, ring.yMax + 5, lw, 18);
+            if (TouchControls.On) lr.x = Mathf.Clamp(lr.x, UIKit.SafeL + 8f, W - UIKit.SafeR - 8f - lw);   // its bigger text runs off the edge
             UIKit.Box(lr, UIKit.WithAlpha(UIKit.Ink, 0.7f * alpha), 9f);
             UIKit.Text(lr, label, 11, UIKit.WithAlpha(color, alpha), true, TextAnchor.MiddleCenter);
         }
 
         void DrawFeed(float W)
         {
+            if (!GameSettings.MessageFeed) return;
             float y = 92f; // below the cargo panel and the haven status line, with a gap
+            float right = W - 16f;
+            int most = 6;
+            if (TouchControls.On) { y = TouchColumnEnd; right = W - UIKit.SafeR - UIKit.Pad; most = 3; }   // same side, down to the AIM button
             int shown = 0;
             // Kept clear of the top-centre banners (about 260 either side of the middle), and a long line wraps
             // inside its box instead of running past it.
             float maxW = Mathf.Clamp(W * 0.5f - 300f, 200f, W * 0.4f);
-            for (int i = RunLog.Entries.Count - 1; i >= 0 && shown < 6; i--)
+            for (int i = RunLog.Entries.Count - 1; i >= 0 && shown < most; i--)
             {
                 var e = RunLog.Entries[i];
                 float age = Time.unscaledTime - e.time;
@@ -793,7 +829,7 @@ namespace Naval
                 float full = UIKit.TextWidth(e.text, 13, true);
                 float tw = Mathf.Min(full, maxW);
                 float th = full > maxW ? UIKit.TextHeight(e.text, 13, tw, true) + 6f : 24f;
-                var r = new Rect(W - 16 - tw - 24 + slide, y, tw + 24, Mathf.Max(24f, th));
+                var r = new Rect(right - tw - 24 + slide, y, tw + 24, Mathf.Max(24f, th));
                 UIKit.Box(r, UIKit.WithAlpha(UIKit.InkDeep, 0.9f * a), 6f); // solid enough to stay wine-dark over a bright sky
                 UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f * a), 1f, 6f);
                 UIKit.Box(new Rect(r.x, r.y + 4, 3, r.height - 8), UIKit.WithAlpha(e.color, a), 1.5f);
@@ -812,6 +848,8 @@ namespace Naval
             if (skill == null) return;
             // Bottom centre, from the bottom up: the ability bar (ShipAbility, H-38), BOOST (H-66), the trim hint
             // (H-88) with the key and the trim result above it; the voice pill sits over all of them.
+            // On a phone all of it goes above the ability row.
+            if (TouchControls.On) H = (GameSettings.AbilitiesUnder && ShipAbility.QueueShown ? ShipAbility.RowY(H) : H - UIKit.SafeB) + 34f;
             float cx = W * 0.5f, y = H - 86f;
 
             if (Time.time - skill.LastTrimTime < 1.4f)
@@ -826,11 +864,12 @@ namespace Naval
             else if (skill.GustPeak && skill.GoodTrims < 3 && skill.CanTrim)
             {
                 // First few gusts: show what to press, right when to press it.
-                UIKit.Key(new Rect(cx - 30, y - 28, 60, 24), "SPACE");
+                if (TouchControls.On) UIKit.Key(new Rect(cx - 52, y - 28, 104, 24), "DOUBLE TAP");
+                else UIKit.Key(new Rect(cx - 30, y - 28, 60, 24), "SPACE");
                 UIKit.Text(new Rect(0, y - 2, W, 18), "the wind is in the sails - trim now", 12, UIKit.Cream, true, TextAnchor.MiddleCenter);
             }
             else if (skill.GoodTrims == 0 && skill.CanTrim && me.Level <= 2 && skill.Gust <= 0f)
-                UIKit.Text(new Rect(0, y - 2, W, 18), "Wait for a gust to fill the sails, then press Space", 12, UIKit.WithAlpha(UIKit.Muted, 0.8f), false, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(0, y - 2, W, 18), TouchControls.On ? "Wait for a gust to fill the sails, then double tap" : "Wait for a gust to fill the sails, then press Space", 12, UIKit.WithAlpha(UIKit.Muted, 0.8f), false, TextAnchor.MiddleCenter);
 
             if (skill.BoostRemaining > 0f && skill.LastTrimResult != "LUFFED")
                 UIKit.Pill(cx - 42, H - 66, $"BOOST  {skill.BoostRemaining:0.0}s", UIKit.Gold, new Color(0.2f, 0.12f, 0.03f), 11);
@@ -838,6 +877,16 @@ namespace Naval
 
         static void CardLayout(int n, Vector2 size, out float cw, out float ch, out float gap, out float x0, out float y)
         {
+            if (TouchControls.On)
+            {
+                // A phone: the cards take the whole width and most of the height.
+                float room = size.x - Mathf.Max(UIKit.SafeL, UIKit.SafeR) * 2f - UIKit.Pad * 2f;
+                gap = 16f;
+                y = 84f; ch = size.y - y - 12f;
+                cw = Mathf.Min(300f, (room - (n - 1) * gap) / Mathf.Max(1, n));
+                x0 = size.x * 0.5f - (n * cw + (n - 1) * gap) * 0.5f;
+                return;
+            }
             cw = n > 3 ? 220f : 250f; ch = 360f; gap = n > 3 ? 20f : 28f;
             y = size.y * 0.5f - ch * 0.5f + 30f;
             // The stats panel has the left edge in every mode. The cards stay centred when that leaves the panel
@@ -864,11 +913,23 @@ namespace Naval
             UIKit.Dim(size, 0.6f);
             int n = up.Offer.Count;
             CardLayout(n, size, out float cw, out float ch, out float gap, out float x0, out float y);
-            UIKit.Text(new Rect(0, y - 132, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            UIKit.Ornament(W * 0.5f, y - 76, 220f);
-            UIKit.Text(new Rect(0, y - 66, W, 22), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
-            bool revealing = up.Revealing;
-            if (revealing) UIKit.Text(new Rect(0, y - 40, W, 18), "click or press Space to reveal them all", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            bool revealing = up.Revealing, touch = TouchControls.On;
+            if (touch)
+            {
+                // Two lines over the cards: what this is, and what to do (with the auto-pick's seconds).
+                float left = up.AutoPickRemaining;
+                UIKit.Text(new Rect(0, 8f, W, 42), "LEVEL UP", 34, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Text(new Rect(0, 48f, W, 24), revealing ? "tap to reveal them all" : $"Tap an upgrade for your ship  ·  picks itself in {Mathf.CeilToInt(left)}s", 16,
+                    !revealing && left <= 5f ? UIKit.Red : UIKit.Cream, false, TextAnchor.MiddleCenter);
+            }
+            else
+            {
+                UIKit.Text(new Rect(0, y - 132, W, 52), "LEVEL UP", 44, UIKit.Gold, true, TextAnchor.MiddleCenter);
+                UIKit.Ornament(W * 0.5f, y - 76, 220f);
+                UIKit.Text(new Rect(0, y - 66, W, 22), "Choose an upgrade for your ship", 16, UIKit.Cream, false, TextAnchor.MiddleCenter);
+            }
+            if (touch) { }
+            else if (revealing) UIKit.Text(new Rect(0, y - 40, W, 18), "click or press Space to reveal them all", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
             // The auto-pick countdown in the mission timer's box and place, once the cards are all face up.
             else
             {
@@ -880,14 +941,15 @@ namespace Naval
             int hovered = -1;
             if (!revealing)
                 for (int i = 0; i < n; i++)
-                    if (new Rect(x0 + i * (cw + gap), y, cw, ch).Contains(Event.current.mousePosition)) hovered = i;
+                    if (UIKit.Over(new Rect(x0 + i * (cw + gap), y, cw, ch))) hovered = i;   // a phone: while the finger is on it
             // Always: solo, crew (host and client) and the tutorial. It used to be skipped whenever the cards came
             // within its width, which on a 16:10 screen was every time. The chooser is the local captain.
             var chooser = up.Chooser ? up.Chooser : me;
             // A fault in the stats must never hide the cards (29 Dec: one bad index blanked the host's picker).
+            // (A phone has no room for both: its stats are in the pause menu, under YOUR SHIP.)
             try
             {
-                StatsPanel.Draw(chooser, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad,
+                if (!touch) StatsPanel.Draw(chooser, hovered >= 0 ? up.Offer[hovered] : null, UIKit.Pad, size.y - UIKit.Pad,
                     hovered >= 0 && hovered < up.OfferRarity.Count ? up.OfferRarity[hovered] : 0);
             }
             catch (System.Exception e)
@@ -905,7 +967,7 @@ namespace Naval
                 var r = hover ? new Rect(hit.x, hit.y - 10, hit.width, hit.height) : hit;
                 DrawRevealCard(up, i, r, hover, clock, chooser ? chooser.loadout : null);
                 // Picking changes the offer: stop here, or the next card reads past the end of it.
-                if (!revealing && GUI.Button(hit, GUIContent.none, GUIStyle.none)) { up.Pick(i); break; }
+                if (!revealing && UIKit.Tap(hit)) { up.Pick(i); break; }
             }
         }
 
@@ -1019,16 +1081,18 @@ namespace Naval
                 float pw = UIKit.TextWidth(rn, 10, true) + 16f;
                 UIKit.Pill(r.xMax - 16 - pad - pw, r.y + 18 + pad, rn, UIKit.WithAlpha(rc, 0.92f), new Color(0.08f, 0.03f, 0.04f), 10);
                 if (!string.IsNullOrEmpty(rarityNote))
-                    UIKit.Text(new Rect(r.x + 16 + pad, r.yMax - 34 - pad, r.width - 32 - pad * 2f, 18), rarityNote, 13, rc, true, TextAnchor.MiddleCenter);
+                    UIKit.Text(new Rect(r.x + 16 + pad, r.yMax - 34 - pad, r.width - 32 - pad * 2f, 18), rarityNote, TouchControls.On ? 15 : 13, rc, true, TextAnchor.MiddleCenter);
             }
 
-            UIKit.Key(new Rect(r.x + 16 + pad, r.y + 16 + pad, 28, 28), (i + 1).ToString());
+            if (!TouchControls.On) UIKit.Key(new Rect(r.x + 16 + pad, r.y + 16 + pad, 28, 28), (i + 1).ToString());
             // Card art (generated), or a soft gold disc when there's none yet.
             var art = TrinketIcons.Load("CardIcons", card.id);
-            var ar = new Rect(r.center.x - 70, r.y + 14, 140, 140);
+            bool touch = TouchControls.On;
+            float artS = touch ? 124f : 140f;
+            var ar = new Rect(r.center.x - artS * 0.5f, r.y + 14, artS, artS);
             UIKit.Box(new Rect(ar.x + 8, ar.y + 8, ar.width - 16, ar.height - 16), UIKit.WithAlpha(UIKit.Gold, lit ? 0.16f : 0.09f), (ar.width - 16) * 0.5f);
             if (art != null) GUI.DrawTexture(ar, art, ScaleMode.ScaleToFit, true);
-            float top = 100f;
+            float top = touch ? 80f : 100f;
             if (card.rebuild)
             {
                 // Tag cards that change the ship itself.
@@ -1040,11 +1104,14 @@ namespace Naval
                     hull ? new Color(0.03f, 0.1f, 0.18f) : UIKit.Cream, 10);
             }
             float ty = r.y + top + (card.rebuild ? 86 : 66);
-            UIKit.Text(new Rect(r.x + 18 + pad, ty, r.width - 36 - pad * 2f, 50), card.title, 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
+            UIKit.Text(new Rect(r.x + 18 + pad, ty, r.width - 36 - pad * 2f, 50), card.title, touch ? 22 : 20, lit ? UIKit.Gold : UIKit.Cream, true, TextAnchor.MiddleCenter, true);
             UIKit.Line(new Rect(r.x + r.width * 0.5f - 40, ty + 56, 80, 1.5f), UIKit.WithAlpha(UIKit.Gold, 0.6f));
             var descR = new Rect(r.x + 22 + pad, ty + 68, r.width - 44 - pad * 2f, r.yMax - ty - 84 - pad);
             if (!string.IsNullOrEmpty(rarityNote)) descR.height -= 20f;   // keep clear of the rarity line at the bottom
-            UIKit.Text(descR, card.description, UIKit.FitSize(card.description, 14, descR.width, descR.height, false, 10), UIKit.Cream, false, TextAnchor.UpperCenter, true);
+            string words = TouchControls.Words(card.description);
+            int size = UIKit.FitSize(words, touch ? 17 : 14, descR.width, descR.height, false, touch ? 13 : 10);
+            if (touch) words = UIKit.FitBlock(words, size, descR.width, descR.height);
+            UIKit.Text(descR, words, size, UIKit.Cream, false, TextAnchor.UpperCenter, true);
         }
 
         static void DrawCardBack(Rect r)
@@ -1175,12 +1242,18 @@ namespace Naval
             const float bw = 300f, bh = 52f;
             const int font = 18;
             float gap = UIKit.Gap * 1.75f;
-#if UNITY_WEBGL
+#if UNITY_WEBGL || UNITY_ANDROID
             int buttons = 3;
 #else
             int buttons = 4;
 #endif
             if (DebugPanel.DevMode) buttons++;   // PLAYGROUND, only in developer mode
+            if (TouchControls.On && titleLogo != null)
+            {
+                // Four buttons (developer mode) and the logo only just fit a phone's height: the logo gives way.
+                float most = H - UIKit.Section * 3.5f - (buttons * bh + (buttons - 1) * gap);
+                if (logoH > most) { logoW *= most / logoH; logoH = most; }
+            }
             float groupH = logoH + UIKit.Section * 1.5f + buttons * bh + (buttons - 1) * gap;
             float y = Mathf.Max(UIKit.Section, (H - groupH) * 0.5f);
 
@@ -1203,7 +1276,7 @@ namespace Naval
             if (UIKit.Button(setR, "SETTINGS", titleSettings, font)) { titleSettings = !titleSettings; if (titleSettings && pgOpen) DebugPanel.ExitPlayground(); }
             // Until a username has been typed once, a blinking diamond points to where it's set.
             if (GameSettings.NeedsName) GameSettings.HintDiamond(setR.xMax - 40f, setR.center.y, 15f);
-#if !UNITY_WEBGL
+#if !UNITY_WEBGL && !UNITY_ANDROID
             if (UIKit.Button(Next(), "QUIT", false, font)) { if (pgOpen) DebugPanel.ExitPlayground(); Application.Quit(); }
 #endif
 
@@ -1215,7 +1288,8 @@ namespace Naval
                 UIKit.Pill(cx - dw * 0.5f, y + 4f, dm, UIKit.WithAlpha(DebugPanel.DevMode ? new Color(0.1f, 0.25f, 0.15f) : UIKit.CrimsonDeep, 0.9f * Mathf.Clamp01(2.5f - devAge)), UIKit.Cream, 12);
             }
 
-            if (titleSettings)
+            if (titleSettings && TouchControls.On) { if (GameSettings.Overlay(new Vector2(W, H))) titleSettings = false; }
+            else if (titleSettings)
             {
                 // Settings open beside the menu, centred in the space on the right.
                 float space = W - band;
@@ -1228,6 +1302,7 @@ namespace Naval
 
         void DrawHaven(RunDirector run, float W, float H)
         {
+            if (TouchControls.On) { DrawHavenTouch(run, W, H); return; }
             UIKit.Dim(new Vector2(W, H), 0.35f);
             float ph = Mathf.Min(760f, H - 32f);
             var r = new Rect(W * 0.5f - 400, H * 0.5f - ph * 0.5f, 800, ph);
@@ -1253,8 +1328,8 @@ namespace Naval
             if (GameSettings.NeedsName) GameSettings.HintDiamond(hsR.xMax - 8f, hsR.y + 4f, 9f);
 
             // Tabs: the open one is crimson.
-            // The web build is solo only: no CREW tab (rooms and voice chat).
-#if UNITY_WEBGL
+            // The web and phone builds are solo only: no CREW tab (rooms and voice chat).
+#if UNITY_WEBGL || UNITY_ANDROID
             HavenTab[] tabIds = { HavenTab.Equipment, HavenTab.Shop, HavenTab.Leaderboard };
             if (havenTab == HavenTab.Crew) havenTab = HavenTab.Equipment;
 #else
@@ -1302,7 +1377,7 @@ namespace Naval
 
         /// <summary>A row of goods chips: a coloured gem for each kind and how many (with a + for a haul).
         /// <paramref name="popAt"/>: when each count last went up (unscaled time), so it punches.</summary>
-        static void DrawGoodsRow(Rect r, int[] counts, bool haul, float[] popAt = null, float emptyAlpha = 1f)
+        internal static void DrawGoodsRow(Rect r, int[] counts, bool haul, float[] popAt = null, float emptyAlpha = 1f)
         {
             var all = Hold.All;
             float cw = (r.width - (all.Length - 1) * 8f) / all.Length;
@@ -1317,7 +1392,7 @@ namespace Naval
                 float isz = 22f + 10f * pop;
                 DrawGoodsIcon(new Rect(cr.x + 19 - isz * 0.5f, cr.y + cr.height * 0.5f - isz * 0.5f, isz, isz), g, n > 0 ? 1f : 0.35f * ea);
                 if (pop > 0f) UIKit.Box(cr, UIKit.WithAlpha(Hold.Colour(g), 0.25f * pop), 8f);
-                UIKit.Text(new Rect(cr.x + 36, cr.y + 2, cw - 40, cr.height * 0.55f), haul ? (n > 0 ? "+" + n : "-") : n.ToString(), Mathf.RoundToInt(16f + 8f * pop),
+                UIKit.Text(new Rect(cr.x + 36, cr.y + 2, cw - 40, cr.height * 0.55f), haul ? (n > 0 ? "+" + n : "-") : n.ToString(), Mathf.RoundToInt((TouchControls.On ? 18f : 16f) + 8f * pop),
                     n > 0 ? Color.Lerp(Hold.Colour(g), Color.white, pop * 0.6f) : UIKit.WithAlpha(UIKit.Muted, UIKit.Muted.a * ea), true);
                 UIKit.Text(new Rect(cr.x + 36, cr.y + cr.height * 0.5f, cw - 40, cr.height * 0.45f), Hold.Name(g).ToUpperInvariant(), 9, UIKit.WithAlpha(UIKit.Muted, UIKit.Muted.a * ea), true);
             }
@@ -1370,9 +1445,9 @@ namespace Naval
                 TrinketIcons.Draw(new Rect(cr.x + 10, cr.y + 10, 40, 40), t, sold);
                 UIKit.Text(new Rect(cr.x + 58, cr.y + 8, cw - 66, 18), t.title, 14, sold ? UIKit.Muted : tier, true);
                 UIKit.Text(new Rect(cr.x + 58, cr.y + 26, cw - 66, 14), Trinkets.TierName(t.tier).ToUpperInvariant(), 9, UIKit.WithAlpha(tier, 0.8f), true);
-                int descSize = UIKit.FitSize(t.description, 11, cw - 20, ch - 92f);
-                float descH = Mathf.Min(UIKit.TextHeight(t.description, descSize, cw - 20), ch - 92f);
-                UIKit.Text(new Rect(cr.x + 10, cr.y + 54, cw - 20, descH + 2), t.description, descSize, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                int descSize = UIKit.FitSize(TouchControls.Words(t.description), 11, cw - 20, ch - 92f);
+                float descH = Mathf.Min(UIKit.TextHeight(TouchControls.Words(t.description), descSize, cw - 20), ch - 92f);
+                UIKit.Text(new Rect(cr.x + 10, cr.y + 54, cw - 20, descH + 2), TouchControls.Words(t.description), descSize, UIKit.Cream, false, TextAnchor.UpperLeft, true);
 
                 // Price chips, then the buy button.
                 float px = cr.x + 10, py = cr.yMax - 34;
@@ -1393,12 +1468,14 @@ namespace Naval
             }
         }
 
+        static string ClickWord => TouchControls.On ? "TAP" : "CLICK";
+
         /// <summary>Equipment tab: the trinkets worn, then the whole collection (unfound ones locked).</summary>
         void DrawEquipment(Rect c)
         {
             // Bags and chests add slots: past 3 the slots go in two rows of 3.
             int slots = Trinkets.Slots;
-            UIKit.Heading(new Rect(c.x, c.y, c.width, 14), slots > Trinkets.MaxEquipped ? $"WORN  ·  {slots} SLOTS  ·  CLICK TO TAKE OFF" : "WORN  ·  CLICK TO TAKE OFF");
+            UIKit.Heading(new Rect(c.x, c.y, c.width, 14), slots > Trinkets.MaxEquipped ? $"WORN  ·  {slots} SLOTS  ·  {ClickWord} TO TAKE OFF" : $"WORN  ·  {ClickWord} TO TAKE OFF");
             int perRow = Mathf.Min(slots, 3), slotRows = slots > 3 ? 2 : 1;
             float slotH = slotRows > 1 ? 58f : 70f, iconS = slotRows > 1 ? 44f : 52f;
             float sy = c.y + 22, sw = (c.width - (perRow - 1) * 12f) / perRow;
@@ -1414,19 +1491,19 @@ namespace Naval
                     UIKit.Text(sr, "empty slot", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
                     continue;
                 }
-                bool hover = sr.Contains(Event.current.mousePosition);
+                bool hover = UIKit.Over(sr);
                 UIKit.Box(sr, hover ? UIKit.WithAlpha(UIKit.Crimson, 0.9f) : UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f), 10f);
                 UIKit.Outline(sr, UIKit.WithAlpha(UIKit.Gold, 0.7f), 1.5f, 10f);
                 TrinketIcons.Draw(new Rect(sr.x + 10, sr.y + (slotH - iconS) * 0.5f, iconS, iconS), t);
                 // Name and effect as one block, centred on the slot's height beside the icon.
                 float tx = sr.x + iconS + 20f, tw = sw - iconS - 30f;
-                int descSize = UIKit.FitSize(t.description, 11, tw, slotH - 30f);
-                float descH = Mathf.Min(UIKit.TextHeight(t.description, descSize, tw), slotH - 30f);
+                int descSize = UIKit.FitSize(TouchControls.Words(t.description), 11, tw, slotH - 30f);
+                float descH = Mathf.Min(UIKit.TextHeight(TouchControls.Words(t.description), descSize, tw), slotH - 30f);
                 float blockH = 18f + 2f + descH;
                 float by = sr.y + Mathf.Max(2f, (sr.height - blockH) * 0.5f);
                 UIKit.Text(new Rect(tx, by, tw, 18), t.title, 14, UIKit.Gold, true);
-                UIKit.Text(new Rect(tx, by + 20, tw, descH + 2), t.description, descSize, UIKit.Cream, false, TextAnchor.UpperLeft, true);
-                if (GUI.Button(sr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
+                UIKit.Text(new Rect(tx, by + 20, tw, descH + 2), TouchControls.Words(t.description), descSize, UIKit.Cream, false, TextAnchor.UpperLeft, true);
+                if (UIKit.Tap(sr)) Trinkets.ToggleEquip(t.id);
             }
 
             float y = sy + slotRows * (slotH + 8f) + 10f;
@@ -1481,7 +1558,7 @@ namespace Naval
                 int copies = 0;
                 foreach (var id in owned) if (id == t.id) copies++;
                 bool have = copies > 0, on = Trinkets.IsEquipped(t.id);
-                bool hover = have && cr.Contains(Event.current.mousePosition);
+                bool hover = have && UIKit.Over(cr);
                 Color tier = Trinkets.TierColor(t.tier);
 
                 Color fill = on ? UIKit.WithAlpha(UIKit.CrimsonDeep, 0.92f) : have ? new Color(1f, 0.86f, 0.76f, hover ? 0.1f : 0.05f) : new Color(1f, 0.86f, 0.76f, 0.02f);
@@ -1498,17 +1575,17 @@ namespace Naval
                 float nameH = Mathf.Min(UIKit.TextHeight(name, 12, tw, true), 34f);
                 float top = cr.y + icon + 14f, bottom = cr.yMax - 22f;
                 float descRoom = Mathf.Max(20f, bottom - top - 17f - nameH);
-                int descSize = have ? UIKit.FitSize(t.description, 10, tw, descRoom) : 10;
-                float descH = have ? Mathf.Min(UIKit.TextHeight(t.description, descSize, tw), descRoom) : 0f;
+                int descSize = have ? UIKit.FitSize(TouchControls.Words(t.description), 10, tw, descRoom) : 10;
+                float descH = have ? Mathf.Min(UIKit.TextHeight(TouchControls.Words(t.description), descSize, tw), descRoom) : 0f;
                 float block = 14f + nameH + (have ? 3f + descH : 0f);
                 float ty = top + Mathf.Max(0f, (bottom - top - block) * 0.5f);
                 UIKit.Text(new Rect(cr.x + 8, ty, tw, 12), Trinkets.TierName(t.tier), 9, have ? tier : UIKit.WithAlpha(tier, 0.5f), true, TextAnchor.MiddleCenter);
                 ty += 14f;
                 UIKit.Text(new Rect(cr.x + 8, ty, tw, nameH + 2), name, 12, have ? (on ? UIKit.Gold : UIKit.Cream) : UIKit.Muted, true, TextAnchor.UpperCenter, true);
-                if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), t.description, descSize, UIKit.Muted, false, TextAnchor.UpperCenter, true);
-                string state = !have ? "" : on ? (copies > 1 ? $"WORN ×{Mathf.Min(copies, Trinkets.MaxStack)}" : "WORN") : full && (t.slots == 0 || equipped.Count >= Trinkets.MaxSlots) ? "slots full" : hover ? "CLICK TO WEAR" : "";
+                if (have) UIKit.Text(new Rect(cr.x + 8, ty + nameH + 3f, tw, descH + 2), TouchControls.Words(t.description), descSize, UIKit.Muted, false, TextAnchor.UpperCenter, true);
+                string state = !have ? "" : on ? (copies > 1 ? $"WORN ×{Mathf.Min(copies, Trinkets.MaxStack)}" : "WORN") : full && (t.slots == 0 || equipped.Count >= Trinkets.MaxSlots) ? "slots full" : hover || TouchControls.On ? ClickWord + " TO WEAR" : "";
                 if (state.Length > 0) UIKit.Text(new Rect(cr.x, cr.yMax - 20, cw, 16), state, 10, on ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
-                if (have && GUI.Button(cr, GUIContent.none, GUIStyle.none)) Trinkets.ToggleEquip(t.id);
+                if (have && UIKit.Tap(cr)) Trinkets.ToggleEquip(t.id);
             }
             if (owned.Count == 0)
                 UIKit.Text(new Rect(list.x, list.yMax - 34, list.width, 24), "None found yet - beat targets and bring cargo home to find some.", 13, UIKit.Cream, false, TextAnchor.MiddleCenter);
@@ -1610,14 +1687,14 @@ namespace Naval
         /// </summary>
         void DrawBreaking(Rect row, Trinket t, float p, bool won, int index)
         {
-            var icon = new Rect(row.x + 2, row.y, 26, 26);
+            var icon = new Rect(row.x + 2, row.y, row.height, row.height);
             Color red = UIKit.WithAlpha(UIKit.Red, 0.85f);
             const float crackTime = 0.9f;
             if (p < 0f)
             {
                 // Not yet: it looks like any find, so the loss lands when it breaks.
                 TrinketIcons.Draw(icon, t);
-                TrinketRowText(row, t.title, Trinkets.TierColor(t.tier), t.description, UIKit.Cream, false);
+                TrinketRowText(row, t.title, Trinkets.TierColor(t.tier), TouchControls.Words(t.description), UIKit.Cream, false);
                 return;
             }
             if (Event.current.type == EventType.Repaint && p >= crackTime && index >= breaksSounded)
@@ -1662,21 +1739,21 @@ namespace Naval
             }
             bool broken = p >= crackTime;
             TrinketRowText(row, t.title, broken ? red : Trinkets.TierColor(t.tier),
-                broken ? (won ? "BROKEN in the escape" : "LOST with the ship") : t.description, broken ? red : UIKit.Cream, broken);
+                broken ? (won ? "BROKEN in the escape" : "LOST with the ship") : TouchControls.Words(t.description), broken ? red : UIKit.Cream, broken);
         }
 
         /// <summary>A results row's name and its note beside it. The name gets its measured width (long names used to
         /// run under the note), the note starts after it and is cut with "..." at the row's end.</summary>
         static void TrinketRowText(Rect row, string title, Color titleColor, string note, Color noteColor, bool noteBold)
         {
-            float tx = row.x + 36f;
+            float tx = row.x + row.height + 10f;
             float tw = Mathf.Min(UIKit.TextWidth(title, 14, true), row.width * 0.45f);
-            UIKit.Text(new Rect(tx, row.y + 3, tw + 4f, 20), UIKit.Fit(title, 14, tw + 1f, true), 14, titleColor, true);
+            UIKit.Text(new Rect(tx, row.center.y - 10f, tw + 4f, 20), UIKit.Fit(title, 14, tw + 1f, true), 14, titleColor, true);
             float nx = Mathf.Max(row.x + 196f, tx + tw + 16f);
             float nw = row.xMax - nx;
             if (nw <= 30f) return;
             int ns = UIKit.FitSizeLine(note, 12, nw, noteBold, 10);   // shrink a little before cutting with "..."
-            UIKit.Text(new Rect(nx, row.y + 3, nw, 20), UIKit.Fit(note, ns, nw, noteBold), ns, noteColor, noteBold);
+            UIKit.Text(new Rect(nx, row.center.y - 10f, nw, 20), UIKit.Fit(note, ns, nw, noteBold), ns, noteColor, noteBold);
         }
 
         /// <summary>Dark cracks spreading from a point on the icon; <paramref name="k"/> 0-1 is how far they've run. Same pattern at any size.</summary>
@@ -1737,6 +1814,7 @@ namespace Naval
                     reveal.Skip();
                     e.Use();
                 }
+                else if (TouchControls.On && TouchControls.AnyTap && e.type == EventType.Repaint) reveal.Skip();
             }
             // Taller with a hold to open (the crates row), so the trinket list still fits.
             float ph = Mathf.Min(run.Haul != null ? 720f : 620f, H - UIKit.Section * 2f);
@@ -1745,7 +1823,17 @@ namespace Naval
             string line = won ? (run.WarWon ? "The nations are broken. You sail home a legend of the seas." : null)
                 : run.WarWon ? "You won the Great War, then went down in the endless war. Fleet Support is yours." : "Some of the trinkets you found went down with the ship.";
             if (Notoriety.Label != null && !Tutorial.Active) line = line == null ? Notoriety.Label : line + $"   ·   {Notoriety.Label}";
-            var body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
+            bool touch = TouchControls.On;
+            Rect body;
+            if (touch)
+            {
+                // A phone: the whole screen, the header in two lines at the left.
+                r = UIKit.FullPanel(size);
+                body = new Rect(r.x + 18f, r.y + 76f, r.width - 36f, r.height - 76f - UIKit.Pad);
+                UIKit.Text(new Rect(body.x, r.y + 10f, body.width - 170f, 38f), title, 32, won ? UIKit.Gold : UIKit.Red, true);
+                UIKit.Text(new Rect(body.x, r.y + 47f, body.width, 20f), line ?? "Every trinket that held together is yours.", 14, UIKit.Muted);
+            }
+            else body = UIKit.Window(r, title, line, won ? UIKit.WithAlpha(UIKit.Gold, 0.9f) : UIKit.WithAlpha(UIKit.Red, 0.75f), won ? (Color?)null : UIKit.Red, 38);
 
             // Stat tiles: each counts up in turn, lands with a note a step higher than the last, and a record
             // gets a NEW BEST stamp slammed on it.
@@ -1754,12 +1842,12 @@ namespace Naval
             TakeBests(values);
             float since = Time.unscaledTime - resultsAt;
             int count = values.Length;
-            float tw = (body.width - (count - 1) * UIKit.Gap) / count, ty = body.y;
+            float tw = (body.width - (count - 1) * UIKit.Gap) / count, ty = body.y, tileH = touch ? 64f : 70f;
             var cam0 = Camera.main;
             Vector3 earAt = cam0 ? cam0.transform.position : Vector3.zero;
             for (int i = 0; i < count; i++)
             {
-                var t = new Rect(body.x + i * (tw + UIKit.Gap), ty, tw, 70);
+                var t = new Rect(body.x + i * (tw + UIKit.Gap), ty, tw, tileH);
                 float start = TileStart + i * TileStep;
                 float k = Mathf.Clamp01((since - start) / TileCount);
                 float eased = 1f - Mathf.Pow(1f - k, 3f);
@@ -1795,16 +1883,16 @@ namespace Naval
                 }
             }
 
-            float y = ty + 70 + UIKit.Pad, x = body.x, w = body.width;
+            float y = ty + tileH + (touch ? 6f : UIKit.Pad), x = body.x, w = body.width;
             string sub = won ? $"Cargo brought in: {run.CargoDelivered}" +
                                (run.CaptainsTotal > 1 ? $"   ·   captains escaped {run.CaptainsReturned}/{run.CaptainsTotal}" : "")
                              : $"Targets beaten: {run.MissionsCompleted}";
-            UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
+            UIKit.Text(new Rect(x, y, w, 18), sub, 12, UIKit.Muted, false, touch ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter);
             // How close this run came to the next place on the kills board: the pull toward one more run.
             string near = NearMiss();
             if (near != null && since > TileStart + count * TileStep + TileCount)
-                UIKit.Text(new Rect(x, y + 15, w, 16), near, 12, UIKit.Gold, true, TextAnchor.MiddleCenter);
-            y += 18 + UIKit.Pad;
+                UIKit.Text(touch ? new Rect(x, y, w, 18) : new Rect(x, y + 15, w, 16), near, 12, UIKit.Gold, true, touch ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter);
+            y += touch ? 24f : 18 + UIKit.Pad;
             reveal.DrawBackdrop(new Rect(r.x + 6, y - 4, r.width - 12, r.yMax - y - 2));
             // While the crate plays, the empty list fades back; what lands is drawn bright.
             float listA = reveal.Active ? 0.2f : 1f;
@@ -1823,7 +1911,7 @@ namespace Naval
                     if (item >= 0) reveal.Target(item, new Rect(goodsRect.x + i * (cw + 8f) + 8f, goodsRect.center.y - 11f, 22f, 22f));
                 }
                 DrawGoodsRow(goodsRect, goodsShown, true, goodsPopAt, listA);
-                y += 52;
+                y += touch ? 46f : 52f;
             }
             UIKit.Heading(new Rect(x, y, w, 14), "TRINKETS FOUND", UIKit.WithAlpha(UIKit.Gold, listA));
             y += 22;
@@ -1838,15 +1926,22 @@ namespace Naval
             }
             float chanceH = chance == null ? 0f : Mathf.Max(18f, UIKit.TextHeight(chance, 12, w - 16f)) + 6f;
             float bottom = r.yMax - (won ? 90 : 120) - chanceH;
+            // A phone has the list in two columns, and the notes beside SAIL AGAIN.
+            int cols = touch ? 2 : 1;
+            float rowStep = touch ? 34f : 30f, iconS = touch ? 30f : 26f, listTop = y, colW = (w - (cols - 1) * UIKit.Section) / cols;
+            if (touch) bottom = r.yMax - 82f;
+            int perCol = Mathf.Max(1, Mathf.FloorToInt((bottom - listTop) / rowStep));
             for (int i = 0; i < rows.Count; i++)
             {
                 var item = reveal.Get(rows[i]);
                 var t = item.trinket;
+                float rx = x, rw = colW;
+                if (touch) { rx = x + (i / perCol) * (colW + UIKit.Section); y = listTop + (i % perCol) * rowStep; }
                 // This row and a "+n more" line under it must fit; the last row only needs itself.
-                if (i < rows.Count - 1 ? y + 30 + 22 > bottom : y + 30 > bottom)
+                if (touch ? i == perCol * cols - 1 && i < rows.Count - 1 : i < rows.Count - 1 ? y + 30 + 22 > bottom : y + 30 > bottom)
                 {
                     // The rest fly into the "+n more".
-                    var more = new Rect(x + 8, y, w, 20);
+                    var more = new Rect(rx + 8, y, rw, 20);
                     for (int j = i; j < rows.Count; j++) reveal.Target(rows[j], new Rect(more.x, more.y, 20, 20));
                     int landed = 0;
                     for (int j = i; j < rows.Count; j++) if (reveal.Landed(rows[j], out _)) landed++;
@@ -1854,31 +1949,38 @@ namespace Naval
                     y += 22;
                     break;
                 }
-                var iconRect = new Rect(x + 2, y, 26, 26);
+                var iconRect = new Rect(rx + 2, y, iconS, iconS);
                 reveal.Target(rows[i], iconRect);
                 if (reveal.Landed(rows[i], out float ago))
                 {
                     // A flash in its tier's colour (red if it broke) as it lands.
                     float pop = Mathf.Clamp01(1f - ago / 0.4f);
-                    if (pop > 0f) UIKit.Box(new Rect(x - 4, y - 2, w + 8, 30), UIKit.WithAlpha(item.broken ? UIKit.Red : Trinkets.TierColor(t.tier), 0.3f * pop), 6f);
+                    if (pop > 0f) UIKit.Box(new Rect(rx - 4, y - 2, rw + 8, rowStep), UIKit.WithAlpha(item.broken ? UIKit.Red : Trinkets.TierColor(t.tier), 0.3f * pop), 6f);
                     if (!item.broken)
                     {
                         TrinketIcons.Draw(iconRect, t);
-                        TrinketRowText(new Rect(x, y, w, 26), t.title, Trinkets.TierColor(t.tier), t.description, UIKit.Cream, false);
+                        TrinketRowText(new Rect(rx, y, rw, iconS), t.title, Trinkets.TierColor(t.tier), TouchControls.Words(t.description), UIKit.Cream, false);
                     }
-                    else DrawBreaking(new Rect(x, y, w, 26), t, 99f, won, -1);   // already broken: the end state, no sound
+                    else DrawBreaking(new Rect(rx, y, rw, iconS), t, 99f, won, -1);   // already broken: the end state, no sound
                 }
-                y += 30;
+                y += rowStep;
             }
             if (run.TrinketsFound.Count + run.TrinketsBroken.Count == 0)
                 UIKit.Text(new Rect(x + 8, y, w, 20), "None this time - each target beaten finds one.", 12, UIKit.Muted);
-            else if (chance != null)
+            else if (chance != null && !touch)
                 // What applied, and how much a deep run saved: in the room kept for it, wrapping if it must.
                 UIKit.Text(new Rect(x + 8, y + 2, w - 16, chanceH - 4f), chance, 12, UIKit.Muted, false, TextAnchor.UpperLeft, true);
-            if (!won)
+            if (touch)
+            {
+                string tip = $"Tip: after {run.havenOpensAfter} targets a haven opens - escape to keep every trinket.";
+                string notes = won ? chance : chance == null ? tip : chance + "\n" + tip;
+                if (notes != null) UIKit.Text(new Rect(x, r.yMax - 76f, w - 330f, 62f), notes, 13, UIKit.Muted, false, TextAnchor.MiddleLeft, true);
+            }
+            else if (!won)
                 UIKit.Text(new Rect(x, r.yMax - 110, w, 18), $"Tip: after {run.havenOpensAfter} targets a haven opens - escape to keep every trinket.", 12, UIKit.Muted, false, TextAnchor.MiddleCenter);
 
             var again = new Rect(r.x + r.width * 0.5f - 140, r.yMax - 76, 280, 50);
+            if (touch) again = new Rect(r.xMax - 18f - 310f, r.yMax - 74f, 310f, 58f);
             if (Net.IsClient)
             {
                 UIKit.Text(again, "Waiting for the host to sail again", 14, UIKit.Muted, true, TextAnchor.MiddleCenter);
@@ -1914,6 +2016,32 @@ namespace Naval
         public static bool Typing => Time.unscaledTime < typingUntil;
 
         /// <summary>A text box drawn at screen resolution (the haven's join box, Settings > User's name).</summary>
+        static TouchScreenKeyboard phoneKeys;
+        static float phoneKeysAt;
+
+        /// <summary>A text box on a phone: a tap brings up the phone's own keyboard (IMGUI's box gets no touches).</summary>
+        static string PhoneField(Rect r, string value, int max)
+        {
+            value ??= "";
+            if (UIKit.Tap(r))
+            {
+                phoneKeys = TouchScreenKeyboard.Open(value, TouchScreenKeyboardType.Default, false, false, false, false, "", max);
+                phoneKeysAt = Time.unscaledTime;
+            }
+            if (phoneKeys != null && Event.current.type == EventType.Repaint)
+            {
+                var status = phoneKeys.status;
+                // Backing out of the keyboard keeps what was typed so far: its own text goes back to the old one.
+                if (status != TouchScreenKeyboard.Status.Canceled && phoneKeys.text != null) value = phoneKeys.text;
+                // It takes a moment to come up, and only then does its state mean anything.
+                if (status != TouchScreenKeyboard.Status.Visible && Time.unscaledTime - phoneKeysAt > 0.5f) phoneKeys = null;
+                else typingUntil = Time.unscaledTime + 0.25f;
+            }
+            if (value.Length > max) value = value.Substring(0, max);
+            UIKit.Text(new Rect(r.x + 12f, r.y, r.width - 24f, r.height), value + (phoneKeys != null ? "|" : ""), 18, UIKit.Cream);
+            return value;
+        }
+
         public static string Field(Rect r, string value, int max)
         {
             if (fieldStyle == null)
@@ -1923,10 +2051,11 @@ namespace Naval
             }
             UIKit.Box(r, new Color(0f, 0f, 0f, 0.45f), 6f);
             UIKit.Outline(r, UIKit.WithAlpha(UIKit.Edge, 0.5f), 1f, 6f);
+            if (TouchControls.On && TouchScreenKeyboard.isSupported) return PhoneField(r, value, max);
             // Drawn at screen resolution, like UIKit.Text, so the typing isn't stretched and blurry.
             float k = UIKit.Scale;
             int pad = Mathf.RoundToInt(10f * k);
-            fieldStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(14f * k));
+            fieldStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt((TouchControls.On ? 18f : 14f) * k));
             fieldStyle.padding = new RectOffset(pad, pad, 0, 0);
             var m = GUI.matrix;
             GUI.matrix = m * Matrix4x4.Scale(new Vector3(1f / k, 1f / k, 1f));

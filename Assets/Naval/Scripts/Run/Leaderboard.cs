@@ -43,13 +43,14 @@ namespace Naval
             public string Problem = "";
             public float fetchedAt = -999f;
             public Vector2 scroll;
+            public readonly UIKit.Scroller Glide = new();   // the same by finger, on a phone
 
             public Board(string id, string tab, string column, bool perMinute) { Id = id; Tab = tab; Column = column; PerMinute = perMinute; }
 
             /// <summary>The score as shown: "423" or "7.61".</summary>
             public string Show(float score) => PerMinute ? score.ToString("0.00") : Mathf.RoundToInt(score).ToString();
 
-            public void Reset() { Top.Clear(); HasMine = Loading = Loaded = false; Problem = ""; fetchedAt = -999f; scroll = Vector2.zero; }
+            public void Reset() { Top.Clear(); HasMine = Loading = Loaded = false; Problem = ""; fetchedAt = -999f; scroll = Vector2.zero; Glide.Reset(); }
         }
 
         public static readonly Board Kills = new("kills", "KILLS", "KILLS", false);
@@ -284,17 +285,19 @@ namespace Naval
         public static void DrawTable(Rect r)
         {
             // Sub-tabs, centred: the open one is crimson, like the haven's own tabs.
-            const float tw = 150f, th = 30f;
+            bool touch = TouchControls.On;
+            float tw = touch ? 180f : 150f, th = touch ? 42f : 30f;
             float tx = r.center.x - (Boards.Length * tw + (Boards.Length - 1) * UIKit.Gap) * 0.5f;
             for (int i = 0; i < Boards.Length; i++)
-                if (UIKit.Button(new Rect(tx + i * (tw + UIKit.Gap), r.y, tw, th), Boards[i].Tab, shown == i, 12)) shown = i;
+                if (UIKit.Button(new Rect(tx + i * (tw + UIKit.Gap), r.y, tw, th), Boards[i].Tab, shown == i, touch ? 15 : 12)) shown = i;
             DrawBoard(Boards[shown], new Rect(r.x, r.y + th + UIKit.Gap, r.width, r.height - th - UIKit.Gap));
         }
 
         static void DrawBoard(Board b, Rect r)
         {
             Refresh(b);
-            const float rowH = 30f;
+            bool touch = TouchControls.On;
+            float rowH = touch ? 38f : 30f;
             // Kills per minute also shows the run's kills; the kills board's score already is them.
             float colRank = 64f, colScore = 110f, colKills = b.PerMinute ? 80f : 0f, colTime = 120f;
 
@@ -308,9 +311,9 @@ namespace Naval
                     : $"YOUR BEST   #{b.Mine.rank}   ·   {b.Mine.kills} KILL{(b.Mine.kills == 1 ? "" : "S")}   ·   {Clock(b.Mine.seconds)}";
             else if (b.Loading && !b.Loaded) mineText = "Loading...";
             else mineText = b.PerMinute ? $"No run on the board yet: runs of {MinSeconds / 60f:0}+ minutes count" : "No run on the board yet: sink ships, then end a run";
-            UIKit.Text(mine, mineText, 14, b.HasMine ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
+            UIKit.Text(mine, mineText, touch ? UIKit.FitSizeLine(mineText, 16, mine.width - 16f, true, 13) : 14, b.HasMine ? UIKit.Gold : UIKit.Muted, true, TextAnchor.MiddleCenter);
 
-            var head = new Rect(r.x, mine.yMax + UIKit.Gap, r.width, 22f);
+            var head = new Rect(r.x, mine.yMax + UIKit.Gap, r.width - (touch ? 14f : 0f), 22f);
             float nameW = head.width - colRank - colScore - colKills - colTime - 24f;
             UIKit.Text(new Rect(head.x + 12f, head.y, colRank, head.height), "RANK", 11, UIKit.Muted, true);
             UIKit.Text(new Rect(head.x + 12f + colRank, head.y, nameW, head.height), "CAPTAIN", 11, UIKit.Muted, true);
@@ -338,6 +341,17 @@ namespace Naval
                 b.scroll.y += Mathf.Sign(ev.delta.y) * 3f;
                 ev.Use();
             }
+            if (touch)
+            {
+                float all = top.Count * rowH;
+                b.Glide.Update(view, all);
+                UIKit.BeginClip(view);
+                for (int i = Mathf.Max(0, Mathf.FloorToInt(b.Glide.Pos / rowH)); i < top.Count && i * rowH < b.Glide.Pos + view.height; i++)
+                    DrawRow(b, i, new Rect(view.x, view.y + i * rowH - b.Glide.Pos, view.width - 14f, rowH - 2f), colRank, colScore, colKills, colTime);
+                UIKit.EndClip();
+                b.Glide.Bar(new Rect(view.xMax - 6f, view.y, 6f, view.height), view.height, all);
+                return;
+            }
             b.scroll.y = Mathf.Clamp(Mathf.Round(b.scroll.y), 0f, maxFirst);
             int first = (int)b.scroll.y;
             bool bar = maxFirst > 0;
@@ -351,21 +365,23 @@ namespace Naval
                 UIKit.Box(new Rect(track.x, thumbY, track.width, thumbH), UIKit.WithAlpha(UIKit.Gold, 0.6f));
             }
             for (int i = first; i < Mathf.Min(top.Count, first + visible); i++)
-            {
-                var row = top[i];
-                var rr = new Rect(view.x, view.y + (i - first) * rowH, rowW, rowH - 2f);
-                if (row.mine) UIKit.Plate(rr, UIKit.WithAlpha(UIKit.FaceCrimson, 0.55f), 6f);
-                else if (i % 2 == 0) UIKit.Box(rr, UIKit.WithAlpha(Color.black, 0.18f));
-                // The podium in gold, the rest in cream; your own row stands out by its crimson plate.
-                var col = row.rank <= 3 ? UIKit.Gold : UIKit.Cream;
-                int size = row.rank <= 3 ? 15 : 13;
-                float nw = rr.width - colRank - colScore - colKills - colTime - 24f;
-                UIKit.Text(new Rect(rr.x + 12f, rr.y, colRank, rr.height), $"#{row.rank}", size, col, true);
-                UIKit.Text(new Rect(rr.x + 12f + colRank, rr.y, nw, rr.height), UIKit.Fit(row.name, size, nw, row.mine), size, col, row.mine);
-                UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills - colScore, rr.y, colScore, rr.height), b.Show(row.score), size, col, true, TextAnchor.MiddleRight);
-                if (b.PerMinute) UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills, rr.y, colKills, rr.height), row.kills.ToString(), size, UIKit.Muted, false, TextAnchor.MiddleRight);
-                UIKit.Text(new Rect(rr.xMax - 12f - colTime, rr.y, colTime, rr.height), Clock(row.seconds), size, UIKit.Muted, false, TextAnchor.MiddleRight);
-            }
+                DrawRow(b, i, new Rect(view.x, view.y + (i - first) * rowH, rowW, rowH - 2f), colRank, colScore, colKills, colTime);
+        }
+
+        static void DrawRow(Board b, int i, Rect rr, float colRank, float colScore, float colKills, float colTime)
+        {
+            var row = b.Top[i];
+            if (row.mine) UIKit.Plate(rr, UIKit.WithAlpha(UIKit.FaceCrimson, 0.55f), 6f);
+            else if (i % 2 == 0) UIKit.Box(rr, UIKit.WithAlpha(Color.black, 0.18f));
+            // The podium in gold, the rest in cream; your own row stands out by its crimson plate.
+            var col = row.rank <= 3 ? UIKit.Gold : UIKit.Cream;
+            int size = (row.rank <= 3 ? 15 : 13) + (TouchControls.On ? 2 : 0);
+            float nw = rr.width - colRank - colScore - colKills - colTime - 24f;
+            UIKit.Text(new Rect(rr.x + 12f, rr.y, colRank, rr.height), $"#{row.rank}", size, col, true);
+            UIKit.Text(new Rect(rr.x + 12f + colRank, rr.y, nw, rr.height), UIKit.Fit(row.name, size, nw, row.mine), size, col, row.mine);
+            UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills - colScore, rr.y, colScore, rr.height), b.Show(row.score), size, col, true, TextAnchor.MiddleRight);
+            if (b.PerMinute) UIKit.Text(new Rect(rr.xMax - 12f - colTime - colKills, rr.y, colKills, rr.height), row.kills.ToString(), size, UIKit.Muted, false, TextAnchor.MiddleRight);
+            UIKit.Text(new Rect(rr.xMax - 12f - colTime, rr.y, colTime, rr.height), Clock(row.seconds), size, UIKit.Muted, false, TextAnchor.MiddleRight);
         }
 
         // The notice: over the results screen, top centre, for a few seconds. The results screen draws it itself,
